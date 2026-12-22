@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Xray Server — Official Xray-core VLESS + REALITY Engine Installer
-# Version: v1.13
+# Version: v1.14
 # Usage: setup_server.sh [port] [transport] [dest] [utls] [mldsa65] [vless_enc] [xhttp_mode] [xhttp_path] [security] [block_priv] [block_bt] [block_ads] [warp]
 # ==============================================================================
 
@@ -111,9 +111,9 @@ echo -e "${CYAN}[*]${NC} Initializing Xray SQLite database & default VLESS REALI
 (cd "${MODULE_DIR}" && python3 -m core.db render-config "${XRAY_CONF}")
 
 echo -e "${CYAN}[*]${NC} Validating ${XRAY_CONF}..."
-if ! "${XRAY_BIN}" run -test -c "${XRAY_CONF}" >/dev/null 2>&1; then
+if ! XRAY_LOCATION_ASSET="${XRAY_SHARE}" "${XRAY_BIN}" run -test -c "${XRAY_CONF}" >/dev/null 2>&1; then
     echo -e "${RED}[✖] Xray config validation failed:${NC}"
-    "${XRAY_BIN}" run -test -c "${XRAY_CONF}" || true
+    XRAY_LOCATION_ASSET="${XRAY_SHARE}" "${XRAY_BIN}" run -test -c "${XRAY_CONF}" || true
     exit 1
 fi
 

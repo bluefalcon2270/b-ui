@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -103,17 +104,10 @@ def build_xray_config(
         cfg_inbounds.append(inb_obj)
 
     warp_on = bool(int(settings.get("warp_outbound") or 0))
+    warp_iface_up = Path("/sys/class/net/wgcf").exists()
     outbounds: list[dict[str, Any]] = []
-    if warp_on:
-        # When WARP outbound is toggled on, mark direct packets or prefer WARP interface routing
-        outbounds.append(
-            {
-                "tag": "direct",
-                "protocol": "freedom",
-                "settings": {"domainStrategy": "UseIP"},
-            }
-        )
-    else:
+    if not warp_on and warp_iface_up:
+        # Bypass active WARP interface when WARP outbound is OFF
         outbounds.append(
             {
                 "tag": "direct",
@@ -122,13 +116,36 @@ def build_xray_config(
                 "streamSettings": {"sockopt": {"mark": 51820}},
             }
         )
+    else:
+        outbounds.append(
+            {
+                "tag": "direct",
+                "protocol": "freedom",
+                "settings": {"domainStrategy": "UseIP"},
+            }
+        )
     outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {}})
 
     rules: list[dict[str, Any]] = [
         {"type": "field", "inboundTag": ["api"], "outboundTag": "api"}
     ]
     if int(settings.get("block_private", 1)):
-        rules.append({"type": "field", "ip": ["geoip:private"], "outboundTag": "block"})
+        rules.append(
+            {
+                "type": "field",
+                "ip": [
+                    "10.0.0.0/8",
+                    "127.0.0.0/8",
+                    "169.254.0.0/16",
+                    "172.16.0.0/12",
+                    "192.168.0.0/16",
+                    "::1/128",
+                    "fc00::/7",
+                    "fe80::/10",
+                ],
+                "outboundTag": "block",
+            }
+        )
     if int(settings.get("block_bittorrent", 1)):
         rules.append({"type": "field", "protocol": ["bittorrent"], "outboundTag": "block"})
     if int(settings.get("block_ads", 0)):
@@ -219,7 +236,7 @@ def build_vless_uri(
     else:
         full_remark = remark
 
-    qs = urlencode(params, safe="/:@")
+    qs = urlencode(params)
     return f"vless://{user['uuid']}@{host}:{port}?{qs}#{quote(full_remark, safe='')}"
 
 

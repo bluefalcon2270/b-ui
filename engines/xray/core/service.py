@@ -26,7 +26,14 @@ from .db import (
 
 XRAY_SERVICE = "b-ui-xray"
 XRAY_BIN = Path(os.environ.get("BF_XRAY_BIN", "/usr/local/bin/xray"))
+XRAY_SHARE_DIR = Path(os.environ.get("XRAY_LOCATION_ASSET", "/usr/local/share/xray"))
 XRAY_CONFIG_PATH = Path(os.environ.get("BF_XRAY_CONFIG", "/etc/xray/config.json"))
+
+
+def _xray_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.setdefault("XRAY_LOCATION_ASSET", str(XRAY_SHARE_DIR))
+    return env
 
 _speed_lock = threading.Lock()
 _prev_user_sample: dict[str, tuple[float, int, int]] = {}
@@ -202,6 +209,7 @@ def apply_config(
                     [xbin, "run", "-test", "-c", str(tmp_path)],
                     capture_output=True,
                     text=True,
+                    env=_xray_env(),
                     timeout=8,
                     check=False,
                 )
@@ -253,6 +261,7 @@ def _query_xray_stats_deltas(stats_port: int = 10085) -> dict[str, tuple[int, in
             ],
             capture_output=True,
             text=True,
+            env=_xray_env(),
             timeout=3,
             check=False,
         )

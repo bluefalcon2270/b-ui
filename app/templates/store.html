@@ -91,6 +91,47 @@
         background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
         border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.10));
     }
+    .bf-seg-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    .bf-seg-3 .bf-seg-btn {
+        padding: 7px 6px;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .bf-sni-pills {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 6px;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .bf-sni-pills::-webkit-scrollbar { display: none; }
+    @media (min-width: 640px) {
+        .bf-sni-pills { flex-wrap: wrap; overflow-x: visible; padding-bottom: 0; }
+    }
+    .bf-sni-pill {
+        flex-shrink: 0;
+        cursor: pointer;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        color: var(--bf-text-muted);
+        transition: all 0.15s ease;
+        white-space: nowrap;
+    }
+    .bf-sni-pill.is-active {
+        background: var(--bf-accent-soft, rgba(10, 132, 255, 0.16));
+        color: var(--bf-accent, #60A5FA);
+        border-color: var(--bf-accent, rgba(10, 132, 255, 0.45));
+    }
     .bf-field-lbl {
         display: flex;
         align-items: center;
@@ -295,10 +336,10 @@
                 </button>
             </div>
 
-            <div class="bf-seg-switch shrink-0">
+            <div class="bf-seg-switch bf-seg-3 shrink-0">
                 <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-seg-btn active">Inbounds</button>
                 <button type="button" id="xset-tab-scanner" onclick="switchXraySettingsTab('scanner')" class="bf-seg-btn">SNI Scanner</button>
-                <button type="button" id="xset-tab-routing" onclick="switchXraySettingsTab('routing')" class="bf-seg-btn">Routing &amp; Safety</button>
+                <button type="button" id="xset-tab-routing" onclick="switchXraySettingsTab('routing')" class="bf-seg-btn">Routing</button>
             </div>
 
             <div id="xray-set-err" class="hidden shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
@@ -306,8 +347,11 @@
             <div class="overflow-y-auto flex-1 pr-0.5 space-y-4">
                 <!-- Pane 1: Inbounds -->
                 <div id="xset-pane-inbounds" class="space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs" style="color: var(--bf-text-muted);">All enabled inbounds sync live to every Xray user's subscription link.</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span id="xray-live-pill" class="px-2.5 py-1 rounded-full text-[11px] font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">Loading…</span>
+                            <p class="text-xs hidden sm:inline" style="color: var(--bf-text-muted);">Synced live to subscriptions</p>
+                        </div>
                         <button type="button" onclick="openXrayInboundForm(null)" class="bf-btn-primary !h-[34px] !px-3.5 !text-xs shrink-0">+ Add Inbound</button>
                     </div>
                     <div id="xray-inbounds-list" class="space-y-2.5"></div>
@@ -316,23 +360,23 @@
 
                 <!-- Pane 2: Device-Side 57-SNI Local-ISP Scanner -->
                 <div id="xset-pane-scanner" class="hidden space-y-3">
-                    <div class="rounded-xl px-3.5 py-2.5 text-xs" style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.32); color: var(--bf-text);">
-                        <strong>Tip:</strong> Turn your VPN <strong>OFF</strong> before scanning so tests run through your real local ISP / mobile network.
+                    <div class="rounded-xl px-3.5 py-2 text-xs leading-relaxed" style="background: rgba(245, 158, 11, 0.11); border: 1px solid rgba(245, 158, 11, 0.3); color: var(--bf-text);">
+                        <strong>Tip:</strong> Turn your VPN <strong>OFF</strong> before scanning so tests measure your real local ISP.
                     </div>
-                    <div id="xray-sni-regions" class="flex flex-wrap gap-1.5"></div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" id="xray-sni-run-btn" onclick="runXrayLocalSniScan()" class="bf-btn-primary !h-[36px] !px-4 !text-xs">Run Local ISP Scan</button>
-                        <select id="xray-sni-rounds" class="px-3 py-1.5 rounded-xl text-xs">
-                            <option value="3">3x (Fast)</option>
-                            <option value="5" selected>5x (Accurate)</option>
+                    <div id="xray-sni-regions" class="bf-sni-pills"></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-[auto_auto_1fr] gap-2 items-center">
+                        <button type="button" id="xray-sni-run-btn" onclick="runXrayLocalSniScan()" class="bf-btn-primary !h-[38px] !px-4 !text-xs w-full sm:w-auto">Scan 57 SNIs</button>
+                        <select id="xray-sni-rounds" class="px-3 py-2 rounded-xl text-xs h-[38px] w-full sm:w-auto">
+                            <option value="3" selected>3x (Fast)</option>
+                            <option value="5">5x (Accurate)</option>
                             <option value="7">7x (Deep)</option>
                         </select>
-                        <input id="xray-sni-custom" type="text" placeholder="Extra SNIs (comma-separated, e.g. www.amazon.nl)" class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl text-xs font-mono">
+                        <input id="xray-sni-custom" type="text" oninput="updateXraySniSelectedCount()" placeholder="Extra SNIs (comma-separated, e.g. www.amazon.nl)" class="w-full px-3 py-2 rounded-xl text-xs font-mono h-[38px]">
                     </div>
                     <div id="xray-sni-prog-wrap" class="hidden h-1.5 rounded-full overflow-hidden" style="background: var(--bf-surface-3);">
                         <div id="xray-sni-prog-bar" class="h-full rounded-full transition-all" style="width: 0%; background: var(--bf-accent);"></div>
                     </div>
-                    <div id="xray-sni-status" class="text-xs" style="color: var(--bf-text-muted);">Ready — 57 verified TLS 1.3 + HTTP/2 SNIs across Global &amp; regional hubs.</div>
+                    <div id="xray-sni-status" class="text-xs" style="color: var(--bf-text-muted);">57 SNIs selected · Ready to scan from your device.</div>
                     <div id="xray-sni-results" class="rounded-2xl overflow-hidden max-h-[300px] overflow-y-auto divide-y" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); border-color: var(--bf-border);"></div>
                 </div>
 
@@ -858,18 +902,18 @@
                     <div class="flex flex-col sm:flex-row gap-2">
                         <input id="tm-xray-dest" type="text" value="www.microsoft.com:443" required placeholder="www.microsoft.com:443" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
                         <div class="flex gap-2 shrink-0">
-                            <button type="button" onclick="openXraySniPicker('tm-xray-dest')" class="bf-btn-ghost !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
-                            <button type="button" onclick="verifyXraySniInput('tm-xray-dest', 'tm-xray-sni-msg')" class="bf-btn-ghost !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                            <button type="button" onclick="openXraySniPicker('tm-xray-dest')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                            <button type="button" onclick="verifyXraySniInput('tm-xray-dest', 'tm-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
                         </div>
                     </div>
                     <div id="tm-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
                 </div>
-                <div class="bf-adv-box">
-                    <button type="button" class="bf-adv-toggle" aria-expanded="false" onclick="toggleTmAdvanced(this)">
+                <div>
+                    <button type="button" id="tm-xray-adv-btn" onclick="toggleAdvSection('tm-xray-adv-btn', 'tm-xray-adv-panel')" class="bf-adv-toggle">
                         <span>Advanced Options</span>
                         ${CHEV_SVG}
                     </button>
-                    <div class="bf-adv-body hidden space-y-3.5">
+                    <div id="tm-xray-adv-panel" class="bf-adv-panel hidden space-y-3.5">
                         <div id="tm-xray-xhttp-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label for="tm-xray-xhttp-mode" class="bf-field-lbl">XHTTP Mode</label>
@@ -1305,6 +1349,14 @@
             }
             xrayInboundsCache = data.inbounds || [];
             xraySettingsCache = data.settings || {};
+            const livePill = document.getElementById('xray-live-pill');
+            if (livePill) {
+                const run = !!data.running;
+                const ucnt = Number(data.active_users || 0);
+                livePill.textContent = `${run ? 'Running' : 'Stopped'} · ${ucnt} active user${ucnt === 1 ? '' : 's'}`;
+                livePill.style.color = run ? '#4ADE80' : '#F87171';
+                livePill.style.borderColor = run ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.35)';
+            }
             renderXrayInboundsList();
             const st = xraySettingsCache;
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
@@ -1348,8 +1400,8 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" onclick="toggleXrayInbound(${inb.id}, ${on ? 0 : 1})" class="bf-btn-ghost !h-[30px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
-                    <button type="button" onclick="openXrayInboundForm(${inb.id})" class="bf-btn-ghost !h-[30px] !px-2.5 !text-[11px]">Edit</button>
+                    <button type="button" onclick="toggleXrayInbound(${inb.id}, ${on ? 0 : 1})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
+                    <button type="button" onclick="openXrayInboundForm(${inb.id})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">Edit</button>
                     <button type="button" onclick="deleteXrayInbound(${inb.id}, '${escAttr(inb.remark)}')" class="h-[30px] px-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold transition">Delete</button>
                 </div>
             </div>`;
@@ -1420,8 +1472,8 @@
                 <div class="flex flex-col sm:flex-row gap-2">
                     <input id="xinb-dest" type="text" value="${escAttr(inb?.dest || 'www.microsoft.com:443')}" required class="flex-1 px-3 py-2 rounded-xl text-xs font-mono">
                     <div class="flex gap-1.5 shrink-0">
-                        <button type="button" onclick="xraySniTargetInputId='xinb-dest'; switchXraySettingsTab('scanner');" class="bf-btn-ghost !h-[34px] !px-3 !text-[11px]">Scan SNIs</button>
-                        <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-ghost !h-[34px] !px-2.5 !text-[11px]">Verify</button>
+                        <button type="button" onclick="xraySniTargetInputId='xinb-dest'; switchXraySettingsTab('scanner');" class="bf-btn-secondary !h-[34px] !px-3 !text-[11px]">Scan SNIs</button>
+                        <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-secondary !h-[34px] !px-2.5 !text-[11px]">Verify</button>
                     </div>
                 </div>
                 <div id="xinb-sni-msg" class="hidden text-[11px] mt-1"></div>
@@ -1430,12 +1482,12 @@
                 <label class="bf-field-lbl">SNIs (comma-separated)</label>
                 <input id="xinb-snis" type="text" value="${escAttr(inb?.snis || '')}" placeholder="Leave blank to match Target host" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
             </div>
-            <div class="bf-adv-box">
-                <button type="button" class="bf-adv-toggle" aria-expanded="false" onclick="toggleTmAdvanced(this)">
+            <div>
+                <button type="button" id="xinb-adv-btn" onclick="toggleAdvSection('xinb-adv-btn', 'xinb-adv-panel')" class="bf-adv-toggle">
                     <span>Keys, Post-Quantum &amp; Advanced</span>
                     ${CHEV_SVG}
                 </button>
-                <div class="bf-adv-body hidden space-y-3">
+                <div id="xinb-adv-panel" class="bf-adv-panel hidden space-y-3">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                             <label class="bf-field-lbl">uTLS Fingerprint</label>
@@ -1660,22 +1712,46 @@
         }
     }
 
-    /* ---------- Device-Side 57-SNI Local-ISP Scanner ---------- */
+    /* ---------- Device-Side 57-SNI Local-ISP Scanner (Fast Continuous Worker Pool) ---------- */
+    function getXraySelectedSniPool() {
+        const pool = xraySniRegion === 'All'
+            ? [...XRAY_SNI_CATALOG]
+            : XRAY_SNI_CATALOG.filter(x => x.region === xraySniRegion);
+        const customRaw = (document.getElementById('xray-sni-custom')?.value || '').trim();
+        if (customRaw) {
+            customRaw.split(/[,\s]+/).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]).filter(Boolean).forEach(h => {
+                if (h.includes('.') && !pool.some(p => p.host === h)) {
+                    pool.push({ host: h, name: h.replace(/^www\./, '').split('.')[0], region: 'Custom', pq: false });
+                }
+            });
+        }
+        return pool;
+    }
+
+    function updateXraySniSelectedCount() {
+        const pool = getXraySelectedSniPool();
+        const btn = document.getElementById('xray-sni-run-btn');
+        const st = document.getElementById('xray-sni-status');
+        if (btn && !xraySniRunning) btn.textContent = `Scan ${pool.length} SNI${pool.length === 1 ? '' : 's'}`;
+        if (st && !xraySniRunning) {
+            st.textContent = `${pool.length} SNI${pool.length === 1 ? '' : 's'} selected (${xraySniRegion}) · Ready to scan from your device.`;
+        }
+    }
+
     function initXraySniRegionPills(containerId = 'xray-sni-regions') {
         const wrap = document.getElementById(containerId);
-        if (!wrap || wrap.dataset.ready === '1') return;
+        if (!wrap) return;
         const regions = ['All', ...Array.from(new Set(XRAY_SNI_CATALOG.map(x => x.region)))];
-        wrap.innerHTML = regions.map(r =>
-            `<button type="button" data-reg="${escAttr(r)}" onclick="selectXraySniRegion('${escAttr(r)}', '${containerId}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition ${r === xraySniRegion ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'border'}" style="${r === xraySniRegion ? '' : 'background: var(--bf-surface-2); border-color: var(--bf-border); color: var(--bf-text-muted);'}">${escAttr(r)}</button>`
-        ).join('');
-        wrap.dataset.ready = '1';
+        wrap.innerHTML = regions.map(r => {
+            const cnt = r === 'All' ? XRAY_SNI_CATALOG.length : XRAY_SNI_CATALOG.filter(x => x.region === r).length;
+            const active = r === xraySniRegion;
+            return `<button type="button" data-reg="${escAttr(r)}" onclick="selectXraySniRegion('${escAttr(r)}', '${containerId}')" class="bf-sni-pill ${active ? 'is-active' : ''}">${escAttr(r)} (${cnt})</button>`;
+        }).join('');
+        updateXraySniSelectedCount();
     }
 
     function selectXraySniRegion(reg, containerId = 'xray-sni-regions') {
         xraySniRegion = reg;
-        const wrap = document.getElementById(containerId);
-        if (!wrap) return;
-        wrap.dataset.ready = '0';
         initXraySniRegionPills(containerId);
     }
 
@@ -1727,12 +1803,12 @@
         }
     }
 
-    async function probeHostOnce(host, timeoutMs = 3200) {
+    async function probeHostOnce(host, timeoutMs = 1800) {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), timeoutMs);
         const t0 = performance.now();
         try {
-            await fetch(`https://${host}/?_bf=${Math.random().toString(36).slice(2)}`, {
+            await fetch(`https://${host}/?_bf=${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, {
                 mode: 'no-cors',
                 cache: 'no-store',
                 signal: ctrl.signal,
@@ -1745,6 +1821,26 @@
         }
     }
 
+    async function probeSniFast(host, rounds) {
+        const samples = [];
+        let fails = 0;
+        for (let r = 0; r < rounds; r++) {
+            const ms = await probeHostOnce(host, 1800);
+            if (ms !== null) {
+                samples.push(ms);
+                fails = 0;
+            } else {
+                fails++;
+                if (samples.length === 0 && fails >= 2) break;
+            }
+        }
+        if (!samples.length) return { ok: false, median: 99999, jitter: 0, hits: 0, rounds, passRate: 0 };
+        samples.sort((a, b) => a - b);
+        const med = samples[Math.floor(samples.length / 2)];
+        const jitter = samples.length > 1 ? (samples[samples.length - 1] - samples[0]) : 0;
+        return { ok: true, median: med, jitter, hits: samples.length, rounds, passRate: samples.length / rounds };
+    }
+
     async function runXrayLocalSniScan() {
         if (xraySniRunning) return;
         xraySniRunning = true;
@@ -1753,70 +1849,73 @@
         const progBar = document.getElementById('xray-sni-prog-bar');
         const statusEl = document.getElementById('xray-sni-status');
         const resEl = document.getElementById('xray-sni-results');
-        const rounds = parseInt(document.getElementById('xray-sni-rounds')?.value || '5', 10);
-        const customRaw = (document.getElementById('xray-sni-custom')?.value || '').trim();
+        const rounds = parseInt(document.getElementById('xray-sni-rounds')?.value || '3', 10);
+        const pool = getXraySelectedSniPool();
 
-        let pool = xraySniRegion === 'All'
-            ? [...XRAY_SNI_CATALOG]
-            : XRAY_SNI_CATALOG.filter(x => x.region === xraySniRegion);
-        if (customRaw) {
-            customRaw.split(/[,\s]+/).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]).filter(Boolean).forEach(h => {
-                if (!pool.some(p => p.host === h)) pool.push({ host: h, name: h, region: 'Custom', pq: false });
-            });
-        }
-
-        if (btn) btn.disabled = true;
+        if (btn) { btn.disabled = true; btn.textContent = 'Scanning…'; }
         progWrap?.classList.remove('hidden');
         if (progBar) progBar.style.width = '2%';
-        if (statusEl) statusEl.textContent = `Testing ${pool.length} SNIs (${rounds} rounds) from your local device internet…`;
+        if (resEl) resEl.innerHTML = `<div class="px-4 py-6 text-center text-xs" style="color: var(--bf-text-muted);">Testing ${pool.length} SNIs (${rounds} rounds) in parallel…</div>`;
+        if (statusEl) statusEl.textContent = `Testing 0 / ${pool.length} SNIs (0%)…`;
 
         const results = [];
+        let cursor = 0;
         let done = 0;
-        const batchSize = 6;
-        for (let i = 0; i < pool.length; i += batchSize) {
-            const chunk = pool.slice(i, i + batchSize);
-            await Promise.all(chunk.map(async item => {
-                const samples = [];
-                for (let r = 0; r < rounds; r++) {
-                    const ms = await probeHostOnce(item.host);
-                    if (ms !== null) samples.push(ms);
-                }
+        const CONCURRENCY = Math.min(10, Math.max(1, pool.length));
+
+        async function worker() {
+            while (cursor < pool.length) {
+                const item = pool[cursor++];
+                const stats = await probeSniFast(item.host, rounds);
+                results.push({ ...item, ...stats });
                 done++;
-                if (progBar) progBar.style.width = `${Math.round((done / pool.length) * 100)}%`;
-                if (samples.length) {
-                    samples.sort((a, b) => a - b);
-                    const med = samples[Math.floor(samples.length / 2)];
-                    const jitter = samples.length > 1 ? (samples[samples.length - 1] - samples[0]) : 0;
-                    results.push({ ...item, ok: true, median: med, jitter, hits: samples.length, rounds });
-                } else {
-                    results.push({ ...item, ok: false, median: 99999, jitter: 0, hits: 0, rounds });
-                }
-            }));
-            results.sort((a, b) => (b.ok - a.ok) || (b.hits - a.hits) || (a.median - b.median));
-            if (resEl) {
-                resEl.innerHTML = results.map((r, idx) => {
-                    const badge = r.ok
-                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${r.median < 250 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${r.median} ms</span>`
-                        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300">Blocked</span>';
-                    const pq = r.pq ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300">PQ</span>' : '';
-                    return `<div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                        <div class="min-w-0 flex items-center gap-2">
-                            <span class="font-mono text-[11px] w-5" style="color: var(--bf-text-muted);">${idx + 1}.</span>
-                            <span class="font-bold truncate" style="color: var(--bf-text);">${escAttr(r.name)}</span>
-                            <span class="font-mono text-[11px] truncate hidden sm:inline" style="color: var(--bf-text-muted);">${escAttr(r.host)}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            ${pq}${badge}
-                            ${r.ok ? `<button type="button" onclick="applyScannedSni('${escAttr(r.host)}')" class="bf-btn-primary !h-[26px] !px-2.5 !text-[11px]">Use</button>` : ''}
-                        </div>
-                    </div>`;
-                }).join('');
+                const pct = Math.round((done / pool.length) * 100);
+                if (progBar) progBar.style.width = `${pct}%`;
+                if (statusEl) statusEl.textContent = `Testing ${done} / ${pool.length} SNIs (${pct}%)…`;
             }
         }
+
+        await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+        results.sort((a, b) => {
+            if (a.ok !== b.ok) return a.ok ? -1 : 1;
+            const aSt = a.passRate >= 0.8 ? 0 : 1;
+            const bSt = b.passRate >= 0.8 ? 0 : 1;
+            if (aSt !== bSt) return aSt - bSt;
+            if (a.passRate !== b.passRate) return b.passRate - a.passRate;
+            if (a.pq !== b.pq) return a.pq ? -1 : 1;
+            if (a.median !== b.median) return a.median - b.median;
+            return a.jitter - b.jitter;
+        });
+
+        if (resEl) {
+            resEl.innerHTML = results.map((r, idx) => {
+                const latBadge = r.ok
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${r.passRate >= 0.8 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${r.median}ms · ${r.hits}/${r.rounds} · ±${r.jitter}</span>`
+                    : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300">Blocked</span>';
+                const pq = r.pq
+                    ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300">PQ</span>'
+                    : '';
+                return `<div class="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0 flex items-center gap-2">
+                        <span class="font-mono text-[11px] w-5 shrink-0" style="color: var(--bf-text-muted);">${idx + 1}.</span>
+                        <div class="min-w-0">
+                            <div class="font-bold truncate" style="color: var(--bf-text);">${escAttr(r.name)} <span class="font-normal text-[10px]" style="color: var(--bf-text-muted);">· ${escAttr(r.region)}</span></div>
+                            <div class="font-mono text-[11px] truncate" style="color: var(--bf-text-muted);">${escAttr(r.host)}:443</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 pl-7 sm:pl-0">
+                        <div class="flex items-center gap-1.5">${pq}${latBadge}</div>
+                        ${r.ok ? `<button type="button" onclick="applyScannedSni('${escAttr(r.host)}')" class="bf-btn-primary !h-[28px] !px-3 !text-[11px] shrink-0">Use</button>` : ''}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
         const okCnt = results.filter(r => r.ok).length;
-        if (statusEl) statusEl.textContent = `Done — ${okCnt}/${pool.length} reachable from your local ISP. Click "Use" on a fast green SNI.`;
-        if (btn) btn.disabled = false;
+        if (statusEl) statusEl.textContent = `Done — ${okCnt} / ${pool.length} SNIs reachable on your local ISP. Tap "Use" on a fast green SNI.`;
         xraySniRunning = false;
+        if (btn) { btn.disabled = false; btn.textContent = `Scan ${pool.length} SNI${pool.length === 1 ? '' : 's'}`; }
     }
 </script>
 {% endblock %}

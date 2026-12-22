@@ -357,12 +357,17 @@ class ProtocolAdapter:
                     db_mod.update_peer_limits(sys_name, exp_days=0, data_limit_gb=0, db_path=db_path)
                     if paused:
                         db_mod.set_peer_status(sys_name, "paused", db_path=db_path)
-                    svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                    ok_cfg, cfg_err = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                    if not ok_cfg:
+                        return False, "", f"Xray config error: {cfg_err}"
                     return True, sys_name, ""
                 peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
                 if paused:
                     db_mod.set_peer_status(peer["system_name"], "paused", db_path=db_path)
-                svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                ok_cfg, cfg_err = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                if not ok_cfg:
+                    db_mod.delete_peer(peer["system_name"], db_path=db_path)
+                    return False, "", f"Xray config error: {cfg_err}"
                 return True, peer["system_name"], ""
 
             # WireGuard or AmneziaWG

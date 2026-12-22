@@ -132,7 +132,7 @@ def test_xray_db_inbounds_config_and_vless_uris(tmp_path: Path):
     assert f"encryption={enc1}" in uri1
 
     uri2 = build_vless_uri(inb2, u1, st, server_name="Paris")
-    assert "type=xhttp" in uri2 and "mode=packet-up" in uri2 and "path=/v2api" in uri2
+    assert "type=xhttp" in uri2 and "mode=packet-up" in uri2 and "path=%2Fv2api" in uri2
 
     sub = build_subscription_payload(st, list_inbounds(db), u1, server_name="Paris")
     decoded = base64.b64decode(sub["base64"]).decode("utf-8").splitlines()

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.14 (2026.12.22)
+
+- FIX - Xray Client Connectivity & Config Sync:
+Passed XRAY_LOCATION_ASSET during config validation, replaced external geoip:private dependency with built-in private IP CIDRs, only applied SO_MARK when WARP is active, percent-encoded VLESS URIs (spx/path), surfaced apply errors, and auto-synced Xray on update.
+
+- FIX - Xray Advanced Accordions & Single-Row Settings Tabs:
+Fixed "Advanced Options" (Install) and "Keys, Post-Quantum & Advanced" (Add/Edit Inbound) accordions, aligned all 3 Xray Settings tabs onto 1 clean row, and styled Scan SNIs / Verify / Pause / Edit buttons cleanly.
+
+- UPDATE - Faster 57-SNI Local-ISP Scanner & Mobile Layout:
+Upgraded to a 10-worker continuous queue with 2-fail early abort (4-5x faster), added region counts (e.g. All (57), Asia (4)) + selected SNI counter, and polished phone layout.
+
 ## v1.13 (2026.12.22)
 
 - ADD - Native Xray Engine (VLESS + REALITY):

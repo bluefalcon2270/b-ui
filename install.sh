@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.13
+# Version: v1.14
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.13"
+readonly FALLBACK_VERSION="v1.14"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -346,6 +346,18 @@ EOF_OVPN_V
     fi
 }
 
+sync_xray_config_on_upgrade() {
+    local xray_dir="${INSTALL_DIR}/engines/xray"
+    local xray_conf="/etc/xray/config.json"
+    [[ -f "${xray_dir}/data/xray.db" && -x /usr/local/bin/xray ]] || return 0
+    (cd "${xray_dir}" && python3 -m core.db render-config "${xray_conf}" >/dev/null 2>&1) || true
+    if XRAY_LOCATION_ASSET=/usr/local/share/xray /usr/local/bin/xray run -test -c "${xray_conf}" >/dev/null 2>&1; then
+        if command -v systemctl >/dev/null 2>&1 && systemctl is-enabled --quiet b-ui-xray 2>/dev/null; then
+            systemctl restart b-ui-xray >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
 main() {
     local local_ver latest_ver
     local_ver="$(get_local_version)"
@@ -388,6 +400,7 @@ main() {
     sync_repo
     migrate_legacy_suite
     migrate_openvpn_userpass_auth
+    sync_xray_config_on_upgrade
     setup_venv
     configure_port
     configure_systemd

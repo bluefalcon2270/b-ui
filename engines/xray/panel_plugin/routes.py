@@ -63,12 +63,14 @@ def create_blueprint(app: Any) -> Blueprint:
     @login_required
     def api_inbounds():
         if request.method == "GET":
+            active_users = [u for u in db_mod.list_peers(db_path) if u.get("status") == "active"]
             return jsonify(
                 {
                     "ok": True,
                     "settings": db_mod.get_settings(db_path),
                     "inbounds": db_mod.list_inbounds(db_path),
                     "running": svc_mod.is_service_running(),
+                    "active_users": len(active_users),
                 }
             )
         payload = request.get_json(silent=True) or {}
