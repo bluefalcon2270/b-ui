@@ -46,7 +46,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.12",
+    "suite_version": "v1.13",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -140,6 +140,22 @@ FALLBACK_CATALOG: dict = {
             "description": "Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls in restricted networks. Includes AWG 3.1/2.0/1.5 modes, editable stealth parameters, and optional QUIC/STUN decoys.",
             "specs": {"speed": 8, "latency": 9, "resistance": 8},
             "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/engines/amneziawg/install.sh",
+        },
+        {
+            "id": "xray",
+            "name": "BlueFalcon Xray Server",
+            "short_name": "Xray",
+            "developer": "BlueFalcon",
+            "developer_url": "https://github.com/bluefalcon2270",
+            "repo": "b-ui",
+            "install_dir": "/opt/b-ui/engines/xray",
+            "shortcut": "bf-xray",
+            "icon": "globe",
+            "order": 50,
+            "category": "vpn",
+            "description": "Next-gen VLESS + REALITY stealth engine mimicking real HTTPS traffic with no domain needed. Supports XTLS-Vision, XHTTP, Post-Quantum ML-DSA-65/ML-KEM-768, multi-inbounds, 57-SNI local-ISP scanner, and live subscriptions.",
+            "specs": {"speed": 9, "latency": 9, "resistance": 10},
+            "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/engines/xray/install.sh",
         },
     ],
 }

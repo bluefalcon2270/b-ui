@@ -30,7 +30,7 @@ MONITORED_SERVICES = (
     ("openvpn", "OpenVPN", "openvpn-server@server"),
     ("wireguard", "WireGuard", "wg-quick@wg0"),
     ("amneziawg", "AmneziaWG", "bluefalcon-amneziawg"),
-    ("xray", "Xray / 3X-UI", "x-ui"),
+    ("xray", "Xray", "b-ui-xray"),
 )
 
 

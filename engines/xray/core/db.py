@@ -1,0 +1,754 @@
+"""Isolated SQLite database for BlueFalcon Xray (VLESS + REALITY) Engine."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from .sni_catalog import DEFAULT_TARGET, sanitize_target, sni_short_name
+
+MODULE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_DB_PATH = Path(
+    os.environ.get("BF_XRAY_DB_PATH", str(MODULE_DIR / "data" / "xray.db"))
+)
+VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+VALID_UTLS = ("chrome", "randomized", "firefox", "safari", "ios", "android", "edge", "random")
+VALID_TRANSPORTS = ("raw", "xhttp")
+VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
+VALID_SECURITIES = ("reality", "tls")
+VALID_VLESS_ENC = ("none", "x25519", "mlkem768")
+
+
+def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
+    conn = get_connection(db_path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                is_installed INTEGER NOT NULL DEFAULT 0,
+                public_ip TEXT NOT NULL DEFAULT '',
+                share_address TEXT NOT NULL DEFAULT '',
+                sub_title TEXT NOT NULL DEFAULT '',
+                block_private INTEGER NOT NULL DEFAULT 1,
+                block_bittorrent INTEGER NOT NULL DEFAULT 1,
+                block_ads INTEGER NOT NULL DEFAULT 0,
+                warp_outbound INTEGER NOT NULL DEFAULT 0,
+                stats_port INTEGER NOT NULL DEFAULT 10085
+            );
+            INSERT OR IGNORE INTO settings (id) VALUES (1);
+
+            CREATE TABLE IF NOT EXISTS inbounds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                remark TEXT NOT NULL DEFAULT 'Reality',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                port INTEGER NOT NULL UNIQUE,
+                transport TEXT NOT NULL DEFAULT 'raw',
+                xhttp_mode TEXT NOT NULL DEFAULT 'auto',
+                xhttp_path TEXT NOT NULL DEFAULT '/api',
+                security TEXT NOT NULL DEFAULT 'reality',
+                flow TEXT NOT NULL DEFAULT 'xtls-rprx-vision',
+                dest TEXT NOT NULL DEFAULT 'www.microsoft.com:443',
+                snis TEXT NOT NULL DEFAULT 'www.microsoft.com',
+                utls TEXT NOT NULL DEFAULT 'chrome',
+                public_key TEXT NOT NULL DEFAULT '',
+                private_key TEXT NOT NULL DEFAULT '',
+                short_id TEXT NOT NULL DEFAULT '',
+                spider_x TEXT NOT NULL DEFAULT '/',
+                mldsa65_enabled INTEGER NOT NULL DEFAULT 0,
+                mldsa65_seed TEXT NOT NULL DEFAULT '',
+                mldsa65_verify TEXT NOT NULL DEFAULT '',
+                vless_enc_mode TEXT NOT NULL DEFAULT 'none',
+                vless_decryption TEXT NOT NULL DEFAULT 'none',
+                vless_encryption TEXT NOT NULL DEFAULT 'none',
+                tls_cert_path TEXT NOT NULL DEFAULT '',
+                tls_key_path TEXT NOT NULL DEFAULT '',
+                sniffing INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 1,
+                exclude_sub INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                system_name TEXT UNIQUE NOT NULL,
+                display_name TEXT NOT NULL,
+                uuid TEXT UNIQUE NOT NULL,
+                sub_token TEXT UNIQUE NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                pause_reason TEXT NOT NULL DEFAULT '',
+                rx INTEGER NOT NULL DEFAULT 0,
+                tx INTEGER NOT NULL DEFAULT 0,
+                live_rx INTEGER NOT NULL DEFAULT 0,
+                live_tx INTEGER NOT NULL DEFAULT 0,
+                data_limit_bytes INTEGER NOT NULL DEFAULT 0,
+                exp_ts INTEGER NOT NULL DEFAULT 0,
+                total_days INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def sanitize_peer_name(raw: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "_", (raw or "").strip()).lstrip("._-")[:32]
+    if not cleaned or not VALID_NAME_RE.match(cleaned):
+        raise ValueError("User name must start with a letter or digit (1-32 safe characters).")
+    return cleaned
+
+
+def next_default_username(db_path: Path = DEFAULT_DB_PATH) -> str:
+    init_db(db_path)
+    existing = {u["system_name"].lower() for u in list_peers(db_path)}
+    idx = 1
+    while f"user{idx:02d}" in existing or f"user{idx}" in existing:
+        idx += 1
+    return f"user{idx:02d}"
+
+
+def get_settings(db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.close()
+
+
+def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str, Any]:
+    init_db(db_path)
+    allowed = {
+        "is_installed",
+        "public_ip",
+        "share_address",
+        "sub_title",
+        "block_private",
+        "block_bittorrent",
+        "block_ads",
+        "warp_outbound",
+        "stats_port",
+    }
+    updates = {k: v for k, v in kwargs.items() if k in allowed}
+    if not updates:
+        return get_settings(db_path)
+    cols = ", ".join(f"{k} = ?" for k in updates)
+    conn = get_connection(db_path)
+    try:
+        conn.execute(f"UPDATE settings SET {cols} WHERE id = 1", list(updates.values()))
+        conn.commit()
+    finally:
+        conn.close()
+    return get_settings(db_path)
+
+
+# ---------- Inbounds ----------
+
+
+def _normalize_snis(raw: str | list[str] | None, dest: str) -> str:
+    dest_host = dest.split(":")[0].strip().lower()
+    items: list[str] = []
+    if isinstance(raw, list):
+        parts = [str(x).strip().lower() for x in raw]
+    else:
+        parts = [p.strip().lower() for p in re.split(r"[,\s]+", str(raw or ""))]
+    for p in parts:
+        p = re.sub(r"^https?://", "", p).split("/")[0].split(":")[0].strip()
+        if p and "." in p and p not in items:
+            items.append(p)
+    if not items and dest_host:
+        items.append(dest_host)
+    return ",".join(items)
+
+
+def list_inbounds(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT * FROM inbounds ORDER BY sort_order ASC, id ASC"
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["sni_list"] = [s for s in str(d.get("snis") or "").split(",") if s]
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def get_inbound(inbound_id: int, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM inbounds WHERE id = ?", (inbound_id,)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["sni_list"] = [s for s in str(d.get("snis") or "").split(",") if s]
+        return d
+    finally:
+        conn.close()
+
+
+def create_inbound(
+    data: dict[str, Any],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    init_db(db_path)
+    try:
+        port = int(data.get("port") or 0)
+        if not (1 <= port <= 65535):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("Port must be between 1 and 65535.")
+
+    transport = str(data.get("transport") or "raw").strip().lower()
+    if transport not in VALID_TRANSPORTS:
+        transport = "raw"
+
+    xhttp_mode = str(data.get("xhttp_mode") or "auto").strip().lower()
+    if xhttp_mode not in VALID_XHTTP_MODES:
+        xhttp_mode = "auto"
+
+    xhttp_path = str(data.get("xhttp_path") or f"/{secrets.token_hex(4)}").strip()
+    if not xhttp_path.startswith("/"):
+        xhttp_path = "/" + xhttp_path
+
+    security = str(data.get("security") or "reality").strip().lower()
+    if security not in VALID_SECURITIES:
+        security = "reality"
+
+    dest = sanitize_target(str(data.get("dest") or DEFAULT_TARGET))
+    snis = _normalize_snis(data.get("snis"), dest)
+    utls = str(data.get("utls") or "chrome").strip().lower()
+    if utls not in VALID_UTLS:
+        utls = "chrome"
+
+    # Vision applies only to RAW transport
+    raw_flow = data.get("flow")
+    if transport == "raw":
+        flow = "" if (raw_flow is not None and str(raw_flow).strip() == "") else "xtls-rprx-vision"
+    else:
+        flow = ""
+
+    remark = str(data.get("remark") or "").strip()
+    if not remark:
+        tag = "XHTTP" if transport == "xhttp" else "Reality"
+        remark = f"{sni_short_name(dest)} · {tag}"
+
+    short_id = re.sub(r"[^0-9a-fA-F]", "", str(data.get("short_id") or "")).lower()[:16]
+    if not short_id:
+        short_id = secrets.token_hex(4)
+
+    spider_x = str(data.get("spider_x") or f"/{secrets.token_hex(6)}").strip()
+    if not spider_x.startswith("/"):
+        spider_x = "/" + spider_x
+
+    mldsa65_enabled = 1 if str(data.get("mldsa65_enabled") or "0").lower() in {"1", "true", "yes", "on"} else 0
+    mldsa65_seed = str(data.get("mldsa65_seed") or "").strip()
+    mldsa65_verify = str(data.get("mldsa65_verify") or "").strip()
+
+    vless_enc_mode = str(data.get("vless_enc_mode") or "none").strip().lower()
+    if vless_enc_mode not in VALID_VLESS_ENC:
+        vless_enc_mode = "none"
+    vless_decryption = str(data.get("vless_decryption") or "none").strip() or "none"
+    vless_encryption = str(data.get("vless_encryption") or "none").strip() or "none"
+    if vless_enc_mode == "none":
+        vless_decryption = "none"
+        vless_encryption = "none"
+
+    sniffing = 0 if str(data.get("sniffing", "1")).lower() in {"0", "false", "no", "off"} else 1
+    enabled = 0 if str(data.get("enabled", "1")).lower() in {"0", "false", "no", "off"} else 1
+    exclude_sub = 1 if str(data.get("exclude_sub") or "0").lower() in {"1", "true", "yes", "on"} else 0
+
+    conn = get_connection(db_path)
+    try:
+        max_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM inbounds").fetchone()[0]
+        try:
+            sort_order = int(data.get("sort_order") or (max_order + 1))
+        except (TypeError, ValueError):
+            sort_order = max_order + 1
+
+        cur = conn.execute(
+            """
+            INSERT INTO inbounds (
+                remark, enabled, port, transport, xhttp_mode, xhttp_path,
+                security, flow, dest, snis, utls,
+                public_key, private_key, short_id, spider_x,
+                mldsa65_enabled, mldsa65_seed, mldsa65_verify,
+                vless_enc_mode, vless_decryption, vless_encryption,
+                tls_cert_path, tls_key_path,
+                sniffing, sort_order, exclude_sub, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                remark,
+                enabled,
+                port,
+                transport,
+                xhttp_mode,
+                xhttp_path,
+                security,
+                flow,
+                dest,
+                snis,
+                utls,
+                str(data.get("public_key") or "").strip(),
+                str(data.get("private_key") or "").strip(),
+                short_id,
+                spider_x,
+                mldsa65_enabled,
+                mldsa65_seed,
+                mldsa65_verify,
+                vless_enc_mode,
+                vless_decryption,
+                vless_encryption,
+                str(data.get("tls_cert_path") or "").strip(),
+                str(data.get("tls_key_path") or "").strip(),
+                sniffing,
+                sort_order,
+                exclude_sub,
+                int(time.time()),
+            ),
+        )
+        conn.commit()
+        new_id = int(cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(f"Port {port} is already used by another Xray inbound.") from exc
+    finally:
+        conn.close()
+
+    res = get_inbound(new_id, db_path)
+    assert res is not None
+    return res
+
+
+def update_inbound(
+    inbound_id: int,
+    data: dict[str, Any],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    existing = get_inbound(inbound_id, db_path)
+    if not existing:
+        raise KeyError("Inbound not found.")
+
+    merged = dict(existing)
+    for k, v in data.items():
+        if v is not None:
+            merged[k] = v
+
+    try:
+        port = int(merged.get("port") or existing["port"])
+        if not (1 <= port <= 65535):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("Port must be between 1 and 65535.")
+
+    transport = str(merged.get("transport") or "raw").strip().lower()
+    if transport not in VALID_TRANSPORTS:
+        transport = "raw"
+
+    xhttp_mode = str(merged.get("xhttp_mode") or "auto").strip().lower()
+    if xhttp_mode not in VALID_XHTTP_MODES:
+        xhttp_mode = "auto"
+
+    xhttp_path = str(merged.get("xhttp_path") or "/api").strip()
+    if not xhttp_path.startswith("/"):
+        xhttp_path = "/" + xhttp_path
+
+    security = str(merged.get("security") or "reality").strip().lower()
+    if security not in VALID_SECURITIES:
+        security = "reality"
+
+    dest = sanitize_target(str(merged.get("dest") or DEFAULT_TARGET))
+    snis = _normalize_snis(merged.get("snis"), dest)
+    utls = str(merged.get("utls") or "chrome").strip().lower()
+    if utls not in VALID_UTLS:
+        utls = "chrome"
+
+    if transport == "raw":
+        flow_raw = merged.get("flow")
+        flow = "" if (flow_raw is not None and str(flow_raw).strip() == "") else "xtls-rprx-vision"
+    else:
+        flow = ""
+
+    remark = str(merged.get("remark") or "").strip() or f"{sni_short_name(dest)} · Reality"
+    short_id = re.sub(r"[^0-9a-fA-F]", "", str(merged.get("short_id") or "")).lower()[:16] or secrets.token_hex(4)
+    spider_x = str(merged.get("spider_x") or "/").strip()
+    if not spider_x.startswith("/"):
+        spider_x = "/" + spider_x
+
+    mldsa65_enabled = 1 if str(merged.get("mldsa65_enabled") or "0").lower() in {"1", "true", "yes", "on"} else 0
+    vless_enc_mode = str(merged.get("vless_enc_mode") or "none").strip().lower()
+    if vless_enc_mode not in VALID_VLESS_ENC:
+        vless_enc_mode = "none"
+    vless_decryption = "none" if vless_enc_mode == "none" else (str(merged.get("vless_decryption") or "none").strip() or "none")
+    vless_encryption = "none" if vless_enc_mode == "none" else (str(merged.get("vless_encryption") or "none").strip() or "none")
+
+    sniffing = 0 if str(merged.get("sniffing", "1")).lower() in {"0", "false", "no", "off"} else 1
+    enabled = 0 if str(merged.get("enabled", "1")).lower() in {"0", "false", "no", "off"} else 1
+    exclude_sub = 1 if str(merged.get("exclude_sub") or "0").lower() in {"1", "true", "yes", "on"} else 0
+    try:
+        sort_order = int(merged.get("sort_order") or existing["sort_order"])
+    except (TypeError, ValueError):
+        sort_order = int(existing["sort_order"])
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE inbounds SET
+                remark=?, enabled=?, port=?, transport=?, xhttp_mode=?, xhttp_path=?,
+                security=?, flow=?, dest=?, snis=?, utls=?,
+                public_key=?, private_key=?, short_id=?, spider_x=?,
+                mldsa65_enabled=?, mldsa65_seed=?, mldsa65_verify=?,
+                vless_enc_mode=?, vless_decryption=?, vless_encryption=?,
+                tls_cert_path=?, tls_key_path=?,
+                sniffing=?, sort_order=?, exclude_sub=?
+            WHERE id=?
+            """,
+            (
+                remark,
+                enabled,
+                port,
+                transport,
+                xhttp_mode,
+                xhttp_path,
+                security,
+                flow,
+                dest,
+                snis,
+                utls,
+                str(merged.get("public_key") or "").strip(),
+                str(merged.get("private_key") or "").strip(),
+                short_id,
+                spider_x,
+                mldsa65_enabled,
+                str(merged.get("mldsa65_seed") or "").strip(),
+                str(merged.get("mldsa65_verify") or "").strip(),
+                vless_enc_mode,
+                vless_decryption,
+                vless_encryption,
+                str(merged.get("tls_cert_path") or "").strip(),
+                str(merged.get("tls_key_path") or "").strip(),
+                sniffing,
+                sort_order,
+                exclude_sub,
+                inbound_id,
+            ),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(f"Port {port} is already used by another Xray inbound.") from exc
+    finally:
+        conn.close()
+
+    res = get_inbound(inbound_id, db_path)
+    assert res is not None
+    return res
+
+
+def delete_inbound(inbound_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute("DELETE FROM inbounds WHERE id = ?", (inbound_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------- Users (Peers) ----------
+
+
+def list_peers(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute("SELECT * FROM users ORDER BY id ASC").fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_peer(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM users WHERE LOWER(system_name) = ?",
+            ((system_name or "").strip().lower(),),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_peer_by_sub_token(sub_token: str, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
+    init_db(db_path)
+    tok = (sub_token or "").strip()
+    if not tok:
+        return None
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM users WHERE sub_token = ?", (tok,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def add_peer(
+    display_name: str,
+    exp_days: int = 0,
+    data_limit_gb: float | int = 0,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    init_db(db_path)
+    sys_name = sanitize_peer_name(display_name)
+    now = int(time.time())
+    days = max(0, int(exp_days or 0))
+    exp_ts = (now + days * 86400) if days > 0 else 0
+    limit_bytes = int(round(max(0.0, float(data_limit_gb or 0)) * 1024 * 1024 * 1024))
+    u_uuid = str(uuid.uuid4())
+    sub_tok = secrets.token_urlsafe(16)
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                system_name, display_name, uuid, sub_token, status, pause_reason,
+                rx, tx, live_rx, live_tx, data_limit_bytes, exp_ts, total_days, created_at
+            ) VALUES (?, ?, ?, ?, 'active', '', 0, 0, 0, 0, ?, ?, ?, ?)
+            """,
+            (sys_name, display_name.strip() or sys_name, u_uuid, sub_tok, limit_bytes, exp_ts, days, now),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(f"User '{sys_name}' already exists in Xray.") from exc
+    finally:
+        conn.close()
+
+    res = get_peer(sys_name, db_path)
+    assert res is not None
+    return res
+
+
+def set_peer_status(
+    system_name: str,
+    status: str,
+    pause_reason: str = "",
+    db_path: Path = DEFAULT_DB_PATH,
+) -> str:
+    init_db(db_path)
+    clean = "paused" if status == "paused" else "active"
+    reason = pause_reason if clean == "paused" else ""
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            "UPDATE users SET status = ?, pause_reason = ? WHERE LOWER(system_name) = ?",
+            (clean, reason, system_name.lower()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return clean
+
+
+def update_peer_limits(
+    system_name: str,
+    data_limit_gb: float | int | None = None,
+    exp_days: int | None = None,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    init_db(db_path)
+    peer = get_peer(system_name, db_path)
+    if not peer:
+        raise KeyError(f"User '{system_name}' not found.")
+    new_limit = int(peer["data_limit_bytes"])
+    new_exp = int(peer["exp_ts"])
+    new_days = int(peer["total_days"])
+    if data_limit_gb is not None:
+        new_limit = int(round(max(0.0, float(data_limit_gb)) * 1024 * 1024 * 1024))
+    if exp_days is not None:
+        d = max(0, int(exp_days))
+        new_days = d
+        new_exp = (int(time.time()) + d * 86400) if d > 0 else 0
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            "UPDATE users SET data_limit_bytes = ?, exp_ts = ?, total_days = ? WHERE id = ?",
+            (new_limit, new_exp, new_days, peer["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    res = get_peer(system_name, db_path)
+    assert res is not None
+    return res
+
+
+def add_peer_traffic_deltas(
+    deltas: dict[str, tuple[int, int]],
+    db_path: Path = DEFAULT_DB_PATH,
+) -> None:
+    """Add (uplink_bytes, downlink_bytes) deltas to Xray users."""
+    if not deltas:
+        return
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        for sys_name, (up_b, down_b) in deltas.items():
+            if up_b <= 0 and down_b <= 0:
+                continue
+            conn.execute(
+                "UPDATE users SET rx = rx + ?, tx = tx + ? WHERE LOWER(system_name) = ?",
+                (max(0, int(up_b)), max(0, int(down_b)), sys_name.lower()),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def reset_peer_traffic(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute(
+            "UPDATE users SET rx = 0, tx = 0, live_rx = 0, live_tx = 0, pause_reason = '' WHERE LOWER(system_name) = ?",
+            (system_name.lower(),),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def delete_peer(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute("DELETE FROM users WHERE LOWER(system_name) = ?", (system_name.lower(),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def reset_db(db_path: Path = DEFAULT_DB_PATH) -> None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        conn.execute("DELETE FROM users")
+        conn.execute("DELETE FROM inbounds")
+        conn.execute("UPDATE settings SET is_installed = 0 WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _cli_main(argv: list[str]) -> int:
+    init_db()
+    if len(argv) < 2:
+        print("Usage: python3 -m core.db <get|set-install|ensure-default|render-config|reset>")
+        return 1
+    cmd = argv[1]
+    if cmd == "get":
+        st = get_settings()
+        key = argv[2] if len(argv) > 2 else ""
+        if key:
+            print(st.get(key, ""))
+        else:
+            for k, v in st.items():
+                print(f"{k}={v}")
+        return 0
+    if cmd == "set-install":
+        pub_ip = argv[2] if len(argv) > 2 else ""
+        installed = int(argv[3]) if len(argv) > 3 else 1
+        extra = {}
+        if len(argv) > 4 and argv[4] != "":
+            extra["block_private"] = 1 if argv[4] in {"1", "true", "on"} else 0
+        if len(argv) > 5 and argv[5] != "":
+            extra["block_bittorrent"] = 1 if argv[5] in {"1", "true", "on"} else 0
+        if len(argv) > 6 and argv[6] != "":
+            extra["block_ads"] = 1 if argv[6] in {"1", "true", "on"} else 0
+        if len(argv) > 7 and argv[7] != "":
+            extra["warp_outbound"] = 1 if argv[7] in {"1", "true", "on"} else 0
+        update_settings(public_ip=pub_ip, is_installed=installed, **extra)
+        return 0
+    if cmd == "ensure-default":
+        from .service import generate_mldsa65, generate_vless_encryption, generate_x25519
+
+        inbs = list_inbounds()
+        if not inbs:
+            port_s = argv[2] if len(argv) > 2 and argv[2] else "443"
+            port = int(port_s) if port_s.isdigit() else 443
+            transport = argv[3] if len(argv) > 3 and argv[3] else "raw"
+            dest = argv[4] if len(argv) > 4 and argv[4] else DEFAULT_TARGET
+            utls = argv[5] if len(argv) > 5 and argv[5] else "chrome"
+            mldsa_on = (argv[6] == "1") if len(argv) > 6 else False
+            venc_mode = argv[7] if len(argv) > 7 and argv[7] else "none"
+            xhttp_mode = argv[8] if len(argv) > 8 and argv[8] else "auto"
+            xhttp_path = argv[9] if len(argv) > 9 and argv[9] else f"/{secrets.token_hex(4)}"
+            security = argv[10] if len(argv) > 10 and argv[10] else "reality"
+
+            priv, pub = generate_x25519()
+            seed, verify = generate_mldsa65() if mldsa_on else ("", "")
+            dec, enc = generate_vless_encryption(venc_mode) if venc_mode != "none" else ("none", "none")
+            create_inbound(
+                {
+                    "port": port,
+                    "transport": transport,
+                    "xhttp_mode": xhttp_mode,
+                    "xhttp_path": xhttp_path,
+                    "security": security,
+                    "dest": dest,
+                    "utls": utls,
+                    "public_key": pub,
+                    "private_key": priv,
+                    "mldsa65_enabled": 1 if mldsa_on else 0,
+                    "mldsa65_seed": seed,
+                    "mldsa65_verify": verify,
+                    "vless_enc_mode": venc_mode,
+                    "vless_decryption": dec,
+                    "vless_encryption": enc,
+                }
+            )
+        return 0
+    if cmd == "render-config":
+        from .config_gen import build_xray_config
+
+        out_path = Path(argv[2]) if len(argv) > 2 else Path("/etc/xray/config.json")
+        cfg = build_xray_config(get_settings(), list_inbounds(), [u for u in list_peers() if u["status"] == "active"])
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        return 0
+    if cmd == "reset":
+        reset_db()
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(_cli_main(sys.argv))

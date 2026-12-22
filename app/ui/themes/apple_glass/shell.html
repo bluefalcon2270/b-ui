@@ -42,7 +42,7 @@
 
             <!-- GROUP 3: Standalone Tools (Essentials, WARP, Xray...) + Tools Management -->
             <div class="space-y-1.5 pt-3 flex-1">
-                {% for plugin in loaded_plugins if plugin.id not in ['openvpn', 'wireguard', 'amneziawg'] %}
+                {% for plugin in loaded_plugins if plugin.id not in ['openvpn', 'wireguard', 'amneziawg', 'xray'] %}
                 <a href="{{ plugin.url_prefix }}" title="{{ plugin.name }}" class="bf-glass-nav {% if request.path.startswith(plugin.url_prefix) %}active{% endif %}">
                     <span class="bf-icon-pill">{{ module_icon(plugin.id, plugin.icon) }}</span>
                     <span class="bf-sidebar-label truncate">{{ plugin.name }}</span>

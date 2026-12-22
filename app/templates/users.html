@@ -21,9 +21,11 @@
     .bf-proto-pill.is-openvpn { color: #FB923C; border-color: rgba(251, 146, 60, 0.35); background: rgba(251, 146, 60, 0.12); }
     .bf-proto-pill.is-wireguard { color: #FACC15; border-color: rgba(250, 204, 21, 0.35); background: rgba(250, 204, 21, 0.12); }
     .bf-proto-pill.is-amneziawg { color: #38BDF8; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12); }
+    .bf-proto-pill.is-xray { color: #A78BFA; border-color: rgba(167, 139, 250, 0.38); background: rgba(167, 139, 250, 0.14); }
     html[data-mode="light"] .bf-proto-pill.is-openvpn { color: #C2410C; background: rgba(234, 88, 12, 0.1); border-color: rgba(234, 88, 12, 0.3); }
     html[data-mode="light"] .bf-proto-pill.is-wireguard { color: #A16207; background: rgba(202, 138, 4, 0.1); border-color: rgba(202, 138, 4, 0.3); }
     html[data-mode="light"] .bf-proto-pill.is-amneziawg { color: #0369A1; background: rgba(2, 132, 199, 0.1); border-color: rgba(2, 132, 199, 0.3); }
+    html[data-mode="light"] .bf-proto-pill.is-xray { color: #6D28D9; background: rgba(124, 58, 237, 0.1); border-color: rgba(124, 58, 237, 0.3); }
     .bf-proto-check-card {
         display: flex;
         align-items: center;
@@ -657,20 +659,46 @@
         uniCfgQrMode = mode;
 
         const body = document.getElementById('uni-cfg-body');
+        const isXray = c.protocol === 'xray';
         let segHtml = '';
         if (hasApp && hasDl) {
+            const appLbl = isXray ? 'Subscription QR' : 'App QR';
+            const dlLbl = isXray ? 'Direct Link' : 'Download QR';
             segHtml = `<div class="bf-seg-switch max-w-xs mx-auto">
-                <button type="button" onclick="renderUniCfgTab(${idx}, 'app')" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">App QR</button>
-                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl')" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">Download QR</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'app')" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">${appLbl}</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl')" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">${dlLbl}</button>
             </div>`;
         }
         const activeSvg = (mode === 'app' ? c.app_qr_svg : c.dl_qr_svg) || '';
-        const hint = (mode === 'app')
-            ? `Scan directly inside the ${c.label} app.`
-            : `Scan with your phone camera to download ${c.ext}.`;
+        const hint = isXray
+            ? (mode === 'app' ? 'Scan in Happ / Hiddify / v2rayNG · Auto-refreshes all inbounds.' : 'Direct vless:// link for primary inbound.')
+            : ((mode === 'app') ? `Scan directly inside the ${c.label} app.` : `Scan with your phone camera to download ${c.ext}.`);
         const qrHtml = activeSvg
             ? `<div class="space-y-2 pt-1">${segHtml}<div class="bf-qr-frame">${activeSvg}</div><p class="text-[11px]" style="color: var(--bf-text-muted);">${hint}</p></div>`
             : '';
+
+        if (isXray) {
+            const subUrl = (c.sub_url || '').replace(/'/g, "\\'");
+            const dirUri = (c.direct_uri || '').replace(/'/g, "\\'");
+            const linksHtml = (c.links && c.links.length > 1)
+                ? `<div class="text-left space-y-1.5 pt-2">
+                    <div class="text-[10px] uppercase font-bold" style="color: var(--bf-text-muted);">Individual Inbounds (${c.links.length})</div>
+                    ${c.links.map(lk => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                        <span class="truncate font-medium" style="color: var(--bf-text);">${lk.remark} (:${lk.port})</span>
+                        <button type="button" onclick="copyUniDlLink('${(lk.uri || '').replace(/'/g, "\\'")}')" class="text-[11px] font-bold shrink-0" style="color: var(--bf-accent);">Copy</button>
+                    </div>`).join('')}
+                </div>`
+                : '';
+            body.innerHTML = `
+                ${qrHtml}
+                <div class="grid grid-cols-1 ${c.direct_uri ? 'sm:grid-cols-2' : ''} gap-2.5 pt-2">
+                    <button type="button" onclick="copyUniDlLink('${subUrl}')" class="bf-btn-primary h-[38px]">Copy Subscription Link</button>
+                    ${c.direct_uri ? `<button type="button" onclick="copyUniDlLink('${dirUri}')" class="bf-btn-secondary h-[38px]">Copy Direct Link</button>` : ''}
+                </div>
+                ${linksHtml}
+            `;
+            return;
+        }
 
         body.innerHTML = `
             ${qrHtml}

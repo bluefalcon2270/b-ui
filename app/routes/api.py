@@ -254,6 +254,17 @@ def api_dashboard_tools():
                 entry["meta"] = f"{online or 0} online · {total} user{'s' if total != 1 else ''}"
             else:
                 entry["meta"] = "Running" if active else "Stopped"
+        elif pid == "xray":
+            active = _is_systemd_active("b-ui-xray")
+            total = _count_sqlite_rows(modules_root / "xray" / "data" / "xray.db", "SELECT COUNT(*) FROM users")
+            inb_cnt = _count_sqlite_rows(modules_root / "xray" / "data" / "xray.db", "SELECT COUNT(*) FROM inbounds WHERE enabled = 1")
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["total"] = total
+            if total is not None:
+                entry["meta"] = f"{inb_cnt or 0} inbound{'s' if (inb_cnt or 0) != 1 else ''} · {total} user{'s' if total != 1 else ''}"
+            else:
+                entry["meta"] = "Running" if active else "Stopped"
         items.append(entry)
 
     return jsonify({"ok": True, "tools": items})
@@ -487,7 +498,111 @@ def _validate_store_install_config(
 
         return env_out, None, 200
 
+    if module_id == "xray":
+        port_raw = str(config.get("port") or "443").strip()
+        try:
+            p_int = int(port_raw)
+            if not (1 <= p_int <= 65535):
+                raise ValueError
+        except ValueError:
+            return None, "Xray port must be between 1 and 65535.", 400
+        conflict = check_module_port_conflict(
+            "xray", "tcp", p_int, modules_root=modules_root, panel_port=panel_port
+        )
+        if conflict:
+            return None, conflict, 409
+
+        transport = str(config.get("transport") or "raw").strip().lower()
+        if transport not in {"raw", "xhttp"}:
+            return None, "Xray transport must be raw or xhttp.", 400
+
+        xhttp_mode = str(config.get("xhttp_mode") or "auto").strip().lower()
+        if xhttp_mode not in {"auto", "packet-up", "stream-up", "stream-one"}:
+            xhttp_mode = "auto"
+
+        xhttp_path = str(config.get("xhttp_path") or "/api").strip() or "/api"
+        if not xhttp_path.startswith("/"):
+            xhttp_path = "/" + xhttp_path
+
+        security = str(config.get("security") or "reality").strip().lower()
+        if security not in {"reality", "tls"}:
+            security = "reality"
+
+        dest = str(config.get("dest") or "www.microsoft.com:443").strip()
+        dest_host = dest.split(":")[0].strip()
+        if not DOMAIN_RE.match(dest_host):
+            return None, "Target / SNI must be a valid domain (e.g. www.microsoft.com:443).", 400
+        if ":" not in dest:
+            dest = f"{dest_host}:443"
+
+        utls = str(config.get("utls") or "chrome").strip().lower()
+        if utls not in {"chrome", "randomized", "firefox", "safari", "ios", "android", "edge", "random"}:
+            utls = "chrome"
+
+        mldsa65 = "1" if str(config.get("mldsa65_enabled") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
+        vless_enc = str(config.get("vless_enc_mode") or "none").strip().lower()
+        if vless_enc not in {"none", "x25519", "mlkem768"}:
+            vless_enc = "none"
+
+        block_priv = "0" if str(config.get("block_private", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
+        block_bt = "0" if str(config.get("block_bittorrent", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
+        block_ads = "1" if str(config.get("block_ads") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
+        warp_out = "1" if str(config.get("warp_outbound") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
+
+        return {
+            "BF_NONINTERACTIVE": "1",
+            "BF_XRAY_PORT": str(p_int),
+            "BF_XRAY_TRANSPORT": transport,
+            "BF_XRAY_DEST": dest,
+            "BF_XRAY_UTLS": utls,
+            "BF_XRAY_MLDSA65": mldsa65,
+            "BF_XRAY_VLESS_ENC": vless_enc,
+            "BF_XRAY_XHTTP_MODE": xhttp_mode,
+            "BF_XRAY_XHTTP_PATH": xhttp_path,
+            "BF_XRAY_SECURITY": security,
+            "BF_XRAY_BLOCK_PRIVATE": block_priv,
+            "BF_XRAY_BLOCK_BT": block_bt,
+            "BF_XRAY_BLOCK_ADS": block_ads,
+            "BF_XRAY_WARP": warp_out,
+        }, None, 200
+
     return {}, None, 200
+
+
+@api_bp.route("/tools/xray/sni-catalog")
+@login_required
+def api_tools_xray_sni_catalog():
+    """Return the curated 57-SNI global & regional catalog even before Xray is installed."""
+    try:
+        import importlib.util
+        sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
+        spec = importlib.util.spec_from_file_location("_bf_xray_sni_api", str(sni_path))
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return jsonify({"ok": True, "catalog": mod.SNI_CATALOG})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    return jsonify({"ok": True, "catalog": []})
+
+
+@api_bp.route("/tools/xray/verify-sni", methods=["POST"])
+@login_required
+def api_tools_xray_verify_sni():
+    """Server-side TLS 1.3 + HTTP/2 verification for a candidate Reality SNI target."""
+    payload = request.get_json(silent=True) or {}
+    target = str(payload.get("target") or "").strip()
+    try:
+        import importlib.util
+        sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
+        spec = importlib.util.spec_from_file_location("_bf_xray_sni_ver", str(sni_path))
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return jsonify(mod.verify_sni_target(target))
+    except Exception as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 500
+    return jsonify({"ok": False, "message": "SNI verifier unavailable."}), 500
 
 
 @api_bp.route("/tools/amneziawg/stealth-random", methods=["POST"])
@@ -1813,7 +1928,7 @@ def api_logs():
         "openvpn": ["journalctl", "-u", "openvpn-server@server", "-n", str(lines), "--no-pager"],
         "wireguard": ["journalctl", "-u", "wg-quick@wg0", "-n", str(lines), "--no-pager"],
         "amneziawg": ["journalctl", "-u", "bluefalcon-amneziawg", "-n", str(lines), "--no-pager"],
-        "xray": ["journalctl", "-u", "x-ui", "-n", str(lines), "--no-pager"],
+        "xray": ["journalctl", "-u", "b-ui-xray", "-n", str(lines), "--no-pager"],
         "system": ["journalctl", "-n", str(lines), "--no-pager"],
     }
     if feed not in cmd_map:
@@ -1940,7 +2055,7 @@ def api_diagnostics():
     # Key systemd unit states
     services: dict[str, str] = {}
     if shutil.which("systemctl"):
-        for svc in ("b-ui", "openvpn-server@server", "wg-quick@wg0", "bluefalcon-amneziawg", "wg-quick@wgcf", "x-ui", "fail2ban"):
+        for svc in ("b-ui", "openvpn-server@server", "wg-quick@wg0", "bluefalcon-amneziawg", "b-ui-xray", "wg-quick@wgcf", "fail2ban"):
             res = subprocess.run(
                 ["systemctl", "is-active", svc],
                 capture_output=True,

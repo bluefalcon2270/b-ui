@@ -231,8 +231,8 @@ def test_store_catalog_and_validation(authed_client):
     assert res.status_code == 200
     data = res.get_json()
     ids = [m["id"] for m in data["modules"]]
-    assert ids == ["essentials", "warp", "openvpn", "wireguard", "amneziawg"]
-    assert b"BlueFalcon Xray Server" not in page.data
+    assert ids == ["essentials", "warp", "openvpn", "wireguard", "amneziawg", "xray"]
+    assert b"BlueFalcon Xray Server" in page.data
 
     # Reject invalid action & unknown module
     bad_action = authed_client.post(

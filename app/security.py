@@ -53,6 +53,7 @@ RESERVED_SECRET_PATHS = frozenset(
         "wireguard",
         "amneziawg",
         "xray",
+        "sub",
         "qr-dl",
         "favicon.ico",
         "robots.txt",

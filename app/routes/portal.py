@@ -140,9 +140,41 @@ def portal_home():
 
     prefix = _portal_prefix()
     origin = request.host_url.rstrip("/")
+    settings = get_settings(db_path)
+    server_name = settings.get("server_name", "BlueFalcon")
     cards: list[dict[str, Any]] = []
     for proto in user["protocols"]:
         sname = user["protocol_map"][proto]
+        raw_bytes = int(user["by_protocol"].get(proto, {}).get("total_bytes") or 0)
+        used_gb_val = raw_bytes / (1024 * 1024 * 1024)
+        if proto == "xray":
+            bundle = adapter.get_xray_user_bundle(sname, server_name=server_name)
+            sub_tok = (bundle or {}).get("user", {}).get("sub_token") or ""
+            sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
+            links = (bundle or {}).get("links") or []
+            direct_uri = links[0]["uri"] if links else ""
+            sub_qr = generate_qr_svg(sub_url) if sub_url else None
+            direct_qr = generate_qr_svg(direct_uri) if direct_uri else None
+            cards.append(
+                {
+                    "protocol": "xray",
+                    "label": PROTOCOL_LABELS["xray"],
+                    "short": PROTOCOL_SHORT["xray"],
+                    "conf_exists": bool(sub_url),
+                    "conf_text": sub_url,
+                    "app_qr_svg": sub_qr,
+                    "dl_qr_svg": direct_qr,
+                    "sub_url": sub_url,
+                    "dl_url": direct_uri or sub_url,
+                    "download_href": sub_url,
+                    "ext": "Sub",
+                    "used_fmt": user["by_protocol"].get("xray", {}).get("total_fmt", "0 B"),
+                    "used_gb_fmt": f"{used_gb_val:05.2f} GB",
+                    "online": user["by_protocol"].get("xray", {}).get("online", False),
+                }
+            )
+            continue
+
         conf_file = adapter.get_config_file(proto, sname)
         conf_exists = conf_file is not None
         conf_text = ""
@@ -157,8 +189,6 @@ def portal_home():
         tok = _issue_dl_token(proto, sname, user["display_name"])
         dl_url = f"{origin}/users/qr-dl/{tok}"
         dl_qr = generate_qr_svg(dl_url)
-        raw_bytes = int(user["by_protocol"].get(proto, {}).get("total_bytes") or 0)
-        used_gb_val = raw_bytes / (1024 * 1024 * 1024)
         cards.append(
             {
                 "protocol": proto,

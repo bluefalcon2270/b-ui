@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.12`
+- **Current Version:** `v1.13`
 
 ### Directory Layout
 ```text
@@ -25,13 +25,14 @@
 │   ├── warp/                # Cloudflare WARP dual-stack policy routing
 │   ├── openvpn/             # OpenVPN server engine (unified users + API-only; /openvpn/ redirects to /store)
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
-│   └── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
-├── tests/                   # Unified pytest suite (core + engines — 35 tests)
+│   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
+│   └── xray/                # Native Xray-core VLESS + REALITY engine — RAW Vision, XHTTP, ML-DSA-65, ML-KEM-768, 57-SNI scanner, live /sub/<token> (unified users + API-only; /xray/ redirects to /store)
+├── tests/                   # Unified pytest suite (core + engines — 37 tests)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.12`)
+├── VERSION                  # Single version source of truth (`v1.13`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -98,6 +99,7 @@
 - **WARP:** IP Overview on top (with centered `Routing` & `Plan` chips), Cloudflare WARP toggle + unified single-form `⚙ Settings` modal (`Routing Mode` + `WARP+ Key (Optional)` + Danger Zone) matching Tools Management Install.
 - **OpenVPN (`v1.7`–`v1.12`):** 1 shared client cert (`bui-client`) + per-user embedded `<auth-user-pass>` + `username-as-common-name` (`auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file`, syncing to `/etc/openvpn/server/auth/users.db` and rebuilding `.ovpn` on password edits), `Connection Limit` (`Unlimited` or `Custom` `1–50`, enforced live via `verify.sh` + `max_conn`), plus collapsed-by-default **Advanced Options** (`Cipher`: `AES-256-GCM` / `AES-128-GCM` / `CHACHA20-POLY1305`, `MTU / MSSFix`: `1200–1450`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
 - **AmneziaWG (`v1.8`):** `AWG 3.1` (default) / `AWG 2.0` / `AWG 1.5`, with collapsed-by-default **Advanced Options** directly inside both Install and Settings popups (`I1 Decoy Packet` + full editable Stealth Parameters `Jc`, `Jmin`, `Jmax`, `S1–S4`, `H1–H4`, `HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`, per-field `↻` randomize, and `Randomize All` via `/api/tools/amneziawg/stealth-random`).
+- **Xray (`v1.13`):** Native official `xray-core` engine (`b-ui-xray` systemd service, loopback gRPC Stats API `127.0.0.1:10085`, `xray run -test` pre-reload validation), managed entirely inside **Tools Management** (Install modal + tabbed `⚙ Settings` popup: **Inbounds**, **57-SNI Local-ISP Device Scanner**, and **Routing & Safety** + Danger Zone). Supports **VLESS** over `RAW` (`xtls-rprx-vision`) and `XHTTP` (`auto`/`packet-up`/`stream-up`/`stream-one`), `REALITY` + `TLS`, optional Post-Quantum **ML-DSA-65** and **Native VLESS Encryption (`X25519` / `ML-KEM-768`)**, and public live subscription links (`GET /sub/<token>` for Happ/Hiddify/v2rayNG + `?format=bui` multi-protocol JSON).
 
 ---
 
@@ -110,7 +112,7 @@
   $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
   Get-ChildItem -Recurse -Filter '*.sh' | Where-Object { $_.FullName -notmatch '\\\.venv\\' } | ForEach-Object { & $bash -n $_.FullName }
   ```
-- **Run full unified test suite (35 tests):**
+- **Run full unified test suite (37 tests):**
   ```powershell
   & 'd:\Dev\Github\BlueFalcon\01- B-UI\.venv\Scripts\python.exe' -m pytest -q
   ```

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.13 (2026.12.22)
+
+- ADD - Native Xray Engine (VLESS + REALITY):
+Added a built-in official xray-core engine inside Tools Management supporting RAW (XTLS-Vision), XHTTP, REALITY, TLS, Post-Quantum ML-DSA-65, and Native VLESS Encryption (X25519 / ML-KEM-768) with zero extra sidebar clutter.
+
+- ADD - Multi-Inbound Manager & 57-SNI Local-ISP Scanner:
+Added a tabbed Xray Settings popup to manage multiple VLESS inbounds, scan 57 verified SNIs directly from your local device internet with 1-click apply, and toggle Private-IP, BitTorrent, Ads, and WARP routing.
+
+- ADD - Live Subscriptions & Unified Shared Quota:
+Added public /sub/<token> links with Subscription-Userinfo GB/expiry headers for Happ, Hiddify, v2rayNG, and Streisand (plus ?format=bui JSON for a future BlueFalcon Client App), fully integrated into Users and User Portal (/user).
+
 ## v1.12 (2026.12.22)
 
 - ADD - Smart Username & Password Checks:

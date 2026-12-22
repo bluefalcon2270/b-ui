@@ -132,6 +132,23 @@ def check_module_port_conflict(
             if ovpn_row and int(ovpn_row[2]) == 1 and str(ovpn_row[0]).lower() == "tcp" and int(ovpn_row[1]) == int(port):
                 return f"Port {port}/tcp is already in use by BlueFalcon OpenVPN Server."
         if module_id != "xray":
+            xray_db = modules_root / "xray" / "data" / "xray.db"
+            xray_row = _read_sqlite_single(
+                xray_db,
+                "SELECT port FROM inbounds WHERE enabled = 1 AND port = ?",
+            ) if False else None
+            if xray_db.is_file():
+                try:
+                    import sqlite3 as _sq
+                    _xc = _sq.connect(f"file:{xray_db}?mode=ro", uri=True, timeout=1.5)
+                    try:
+                        _xr = _xc.execute("SELECT port FROM inbounds WHERE enabled = 1 AND port = ?", (int(port),)).fetchone()
+                        if _xr:
+                            return f"Port {port}/tcp is already in use by BlueFalcon Xray Server."
+                    finally:
+                        _xc.close()
+                except Exception:
+                    pass
             xui_conflict = _check_xui_port(int(port), "tcp")
             if xui_conflict:
                 return xui_conflict

@@ -181,13 +181,13 @@
                         <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
                     </div>
 
-                    <!-- Uniform Segmented Tab Bar (2 tabs for WG/AWG, 1 tab for OpenVPN for identical alignment) -->
+                    <!-- Uniform Segmented Tab Bar (2 tabs for WG/AWG/Xray, 1 tab for OpenVPN for identical alignment) -->
                     <div class="bf-seg-switch">
                         {% if has_both %}
-                        <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">App QR</button>
-                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">Download QR</button>
+                        <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">{{ 'Subscription QR' if c.protocol == 'xray' else 'App QR' }}</button>
+                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">{{ 'Direct Link' if c.protocol == 'xray' else 'Download QR' }}</button>
                         {% else %}
-                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" class="bf-seg-btn active" tabindex="-1">Download QR</button>
+                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" class="bf-seg-btn active" tabindex="-1">{{ 'Subscription QR' if c.protocol == 'xray' else 'Download QR' }}</button>
                         {% endif %}
                     </div>
 
@@ -200,17 +200,23 @@
                             </div>
                         </button>
                         <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium truncate" style="color: var(--bf-text-muted);">
-                            {% if default_mode == 'app' %}Scan in {{ c.label }} · Click QR to copy{% else %}Scan to download · Click QR to copy{% endif %}
+                            {% if c.protocol == 'xray' %}
+                                {% if default_mode == 'app' %}Scan in Happ / Hiddify · Click QR to copy{% else %}Direct vless:// · Click QR to copy{% endif %}
+                            {% else %}
+                                {% if default_mode == 'app' %}Scan in {{ c.label }} · Click QR to copy{% else %}Scan to download · Click QR to copy{% endif %}
+                            {% endif %}
                         </p>
                     </div>
                     {% endif %}
                 </div>
 
-                <!-- Single Download Button -->
-                {% if c.conf_exists %}
+                <!-- Single Action Button -->
+                {% if c.protocol == 'xray' and c.sub_url %}
+                <button type="button" onclick="copyPortalSubBtn({{ loop.index0 }}, this)" class="bf-btn-primary w-full h-[42px]">Copy Subscription Link</button>
+                {% elif c.conf_exists %}
                 <a href="{{ c.download_href }}" class="bf-btn-primary w-full h-[42px]">Download {{ c.ext }}</a>
                 {% else %}
-                <div class="text-xs text-center py-2.5 rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Config file not generated yet.</div>
+                <div class="text-xs text-center py-2.5 rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Config not generated yet.</div>
                 {% endif %}
             </section>
             {% endfor %}
@@ -240,9 +246,25 @@
         function _defaultHint(idx, mode) {
             const c = PORTAL_CARDS[idx];
             if (!c) return '';
+            if (c.protocol === 'xray') {
+                return mode === 'app'
+                    ? 'Scan in Happ / Hiddify · Click QR to copy'
+                    : 'Direct vless:// · Click QR to copy';
+            }
             return mode === 'app'
                 ? `Scan in ${c.label} · Click QR to copy`
                 : `Scan to download · Click QR to copy`;
+        }
+
+        async function copyPortalSubBtn(idx, btn) {
+            const c = PORTAL_CARDS[idx];
+            if (!c || !c.sub_url) return;
+            const ok = await window.bfCopyText(c.sub_url);
+            if (btn) {
+                const orig = btn.textContent;
+                btn.textContent = ok ? 'Subscription Copied!' : 'Copy Failed';
+                setTimeout(() => { btn.textContent = orig; }, 1800);
+            }
         }
 
         function switchPortalCardQr(idx, mode) {

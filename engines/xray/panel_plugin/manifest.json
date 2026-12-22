@@ -1,0 +1,11 @@
+{
+  "id": "xray",
+  "name": "Xray",
+  "title": "BlueFalcon Xray Server",
+  "icon": "globe",
+  "url_prefix": "/xray",
+  "order": 50,
+  "shortcut": "bf-xray",
+  "description": "Native VLESS + REALITY stealth engine with Vision, XHTTP, Post-Quantum ML-DSA-65/ML-KEM-768, live subscriptions, and local-ISP 57-SNI scanner.",
+  "entry": "routes.py"
+}

@@ -70,6 +70,8 @@ def _build_target_map(
         "amneziawg_etc": {"path": etc / "amnezia" / "amneziawg", "kind": "dir", "label": "AmneziaWG Configs"},
         "xui_db": {"path": etc / "x-ui" / "x-ui.db", "kind": "sqlite", "label": "Xray / 3X-UI Database"},
         "xui_env": {"path": etc / "x-ui" / "install-result.env", "kind": "file", "label": "Xray Install Metadata"},
+        "xray_db": {"path": modules_root / "xray" / "data" / "xray.db", "kind": "sqlite", "label": "Xray Engine DB"},
+        "xray_etc": {"path": etc / "xray", "kind": "dir", "label": "Xray Configs"},
         "xray_data": {"path": modules_root / "xray" / "data", "kind": "dir", "label": "Xray Plugin Data"},
         "warp_data": {"path": modules_root / "warp" / "data", "kind": "dir", "label": "WARP Data"},
     }
@@ -260,6 +262,8 @@ def restore_backup_bytes(
             "amneziawg_etc": "bluefalcon-amneziawg",
             "amneziawg_db": "bluefalcon-amneziawg",
             "xui_db": "x-ui",
+            "xray_db": "b-ui-xray",
+            "xray_etc": "b-ui-xray",
         }
         to_restart = {service_map[k] for k in restored_keys if k in service_map}
         for svc in to_restart:

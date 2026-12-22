@@ -17,16 +17,18 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_connection
 
-UNIFIED_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg")
+UNIFIED_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg", "xray")
 PROTOCOL_LABELS: dict[str, str] = {
     "openvpn": "OpenVPN",
     "wireguard": "WireGuard",
     "amneziawg": "AmneziaWG",
+    "xray": "Xray",
 }
 PROTOCOL_SHORT: dict[str, str] = {
     "openvpn": "OVPN",
     "wireguard": "WG",
     "amneziawg": "AWG",
+    "xray": "XRAY",
 }
 VALID_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 BYTES_PER_GB = 1024 * 1024 * 1024
@@ -36,6 +38,7 @@ PROTOCOL_USERNAME_RULES: dict[str, dict[str, Any]] = {
     "openvpn": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
     "wireguard": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
     "amneziawg": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
+    "xray": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
 }
 PROTOCOL_PASSWORD_RULES: dict[str, dict[str, Any]] = {
     "openvpn": {
@@ -171,21 +174,25 @@ class ProtocolAdapter:
         "openvpn": "bf_ovpn_core",
         "wireguard": "bf_wg_core",
         "amneziawg": "bf_awg_core",
+        "xray": "bf_xray_core",
     }
     _DB_FILENAME = {
         "openvpn": "openvpn.db",
         "wireguard": "wireguard.db",
         "amneziawg": "amneziawg.db",
+        "xray": "xray.db",
     }
     _CFG_OVERRIDE = {
         "openvpn": "BF_OVPN_DB_PATH",
         "wireguard": "BF_WG_DB_PATH",
         "amneziawg": "BF_AWG_DB_PATH",
+        "xray": "BF_XRAY_DB_PATH",
     }
     _CONF_DIR_OVERRIDE = {
         "openvpn": "BF_OVPN_CONFIGS_DIR",
         "wireguard": "BF_WG_CONFIGS_DIR",
         "amneziawg": "BF_AWG_CONFIGS_DIR",
+        "xray": "BF_XRAY_CONFIGS_DIR",
     }
 
     def __init__(self, modules_root: Path, app_config: dict[str, Any] | None = None):
@@ -299,7 +306,7 @@ class ProtocolAdapter:
         mods = self._load_core(proto)
         if not mods:
             return False, "", f"{PROTOCOL_LABELS.get(proto, proto)} is not installed."
-        db_mod, _ = mods
+        db_mod, svc_mod = mods
         db_path = self._db_path(proto)
         db_mod.init_db(db_path)
         mod_dir = self._module_dir(proto)
@@ -341,6 +348,22 @@ class ProtocolAdapter:
                 if paused:
                     self.set_peer_paused(proto, client["system_name"], True)
                 return True, client["system_name"], ""
+
+            if proto == "xray":
+                sys_name = db_mod.sanitize_peer_name(display_name)
+                existing = db_mod.get_peer(sys_name, db_path=db_path)
+                cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
+                if existing:
+                    db_mod.update_peer_limits(sys_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+                    if paused:
+                        db_mod.set_peer_status(sys_name, "paused", db_path=db_path)
+                    svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                    return True, sys_name, ""
+                peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+                if paused:
+                    db_mod.set_peer_status(peer["system_name"], "paused", db_path=db_path)
+                svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                return True, peer["system_name"], ""
 
             # WireGuard or AmneziaWG
             sys_name = db_mod.sanitize_peer_name(display_name)
@@ -400,6 +423,16 @@ class ProtocolAdapter:
                     db_mod.set_client_status(system_name, target, db_path=db_path, users_db_path=users_db_path)
                 if paused:
                     svc_mod.kill_live_client(system_name)
+                return True
+
+            if proto == "xray":
+                peer = db_mod.get_peer(system_name, db_path=db_path)
+                if not peer:
+                    return False
+                if peer.get("status") != target:
+                    db_mod.set_peer_status(system_name, target, db_path=db_path)
+                    cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
+                    svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
                 return True
 
             peer = db_mod.get_peer(system_name, db_path=db_path)
@@ -510,6 +543,13 @@ class ProtocolAdapter:
                     )
                 users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
                 db_mod.delete_client(system_name, db_path=db_path, users_db_path=users_db_path)
+            elif proto == "xray":
+                peer = db_mod.get_peer(system_name, db_path=db_path)
+                if not peer:
+                    return used_bytes
+                db_mod.delete_peer(system_name, db_path=db_path)
+                cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
+                svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
             else:
                 peer = db_mod.get_peer(system_name, db_path=db_path)
                 if not peer:
@@ -528,9 +568,50 @@ class ProtocolAdapter:
         return used_bytes
 
     def get_config_file(self, proto: str, system_name: str) -> Path | None:
+        if proto == "xray":
+            return None
         ext = "ovpn" if proto == "openvpn" else "conf"
         p = self._configs_dir(proto) / f"{system_name}.{ext}"
         return p if p.is_file() else None
+
+    def get_xray_user_bundle(self, system_name: str, server_name: str = "") -> dict[str, Any] | None:
+        """Return Xray user's UUID, sub_token, Base64 subscription, and VLESS links."""
+        mods = self._load_core("xray")
+        if not mods:
+            return None
+        db_mod, _ = mods
+        db_path = self._db_path("xray")
+        if not db_path.is_file():
+            return None
+        try:
+            peer = db_mod.get_peer(system_name, db_path=db_path)
+            if not peer:
+                return None
+            cfg_mod = importlib.import_module("bf_xray_core.config_gen")
+            st = db_mod.get_settings(db_path)
+            inbs = db_mod.list_inbounds(db_path)
+            sub = cfg_mod.build_subscription_payload(st, inbs, peer, server_name=server_name)
+            return {
+                "user": peer,
+                "settings": st,
+                "inbounds": inbs,
+                **sub,
+            }
+        except Exception:
+            return None
+
+    def find_xray_user_by_token(self, sub_token: str) -> dict[str, Any] | None:
+        mods = self._load_core("xray")
+        if not mods:
+            return None
+        db_mod, _ = mods
+        db_path = self._db_path("xray")
+        if not db_path.is_file():
+            return None
+        try:
+            return db_mod.get_peer_by_sub_token(sub_token, db_path=db_path)
+        except Exception:
+            return None
 
     def get_tool_overview(self, proto: str) -> dict[str, Any]:
         """Return live status, settings, and counts for a VPN tool (for Tools Management)."""
@@ -561,6 +642,8 @@ class ProtocolAdapter:
             tmap = self.get_protocol_traffic(proto)
             info["users"] = len(peers)
             info["online"] = sum(1 for v in tmap.values() if v.get("online"))
+            if proto == "xray":
+                info["inbounds"] = db_mod.list_inbounds(db_path)
         except Exception:
             pass
         return info

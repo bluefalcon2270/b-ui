@@ -1,0 +1,264 @@
+"""Unit & end-to-end Panel Core integration tests for BlueFalcon Native Xray (VLESS + REALITY) Engine."""
+
+from __future__ import annotations
+
+import base64
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+PANEL_REPO = Path(__file__).resolve().parent.parent
+REPO_ROOT = PANEL_REPO / "engines" / "xray"
+if str(PANEL_REPO) not in sys.path:
+    sys.path.insert(0, str(PANEL_REPO))
+
+from engines.xray.core.config_gen import build_subscription_payload, build_vless_uri, build_xray_config  # noqa: E402
+from engines.xray.core.db import (  # noqa: E402
+    add_peer,
+    add_peer_traffic_deltas,
+    create_inbound,
+    delete_inbound,
+    delete_peer,
+    get_peer,
+    get_peer_by_sub_token,
+    get_settings,
+    init_db,
+    list_inbounds,
+    next_default_username,
+    set_peer_status,
+    update_inbound,
+    update_settings,
+)
+from engines.xray.core.service import generate_mldsa65, generate_vless_encryption, generate_x25519  # noqa: E402
+from engines.xray.core.sni_catalog import SNI_CATALOG, sanitize_target, sni_short_name  # noqa: E402
+
+
+def test_xray_db_inbounds_config_and_vless_uris(tmp_path: Path):
+    db = tmp_path / "xray.db"
+    init_db(db)
+    assert len(SNI_CATALOG) == 57
+    assert sanitize_target("https://www.amazon.nl/test") == "www.amazon.nl:443"
+    assert sni_short_name("www.amazon.nl:443") == "Amazon"
+    assert next_default_username(db) == "user01"
+
+    st = update_settings(
+        db,
+        is_installed=1,
+        public_ip="203.0.113.10",
+        block_private=1,
+        block_bittorrent=1,
+        block_ads=1,
+    )
+    assert st["is_installed"] == 1
+
+    priv1, pub1 = generate_x25519()
+    seed1, ver1 = generate_mldsa65()
+    dec1, enc1 = generate_vless_encryption("mlkem768")
+
+    # Inbound 1: RAW + Vision + REALITY + ML-DSA-65 + ML-KEM-768
+    inb1 = create_inbound(
+        {
+            "remark": "NL Amazon",
+            "port": 443,
+            "transport": "raw",
+            "security": "reality",
+            "dest": "www.amazon.nl:443",
+            "snis": "www.amazon.nl,amazon.nl",
+            "utls": "chrome",
+            "private_key": priv1,
+            "public_key": pub1,
+            "short_id": "a1b2c3d4",
+            "spider_x": "/abc123",
+            "mldsa65_enabled": 1,
+            "mldsa65_seed": seed1,
+            "mldsa65_verify": ver1,
+            "vless_enc_mode": "mlkem768",
+            "vless_decryption": dec1,
+            "vless_encryption": enc1,
+        },
+        db_path=db,
+    )
+    assert inb1["flow"] == "xtls-rprx-vision"
+
+    # Duplicate port rejected cleanly
+    with pytest.raises(ValueError, match="already used"):
+        create_inbound({"port": 443, "private_key": priv1, "public_key": pub1}, db_path=db)
+
+    # Inbound 2: XHTTP + REALITY (flow automatically cleared)
+    priv2, pub2 = generate_x25519()
+    inb2 = create_inbound(
+        {
+            "remark": "Microsoft XHTTP",
+            "port": 8443,
+            "transport": "xhttp",
+            "xhttp_mode": "packet-up",
+            "xhttp_path": "/v2api",
+            "security": "reality",
+            "dest": "www.microsoft.com:443",
+            "private_key": priv2,
+            "public_key": pub2,
+        },
+        db_path=db,
+    )
+    assert inb2["flow"] == ""
+    assert inb2["xhttp_mode"] == "packet-up"
+
+    u1 = add_peer("user01", db_path=db)
+    assert get_peer_by_sub_token(u1["sub_token"], db_path=db)["uuid"] == u1["uuid"]
+
+    # Build Xray config.json and verify all key fields
+    cfg = build_xray_config(st, list_inbounds(db), [u1])
+    tags = [i["tag"] for i in cfg["inbounds"]]
+    assert "api" in tags and len(cfg["inbounds"]) == 3
+    raw_inb = cfg["inbounds"][1]
+    assert raw_inb["settings"]["clients"][0]["flow"] == "xtls-rprx-vision"
+    assert raw_inb["settings"]["decryption"] == dec1
+    assert raw_inb["streamSettings"]["realitySettings"]["mldsa65Seed"] == seed1
+    assert raw_inb["sniffing"]["enabled"] is True
+
+    xhttp_inb = cfg["inbounds"][2]
+    assert xhttp_inb["streamSettings"]["network"] == "xhttp"
+    assert xhttp_inb["streamSettings"]["xhttpSettings"]["mode"] == "packet-up"
+    assert "flow" not in xhttp_inb["settings"]["clients"][0]
+
+    # Build VLESS URIs & Base64 subscription
+    uri1 = build_vless_uri(inb1, u1, st, server_name="Paris")
+    assert uri1.startswith(f"vless://{u1['uuid']}@203.0.113.10:443?")
+    assert "flow=xtls-rprx-vision" in uri1
+    assert f"pqv={ver1}" in uri1
+    assert f"encryption={enc1}" in uri1
+
+    uri2 = build_vless_uri(inb2, u1, st, server_name="Paris")
+    assert "type=xhttp" in uri2 and "mode=packet-up" in uri2 and "path=/v2api" in uri2
+
+    sub = build_subscription_payload(st, list_inbounds(db), u1, server_name="Paris")
+    decoded = base64.b64decode(sub["base64"]).decode("utf-8").splitlines()
+    assert len(decoded) == 2
+
+    # Traffic deltas, pause/resume, delete
+    add_peer_traffic_deltas({"user01": (1024, 2048)}, db_path=db)
+    u_after = get_peer("user01", db_path=db)
+    assert u_after["rx"] == 1024 and u_after["tx"] == 2048
+    assert set_peer_status("user01", "paused", db_path=db) == "paused"
+    assert delete_inbound(inb2["id"], db_path=db) is True
+    assert delete_peer("user01", db_path=db) is True
+
+
+def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
+    from app import create_app
+    from app.routes.api import _validate_store_install_config
+
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    xray_db = mod_dir / "data" / "xray.db"
+    xray_cfg = tmp_path / "etc_xray" / "config.json"
+    update_settings(xray_db, is_installed=1, public_ip="198.51.100.5")
+    priv, pub = generate_x25519()
+    create_inbound(
+        {"remark": "Microsoft Reality", "port": 2443, "dest": "www.microsoft.com:443", "private_key": priv, "public_key": pub},
+        db_path=xray_db,
+    )
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": xray_cfg,
+            "TESTING": True,
+        }
+    )
+
+    bf_ext = panel_app.extensions["bluefalcon"]
+    assert [p.id for p in bf_ext["loaded_plugins"]] == ["xray"]
+    assert bf_ext["failed_plugins"] == []
+
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Berlin", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    # /xray/ redirects cleanly to /store; Xray card & Settings popup render in /store without a sidebar link
+    assert c.get("/xray/", follow_redirects=False).status_code == 302
+    store_pg = c.get("/store")
+    assert store_pg.status_code == 200
+    assert b'id="xray-settings-modal"' in store_pg.data
+    assert b'href="/xray"' not in store_pg.data
+
+    # Store install validation accepts valid Xray config and rejects invalid target
+    env_out, err, code = _validate_store_install_config(
+        "xray",
+        {"port": "28443", "transport": "xhttp", "dest": "www.microsoft.com:443", "mldsa65_enabled": "1"},
+        modules_root=tmp_path / "empty_mods",
+        panel_port=2020,
+    )
+    assert err is None and code == 200
+    assert env_out["BF_XRAY_TRANSPORT"] == "xhttp" and env_out["BF_XRAY_MLDSA65"] == "1"
+
+    _, bad_err, bad_code = _validate_store_install_config(
+        "xray", {"port": "28443", "dest": "not a domain!"}, modules_root=tmp_path / "empty_mods", panel_port=2020
+    )
+    assert bad_err and bad_code == 400
+
+    # Keygen & SNI catalog endpoints work
+    assert c.get("/api/tools/xray/sni-catalog").get_json()["ok"] is True
+    kg = c.post("/xray/api/keygen", json={"kind": "x25519"}).get_json()
+    assert kg["ok"] is True and kg["public_key"] and kg["private_key"]
+
+    # Add a second inbound via API
+    inb_add = c.post(
+        "/xray/api/inbounds",
+        json={"remark": "Google XHTTP", "port": 28443, "transport": "xhttp", "dest": "dl.google.com:443"},
+    )
+    assert inb_add.status_code == 200
+    assert len(inb_add.get_json()["inbounds"]) == 2
+
+    # Create unified user with Xray assigned -> writes config.json & exposes live subscription URL
+    ures = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"], "data_limit_gb": 50, "exp_days": 30})
+    assert ures.status_code == 200, ures.get_json()
+    uid = ures.get_json()["user"]["id"]
+    assert xray_cfg.is_file()
+
+    cfg_res = c.get(f"/api/users/{uid}/config").get_json()
+    assert cfg_res["ok"] is True
+    xcfg = cfg_res["configs"][0]
+    assert xcfg["protocol"] == "xray"
+    assert "/sub/" in xcfg["sub_url"]
+    assert len(xcfg["links"]) == 2
+
+    # Enable Admin Secret Path + User Portal -> /sub/<token> MUST still work publicly without login!
+    c.post(
+        "/api/preferences/panel-urls",
+        json={"admin_enabled": True, "admin_path": "adminsec", "portal_enabled": True, "portal_path": "user"},
+    )
+    sub_path = "/sub/" + xcfg["sub_url"].split("/sub/")[1]
+    anon = panel_app.test_client()
+    sub_resp = anon.get(sub_path)
+    assert sub_resp.status_code == 200
+    assert "Subscription-Userinfo" in sub_resp.headers
+    assert "Profile-Title" in sub_resp.headers
+    sub_lines = base64.b64decode(sub_resp.data).decode("utf-8").splitlines()
+    assert len(sub_lines) == 2
+    assert sub_lines[0].startswith("vless://")
+
+    # Unified ?format=bui JSON payload ready for future BlueFalcon Client App
+    bui_resp = anon.get(sub_path + "?format=bui")
+    assert bui_resp.status_code == 200
+    bui_data = bui_resp.get_json()
+    assert bui_data["ok"] is True and bui_data["format"] == "bluefalcon-sub-v1"
+    assert len(bui_data["protocols"]["xray"]["links"]) == 2
+
+    # User Portal renders Xray card with Subscription QR & Copy Subscription Link
+    anon.post("/user/login", data={"username": "user01", "password": "1"})
+    phome = anon.get("/user/home")
+    assert phome.status_code == 200
+    assert b"Xray" in phome.data
+    assert b"Copy Subscription Link" in phome.data

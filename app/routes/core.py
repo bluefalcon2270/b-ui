@@ -43,10 +43,16 @@ def store():
     p_wg = pick_random_free_port("udp", modules_root=modules_root, panel_port=panel_port, exclude=used)
     used.add(p_wg)
     p_awg = pick_random_free_port("udp", modules_root=modules_root, panel_port=panel_port, exclude=used)
+    used.add(p_awg)
+    from ..ports import check_module_port_conflict
+    if not check_module_port_conflict("xray", "tcp", 443, modules_root=modules_root, panel_port=panel_port):
+        p_xray = 443
+    else:
+        p_xray = pick_random_free_port("tcp", modules_root=modules_root, panel_port=panel_port, exclude=used)
     adapter = bf_ext["unified_adapter"]
     tools_overview = {
         proto: adapter.get_tool_overview(proto)
-        for proto in ("openvpn", "wireguard", "amneziawg")
+        for proto in ("openvpn", "wireguard", "amneziawg", "xray")
     }
     tools_layout = settings.get("tools_layout") or "1"
     if tools_layout not in {"1", "2", "3", "4"}:
@@ -62,13 +68,25 @@ def store():
             awg_defaults = st_mod.generate_stealth_params("awg31")
     except Exception:
         awg_defaults = {}
+    xray_sni_catalog: list = []
+    try:
+        import importlib.util
+        sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
+        spec2 = importlib.util.spec_from_file_location("_bf_xray_sni_cat", str(sni_path))
+        if spec2 and spec2.loader:
+            sni_mod = importlib.util.module_from_spec(spec2)
+            spec2.loader.exec_module(sni_mod)
+            xray_sni_catalog = list(sni_mod.SNI_CATALOG)
+    except Exception:
+        xray_sni_catalog = []
     return render_template(
         "store.html",
         catalog=catalog,
-        random_ports={"openvpn": p_ovpn, "wireguard": p_wg, "amneziawg": p_awg},
+        random_ports={"openvpn": p_ovpn, "wireguard": p_wg, "amneziawg": p_awg, "xray": p_xray},
         tools_overview=tools_overview,
         tools_layout=tools_layout,
         awg_defaults=awg_defaults,
+        xray_sni_catalog=xray_sni_catalog,
     )
 
 

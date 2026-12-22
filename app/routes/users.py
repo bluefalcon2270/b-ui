@@ -381,8 +381,37 @@ def api_user_config(user_id: int):
             portal_url = f"{origin}/{pp}"
 
     configs: list[dict[str, Any]] = []
+    server_name = settings.get("server_name", "BlueFalcon")
     for proto in user["protocols"]:
         sname = user["protocol_map"][proto]
+        if proto == "xray":
+            bundle = adapter.get_xray_user_bundle(sname, server_name=server_name)
+            sub_tok = (bundle or {}).get("user", {}).get("sub_token") or ""
+            sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
+            links = (bundle or {}).get("links") or []
+            direct_uri = links[0]["uri"] if links else ""
+            sub_qr = generate_qr_svg(sub_url) if sub_url else None
+            direct_qr = generate_qr_svg(direct_uri) if direct_uri else None
+            configs.append(
+                {
+                    "protocol": "xray",
+                    "label": PROTOCOL_LABELS["xray"],
+                    "short": PROTOCOL_SHORT["xray"],
+                    "system_name": sname,
+                    "conf_exists": bool(sub_url),
+                    "app_qr_svg": sub_qr,
+                    "dl_qr_svg": direct_qr,
+                    "sub_url": sub_url,
+                    "dl_url": direct_uri or sub_url,
+                    "direct_uri": direct_uri,
+                    "links": links,
+                    "direct_dl_url": sub_url,
+                    "ext": "Sub",
+                    "used_fmt": user["by_protocol"].get("xray", {}).get("total_fmt", "0 B"),
+                }
+            )
+            continue
+
         conf_file = adapter.get_config_file(proto, sname)
         conf_exists = conf_file is not None
         app_qr = None
@@ -461,6 +490,98 @@ def public_user_qr_download(token: str):
     settings = get_settings(_db_path())
     dl_name = _safe_filename(settings.get("server_name", "BlueFalcon"), disp, proto)
     return send_file(str(conf), as_attachment=True, download_name=dl_name)
+
+
+@users_bp.route("/sub/<token>")
+def public_xray_subscription(token: str):
+    """Public live Xray subscription URL (Happ / Hiddify / v2rayNG / Streisand) + ?format=bui JSON."""
+    import base64
+    from flask import Response
+
+    db_path = _db_path()
+    adapter = _adapter()
+    enforce_unified_quotas(db_path, adapter)
+    xpeer = adapter.find_xray_user_by_token(token)
+    if not xpeer:
+        abort(404)
+
+    settings = get_settings(db_path)
+    server_name = settings.get("server_name", "BlueFalcon UI")
+    bundle = adapter.get_xray_user_bundle(str(xpeer["system_name"]), server_name=server_name)
+    if not bundle:
+        abort(404)
+
+    # Locate linked unified user for accurate shared total GB quota & expiry headers
+    uni_user = None
+    for u in list_unified_users(db_path, adapter, include_traffic=True):
+        if u["protocol_map"].get("xray", "").lower() == str(xpeer["system_name"]).lower():
+            uni_user = u
+            break
+
+    is_active = (
+        (uni_user["status"] == "active" and not uni_user["is_expired"])
+        if uni_user
+        else (xpeer.get("status") == "active")
+    )
+    if uni_user:
+        x_up = int(xpeer.get("rx") or 0)
+        uni_total = int(uni_user.get("total_bytes") or 0)
+        up_bytes = min(x_up, uni_total)
+        down_bytes = max(0, uni_total - up_bytes)
+    else:
+        up_bytes = int(xpeer.get("rx") or 0)
+        down_bytes = int(xpeer.get("tx") or 0)
+    total_limit = int(uni_user["data_limit_bytes"]) if uni_user else int(xpeer.get("data_limit_bytes") or 0)
+    expire_ts = int(uni_user["expires_at"]) if uni_user else int(xpeer.get("exp_ts") or 0)
+
+    fmt = (request.args.get("format") or "").strip().lower()
+    if fmt == "bui":
+        # Unified multi-protocol JSON payload ready for a future all-in-one BlueFalcon Client App
+        protos_out: dict[str, Any] = {
+            "xray": {
+                "active": is_active,
+                "links": bundle["links"] if is_active else [],
+            }
+        }
+        if uni_user and is_active:
+            for p_id in ("wireguard", "amneziawg", "openvpn"):
+                if p_id in uni_user["protocol_map"]:
+                    cf = adapter.get_config_file(p_id, uni_user["protocol_map"][p_id])
+                    if cf:
+                        try:
+                            protos_out[p_id] = {
+                                "active": True,
+                                "filename": _safe_filename(server_name, uni_user["display_name"], p_id),
+                                "config": cf.read_text(encoding="utf-8", errors="ignore"),
+                            }
+                        except OSError:
+                            pass
+        return jsonify(
+            {
+                "ok": True,
+                "format": "bluefalcon-sub-v1",
+                "server_name": server_name,
+                "username": (uni_user or xpeer)["display_name"],
+                "active": is_active,
+                "upload_bytes": up_bytes,
+                "download_bytes": down_bytes,
+                "total_limit_bytes": total_limit,
+                "expires_at": expire_ts,
+                "protocols": protos_out,
+            }
+        )
+
+    title = str(bundle["settings"].get("sub_title") or server_name).strip() or "BlueFalcon UI"
+    title_b64 = base64.b64encode(title.encode("utf-8")).decode("ascii")
+    body = bundle["base64"] if is_active else ""
+    headers = {
+        "Subscription-Userinfo": f"upload={up_bytes}; download={down_bytes}; total={total_limit}; expire={expire_ts}",
+        "Profile-Title": f"base64:{title_b64}",
+        "Profile-Update-Interval": "12",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Content-Disposition": f'inline; filename="{xpeer["system_name"]}.txt"',
+    }
+    return Response(body, status=200, mimetype="text/plain; charset=utf-8", headers=headers)
 
 
 @users_bp.route("/api/tools/overview")
