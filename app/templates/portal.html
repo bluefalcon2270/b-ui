@@ -40,6 +40,8 @@
     <style>
         .portal-qr-btn {
             display: block;
+            width: 100%;
+            max-width: 260px;
             margin-left: auto;
             margin-right: auto;
             padding: 0;
@@ -63,9 +65,16 @@
             width: 100%;
             margin-left: auto;
             margin-right: auto;
+            align-items: stretch;
         }
         .portal-cards-grid[data-count="1"] {
             max-width: 28rem;
+        }
+        .portal-cards-grid .bf-qr-frame.bf-qr-frame-lg {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            padding: 16px;
         }
         @media (min-width: 640px) {
             .portal-cards-grid[data-count="2"] {
@@ -80,9 +89,8 @@
             .portal-cards-grid[data-count="many"] {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
             }
-            .portal-cards-grid[data-count="many"] .bf-qr-frame-lg {
-                width: min(244px, 100%);
-                height: min(244px, 100%);
+            .portal-cards-grid[data-count="many"] .portal-qr-btn {
+                max-width: 248px;
             }
         }
     </style>
@@ -155,14 +163,14 @@
             </section>
         </div>
 
-        <!-- Assigned VPN Protocol Cards (Phone: 1/row · Tablet: 2/row · Desktop: up to 3/row) -->
+        <!-- Assigned VPN Protocol Cards (Uniform Size, Matching Tab Bar & Equal QR Squares) -->
         {% if cards %}
         {% set card_count = cards | length %}
         <div class="portal-cards-grid" data-count="{{ '1' if card_count == 1 else ('2' if card_count == 2 else 'many') }}">
             {% for c in cards %}
             {% set has_both = (c.app_qr_svg and c.dl_qr_svg) %}
             {% set default_mode = 'app' if c.app_qr_svg else 'dl' %}
-            <section class="material-card p-5 sm:p-6 flex flex-col justify-between gap-4 text-center" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
+            <section class="material-card p-5 sm:p-6 flex flex-col justify-between gap-4 text-center h-full" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
                 <div class="space-y-4">
                     <!-- Card Header: Protocol Name Left | 00.00 GB Right -->
                     <div class="flex items-center justify-between gap-2 text-left">
@@ -173,24 +181,26 @@
                         <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
                     </div>
 
-                    <!-- Segmented Tab (App QR | Download QR) -->
-                    {% if has_both %}
+                    <!-- Uniform Segmented Tab Bar (2 tabs for WG/AWG, 1 tab for OpenVPN for identical alignment) -->
                     <div class="bf-seg-switch">
+                        {% if has_both %}
                         <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">App QR</button>
                         <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">Download QR</button>
+                        {% else %}
+                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" class="bf-seg-btn active" tabindex="-1">Download QR</button>
+                        {% endif %}
                     </div>
-                    {% endif %}
 
-                    <!-- Large Click-to-Copy QR Code -->
+                    <!-- Equal-Size Click-to-Copy QR Code -->
                     {% if c.app_qr_svg or c.dl_qr_svg %}
-                    <div class="space-y-2">
+                    <div class="space-y-2.5">
                         <button type="button" onclick="copyPortalCardQr({{ loop.index0 }})" class="portal-qr-btn" title="Click QR to copy">
                             <div id="pcard-qr-{{ loop.index0 }}" class="bf-qr-frame bf-qr-frame-lg">
                                 {{ (c.app_qr_svg if default_mode == 'app' else c.dl_qr_svg) | safe }}
                             </div>
                         </button>
-                        <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium" style="color: var(--bf-text-muted);">
-                            {% if default_mode == 'app' %}Scan in {{ c.label }} app · Click QR to copy config{% else %}Scan to download · Click QR to copy link{% endif %}
+                        <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium truncate" style="color: var(--bf-text-muted);">
+                            {% if default_mode == 'app' %}Scan in {{ c.label }} · Click QR to copy{% else %}Scan to download · Click QR to copy{% endif %}
                         </p>
                     </div>
                     {% endif %}
@@ -228,8 +238,8 @@
             const c = PORTAL_CARDS[idx];
             if (!c) return '';
             return mode === 'app'
-                ? `Scan in ${c.label} app · Click QR to copy config`
-                : `Scan to download · Click QR to copy link`;
+                ? `Scan in ${c.label} · Click QR to copy`
+                : `Scan to download · Click QR to copy`;
         }
 
         function switchPortalCardQr(idx, mode) {

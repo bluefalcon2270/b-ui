@@ -34,7 +34,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.2",
+    "suite_version": "v1.3",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -109,9 +109,25 @@ FALLBACK_CATALOG: dict = {
             "icon": "zap",
             "order": 40,
             "category": "vpn",
-            "description": "Modern, ultra-fast VPN with optional Stealth Mode (AmneziaWG) to disguise packets and bypass DPI firewalls. Run Standard WireGuard, Stealth Mode, or both at the same time — all under one unified Users tab.",
-            "specs": {"speed": 10, "latency": 10, "resistance": 8},
+            "description": "Modern, lightweight VPN built for maximum speed, low ping, and great battery life. Sets up dual-stack IPv4/IPv6 automatically with instant scannable QR codes and shared limits under the unified Users tab.",
+            "specs": {"speed": 10, "latency": 10, "resistance": 3},
             "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/engines/wireguard/install.sh",
+        },
+        {
+            "id": "amneziawg",
+            "name": "BlueFalcon AmneziaWG Server",
+            "short_name": "AmneziaWG",
+            "developer": "BlueFalcon",
+            "developer_url": "https://github.com/bluefalcon2270",
+            "repo": "b-ui",
+            "install_dir": "/opt/b-ui/engines/amneziawg",
+            "shortcut": "bf-awg",
+            "icon": "lock",
+            "order": 45,
+            "category": "vpn",
+            "description": "Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls in restricted networks. Includes AWG 3.1/2.0/1.5 modes, editable stealth parameters, and optional QUIC/STUN decoys.",
+            "specs": {"speed": 8, "latency": 9, "resistance": 8},
+            "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/engines/amneziawg/install.sh",
         },
     ],
 }

@@ -1,6 +1,6 @@
 # 🦅 BlueFalcon UI (`b-ui`)
 
-![Version](https://img.shields.io/badge/Version-v1.2-007AFF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.3-007AFF?style=flat-square)
 ![Platform](https://img.shields.io/badge/OS-Ubuntu%2022.04%2F24.04%20%7C%20Debian%2011%2F12%2F13-1E293B?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)
 
@@ -31,7 +31,8 @@ After installation:
   - **Essentials** — Packages, SSH hardening, BBR, Fail2Ban, UFW Firewall, Swap File
   - **WARP** — Cloudflare WARP outbound routing with anti-lockout policy rules
   - **OpenVPN** — Dual-stack UDP/TCP server with Easy-RSA PKI
-  - **WireGuard (+ Optional Stealth Mode / AmneziaWG)** — Kernel WireGuard (`wg0`) and optional DPI-stealth AmneziaWG (`awg0`, AWG 3.1 / 2.0 / 1.5 + I1 QUIC/STUN decoys) runnable independently or simultaneously under one card
+  - **WireGuard** — Kernel WireGuard (`wg0`) with IPv4/IPv6 & live speed tracking
+  - **AmneziaWG** — DPI-stealth WireGuard (`awg0`, AWG 3.1 / 2.0 / 1.5, editable stealth parameters, optional QUIC/STUN I1 decoys)
 - **Security Built-In:** Brute-force login lockout, CSRF protection, customizable Admin & User URLs, optional TOTP Authenticator (2FA), Let's Encrypt HTTPS SSL, and SSH recovery commands.
 - **Backups & Telegram Alerts:** One-click `.tar.gz` Backup & Restore plus optional Telegram security/service/resource alerts and daily/weekly auto-backups.
 
@@ -47,7 +48,7 @@ b-ui/
 │   ├── warp/
 │   ├── openvpn/
 │   ├── wireguard/
-│   └── amneziawg/       # Stealth Mode (AmneziaWG) companion interface engine
+│   └── amneziawg/
 ├── tests/               # Unified pytest suite covering Panel Core + engines
 ├── install.sh           # One-line VPS installer & legacy /opt/bluefalcon migrator
 ├── cli.sh               # `b-ui` CLI manager & SSH security recovery

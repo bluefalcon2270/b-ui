@@ -367,10 +367,48 @@ def _validate_store_install_config(
         }, None, 200
 
     if module_id == "wireguard":
-        wg_enabled = _parse_bool_flag(config.get("wg_enabled"), default=True)
-        stealth_enabled = _parse_bool_flag(config.get("stealth_enabled"), default=False)
-        if not wg_enabled and not stealth_enabled:
-            return None, "Enable Standard WireGuard, Stealth Mode (AmneziaWG), or both.", 400
+        try:
+            port = int(str(config.get("port") or "51820").strip())
+            if not (1 <= port <= 65535):
+                raise ValueError
+        except ValueError:
+            return None, "WireGuard port must be between 1 and 65535.", 400
+        dns1 = str(config.get("dns") or "1.1.1.1").strip()
+        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
+        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+        if not _is_valid_ipv4(dns1):
+            return None, "Primary DNS must be a valid IPv4 address.", 400
+        if dns2 != "None" and not _is_valid_ipv4(dns2):
+            return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
+        conflict = check_module_port_conflict(
+            "wireguard", "udp", port, modules_root=modules_root, panel_port=panel_port
+        )
+        if conflict:
+            return None, conflict, 409
+        return {
+            "BF_AUTO_SETUP": "1",
+            "BF_WG_PORT": str(port),
+            "BF_WG_DNS1": dns1,
+            "BF_WG_DNS2": dns2,
+        }, None, 200
+
+    if module_id == "amneziawg":
+        port_raw = str(config.get("port") or "random").strip()
+        if port_raw.lower() == "random" or not port_raw:
+            port_val = "random"
+        else:
+            try:
+                p_int = int(port_raw)
+                if not (1 <= p_int <= 65535):
+                    raise ValueError
+            except ValueError:
+                return None, "AmneziaWG port must be between 1 and 65535 (or 'random').", 400
+            conflict = check_module_port_conflict(
+                "amneziawg", "udp", p_int, modules_root=modules_root, panel_port=panel_port
+            )
+            if conflict:
+                return None, conflict, 409
+            port_val = str(p_int)
 
         dns1 = str(config.get("dns") or "1.1.1.1").strip()
         dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
@@ -380,71 +418,26 @@ def _validate_store_install_config(
         if dns2 != "None" and not _is_valid_ipv4(dns2):
             return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
 
-        env: dict[str, str] = {
-            "BF_AUTO_SETUP": "1",
-            "BF_WG_ENABLE": "1" if wg_enabled else "0",
-            "BF_AWG_ENABLE": "1" if stealth_enabled else "0",
-            "BF_WG_DNS1": dns1,
-            "BF_WG_DNS2": dns2,
+        stealth = str(config.get("stealth_mode") or "awg31").strip().lower()
+        if stealth not in {"awg31", "awg20", "awg15"}:
+            return None, "Stealth mode must be awg31, awg20, or awg15.", 400
+
+        i1_mode = str(config.get("i1_mode") or "off").strip().lower()
+        if i1_mode not in {"off", "quic", "stun"}:
+            return None, "I1 decoy mode must be off, quic, or stun.", 400
+        i1_sni = str(config.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
+        if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
+            return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
+
+        return {
+            "BF_NONINTERACTIVE": "1",
+            "BF_AWG_PORT": port_val,
             "BF_AWG_DNS": dns1,
             "BF_AWG_DNS2": dns2,
-        }
-
-        wg_port_int: int | None = None
-        if wg_enabled:
-            try:
-                wg_port_int = int(str(config.get("port") or "51820").strip())
-                if not (1 <= wg_port_int <= 65535):
-                    raise ValueError
-            except ValueError:
-                return None, "WireGuard port must be between 1 and 65535.", 400
-            conflict = check_module_port_conflict(
-                "wireguard", "udp", wg_port_int, modules_root=modules_root, panel_port=panel_port
-            )
-            if conflict:
-                return None, conflict, 409
-            env["BF_WG_PORT"] = str(wg_port_int)
-
-        if stealth_enabled:
-            sp_raw = str(config.get("stealth_port") or "random").strip()
-            if sp_raw.lower() == "random" or not sp_raw:
-                sp_val = "random"
-            else:
-                try:
-                    sp_int = int(sp_raw)
-                    if not (1 <= sp_int <= 65535):
-                        raise ValueError
-                except ValueError:
-                    return None, "Stealth Mode UDP port must be between 1 and 65535.", 400
-                if wg_port_int is not None and sp_int == wg_port_int:
-                    return None, "Standard WireGuard and Stealth Mode (AmneziaWG) must use different UDP ports.", 400
-                conflict = check_module_port_conflict(
-                    "amneziawg", "udp", sp_int, modules_root=modules_root, panel_port=panel_port
-                )
-                if conflict:
-                    return None, conflict, 409
-                sp_val = str(sp_int)
-
-            stealth = str(config.get("stealth_mode") or "awg31").strip().lower()
-            if stealth not in {"awg31", "awg20", "awg15"}:
-                return None, "Stealth mode must be awg31, awg20, or awg15.", 400
-
-            i1_mode = str(config.get("i1_mode") or "off").strip().lower()
-            if i1_mode not in {"off", "quic", "stun"}:
-                return None, "I1 decoy mode must be off, quic, or stun.", 400
-            i1_sni = str(config.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
-            if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
-                return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
-
-            env.update(
-                {
-                    "BF_AWG_PORT": sp_val,
-                    "BF_AWG_STEALTH": stealth,
-                    "BF_AWG_I1_MODE": i1_mode,
-                    "BF_AWG_I1_SNI": i1_sni,
-                }
-            )
-        return env, None, 200
+            "BF_AWG_STEALTH": stealth,
+            "BF_AWG_I1_MODE": i1_mode,
+            "BF_AWG_I1_SNI": i1_sni,
+        }, None, 200
 
     return {}, None, 200
 
@@ -561,94 +554,6 @@ def api_store_action():
             actor=session.get("username") or "",
             ip=get_client_ip(),
             level="warn",
-        )
-    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
-
-
-@api_bp.route("/tools/wireguard/service", methods=["POST"])
-@login_required
-def api_wireguard_combined_service():
-    """Start or stop all installed WireGuard modes (Standard wg0 and/or Stealth awg0)."""
-    payload = request.get_json(silent=True) or {}
-    action = str(payload.get("action") or "").strip().lower()
-    if action not in {"start", "stop", "restart"}:
-        return jsonify({"ok": False, "error": "Invalid service action."}), 400
-
-    bf_ext = current_app.extensions["bluefalcon"]
-    adapter = bf_ext["unified_adapter"]
-    wg_installed = adapter.is_protocol_installed("wireguard")
-    awg_installed = adapter.is_protocol_installed("amneziawg")
-    if not wg_installed and not awg_installed:
-        return jsonify({"ok": False, "error": "WireGuard is not installed."}), 404
-
-    services: list[str] = []
-    if wg_installed:
-        services.append("wg-quick@wg0")
-    if awg_installed:
-        services.append("bluefalcon-amneziawg")
-
-    if shutil.which("systemctl"):
-        for svc in services:
-            subprocess.run(
-                ["systemctl", action, svc],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-    log_audit(
-        Path(current_app.config["BF_DB_PATH"]),
-        f"wireguard_{action}",
-        f"{action.title()}ed WireGuard service(s): {', '.join(services)}",
-        actor=session.get("username") or "",
-        ip=get_client_ip(),
-        level="info",
-    )
-    return jsonify({"ok": True, "action": action, "services": services})
-
-
-@api_bp.route("/tools/wireguard/apply", methods=["POST"])
-@login_required
-def api_wireguard_combined_apply():
-    """Apply unified WireGuard + Stealth Mode (AmneziaWG) settings from Tools Management."""
-    payload = request.get_json(silent=True) or {}
-    db_path = Path(current_app.config["BF_DB_PATH"])
-    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
-    cur_settings = get_settings(db_path)
-    active_panel_port = int(cur_settings.get("panel_port", current_app.config["BF_DEFAULT_PORT"]))
-
-    env_extra, err_msg, err_code = _validate_store_install_config(
-        "wireguard",
-        payload,
-        modules_root=modules_root,
-        panel_port=active_panel_port,
-    )
-    if err_msg:
-        return jsonify({"ok": False, "error": err_msg}), err_code
-
-    env_extra = dict(env_extra or {})
-    env_extra["BF_AWG_DISABLE_IF_OFF"] = "1"
-
-    wg_installer = modules_root / "wireguard" / "install.sh"
-    if not wg_installer.is_file():
-        return jsonify({"ok": False, "error": "WireGuard engine installer not found."}), 404
-
-    runner = current_app.extensions["bluefalcon"]["runner"]
-    ok, msg = runner.start_command(
-        title="Applying WireGuard Settings",
-        cmd=["bash", str(wg_installer)],
-        env_extra=env_extra,
-        reload_panel_on_success=True,
-        module_id="wireguard",
-        action="update",
-    )
-    if ok:
-        log_audit(
-            db_path,
-            "wireguard_settings",
-            f"Applied WireGuard settings (standard={env_extra.get('BF_WG_ENABLE')}, stealth={env_extra.get('BF_AWG_ENABLE')})",
-            actor=session.get("username") or "",
-            ip=get_client_ip(),
-            level="info",
         )
     return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 

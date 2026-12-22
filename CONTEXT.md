@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui`
-- **Current Version:** `v1.2`
+- **Current Version:** `v1.3`
 
 ### Directory Layout
 ```text
@@ -24,8 +24,8 @@
 │   ├── essentials/          # System updates, packages, SSH hardening, UFW, Fail2Ban, BBR, Swap
 │   ├── warp/                # Cloudflare WARP dual-stack policy routing
 │   ├── openvpn/             # OpenVPN server engine (unified users)
-│   ├── wireguard/           # Unified WireGuard engine (Standard wg0 + optional Stealth Mode / AmneziaWG awg0)
-│   └── amneziawg/           # Stealth Mode (AmneziaWG) companion interface engine (AWG 3.1 / 2.0 / 1.5 + I1 decoys)
+│   ├── wireguard/           # WireGuard server engine (unified users)
+│   └── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users)
 ├── tests/                   # Unified pytest suite (core + engines)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data)

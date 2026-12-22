@@ -212,12 +212,10 @@
     <div id="module-list" class="bf-store-grid">
         {% for mod in catalog.modules %}
         {% set is_vpn = (mod.category == 'vpn') %}
-        {% set is_unified_vpn = (mod.id in ['openvpn', 'wireguard']) %}
+        {% set is_unified_vpn = (mod.id in ['openvpn', 'wireguard', 'amneziawg']) %}
         {% set tinfo = tools_overview.get(mod.id, {}) if tools_overview else {} %}
-        {% set awg_info = tools_overview.get('amneziawg', {}) if (tools_overview and mod.id == 'wireguard') else {} %}
         {% set tst = tinfo.get('settings', {}) %}
-        {% set awg_st = awg_info.get('settings', {}) %}
-        {% set t_running = (tinfo.get('running', False) or awg_info.get('running', False)) if mod.id == 'wireguard' else tinfo.get('running', False) %}
+        {% set t_running = tinfo.get('running', False) %}
         {% set short_title = mod.short_name if mod.short_name else (mod.name | replace('BlueFalcon ', '') | replace('Server ', '') | replace(' Server', '')) %}
         {% set dev_name = mod.developer if mod.developer else 'BlueFalcon' %}
         {% set repo_url = ('https://github.com/' ~ (catalog.github_org or 'bluefalcon2270') ~ '/' ~ mod.repo) if mod.repo else (mod.developer_url or 'https://github.com/bluefalcon2270') %}
@@ -289,14 +287,14 @@
                 <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
                 <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
                 {% elif mod.id == 'wireguard' %}
-                {% if tinfo.get('installed') %}
-                <span class="tm-kv"><span class="tm-kv-k">WG</span><span class="tm-kv-v">:{{ tst.get('port') or '—' }}</span></span>
-                {% endif %}
-                {% if awg_info.get('installed') %}
-                <span class="tm-kv"><span class="tm-kv-k">Stealth</span><span class="tm-kv-v">:{{ awg_st.get('port') or '—' }} · {{ (awg_st.get('stealth_mode') or 'awg31') | upper }}</span></span>
-                {% endif %}
-                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or awg_st.get('dns') or '1.1.1.1' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ (tinfo.get('online', 0) + awg_info.get('online', 0)) }}/{{ (tinfo.get('users', 0) + awg_info.get('users', 0)) }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
+                {% elif mod.id == 'amneziawg' %}
+                <span class="tm-kv"><span class="tm-kv-k">Mode</span><span class="tm-kv-v">{{ (tst.get('stealth_mode') or 'awg31') | upper }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">I1</span><span class="tm-kv-v">{{ (tst.get('i1_mode') or 'off') | upper }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
                 {% endif %}
             </div>
             {% endif %}
@@ -355,7 +353,7 @@
                         <span class="font-mono">{% if mod.installed_version and mod.installed_version != 'installed' %}{{ mod.installed_version }}{% else %}Updates{% endif %}</span>
                     </button>
                     <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
-                {% elif mod.id not in ['warp', 'openvpn', 'wireguard'] %}
+                {% elif mod.id not in ['warp', 'openvpn', 'wireguard', 'amneziawg'] %}
                     <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Install</button>
                 {% else %}
                     <button type="button" onclick="openStoreConfigModal('{{ mod.id }}', '{{ mod.name }}')" class="bf-expand-btn px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Configure</button>
@@ -455,80 +453,16 @@
 
                 {% elif mod.id == 'wireguard' %}
                 <form onsubmit="submitInlineInstall(event, 'wireguard', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
-                    <!-- Mode 1: Standard WireGuard -->
-                    <div class="rounded-xl p-3.5 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span class="text-xs font-bold" style="color: var(--bf-text);">Standard WireGuard</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="Standard WireGuard" data-tip="Fastest WireGuard protocol compatible with official WireGuard apps on all devices." aria-label="Info about Standard WireGuard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <button type="button" id="inline-wg-std-toggle" onclick="toggleWgInstallMode('std')" class="scroll-toggle on" aria-label="Toggle Standard WireGuard">
-                                <span class="thumb"></span>
-                            </button>
-                            <input type="hidden" id="inline-wg-std-enabled" name="wg_enabled" value="1">
-                        </div>
-                        <div id="inline-wg-std-fields" class="pt-2 border-t" style="border-color: var(--bf-border);">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <div>
                             <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">UDP Port</label>
                             <div class="bf-port-wrap">
-                                <input id="inline-wg-port" type="number" name="port" value="{{ random_ports.wireguard }}" min="1" max="65535" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <input id="inline-wg-port" type="number" name="port" value="{{ random_ports.wireguard }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
                                 <button type="button" onclick="rollStorePort('inline-wg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
                                     <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
                                 </button>
                             </div>
                         </div>
-                    </div>
-
-                    <!-- Mode 2: Optional Stealth Mode (AmneziaWG) — can run alongside Standard WireGuard -->
-                    <div class="rounded-xl p-3.5 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span class="text-xs font-bold" style="color: var(--bf-text);">Stealth Mode (AmneziaWG)</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="Stealth Mode (AmneziaWG)" data-tip="Disguises WireGuard packets to bypass DPI firewalls. Can run alongside Standard WireGuard on its own UDP port." aria-label="Info about Stealth Mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <button type="button" id="inline-wg-stealth-toggle" onclick="toggleWgInstallMode('stealth')" class="scroll-toggle off" aria-label="Toggle Stealth Mode (AmneziaWG)">
-                                <span class="thumb"></span>
-                            </button>
-                            <input type="hidden" id="inline-wg-stealth-enabled" name="stealth_enabled" value="0">
-                        </div>
-                        <div id="inline-wg-stealth-fields" class="hidden space-y-3 pt-2 border-t" style="border-color: var(--bf-border);">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Stealth UDP Port</label>
-                                    <div class="bf-port-wrap">
-                                        <input id="inline-awg-port" type="number" name="stealth_port" value="{{ random_ports.amneziawg }}" min="1" max="65535" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                                        <button type="button" onclick="rollStorePort('inline-awg-port', this)" title="Pick another random port" aria-label="Random stealth port" class="bf-port-roll">
-                                            <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                                        </button>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Stealth Protocol</label>
-                                    <select name="stealth_mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                        <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
-                                        <option value="awg20">AWG 2.0 (Strong Stealth)</option>
-                                        <option value="awg15">AWG 1.5 (Universal)</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Optional I1 Decoy Packet</label>
-                                    <select name="i1_mode" onchange="document.getElementById('inline-awg-i1-sni').classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                        <option value="off" selected>Off (Pure Random Noise)</option>
-                                        <option value="quic">QUIC Initial + SNI</option>
-                                        <option value="stun">STUN / WebRTC Call</option>
-                                    </select>
-                                </div>
-                                <div id="inline-awg-i1-sni" class="hidden">
-                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">QUIC Decoy SNI Domain</label>
-                                    <input type="text" name="i1_sni" value="www.microsoft.com" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Shared DNS Settings -->
-                    <div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
                             <select id="inline-wg-dns-preset" onchange="toggleInlineCustomDns('wg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
@@ -540,18 +474,78 @@
                                 <option value="custom">Custom DNS</option>
                             </select>
                         </div>
-                        <div id="inline-wg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
-                                <input id="inline-wg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                            </div>
-                            <div>
-                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
-                                <input id="inline-wg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                            </div>
+                    </div>
+                    <div id="inline-wg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
+                            <input id="inline-wg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
+                            <input id="inline-wg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
                         </div>
                     </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
 
+                {% elif mod.id == 'amneziawg' %}
+                <form onsubmit="submitInlineInstall(event, 'amneziawg', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">UDP Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="inline-awg-port" type="number" name="port" value="{{ random_ports.amneziawg }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollStorePort('inline-awg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Stealth Mode</label>
+                            <select name="stealth_mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
+                                <option value="awg20">AWG 2.0 (Strong Stealth)</option>
+                                <option value="awg15">AWG 1.5 (Universal)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
+                            <select id="inline-awg-dns-preset" onchange="toggleInlineCustomDns('awg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
+                                <option value="8.8.8.8|8.8.4.4">Google</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
+                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
+                                <option value="custom">Custom DNS</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Optional I1 Decoy Packet</label>
+                            <select name="i1_mode" onchange="document.getElementById('inline-awg-i1-sni').classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="off" selected>Off (Pure Random Noise)</option>
+                                <option value="quic">QUIC Initial + SNI</option>
+                                <option value="stun">STUN / WebRTC Call</option>
+                            </select>
+                        </div>
+                        <div id="inline-awg-i1-sni" class="hidden">
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">QUIC Decoy SNI Domain</label>
+                            <input type="text" name="i1_sni" value="www.microsoft.com" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+                    <div id="inline-awg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
+                            <input id="inline-awg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
+                            <input id="inline-awg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
                     <div class="flex justify-end pt-1">
                         <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
                     </div>
@@ -745,26 +739,14 @@
         if (sel && box) box.classList.toggle('hidden', sel.value !== 'custom');
     }
 
-    function toggleWgInstallMode(mode) {
-        const btn = document.getElementById(`inline-wg-${mode}-toggle`);
-        const hidden = document.getElementById(`inline-wg-${mode}-enabled`);
-        const fields = document.getElementById(`inline-wg-${mode}-fields`);
-        if (!btn || !hidden || !fields) return;
-        const nextOn = hidden.value !== '1';
-        hidden.value = nextOn ? '1' : '0';
-        btn.classList.toggle('on', nextOn);
-        btn.classList.toggle('off', !nextOn);
-        fields.classList.toggle('hidden', !nextOn);
-    }
-
     async function submitInlineInstall(e, moduleId, name) {
         e.preventDefault();
         showCardErr(moduleId, '');
         const fd = new FormData(e.target);
         const cfg = Object.fromEntries(fd.entries());
 
-        if (moduleId === 'openvpn' || moduleId === 'wireguard') {
-            const key = moduleId === 'openvpn' ? 'ovpn' : 'wg';
+        if (moduleId === 'openvpn' || moduleId === 'wireguard' || moduleId === 'amneziawg') {
+            const key = moduleId === 'openvpn' ? 'ovpn' : (moduleId === 'wireguard' ? 'wg' : 'awg');
             const preset = document.getElementById(`inline-${key}-dns-preset`).value;
             if (preset === 'custom') {
                 cfg.dns = (document.getElementById(`inline-${key}-dns1`).value || '').trim();
@@ -1196,9 +1178,8 @@
 
     async function toggleUnifiedVpnService(proto, currentlyRunning) {
         const action = currentlyRunning ? 'stop' : 'start';
-        const url = proto === 'wireguard' ? '/api/tools/wireguard/service' : `/${proto}/api/service`;
         try {
-            const res = await fetch(url, {
+            const res = await fetch(`/${proto}/api/service`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action })
@@ -1208,23 +1189,11 @@
                 showStoreAlert(data.error || `Could not ${action} ${proto}.`, true);
                 return;
             }
-            showStoreAlert(`${proto === 'wireguard' ? 'WireGuard' : proto.toUpperCase()} ${action === 'start' ? 'started' : 'stopped'}.`, false);
+            showStoreAlert(`${proto.toUpperCase()} ${action === 'start' ? 'started' : 'stopped'}.`, false);
             setTimeout(() => window.location.reload(), 600);
         } catch (err) {
             showStoreAlert('Service action failed: ' + err, true);
         }
-    }
-
-    function toggleTmWgMode(mode) {
-        const btn = document.getElementById(`tm-wg-${mode}-toggle`);
-        const hidden = document.getElementById(`tm-wg-${mode}-enabled`);
-        const fields = document.getElementById(`tm-wg-${mode}-fields`);
-        if (!btn || !hidden || !fields) return;
-        const nextOn = hidden.value !== '1';
-        hidden.value = nextOn ? '1' : '0';
-        btn.classList.toggle('on', nextOn);
-        btn.classList.toggle('off', !nextOn);
-        fields.classList.toggle('hidden', !nextOn);
     }
 
     async function openTmVpnSettings(proto) {
@@ -1238,12 +1207,10 @@
         } catch (_) {}
         const info = tmOverviewCache[proto] || {};
         const st = info.settings || {};
-        const awgInfo = tmOverviewCache.amneziawg || {};
-        const awgSt = awgInfo.settings || {};
-        const labels = { openvpn: 'OpenVPN Settings', wireguard: 'WireGuard Settings' };
+        const labels = { openvpn: 'OpenVPN Settings', wireguard: 'WireGuard Settings', amneziawg: 'AmneziaWG Settings' };
         document.getElementById('tm-vpn-settings-title').textContent = labels[proto] || 'VPN Settings';
 
-        const dnsVal = st.dns || awgSt.dns || '1.1.1.1, 1.0.0.1';
+        const dnsVal = st.dns || '1.1.1.1, 1.0.0.1';
         const dnsPresetOpts = [
             ['1.1.1.1|1.0.0.1', 'Cloudflare (1.1.1.1)'],
             ['8.8.8.8|8.8.4.4', 'Google (8.8.8.8)'],
@@ -1290,69 +1257,56 @@
                     <input id="tm-set-max-clients" type="number" min="1" max="50" value="${st.max_clients || 2}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                 </div>`;
         } else if (proto === 'wireguard') {
-            const wgOn = Boolean(info.installed);
-            const awgOn = Boolean(awgInfo.installed);
-            const awgModeRaw = String(awgSt.stealth_mode || 'awg31').toLowerCase();
-            const awgMode = awgModeRaw.includes('20') || awgModeRaw === '2.0' ? 'awg20' : (awgModeRaw.includes('15') || awgModeRaw === '1.5' ? 'awg15' : 'awg31');
-            const i1Mode = String(awgSt.i1_mode || 'off').toLowerCase();
-            const i1Sni = awgSt.i1_sni || 'www.microsoft.com';
             fieldsHtml = `
-                <div class="rounded-xl p-3.5 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="flex items-center justify-between gap-3">
-                        <span class="text-xs font-bold" style="color: var(--bf-text);">Standard WireGuard</span>
-                        <button type="button" id="tm-wg-std-toggle" onclick="toggleTmWgMode('std')" class="scroll-toggle ${wgOn ? 'on' : 'off'}" aria-label="Toggle Standard WireGuard"><span class="thumb"></span></button>
-                        <input type="hidden" id="tm-wg-std-enabled" value="${wgOn ? '1' : '0'}">
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51820}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                        <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
                     </div>
-                    <div id="tm-wg-std-fields" class="${wgOn ? '' : 'hidden'} pt-2 border-t" style="border-color: var(--bf-border);">
+                </div>
+                ${dnsSelectHtml}`;
+        } else if (proto === 'amneziawg') {
+            const awgModeRaw = String(st.stealth_mode || 'awg31').toLowerCase();
+            const awgMode = awgModeRaw.includes('20') || awgModeRaw === '2.0' ? 'awg20' : (awgModeRaw.includes('15') || awgModeRaw === '1.5' ? 'awg15' : 'awg31');
+            const i1Mode = String(st.i1_mode || 'off').toLowerCase();
+            const i1Sni = st.i1_sni || 'www.microsoft.com';
+            fieldsHtml = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Stealth Mode</label>
+                        <select id="tm-set-mode" class="w-full px-3 py-2 rounded-xl text-sm">
+                            <option value="awg31" ${awgMode === 'awg31' ? 'selected' : ''}>AWG 3.1 (Max Stealth)</option>
+                            <option value="awg20" ${awgMode === 'awg20' ? 'selected' : ''}>AWG 2.0 (Strong Stealth)</option>
+                            <option value="awg15" ${awgMode === 'awg15' ? 'selected' : ''}>AWG 1.5 (Universal)</option>
+                        </select>
+                    </div>
+                    <div>
                         <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
                         <div class="bf-port-wrap">
-                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || {{ random_ports.wireguard }}}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51821}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                             <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
                         </div>
                     </div>
                 </div>
-                <div class="rounded-xl p-3.5 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="flex items-center justify-between gap-3">
-                        <span class="text-xs font-bold" style="color: var(--bf-text);">Stealth Mode (AmneziaWG)</span>
-                        <button type="button" id="tm-wg-stealth-toggle" onclick="toggleTmWgMode('stealth')" class="scroll-toggle ${awgOn ? 'on' : 'off'}" aria-label="Toggle Stealth Mode"><span class="thumb"></span></button>
-                        <input type="hidden" id="tm-wg-stealth-enabled" value="${awgOn ? '1' : '0'}">
+                ${dnsSelectHtml}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">I1 Decoy Packet</label>
+                        <select id="tm-set-i1" onchange="document.getElementById('tm-set-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
+                            <option value="off" ${i1Mode === 'off' ? 'selected' : ''}>Off</option>
+                            <option value="quic" ${i1Mode === 'quic' ? 'selected' : ''}>QUIC Initial + SNI</option>
+                            <option value="stun" ${i1Mode === 'stun' ? 'selected' : ''}>STUN Decoy</option>
+                        </select>
                     </div>
-                    <div id="tm-wg-stealth-fields" class="${awgOn ? '' : 'hidden'} space-y-3 pt-2 border-t" style="border-color: var(--bf-border);">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Stealth UDP Port</label>
-                                <div class="bf-port-wrap">
-                                    <input id="tm-set-awg-port" type="number" min="1" max="65535" value="${awgSt.port || {{ random_ports.amneziawg }}}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                                    <button type="button" onclick="rollStorePort('tm-set-awg-port', this)" class="bf-port-roll" title="Random stealth port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Stealth Protocol</label>
-                                <select id="tm-set-mode" class="w-full px-3 py-2 rounded-xl text-sm">
-                                    <option value="awg31" ${awgMode === 'awg31' ? 'selected' : ''}>AWG 3.1 (Max Stealth)</option>
-                                    <option value="awg20" ${awgMode === 'awg20' ? 'selected' : ''}>AWG 2.0 (Strong Stealth)</option>
-                                    <option value="awg15" ${awgMode === 'awg15' ? 'selected' : ''}>AWG 1.5 (Universal)</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">I1 Decoy Packet</label>
-                                <select id="tm-set-i1" onchange="document.getElementById('tm-set-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
-                                    <option value="off" ${i1Mode === 'off' ? 'selected' : ''}>Off</option>
-                                    <option value="quic" ${i1Mode === 'quic' ? 'selected' : ''}>QUIC Initial + SNI</option>
-                                    <option value="stun" ${i1Mode === 'stun' ? 'selected' : ''}>STUN Decoy</option>
-                                </select>
-                            </div>
-                            <div id="tm-set-i1-sni-wrap" class="${i1Mode === 'quic' ? '' : 'hidden'}">
-                                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">QUIC Decoy SNI</label>
-                                <input id="tm-set-i1-sni" type="text" value="${i1Sni}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                            </div>
-                        </div>
-                        ${awgOn ? `<div class="flex justify-end"><a href="/amneziawg/" class="text-xs font-semibold hover:underline" style="color: var(--bf-accent);">Advanced Stealth Parameters →</a></div>` : ''}
+                    <div id="tm-set-i1-sni-wrap" class="${i1Mode === 'quic' ? '' : 'hidden'}">
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">QUIC Decoy SNI</label>
+                        <input id="tm-set-i1-sni" type="text" value="${i1Sni}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                     </div>
                 </div>
-                ${dnsSelectHtml}`;
+                <div class="pt-1 flex justify-end">
+                    <a href="/amneziawg/" class="text-xs font-semibold hover:underline" style="color: var(--bf-accent);">Advanced Stealth Editor →</a>
+                </div>`;
         }
 
         document.getElementById('tm-vpn-settings-fields').innerHTML = fieldsHtml;
@@ -1383,28 +1337,17 @@
             dns1 = parts[0] || '1.1.1.1';
             dns2 = parts[1] || 'None';
         }
-
-        let url = `/${proto}/api/install`;
-        let payload = { port: document.getElementById('tm-set-port')?.value, dns: dns1, dns2 };
+        const payload = { port: document.getElementById('tm-set-port')?.value, dns: dns1, dns2 };
         if (proto === 'openvpn') {
             payload.protocol = document.getElementById('tm-set-proto')?.value || 'udp';
             payload.max_clients = document.getElementById('tm-set-max-clients')?.value || '2';
-        } else if (proto === 'wireguard') {
-            url = '/api/tools/wireguard/apply';
-            payload = {
-                wg_enabled: document.getElementById('tm-wg-std-enabled')?.value === '1',
-                stealth_enabled: document.getElementById('tm-wg-stealth-enabled')?.value === '1',
-                port: document.getElementById('tm-set-port')?.value,
-                stealth_port: document.getElementById('tm-set-awg-port')?.value,
-                stealth_mode: document.getElementById('tm-set-mode')?.value || 'awg31',
-                i1_mode: document.getElementById('tm-set-i1')?.value || 'off',
-                i1_sni: document.getElementById('tm-set-i1-sni')?.value || 'www.microsoft.com',
-                dns: dns1,
-                dns2: dns2,
-            };
+        } else if (proto === 'amneziawg') {
+            payload.stealth_mode = document.getElementById('tm-set-mode')?.value || 'awg31';
+            payload.i1_mode = document.getElementById('tm-set-i1')?.value || 'off';
+            payload.i1_sni = document.getElementById('tm-set-i1-sni')?.value || 'www.microsoft.com';
         }
         try {
-            const res = await fetch(url, {
+            const res = await fetch(`/${proto}/api/install`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)

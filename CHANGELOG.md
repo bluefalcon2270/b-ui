@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.3] - 2026-12-22
+### Fixed
+- **Uniform User Portal Cards & Equal QR Sizes:** Fixed `.portal-qr-btn` and `.bf-qr-frame-lg` sizing so OpenVPN, WireGuard, and AmneziaWG QR squares render at the exact same dimensions across every card.
+- **Matching Tab Bar on OpenVPN Card:** Added a single-tab `Download QR` segmented bar to OpenVPN cards in `/user` so card headers, tab bars, QR codes, hints, and Download buttons align identically across all rows.
+### Changed
+- **Restored Separate WireGuard & AmneziaWG Cards:** Separated **WireGuard** and **AmneziaWG** back into independent engines/cards in Tools Management with clean short labels (`WireGuard`, `AmneziaWG`) and independent Install/Settings/Service controls (keeping per-tool Initial User Creation removed and 3X-UI separated in `bluefalcon-3xui-setup`).
+
 ## [v1.2] - 2026-12-22
 ### Changed
 - Automatically launch the interactive `b-ui` CLI menu after completing an interactive install/upgrade (`install.sh`).
