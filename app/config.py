@@ -25,6 +25,10 @@ PANEL_VERSION_URL = (
     "https://raw.githubusercontent.com/bluefalcon2270/"
     "b-ui/main/VERSION"
 )
+PANEL_VERSION_API_URL = (
+    "https://api.github.com/repos/bluefalcon2270/"
+    "b-ui/contents/VERSION"
+)
 PANEL_INSTALLER_URL = (
     "https://raw.githubusercontent.com/bluefalcon2270/"
     "b-ui/main/install.sh"
@@ -34,7 +38,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.4",
+    "suite_version": "v1.5",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -152,8 +156,10 @@ def build_config(overrides: dict | None = None) -> dict:
         "BF_DEPLOY_LOG": deploy_log,
         "BF_CATALOG_URL": os.environ.get("BF_CATALOG_URL", CATALOG_URL),
         "BF_PANEL_VERSION_URL": os.environ.get("BF_PANEL_VERSION_URL", PANEL_VERSION_URL),
+        "BF_PANEL_VERSION_API_URL": os.environ.get("BF_PANEL_VERSION_API_URL", PANEL_VERSION_API_URL),
         "BF_PANEL_INSTALLER_URL": os.environ.get("BF_PANEL_INSTALLER_URL", PANEL_INSTALLER_URL),
         "BF_CATALOG_FETCH_ENABLED": os.environ.get("BF_CATALOG_FETCH_ENABLED", "0") == "1",
+        "BF_UPDATE_CHECK_ENABLED": os.environ.get("BF_UPDATE_CHECK_ENABLED", "1") == "1",
         "BF_SYSTEMD_SERVICE": os.environ.get(
             "BF_PANEL_SERVICE", "b-ui"
         ),
@@ -162,6 +168,8 @@ def build_config(overrides: dict | None = None) -> dict:
     }
     if overrides:
         cfg.update(overrides)
+        if overrides.get("TESTING") and "BF_UPDATE_CHECK_ENABLED" not in overrides:
+            cfg["BF_UPDATE_CHECK_ENABLED"] = False
         if "BF_DATA_DIR" in overrides and "BF_DB_PATH" not in overrides:
             cfg["BF_DB_PATH"] = Path(overrides["BF_DATA_DIR"]) / "panel.db"
         if "BF_DATA_DIR" in overrides and "BF_DEPLOY_LOG" not in overrides:

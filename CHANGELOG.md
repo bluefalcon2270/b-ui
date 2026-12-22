@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.5] - 2026-12-22
+### Fixed
+- **Panel Update Checker (`Preferences → Check for updates`):** Decoupled `/api/panel/update-check` from `BF_CATALOG_FETCH_ENABLED` via a dedicated `BF_UPDATE_CHECK_ENABLED` flag (enabled by default in production), queried GitHub's zero-cache Contents API first with raw fallback so new releases appear immediately, and displayed a clear warning when GitHub is unreachable instead of falsely claiming `"You're up to date"`.
+
 ## [v1.4] - 2026-12-22
 ### Changed
 - **Authenticator QR Popup (`Preferences`):** Replaced the cramped inline QR block with a clean QR icon button next to the copyable Setup Key that opens a centered QR popup modal, giving the 6-digit code input, `Verify & Activate`, and `Cancel` buttons full unclipped room on desktop and mobile.

@@ -991,6 +991,36 @@ def _parse_version_tuple(ver: str) -> tuple[int, ...]:
     return tuple(int(n) for n in nums) if nums else (0,)
 
 
+def _fetch_remote_panel_version(api_url: str, raw_url: str) -> str | None:
+    """Fetch latest VERSION from zero-cache GitHub Contents API first, then raw fallback."""
+    import base64
+    import json as _json
+
+    if api_url:
+        try:
+            body = fetch_url_bytes(api_url, timeout=8.0).decode("utf-8", errors="ignore").strip()
+            if body.startswith("{"):
+                parsed = _json.loads(body)
+                b64 = str(parsed.get("content") or "").strip()
+                if b64:
+                    decoded = base64.b64decode(b64).decode("utf-8", errors="ignore").strip()
+                    if decoded and len(decoded) <= 32:
+                        return decoded
+            elif body and len(body) <= 32:
+                return body
+        except Exception:  # noqa: BLE001
+            pass
+
+    if raw_url:
+        try:
+            remote = fetch_url_bytes(raw_url, timeout=8.0).decode("utf-8", errors="ignore").strip()
+            if remote and len(remote) <= 32:
+                return remote
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
 @api_bp.route("/panel/update-check")
 @login_required
 def api_panel_update_check():
@@ -998,16 +1028,13 @@ def api_panel_update_check():
     latest_ver = current_ver
     checked_remote = False
 
-    if current_app.config.get("BF_CATALOG_FETCH_ENABLED", True):
+    if current_app.config.get("BF_UPDATE_CHECK_ENABLED", True):
+        api_url = str(current_app.config.get("BF_PANEL_VERSION_API_URL") or "").strip()
         ver_url = str(current_app.config.get("BF_PANEL_VERSION_URL") or "").strip()
-        if ver_url:
-            try:
-                remote = fetch_url_bytes(ver_url, timeout=8.0).decode("utf-8", errors="ignore").strip()
-                if remote:
-                    latest_ver = remote
-                    checked_remote = True
-            except Exception:  # noqa: BLE001
-                pass
+        remote = _fetch_remote_panel_version(api_url, ver_url)
+        if remote:
+            latest_ver = remote
+            checked_remote = True
 
     update_available = _parse_version_tuple(latest_ver) > _parse_version_tuple(current_ver)
     return jsonify(

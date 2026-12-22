@@ -410,13 +410,29 @@ def test_logs_and_terminal_endpoints(authed_client, app):
     assert authed_client.post("/api/logs/history/clear").status_code == 200
     assert authed_client.get("/api/logs/history").get_json()["items"] == []
 
-    # Panel update-check endpoint returns version status cleanly
+    # Panel update-check endpoint returns version status cleanly & detects remote GitHub updates
     upd = authed_client.get("/api/panel/update-check")
     assert upd.status_code == 200
     udata = upd.get_json()
     assert udata["ok"] is True
     assert "current_version" in udata and "latest_version" in udata
     assert isinstance(udata["update_available"], bool)
+
+    import base64 as _b64
+    import app.routes.api as _api_mod
+    orig_fetch = _api_mod.fetch_url_bytes
+    app.config["BF_UPDATE_CHECK_ENABLED"] = True
+    try:
+        _api_mod.fetch_url_bytes = lambda url, timeout=8.0: json.dumps(
+            {"content": _b64.b64encode(b"v9.9\n").decode("ascii")}
+        ).encode("utf-8")
+        upd_remote = authed_client.get("/api/panel/update-check").get_json()
+        assert upd_remote["checked_remote"] is True
+        assert upd_remote["latest_version"] == "v9.9"
+        assert upd_remote["update_available"] is True
+    finally:
+        _api_mod.fetch_url_bytes = orig_fetch
+        app.config["BF_UPDATE_CHECK_ENABLED"] = False
 
     # Diagnostics endpoint returns sanitized markdown & GitHub issue base URL
     diag = authed_client.get("/api/diagnostics")
