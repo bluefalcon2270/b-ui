@@ -1265,3 +1265,54 @@ def test_amneziawg_install_validation_serializes_stealth_json(authed_client, tmp
         assert parsed["stealth_mode"] == mode
         assert str(parsed["jc"]) == str(vals["jc"])
 
+
+def test_lowercase_default_usernames_and_bulk_create(authed_client, app):
+    from app.unified_users import next_default_username, verify_portal_user
+
+    db_path = Path(app.config["BF_DB_PATH"])
+    assert next_default_username(db_path) == "user01"
+
+    # Users page renders lowercase default + bulk prefix attribute + mobile autocapitalize="none"
+    pg = authed_client.get("/users")
+    assert pg.status_code == 200
+    assert b'value="user01"' in pg.data
+    assert b'data-default-bulk="user"' in pg.data
+    assert b'autocapitalize="none"' in pg.data
+
+    # Default single create produces user01; next default becomes user02
+    r1 = authed_client.post("/api/users", json={"password": "pw1", "protocols": []})
+    assert r1.status_code == 200
+    assert r1.get_json()["user"]["username"] == "user01"
+    assert next_default_username(db_path) == "user02"
+
+    # Case-insensitive portal login works whether user types user01 or USER01
+    assert verify_portal_user(db_path, "user01", "pw1") is not None
+    assert verify_portal_user(db_path, "USER01", "pw1") is not None
+
+    # Default bulk create uses lowercase "user" prefix and skips existing user01 -> user02, user03
+    rb = authed_client.post("/api/users/bulk", json={"count": 2, "password": "pw2", "protocols": []})
+    assert rb.status_code == 200
+    assert rb.get_json()["created"] == 2
+    names = {u["username"] for u in authed_client.get("/api/users/traffic").get_json()["users"]}
+    assert {"user01", "user02", "user03"}.issubset(names)
+
+
+def test_panel_changelogs_api_and_preferences_popup(authed_client):
+    pref = authed_client.get("/preferences")
+    assert pref.status_code == 200
+    assert b'id="panel-changelogs-btn"' in pref.data
+    assert b'id="changelogs-modal"' in pref.data
+
+    res = authed_client.get("/api/panel/changelogs")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["ok"] is True
+    releases = data["releases"]
+    assert len(releases) >= 10
+    top = releases[0]
+    assert top["version"] == data["current_version"]
+    assert top["is_current"] is True
+    assert top["date"]
+    assert any(it["tag"] in {"ADD", "FIX", "UPDATE", "REMOVE"} and it["title"] and it["details"] for it in top["items"])
+
+

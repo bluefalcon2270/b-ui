@@ -162,7 +162,7 @@ def api_bulk_create_users():
     payload = request.get_json(silent=True) or {}
     db_path = _db_path()
     adapter = _adapter()
-    prefix = str(payload.get("prefix") or "User").strip()
+    prefix = str(payload.get("prefix") or "user").strip()
     password = str(payload.get("password") or "")
     protocols = payload.get("protocols") or []
     if not isinstance(protocols, list):
@@ -187,9 +187,9 @@ def api_bulk_create_users():
     existing = {u["username"].lower() for u in list_unified_users(db_path, adapter, include_traffic=False)}
     idx = 1
     for _ in range(count):
-        while f"{prefix}{idx}".lower() in existing:
+        while f"{prefix}{idx:02d}".lower() in existing or f"{prefix}{idx}".lower() in existing:
             idx += 1
-        uname = f"{prefix}{idx}"
+        uname = f"{prefix}{idx:02d}"
         idx += 1
         existing.add(uname.lower())
         ok, user, err = create_unified_user(

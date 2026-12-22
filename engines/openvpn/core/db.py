@@ -22,13 +22,13 @@ VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 
 def next_default_username(db_path: Path = DEFAULT_DB_PATH) -> str:
-    """Return the first unused default username: User1, User2, User3, ..."""
+    """Return the first unused default username: user01, user02, user03, ..."""
     init_db(db_path)
     existing = {c["system_name"].lower() for c in list_clients(db_path)}
     idx = 1
-    while f"user{idx}" in existing:
+    while f"user{idx:02d}" in existing or f"user{idx}" in existing:
         idx += 1
-    return f"User{idx}"
+    return f"user{idx:02d}"
 
 
 def sanitize_system_name(raw: str) -> str:

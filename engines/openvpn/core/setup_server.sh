@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Dual-Stack Server Engine Installer
-# Version: v1.11
+# Version: v1.10
 # Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50] [cipher] [ipv6] [client_to_client] [mssfix]
 # ==============================================================================
 
@@ -130,8 +130,9 @@ cat > /etc/openvpn/server/auth/verify.sh <<'EOF_V'
 #!/usr/bin/env bash
 user="$(head -n 1 "$1")"
 pass="$(tail -n 1 "$1")"
-line="$(grep -F "^${user}:${pass}:" /etc/openvpn/server/auth/users.db 2>/dev/null || grep "^${user}:${pass}:" /etc/openvpn/server/auth/users.db 2>/dev/null | head -n 1)"
+line="$(awk -F':' -v u="${user}" -v p="${pass}" 'tolower($1)==tolower(u) && $2==p {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
 if [[ -n "${line}" ]]; then
+    db_user="$(printf '%s' "${line}" | cut -d':' -f1)"
     status="$(printf '%s' "${line}" | cut -d':' -f4)"
     if [[ "${status}" == "active" ]]; then
         max_conn=0
@@ -140,7 +141,7 @@ if [[ -n "${line}" ]]; then
             max_conn="${max_conn:-0}"
         fi
         if (( max_conn >= 2 )) && [[ -f /var/log/openvpn/status.log ]]; then
-            active_cnt="$(awk -F',' -v u="${user}" '$1=="CLIENT_LIST" && $2==u {c++} END {print c+0}' /var/log/openvpn/status.log 2>/dev/null || echo 0)"
+            active_cnt="$(awk -F',' -v u="${db_user}" '$1=="CLIENT_LIST" && tolower($2)==tolower(u) {c++} END {print c+0}' /var/log/openvpn/status.log 2>/dev/null || echo 0)"
             if (( active_cnt >= max_conn )); then
                 exit 1
             fi

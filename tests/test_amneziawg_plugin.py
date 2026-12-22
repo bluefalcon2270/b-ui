@@ -92,14 +92,14 @@ def test_isolated_db_allocation_dump_parser_and_expiry(tmp_path: Path):
     assert st["stealth_mode"] == "awg31"
     assert st["i1_mode"] == "off"
     assert st["h1"] != ""
-    assert next_default_username(db) == "User1"
+    assert next_default_username(db) == "user01"
 
     p1 = add_peer("User1", pub_key="PUBKEY_A", exp_days=30, db_path=db)
     p2 = add_peer("User2", pub_key="PUBKEY_B", exp_days=0, db_path=db)
     assert p1["ip_v4"] == "10.99.0.2"
     assert p1["ip_v6"] == "fd99:bf:99::2"
     assert p2["ip_v4"] == "10.99.0.3"
-    assert next_default_username(db) == "User3"
+    assert next_default_username(db) == "user03"
 
     # Update I1 without touching server stealth params
     old_h1 = get_settings(db)["h1"]
@@ -274,22 +274,22 @@ def test_manifest_and_panel_mount(tmp_path: Path):
     bulk = client.post("/amneziawg/api/peers/bulk", json={"prefix": "Team", "count": 3, "exp_days": 30, "data_limit_gb": 10})
     assert bulk.status_code == 200
     bdata = bulk.get_json()
-    assert bdata["ok"] is True and bdata["created"] == ["Team1", "Team2", "Team3"]
-    lim = client.post("/amneziawg/api/peers/Team1/limits", json={"data_limit_gb": 40, "exp_days": 15})
+    assert bdata["ok"] is True and bdata["created"] == ["Team01", "Team02", "Team03"]
+    lim = client.post("/amneziawg/api/peers/Team01/limits", json={"data_limit_gb": 40, "exp_days": 15})
     assert lim.status_code == 200 and lim.get_json()["user"]["data_limit_bytes"] == 40 * 1024**3
-    rst = client.post("/amneziawg/api/peers/Team1/reset-traffic")
+    rst = client.post("/amneziawg/api/peers/Team01/reset-traffic")
     assert rst.status_code == 200
 
     # Public read-only status page & search/filter UI
     cfg_dir = tmp_path / "configs"
     cfg_dir.mkdir(exist_ok=True)
-    (cfg_dir / "Team1.conf").write_text("[Interface]\nPrivateKey = y\n", encoding="utf-8")
-    qinfo = client.get("/amneziawg/api/qr-dl-info/Team1").get_json()
+    (cfg_dir / "Team01.conf").write_text("[Interface]\nPrivateKey = y\n", encoding="utf-8")
+    qinfo = client.get("/amneziawg/api/qr-dl-info/Team01").get_json()
     assert qinfo["ok"] is True and "/amneziawg/status/" in qinfo["status_url"]
     tok = qinfo["status_url"].split("/amneziawg/status/")[1]
     anon = app.test_client()
     st = anon.get(f"/amneziawg/status/{tok}")
-    assert st.status_code == 200 and b"Team1" in st.data
+    assert st.status_code == 200 and b"Team01" in st.data
     assert anon.get("/amneziawg/status/bad-tok").status_code == 404
 
 

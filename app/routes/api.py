@@ -1121,6 +1121,164 @@ def api_panel_update_check():
     )
 
 
+def _fetch_remote_text(api_url: str, raw_url: str, max_bytes: int = 262144) -> str | None:
+    """Fetch a UTF-8 text file via GitHub Contents API first, then raw fallback."""
+    import base64
+
+    if api_url:
+        try:
+            body = fetch_url_bytes(api_url, timeout=8.0)[:max_bytes * 2].decode("utf-8", errors="ignore").strip()
+            if body.startswith("{"):
+                parsed = json.loads(body)
+                b64 = str(parsed.get("content") or "").strip()
+                if b64:
+                    decoded = base64.b64decode(b64)[:max_bytes].decode("utf-8", errors="ignore")
+                    if decoded.strip():
+                        return decoded
+            elif body:
+                return body[:max_bytes]
+        except Exception:  # noqa: BLE001
+            pass
+
+    if raw_url:
+        try:
+            raw_text = fetch_url_bytes(raw_url, timeout=8.0)[:max_bytes].decode("utf-8", errors="ignore")
+            if raw_text.strip():
+                return raw_text
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
+_CL_VER_RE = re.compile(
+    r"^(?:##\s+)?(?:\[?(v\d+(?:\.\d+)*)\]?)\s*(?:\(([^)]+)\)|-\s*([0-9.\-]+))\s*$",
+    re.IGNORECASE,
+)
+_CL_ITEM_RE = re.compile(
+    r"^-\s+(ADD|FIX|UPDATE|CHANGE|REMOVE)\s*-\s*(.+?):?\s*$",
+    re.IGNORECASE,
+)
+_CL_LEGACY_SEC_RE = re.compile(r"^###\s+(Added|Fixed|Changed|Updated|Removed)\s*$", re.IGNORECASE)
+_CL_LEGACY_TAG_MAP = {
+    "added": "ADD",
+    "fixed": "FIX",
+    "changed": "UPDATE",
+    "updated": "UPDATE",
+    "removed": "REMOVE",
+}
+
+
+def _parse_changelog_markdown(text: str, current_ver: str = "") -> list[dict[str, Any]]:
+    """Parse CHANGELOG.md (new `- TAG - Title:` format + legacy fallback) into structured releases."""
+    releases: list[dict[str, Any]] = []
+    cur_rel: dict[str, Any] | None = None
+    cur_item: dict[str, Any] | None = None
+    legacy_tag = "UPDATE"
+    cur_tuple = _parse_version_tuple(current_ver) if current_ver else ()
+
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("# "):
+            continue
+
+        vm = _CL_VER_RE.match(line)
+        if vm:
+            ver = vm.group(1)
+            date_str = (vm.group(2) or vm.group(3) or "").strip().replace("-", ".")
+            vt = _parse_version_tuple(ver)
+            cur_rel = {
+                "version": ver,
+                "date": date_str,
+                "is_current": bool(cur_tuple and vt == cur_tuple),
+                "is_newer": bool(cur_tuple and vt > cur_tuple),
+                "items": [],
+            }
+            releases.append(cur_rel)
+            cur_item = None
+            legacy_tag = "UPDATE"
+            continue
+
+        if cur_rel is None:
+            continue
+
+        im = _CL_ITEM_RE.match(line)
+        if im:
+            tag = im.group(1).upper()
+            if tag == "CHANGE":
+                tag = "UPDATE"
+            title = im.group(2).strip().rstrip(":")
+            cur_item = {"tag": tag, "title": title, "details": []}
+            cur_rel["items"].append(cur_item)
+            continue
+
+        sm = _CL_LEGACY_SEC_RE.match(line)
+        if sm:
+            legacy_tag = _CL_LEGACY_TAG_MAP.get(sm.group(1).lower(), "UPDATE")
+            cur_item = None
+            continue
+
+        if line.startswith("- "):
+            body = line[2:].strip()
+            bold_m = re.match(r"^\*\*(.+?):?\*\*:?\s*(.*)$", body)
+            if bold_m:
+                title = bold_m.group(1).strip().rstrip(":")
+                detail = bold_m.group(2).strip()
+                cur_item = {
+                    "tag": legacy_tag,
+                    "title": title,
+                    "details": [detail] if detail else [],
+                }
+            else:
+                cur_item = {"tag": legacy_tag, "title": body, "details": []}
+            cur_rel["items"].append(cur_item)
+            continue
+
+        if cur_item is not None:
+            cur_item["details"].append(line)
+
+    return releases
+
+
+@api_bp.route("/panel/changelogs")
+@login_required
+def api_panel_changelogs():
+    """Return structured release changelogs (remote GitHub when newer, local CHANGELOG.md fallback)."""
+    current_ver = read_panel_version() or str(current_app.config.get("BF_VERSION", "v1.0"))
+    cl_path = Path(current_app.config.get("BF_CHANGELOG_PATH", Path(__file__).resolve().parents[2] / "CHANGELOG.md"))
+    local_text = ""
+    if cl_path.is_file():
+        try:
+            local_text = cl_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            local_text = ""
+
+    local_releases = _parse_changelog_markdown(local_text, current_ver)
+    releases = local_releases
+    source = "local"
+
+    if current_app.config.get("BF_UPDATE_CHECK_ENABLED", True):
+        api_url = str(current_app.config.get("BF_PANEL_CHANGELOG_API_URL") or "").strip()
+        raw_url = str(current_app.config.get("BF_PANEL_CHANGELOG_URL") or "").strip()
+        remote_text = _fetch_remote_text(api_url, raw_url)
+        if remote_text:
+            remote_releases = _parse_changelog_markdown(remote_text, current_ver)
+            if remote_releases:
+                local_top = _parse_version_tuple(local_releases[0]["version"]) if local_releases else (0,)
+                remote_top = _parse_version_tuple(remote_releases[0]["version"])
+                if remote_top >= local_top:
+                    releases = remote_releases
+                    source = "remote"
+
+    return jsonify(
+        {
+            "ok": True,
+            "current_version": current_ver,
+            "source": source,
+            "releases": releases,
+        }
+    )
+
+
 @api_bp.route("/panel/update", methods=["POST"])
 @login_required
 def api_panel_update():

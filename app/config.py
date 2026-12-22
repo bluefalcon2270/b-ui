@@ -33,12 +33,20 @@ PANEL_INSTALLER_URL = (
     "https://raw.githubusercontent.com/bluefalcon2270/"
     "b-ui/main/install.sh"
 )
+PANEL_CHANGELOG_URL = (
+    "https://raw.githubusercontent.com/bluefalcon2270/"
+    "b-ui/main/CHANGELOG.md"
+)
+PANEL_CHANGELOG_API_URL = (
+    "https://api.github.com/repos/bluefalcon2270/"
+    "b-ui/contents/CHANGELOG.md"
+)
 CATALOG_CACHE_TTL = 300  # seconds
 
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.9",
+    "suite_version": "v1.10",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -157,6 +165,9 @@ def build_config(overrides: dict | None = None) -> dict:
         "BF_CATALOG_URL": os.environ.get("BF_CATALOG_URL", CATALOG_URL),
         "BF_PANEL_VERSION_URL": os.environ.get("BF_PANEL_VERSION_URL", PANEL_VERSION_URL),
         "BF_PANEL_VERSION_API_URL": os.environ.get("BF_PANEL_VERSION_API_URL", PANEL_VERSION_API_URL),
+        "BF_PANEL_CHANGELOG_URL": os.environ.get("BF_PANEL_CHANGELOG_URL", PANEL_CHANGELOG_URL),
+        "BF_PANEL_CHANGELOG_API_URL": os.environ.get("BF_PANEL_CHANGELOG_API_URL", PANEL_CHANGELOG_API_URL),
+        "BF_CHANGELOG_PATH": BASE_DIR / "CHANGELOG.md",
         "BF_PANEL_INSTALLER_URL": os.environ.get("BF_PANEL_INSTALLER_URL", PANEL_INSTALLER_URL),
         "BF_CATALOG_FETCH_ENABLED": os.environ.get("BF_CATALOG_FETCH_ENABLED", "0") == "1",
         "BF_UPDATE_CHECK_ENABLED": os.environ.get("BF_UPDATE_CHECK_ENABLED", "1") == "1",

@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.9`
+- **Current Version:** `v1.10`
 
 ### Directory Layout
 ```text
@@ -26,12 +26,12 @@
 │   ├── openvpn/             # OpenVPN server engine (unified users + API-only; /openvpn/ redirects to /store)
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
 │   └── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
-├── tests/                   # Unified pytest suite (core + engines — 32 tests)
+├── tests/                   # Unified pytest suite (core + engines — 34 tests)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.9`)
+├── VERSION                  # Single version source of truth (`v1.10`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -76,6 +76,7 @@
 - Single **Users** tab manages accounts across **OpenVPN**, **WireGuard**, and **AmneziaWG** with **shared total GB quota** and expiry enforcement across all assigned protocols.
 - Zero-shift 9-column desktop table (`[☐] · Config · Edit · User · Enabled · Status · Traffic · Time · Speed`) + compact single-column mobile card view; no `Remaining` column.
 - Config Manager popup uses `App QR` | `Download QR` switcher, centered on screen with large square `.bf-qr-frame`.
+- **Default Usernames (`v1.10`):** All-lowercase zero-padded `user01`, `user02`, ... for single and bulk creation (bulk prefix defaults to `user`, auto-switching cleanly in the Add User modal), case-insensitive usernames in both User Portal and OpenVPN `verify.sh`, and `autocapitalize="none"` on all login & user inputs.
 - **Strict 15-Char `.conf` Filenames (`v1.7`):** `_safe_filename()` in `app/routes/users.py` enforces a strict **≤ 15-character** safe stem (`[a-z0-9_-]`) for WireGuard and AmneziaWG downloads (e.g., `paris_user1_awg.conf`, `paris_user1_wg.conf`) so mobile/desktop apps import directly without renaming.
 - **User Portal (`/user`):** Isolated login & home page (Admin default `/admin`, User default `/user`, enabled by default via a single toggle in Preferences → **Panel URLs**). Responsive equal-height VPN cards (1/row phone, 2/row tablet, up to 3/row desktop, auto-centered for 1–2 VPNs) with `00.00 GB` usage on the right, uniform tab bar (including single-tab `Download QR` on OpenVPN cards), equal-size click-to-copy QR frames, and a single Download button.
 
@@ -89,7 +90,7 @@
 - **Preferences:**
   - Combined Panel Settings card (Server Name, Port, Admin Username/Password).
   - Separate 2-side toggle cards (`Title + ⓘ` left, `Toggle` right, no redundant `Active`/`Off` pills) for **Domain & HTTPS (SSL)**, **Panel URLs**, **Authenticator** (TOTP 2FA with QR icon button opening centered QR popup modal `#totp-qr-modal`), **Backup & Restore**, and **Telegram**.
-  - **Updates (`v1.5`):** Dedicated `BF_UPDATE_CHECK_ENABLED` flag (default `True` in prod), zero-cache GitHub Contents API check with raw fallback, honest `"Could not reach GitHub"` warning when offline.
+  - **Updates & Changelogs (`v1.5` / `v1.10`):** Dedicated `BF_UPDATE_CHECK_ENABLED` flag (default `True` in prod), zero-cache GitHub Contents API check with raw fallback, honest `"Could not reach GitHub"` warning when offline, plus a **Changelogs** button opening `#changelogs-modal` (`GET /api/panel/changelogs`) showing all versions in the global short `- TAG - Title:` format.
   - Logs/Activity, Report Bug, About (`Created with ❤️ by BlueFalcon`).
 
 ### Engine-Specific Highlights
@@ -109,7 +110,7 @@
   $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
   Get-ChildItem -Recurse -Filter '*.sh' | Where-Object { $_.FullName -notmatch '\\\.venv\\' } | ForEach-Object { & $bash -n $_.FullName }
   ```
-- **Run full unified test suite (32 tests):**
+- **Run full unified test suite (34 tests):**
   ```powershell
   & 'd:\Dev\Github\BlueFalcon\01- B-UI\.venv\Scripts\python.exe' -m pytest -q
   ```

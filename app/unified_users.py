@@ -569,9 +569,9 @@ def next_default_username(db_path: Path) -> str:
         rows = conn.execute("SELECT username FROM unified_users").fetchall()
         existing = {str(r["username"]).lower() for r in rows}
         idx = 1
-        while f"user{idx}" in existing:
+        while f"user{idx:02d}" in existing or f"user{idx}" in existing:
             idx += 1
-        return f"User{idx}"
+        return f"user{idx:02d}"
     finally:
         conn.close()
 

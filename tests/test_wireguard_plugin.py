@@ -227,7 +227,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     )
     assert bulk.status_code == 200
     bdata = bulk.get_json()
-    assert bdata["ok"] is True and bdata["created"] == ["Team1", "Team2", "Team3"]
+    assert bdata["ok"] is True and bdata["created"] == ["Team01", "Team02", "Team03"]
 
 
 def test_wg_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):

@@ -225,7 +225,7 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     )
     assert bulk.status_code == 200
     bdata = bulk.get_json()
-    assert bdata["ok"] is True and bdata["created"] == ["Team1", "Team2", "Team3"]
+    assert bdata["ok"] is True and bdata["created"] == ["Team01", "Team02", "Team03"]
 
 
 def test_share_server_downloads_and_rejects_bad_tokens(tmp_path: Path):

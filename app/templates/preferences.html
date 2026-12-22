@@ -54,6 +54,116 @@
     @keyframes bfWinSpin { to { transform: rotate(360deg); } }
     .bf-win-spinning { animation: bfWinSpin 1s linear infinite; }
 
+    /* Changelogs Popup Modal (Dark + Light Safe) */
+    .bf-cl-modal {
+        max-width: 680px;
+        width: 100%;
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        padding: 1.25rem 1.35rem;
+        overflow: hidden;
+        text-align: left;
+    }
+    .bf-cl-body {
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        padding-right: 0.2rem;
+        min-height: 120px;
+    }
+    .bf-cl-ver-card {
+        border-radius: 14px;
+        padding: 0.95rem 1.05rem;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        display: flex;
+        flex-direction: column;
+        gap: 0.7rem;
+    }
+    .bf-cl-ver-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        padding-bottom: 0.55rem;
+        border-bottom: 1px solid var(--bf-border);
+    }
+    .bf-cl-ver-title {
+        font-size: 0.95rem;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        color: var(--bf-text);
+    }
+    .bf-cl-ver-date {
+        font-weight: 500;
+        font-size: 0.82rem;
+        color: var(--bf-text-muted);
+        margin-left: 0.25rem;
+    }
+    .bf-cl-pill {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.16rem 0.52rem;
+        border-radius: 999px;
+    }
+    .bf-cl-pill-current {
+        background: rgba(34, 197, 94, 0.16);
+        color: #4ade80;
+        border: 1px solid rgba(34, 197, 94, 0.34);
+    }
+    .bf-cl-pill-new {
+        background: rgba(10, 132, 255, 0.18);
+        color: #60a5fa;
+        border: 1px solid rgba(10, 132, 255, 0.36);
+    }
+    .bf-cl-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+    .bf-cl-item-head {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: var(--bf-text);
+    }
+    .bf-cl-tag {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        padding: 0.12rem 0.48rem;
+        border-radius: 6px;
+        line-height: 1.3;
+    }
+    .bf-cl-tag-add    { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+    .bf-cl-tag-fix    { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.32); }
+    .bf-cl-tag-update { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.32); }
+    .bf-cl-tag-remove { background: rgba(244, 63, 94, 0.16); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.32); }
+    .bf-cl-detail {
+        font-size: 0.8rem;
+        line-height: 1.5;
+        color: var(--bf-text-muted);
+        padding-left: 0.1rem;
+    }
+    [data-mode="light"] .bf-cl-pill-current { background: rgba(22, 163, 74, 0.12); color: #15803d; border-color: rgba(22, 163, 74, 0.28); }
+    [data-mode="light"] .bf-cl-pill-new     { background: rgba(0, 122, 255, 0.12); color: #005ecb; border-color: rgba(0, 122, 255, 0.28); }
+    [data-mode="light"] .bf-cl-tag-add      { background: rgba(22, 163, 74, 0.12); color: #15803d; border-color: rgba(22, 163, 74, 0.26); }
+    [data-mode="light"] .bf-cl-tag-fix      { background: rgba(217, 119, 6, 0.12); color: #b45309; border-color: rgba(217, 119, 6, 0.28); }
+    [data-mode="light"] .bf-cl-tag-update   { background: rgba(2, 132, 199, 0.12); color: #0369a1; border-color: rgba(2, 132, 199, 0.26); }
+    [data-mode="light"] .bf-cl-tag-remove   { background: rgba(225, 29, 72, 0.11); color: #be123c; border-color: rgba(225, 29, 72, 0.26); }
+
     /* Security Card & Activity History Helpers (Dark + Light Safe) */
     .bf-sec-divider {
         border-top: 1px solid var(--bf-border);
@@ -328,6 +438,10 @@
                     <div id="panel-upd-actions" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 w-full">
                         <button type="button" id="panel-check-btn" onclick="checkPanelUpdate(true)" class="w-full sm:w-auto sm:min-w-[168px] px-5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white font-semibold text-sm transition whitespace-nowrap h-[38px] text-center">Check for updates</button>
                         <button type="button" id="panel-upd-btn" onclick="triggerPanelUpdate()" class="hidden w-full sm:w-auto sm:min-w-[158px] px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px] text-center">Install update</button>
+                        <button type="button" id="panel-changelogs-btn" onclick="openChangelogsModal()" class="bf-btn-ghost w-full sm:w-auto sm:min-w-[144px] px-5 py-2 rounded-xl font-semibold text-sm transition whitespace-nowrap h-[38px] inline-flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+                            <span>Changelogs</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -1004,6 +1118,89 @@
         }
     }
 
+    function escapeClHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function renderChangelogsHtml(releases) {
+        if (!Array.isArray(releases) || !releases.length) {
+            return '<div class="text-sm text-center py-8" style="color: var(--bf-text-muted);">No changelog entries found.</div>';
+        }
+        return releases.map(rel => {
+            const ver = escapeClHtml(rel.version || '');
+            const dt = rel.date ? `<span class="bf-cl-ver-date">(${escapeClHtml(rel.date)})</span>` : '';
+            let pill = '';
+            if (rel.is_newer) {
+                pill = '<span class="bf-cl-pill bf-cl-pill-new">New</span>';
+            } else if (rel.is_current) {
+                pill = '<span class="bf-cl-pill bf-cl-pill-current">Current</span>';
+            }
+            const itemsHtml = (rel.items || []).map(it => {
+                const tagRaw = String(it.tag || 'UPDATE').toUpperCase();
+                const tagCls = ({
+                    ADD: 'bf-cl-tag-add',
+                    FIX: 'bf-cl-tag-fix',
+                    UPDATE: 'bf-cl-tag-update',
+                    REMOVE: 'bf-cl-tag-remove',
+                })[tagRaw] || 'bf-cl-tag-update';
+                const detailsHtml = (it.details || []).map(d =>
+                    `<div class="bf-cl-detail">${escapeClHtml(d)}</div>`
+                ).join('');
+                return `<div class="bf-cl-item">
+                    <div class="bf-cl-item-head">
+                        <span class="bf-cl-tag ${tagCls}">${escapeClHtml(tagRaw)}</span>
+                        <span>${escapeClHtml(it.title || '')}:</span>
+                    </div>
+                    ${detailsHtml}
+                </div>`;
+            }).join('');
+            return `<div class="bf-cl-ver-card">
+                <div class="bf-cl-ver-head">
+                    <div class="bf-cl-ver-title">${ver}${dt}</div>
+                    ${pill}
+                </div>
+                ${itemsHtml}
+            </div>`;
+        }).join('');
+    }
+
+    async function openChangelogsModal() {
+        const modal = document.getElementById('changelogs-modal');
+        const body = document.getElementById('changelogs-modal-body');
+        const sub = document.getElementById('changelogs-modal-sub');
+        if (!modal || !body) return;
+        modal.classList.remove('hidden');
+        body.innerHTML = '<div class="text-sm text-center py-8" style="color: var(--bf-text-muted);">Loading changelogs...</div>';
+        try {
+            const res = await fetch('/api/panel/changelogs', { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                body.innerHTML = '<div class="text-sm text-center py-8 text-red-400">Could not load changelogs.</div>';
+                return;
+            }
+            if (sub) {
+                sub.textContent = `Installed: ${data.current_version || '{{ panel_version }}'}`;
+            }
+            body.innerHTML = renderChangelogsHtml(data.releases || []);
+        } catch (_) {
+            body.innerHTML = '<div class="text-sm text-center py-8 text-red-400">Could not load changelogs.</div>';
+        }
+    }
+
+    function closeChangelogsModal() {
+        document.getElementById('changelogs-modal')?.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeChangelogsModal();
+        }
+    });
+
     async function buildBugReportPayload() {
         const title = (document.getElementById('bug-title').value || '').trim() || 'Bug Report';
         const desc = (document.getElementById('bug-desc').value || '').trim();
@@ -1522,6 +1719,22 @@
                 <span id="totp-modal-secret-text" class="truncate tracking-wider"></span>
                 <span class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Key</span>
             </button>
+        </div>
+    </div>
+
+    <!-- Changelogs Popup Modal -->
+    <div id="changelogs-modal" class="bf-modal-overlay hidden" onclick="closeChangelogsModal()">
+        <div class="material-card bf-modal-box bf-cl-modal" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3 shrink-0">
+                <div>
+                    <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Changelogs</h3>
+                    <div id="changelogs-modal-sub" class="text-xs mt-0.5" style="color: var(--bf-text-muted);">Installed: {{ panel_version }}</div>
+                </div>
+                <button type="button" onclick="closeChangelogsModal()" class="bf-modal-close" aria-label="Close changelogs">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div id="changelogs-modal-body" class="bf-cl-body"></div>
         </div>
     </div>
 {% endblock %}

@@ -150,7 +150,7 @@ def create_blueprint(app: Flask) -> Blueprint:
     @login_required
     def api_peers_bulk():
         payload = request.get_json(silent=True) or request.form
-        prefix = str(payload.get("prefix") or "User").strip()
+        prefix = str(payload.get("prefix") or "user").strip()
         if not db_mod.VALID_NAME_RE.match(prefix):
             return jsonify({"ok": False, "error": "Invalid prefix. Use only letters, numbers, '-' or '_'."}), 400
         try:
@@ -172,9 +172,10 @@ def create_blueprint(app: Flask) -> Blueprint:
         created: list[str] = []
         idx = 1
         while len(created) < count and idx < 10000:
-            cand = f"{prefix}{idx}"
+            cand = f"{prefix}{idx:02d}"
+            legacy = f"{prefix}{idx}"
             idx += 1
-            if cand.lower() in existing:
+            if cand.lower() in existing or legacy.lower() in existing:
                 continue
             try:
                 peer = db_mod.add_peer(cand, exp_days=exp_days, data_limit_gb=data_limit_gb, db_path=db_path)

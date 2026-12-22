@@ -196,7 +196,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label id="uni-add-name-lbl" class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Username</label>
-                    <input id="uni-add-name" type="text" value="{{ default_username }}" required pattern="[A-Za-z0-9_\-]{1,32}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <input id="uni-add-name" type="text" value="{{ default_username }}" data-default-single="{{ default_username }}" data-default-bulk="user" autocapitalize="none" autocorrect="off" spellcheck="false" required pattern="[A-Za-z0-9_\-]{1,32}" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div id="uni-add-count-wrap" class="hidden">
                     <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Count (1–100)</label>
@@ -449,6 +449,17 @@
         sw?.classList.toggle('on', uniBulkCreate);
         sw?.classList.toggle('off', !uniBulkCreate);
         document.getElementById('uni-add-count-wrap')?.classList.toggle('hidden', !uniBulkCreate);
+        const inp = document.getElementById('uni-add-name');
+        if (inp) {
+            const defSingle = inp.dataset.defaultSingle || 'user01';
+            const defBulk = inp.dataset.defaultBulk || 'user';
+            const curVal = (inp.value || '').trim();
+            if (uniBulkCreate && (!curVal || curVal === defSingle)) {
+                inp.value = defBulk;
+            } else if (!uniBulkCreate && (!curVal || curVal === defBulk)) {
+                inp.value = defSingle;
+            }
+        }
         const lbl = document.getElementById('uni-add-name-lbl');
         if (lbl) lbl.textContent = uniBulkCreate ? 'Username Prefix' : 'Username';
         const btn = document.getElementById('uni-add-submit');
