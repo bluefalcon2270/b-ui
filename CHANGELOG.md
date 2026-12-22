@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.9] - 2026-12-22
+### Fixed
+- **AmneziaWG Install Stealth Validation (`name 'json' is not defined`):** Added the missing `json` (and `typing.Any`) imports in `app/routes/api.py` so installing AmneziaWG with pre-populated or custom stealth parameters serializes `BF_AWG_STEALTH_JSON` cleanly across `AWG 3.1`, `AWG 2.0`, and `AWG 1.5`.
+
 ## [v1.8] - 2026-12-22
 ### Changed
 - **Apple / iCloud Login Locked In:** Locked in the calm Apple / iCloud minimal design across Admin Login, User Portal Login, and Initial Setup, and removed the temporary style preview switcher.

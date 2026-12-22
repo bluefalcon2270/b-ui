@@ -1232,3 +1232,36 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert ov["ok"] is True
     assert ov["tools"]["wireguard"]["installed"] is True
     assert ov["tools"]["amneziawg"]["installed"] is True
+
+
+def test_amneziawg_install_validation_serializes_stealth_json(authed_client, tmp_path):
+    """Regression: AmneziaWG install validation must serialize pre-populated stealth params to BF_AWG_STEALTH_JSON."""
+    import json
+    from app.routes.api import _validate_store_install_config
+
+    for mode in ("awg31", "awg20", "awg15"):
+        rng = authed_client.post(
+            "/api/tools/amneziawg/stealth-random",
+            json={"field": "all", "stealth_mode": mode, "current": {}},
+        )
+        assert rng.status_code == 200
+        vals = rng.get_json()["values"]
+        cfg = {
+            "port": "29859",
+            "dns": "1.1.1.1",
+            "dns2": "1.0.0.1",
+            "stealth_mode": mode,
+            "i1_mode": "off",
+            **vals,
+        }
+        env_out, err_msg, code = _validate_store_install_config(
+            "amneziawg", cfg, modules_root=tmp_path, panel_port=2020
+        )
+        assert err_msg is None
+        assert code == 200
+        assert env_out is not None
+        assert "BF_AWG_STEALTH_JSON" in env_out
+        parsed = json.loads(env_out["BF_AWG_STEALTH_JSON"])
+        assert parsed["stealth_mode"] == mode
+        assert str(parsed["jc"]) == str(vals["jc"])
+
