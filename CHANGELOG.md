@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.4] - 2026-12-22
+### Changed
+- **Authenticator QR Popup (`Preferences`):** Replaced the cramped inline QR block with a clean QR icon button next to the copyable Setup Key that opens a centered QR popup modal, giving the 6-digit code input, `Verify & Activate`, and `Cancel` buttons full unclipped room on desktop and mobile.
+- **Minimalist Tools Management (Compact Cards Locked In):** Locked in Compact 3-column Cards and removed the temporary `Tools Layout Preview` sidebar dropdown.
+- **Streamlined Card Actions:** Installed VPN cards (`OpenVPN`, `WireGuard`, `AmneziaWG`) now show only the `Running`/`Stopped` status toggle and `⚙` Settings icon, with `Uninstall` moved cleanly into a Danger Zone inside the Settings popup modal.
+### Removed
+- Removed redundant per-tool `Updates` buttons, the top `Check for updates` / `Update All` bar, and the module update modal from Tools Management (all updates are unified in `Preferences → Updates` and `b-ui update`).
+
 ## [v1.3] - 2026-12-22
 ### Fixed
 - **Uniform User Portal Cards & Equal QR Sizes:** Fixed `.portal-qr-btn` and `.bf-qr-frame-lg` sizing so OpenVPN, WireGuard, and AmneziaWG QR squares render at the exact same dimensions across every card.

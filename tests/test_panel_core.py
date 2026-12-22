@@ -493,11 +493,14 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
         assert b"bf-mobile-bottom-nav" not in page.data
         assert b"@import url(" not in page.data
 
-    # Add Tools locks in Layout 2 (3-Col App Store Cards + Popup Modal) + Smart Update Modal
+    # Tools Management locks in Compact Cards + Popup Config/Settings Modals (no redundant per-tool updates)
     store_page = authed_client.get("/store")
     assert b"store-layout-select" not in store_page.data
+    assert b"bf-tools-layout-select" not in store_page.data
     assert b"store-config-modal" in store_page.data
-    assert b"store-update-modal" in store_page.data
+    assert b"store-update-modal" not in store_page.data
+    assert b"store-refresh-btn" not in store_page.data
+    assert b"tm-vpn-uninstall-btn" in store_page.data
     assert b"bf-glass-add-cta" not in store_page.data
 
     # Smart module updates API works cleanly offline (returns ok + dict)
@@ -829,10 +832,12 @@ def test_security_lockout_csrf_secret_url_2fa_and_audit(isolated_env):
     act_after = c.get("/api/logs/activity").get_json()["items"]
     assert len(act_after) == 1 and act_after[0]["event"] == "audit_cleared"
 
-    # Preferences UI contains separate Secret Panel URL & Authenticator 3-zone cards + Activity tab
+    # Preferences UI contains separate Secret Panel URL & Authenticator 3-zone cards + QR popup + Activity tab
     pref_html = c.get("/preferences").data
     assert b'id="panel-secret-url-card"' in pref_html
     assert b'id="panel-authenticator-card"' in pref_html
+    assert b'id="totp-qr-open-btn"' in pref_html
+    assert b'id="totp-qr-modal"' in pref_html
     assert b'id="secret-url-copy-hint"' in pref_html
     assert b'bfCopyText' in pref_html
     assert b'like 3X-UI' not in pref_html
@@ -858,11 +863,10 @@ def test_phase2_update_all_backup_restore_and_telegram(isolated_env, tmp_path, m
     c = app.test_client()
     c.post("/setup", data={"server_name": "AlphaBox", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-    # 1. Store UI renders hidden Update All button before Check for updates
+    # 1. Tools Management omits redundant per-tool update buttons (handled unified in Preferences -> Updates)
     store_html = c.get("/store").data.decode("utf-8")
-    assert 'id="store-update-all-btn"' in store_html
-    assert 'Check for updates' in store_html
-    assert store_html.index('id="store-update-all-btn"') < store_html.index('id="store-refresh-btn"')
+    assert 'id="store-update-all-btn"' not in store_html
+    assert 'id="store-refresh-btn"' not in store_html
 
     # Update-all with no installed tools returns 400
     no_tools = c.post("/api/store/update-all", json={"module_ids": ["essentials"]})
@@ -1154,15 +1158,14 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert portal_client.get("/adminsec/dashboard", follow_redirects=False).status_code == 302
     assert portal_client.get("/adminsec/api/users/traffic").status_code == 401
 
-    # 4. Tools Management & 4 live preview layouts
+    # 4. Tools Management (Compact Cards locked in, preview switcher removed, Uninstall inside Settings modal)
     store_pg = c.get("/adminsec/store")
     assert store_pg.status_code == 200
     assert b"Tools Management" in store_pg.data
-    assert b"bf-tools-layout-select" in store_pg.data
+    assert b"bf-tools-layout-select" not in store_pg.data
     assert b"tm-vpn-settings-modal" in store_pg.data
+    assert b"tm-vpn-uninstall-btn" in store_pg.data
 
-    assert c.post("/adminsec/api/preferences/tools-layout", json={"layout": "3"}).status_code == 200
-    assert c.post("/adminsec/api/preferences/tools-layout", json={"layout": "9"}).status_code == 400
     ov = c.get("/adminsec/api/tools/overview").get_json()
     assert ov["ok"] is True
     assert ov["tools"]["wireguard"]["installed"] is True

@@ -63,37 +63,8 @@
                     <span class="bf-icon-pill">{{ action_icon('tools', 'w-[18px] h-[18px]') }}</span>
                     <span class="bf-sidebar-label">Tools Management</span>
                 </a>
-
-                <!-- Temporary Tools Management Layout Preview Picker (pick winner to lock in) -->
-                <div class="bf-sidebar-label px-2 pt-2">
-                    <label for="bf-tools-layout-select" class="block text-[10px] font-bold uppercase tracking-wider mb-1" style="color: var(--bf-text-dim);">Tools Layout Preview</label>
-                    <select id="bf-tools-layout-select" onchange="bfChangeToolsLayout(this.value)" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">
-                        <option value="1" {{ 'selected' if settings.get('tools_layout', '1') == '1' else '' }}>1 · Compact Cards</option>
-                        <option value="2" {{ 'selected' if settings.get('tools_layout', '1') == '2' else '' }}>2 · 2-Col Control Cards</option>
-                        <option value="3" {{ 'selected' if settings.get('tools_layout', '1') == '3' else '' }}>3 · Split Rows + Catalog</option>
-                        <option value="4" {{ 'selected' if settings.get('tools_layout', '1') == '4' else '' }}>4 · Expandable Cards</option>
-                    </select>
-                </div>
             </div>
         </nav>
-        <script>
-            async function bfChangeToolsLayout(val) {
-                try { localStorage.setItem('bf_tools_layout', val); } catch (_) {}
-                try {
-                    await fetch('/api/preferences/tools-layout', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ layout: val })
-                    });
-                } catch (_) {}
-                if (typeof window.applyToolsManagementLayout === 'function') {
-                    window.applyToolsManagementLayout(val);
-                } else {
-                    const bp = (document.querySelector('meta[name="bf-base"]') || {}).content || '';
-                    window.location.href = (bp || '') + '/store';
-                }
-            }
-        </script>
 
         <!-- GROUP 4: Preferences & Logout -->
         <div class="pt-3 mt-3 space-y-1.5" style="border-top: 1px solid var(--bf-border);">

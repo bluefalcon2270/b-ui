@@ -247,18 +247,20 @@
 
                 <!-- Inline Setup Flow (opens when toggled ON while Off) -->
                 <div id="totp-setup-box" class="hidden space-y-3 p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="flex flex-col sm:flex-row items-center gap-4">
-                        <div id="totp-qr-wrap" class="bf-qr-frame hidden"></div>
-                        <div class="flex-1 w-full space-y-2.5 min-w-0">
-                            <button type="button" onclick="copyTotpSecret()" class="bf-copy-hint" title="Click to copy manual setup key">
-                                <span id="totp-secret-text" class="truncate tracking-wider"></span>
-                                <span id="totp-secret-copy-label" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Key</span>
-                            </button>
-                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                <input id="totp-verify-code" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit code" class="flex-1 px-3.5 py-2 rounded-xl text-sm font-mono tracking-widest">
-                                <button type="button" onclick="confirm2faSetup()" class="bf-btn-success h-[38px]">Verify &amp; Activate</button>
-                                <button type="button" onclick="cancel2faSetup()" class="bf-btn-secondary h-[38px]">Cancel</button>
-                            </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="copyTotpSecret()" class="bf-copy-hint flex-1 min-w-0" title="Click to copy manual setup key">
+                            <span id="totp-secret-text" class="truncate tracking-wider"></span>
+                            <span id="totp-secret-copy-label" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Key</span>
+                        </button>
+                        <button type="button" id="totp-qr-open-btn" onclick="openTotpQrModal()" class="bf-gear-btn !w-[40px] !h-[40px] shrink-0 hidden" title="Show QR Code" aria-label="Show Authenticator QR Code">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3"/><path d="M14 20h3"/><path d="M20 20h.01"/></svg>
+                        </button>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input id="totp-verify-code" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit code" class="flex-1 min-w-0 px-3.5 py-2 rounded-xl text-sm font-mono tracking-widest">
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="confirm2faSetup()" class="bf-btn-success flex-1 sm:flex-none h-[38px] px-4 whitespace-nowrap">Verify &amp; Activate</button>
+                            <button type="button" onclick="cancel2faSetup()" class="bf-btn-secondary flex-1 sm:flex-none h-[38px] px-4 whitespace-nowrap">Cancel</button>
                         </div>
                     </div>
                 </div>
@@ -1207,15 +1209,18 @@
                 return;
             }
             const secretEl = document.getElementById('totp-secret-text');
+            const modalSecretEl = document.getElementById('totp-modal-secret-text');
             const qrWrap = document.getElementById('totp-qr-wrap');
+            const qrBtn = document.getElementById('totp-qr-open-btn');
             if (secretEl) secretEl.textContent = data.secret || '';
+            if (modalSecretEl) modalSecretEl.textContent = data.secret || '';
             if (qrWrap) {
                 if (data.qr_svg) {
                     qrWrap.innerHTML = data.qr_svg;
-                    qrWrap.classList.remove('hidden');
+                    if (qrBtn) qrBtn.classList.remove('hidden');
                 } else {
                     qrWrap.innerHTML = '';
-                    qrWrap.classList.add('hidden');
+                    if (qrBtn) qrBtn.classList.add('hidden');
                 }
             }
             document.getElementById('totp-setup-box').classList.remove('hidden');
@@ -1227,7 +1232,22 @@
         }
     }
 
+    function openTotpQrModal() {
+        const m = document.getElementById('totp-qr-modal');
+        if (m) m.classList.remove('hidden');
+    }
+
+    function closeTotpQrModal() {
+        const m = document.getElementById('totp-qr-modal');
+        if (m) m.classList.add('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeTotpQrModal();
+    });
+
     function cancel2faSetup() {
+        closeTotpQrModal();
         document.getElementById('totp-setup-box').classList.add('hidden');
         _setTotpSwitch(totpSaved);
     }
@@ -1478,4 +1498,21 @@
     updateSecretUrlPreview();
     switchTab('{{ initial_tab or "general" }}');
 </script>
+    <!-- Authenticator QR Code Popup Modal -->
+    <div id="totp-qr-modal" class="bf-modal-overlay hidden" onclick="closeTotpQrModal()">
+        <div class="material-card bf-modal-box max-w-sm space-y-4 text-center" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3 text-left">
+                <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Authenticator QR Code</h3>
+                <button type="button" onclick="closeTotpQrModal()" class="bf-modal-close" aria-label="Close QR popup">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div id="totp-qr-wrap" class="bf-qr-frame bf-qr-frame-lg" style="width: min(280px, 100%); height: auto; aspect-ratio: 1 / 1;"></div>
+            <p class="text-xs" style="color: var(--bf-text-muted);">Scan in your authenticator app, then enter the 6-digit code.</p>
+            <button type="button" onclick="copyTotpSecret()" class="bf-copy-hint w-full" title="Click to copy setup key">
+                <span id="totp-modal-secret-text" class="truncate tracking-wider"></span>
+                <span class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Key</span>
+            </button>
+        </div>
+    </div>
 {% endblock %}

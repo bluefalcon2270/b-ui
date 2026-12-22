@@ -5,7 +5,7 @@
 
 {% block content %}
 <style>
-    /* Locked-In 3-Column App Store Cards + Glass Popup Modal */
+    /* Locked-In Compact 3-Column Cards + Glass Popup Modals */
     .bf-store-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -28,49 +28,8 @@
         height: 100%;
     }
     .bf-tool-card > form { display: none !important; }
-    .bf-upd-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 999px;
-        background: #38BDF8;
-        box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
-        display: inline-block;
-        flex-shrink: 0;
-    }
-    .bf-cl-body h2 { font-size: 13px; font-weight: 800; color: var(--bf-text); margin-top: 12px; margin-bottom: 4px; }
-    .bf-cl-body h2:first-child { margin-top: 0; }
-    .bf-cl-body h3 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-accent); margin-top: 8px; margin-bottom: 3px; }
-    .bf-cl-body ul { margin: 2px 0 6px 16px; list-style: disc; }
-    .bf-cl-body li { font-size: 12.5px; color: var(--bf-text-muted); line-height: 1.5; margin-bottom: 3px; }
-    .bf-cl-body p { font-size: 12.5px; color: var(--bf-text-muted); line-height: 1.5; }
 
-    /* Windows 11-Style Update Icon for Tool Update Modal */
-    .bf-win11-upd-icon {
-        position: relative;
-        width: 50px;
-        height: 50px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-    }
-    .bf-win11-upd-badge {
-        position: absolute;
-        right: 1px;
-        bottom: 1px;
-        width: 20px;
-        height: 20px;
-        border-radius: 999px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border: 2px solid var(--bf-bg, #050507);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-    }
-    @keyframes bfWinSpin { to { transform: rotate(360deg); } }
-    .bf-win-spinning { animation: bfWinSpin 1s linear infinite; }
-
-    /* Chrome Web Store-style verified developer line */
+    /* Verified developer badge line */
     .bf-dev-link {
         display: inline-flex;
         align-items: center;
@@ -95,135 +54,25 @@
     html[data-mode="light"] .bf-dev-link svg {
         color: #0284C7;
     }
-
-    /* Vibrant green Update All button (dark + light crisp contrast) */
-    #store-update-all-btn {
-        background: #16A34A;
-        border: 1px solid #22C55E;
-        color: #FFFFFF;
-        box-shadow: 0 2px 10px rgba(22, 163, 74, 0.28);
-    }
-    #store-update-all-btn:hover {
-        background: #15803D;
-        border-color: #4ADE80;
-    }
-    html[data-mode="light"] #store-update-all-btn {
-        background: #16A34A !important;
-        border-color: #15803D !important;
-        color: #FFFFFF !important;
-    }
-    html[data-mode="light"] #store-update-all-btn:hover {
-        background: #15803D !important;
-    }
-
-    /* Tools Management — 4 Live Preview Layouts */
-    /* Layout 1: Compact 3-Col Cards + Controls (default) */
-    #store-root[data-tools-layout="1"] .tm-live-details { display: none; }
-    #store-root[data-tools-layout="1"] .tm-expand-trigger { display: none; }
-
-    /* Layout 2: Expanded 2-Column Control Cards (always shows live Port/DNS/Online chips) */
-    @media (min-width: 1024px) {
-        #store-root[data-tools-layout="2"] .bf-store-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-    }
-    #store-root[data-tools-layout="2"] .tm-live-details { display: flex; }
-    #store-root[data-tools-layout="2"] .tm-expand-trigger { display: none; }
-
-    /* Layout 3: Split View (Installed horizontal control rows top, Available cards bottom) */
-    #store-root[data-tools-layout="3"] .bf-store-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-    #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] {
-        padding: 1rem 1.25rem;
-        gap: 0.75rem;
-    }
-    @media (min-width: 1024px) {
-        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] {
-            flex-direction: row;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: nowrap;
-        }
-        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .tm-card-desc,
-        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .bf-store-specs {
-            display: none;
-        }
-        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .tm-card-actions {
-            width: auto;
-            margin-top: 0;
-            padding-top: 0;
-            border-top: none !important;
-            justify-content: flex-end;
-            flex-shrink: 0;
-        }
-    }
-    #store-root[data-tools-layout="3"] .tm-live-details { display: flex; }
-    #store-root[data-tools-layout="3"] .tm-expand-trigger { display: none; }
-    #store-root[data-tools-layout="3"] .tm-split-sep { display: flex; }
-    .tm-split-sep { display: none; align-items: center; gap: 0.75rem; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--bf-text-dim); padding-top: 0.5rem; }
-    .tm-split-sep::after { content: ""; flex: 1; height: 1px; background: var(--bf-border); }
-
-    /* Layout 4: Expandable Accordion Cards */
-    #store-root[data-tools-layout="4"] .tm-live-details { display: none; }
-    #store-root[data-tools-layout="4"] .bf-tool-card.is-expanded .tm-live-details { display: flex; }
-    #store-root[data-tools-layout="4"] .tm-expand-trigger { display: inline-flex; }
-
-    .tm-live-details {
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        padding: 0.55rem 0.7rem;
-        border-radius: 12px;
-        background: var(--bf-surface-2);
-        border: 1px solid var(--bf-border);
-        font-size: 11px;
-    }
-    .tm-kv {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-        padding: 0.15rem 0.5rem;
-        border-radius: 8px;
-        background: var(--bf-surface-1);
-        border: 1px solid var(--bf-border);
-    }
-    .tm-kv-k { color: var(--bf-text-dim); font-weight: 600; text-transform: uppercase; font-size: 9.5px; }
-    .tm-kv-v { color: var(--bf-text); font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
 </style>
 
-<div id="store-root" data-tools-layout="{{ tools_layout or '1' }}" class="w-full space-y-4">
-    <!-- Minimal Header Bar (Dynamic Update All + Manual Update Check & Catalog Refresh) -->
-    <div class="flex flex-wrap items-center justify-end gap-2.5">
-        <button type="button" id="store-update-all-btn" onclick="triggerUpdateAll()" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>
-            <span id="store-update-all-label">Update All</span>
-        </button>
-        <button type="button" id="store-refresh-btn" onclick="refreshCatalog()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1C1C1E] hover:bg-[#2C2C2E] border border-[#2C2C2E] text-xs font-semibold text-gray-200 transition">
-            <svg id="store-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-            <span id="store-refresh-label">Check for updates</span>
-        </button>
-    </div>
-
+<div id="store-root" class="w-full space-y-4">
     <div id="store-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
-    <!-- Tool Cards (Supports all 4 live preview layouts) -->
+    <!-- Compact Tool Cards Grid -->
     <div id="module-list" class="bf-store-grid">
         {% for mod in catalog.modules %}
         {% set is_vpn = (mod.category == 'vpn') %}
         {% set is_unified_vpn = (mod.id in ['openvpn', 'wireguard', 'amneziawg']) %}
         {% set tinfo = tools_overview.get(mod.id, {}) if tools_overview else {} %}
-        {% set tst = tinfo.get('settings', {}) %}
         {% set t_running = tinfo.get('running', False) %}
         {% set short_title = mod.short_name if mod.short_name else (mod.name | replace('BlueFalcon ', '') | replace('Server ', '') | replace(' Server', '')) %}
         {% set dev_name = mod.developer if mod.developer else 'BlueFalcon' %}
         {% set repo_url = ('https://github.com/' ~ (catalog.github_org or 'bluefalcon2270') ~ '/' ~ mod.repo) if mod.repo else (mod.developer_url or 'https://github.com/bluefalcon2270') %}
         <div data-mod-id="{{ mod.id }}" data-installed="{{ '1' if mod.installed else '0' }}" data-short-name="{{ short_title }}" data-full-name="{{ mod.name }}" data-dev-name="{{ dev_name }}" data-repo-url="{{ repo_url }}" class="bf-tool-card material-card p-5 gap-4 transition-colors hover:border-[#3A3A3C]">
-            <!-- Card Header: Icon + Title on Left, Clean Status Badge on Far Right -->
+            <!-- Card Header: Icon + Title on Left, Clean Status Badge on Right -->
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
-                    <!-- Authentic Module Brand Logo Badge -->
                     {% if mod.id == 'essentials' %}
                     <div class="w-10 h-10 rounded-2xl bg-[#1A2B4C]/80 border border-[#2A3B6C] text-[#A8C7FA] flex items-center justify-center shrink-0">
                         {{ module_icon('essentials', '', 'w-5 h-5') }}
@@ -244,10 +93,6 @@
                     <div class="w-10 h-10 rounded-2xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
                         {{ module_icon('amneziawg', '', 'w-5 h-5') }}
                     </div>
-                    {% elif mod.id == 'xray' %}
-                    <div class="w-10 h-10 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
-                        {{ module_icon('xray', '', 'w-5 h-5') }}
-                    </div>
                     {% else %}
                     <div class="w-10 h-10 rounded-2xl bg-[#2C2C2E] border border-[#3A3A3C] text-gray-300 flex items-center justify-center shrink-0">
                         {{ module_icon(mod.id, '', 'w-5 h-5') }}
@@ -263,7 +108,6 @@
                     </div>
                 </div>
 
-                <!-- Right-aligned Clean Status Pill (no version number here) -->
                 <div id="mod-status-slot-{{ mod.id }}" class="shrink-0 pt-0.5">
                     {% if mod.plugin_error %}
                         <span class="bf-static-badge px-2.5 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[11px] font-semibold">Error</span>
@@ -279,38 +123,12 @@
 
             <p class="tm-card-desc text-[12.5px] text-gray-400 leading-relaxed">{{ mod.description }}</p>
 
-            {% if mod.installed and is_unified_vpn %}
-            <div class="tm-live-details" id="tm-details-{{ mod.id }}">
-                {% if mod.id == 'openvpn' %}
-                <span class="tm-kv"><span class="tm-kv-k">Proto</span><span class="tm-kv-v">{{ (tst.get('protocol') or 'UDP') | upper }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
-                {% elif mod.id == 'wireguard' %}
-                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
-                {% elif mod.id == 'amneziawg' %}
-                <span class="tm-kv"><span class="tm-kv-k">Mode</span><span class="tm-kv-v">{{ (tst.get('stealth_mode') or 'awg31') | upper }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">I1</span><span class="tm-kv-v">{{ (tst.get('i1_mode') or 'off') | upper }}</span></span>
-                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
-                {% endif %}
-            </div>
-            {% endif %}
-
             {% if mod.specs and is_vpn %}
             <div class="bf-store-specs mt-auto">
                 {% for sk, sv in mod.specs.items() if sk != 'devices' %}
                 {% set sl = 'Anti-Block' if sk == 'resistance' else (sk | replace('_', ' ') | title) %}
                 {% if sv is number %}
                     {% set score = sv | int %}
-                {% elif sk == 'speed' %}
-                    {% set score = 10 if 'Ultra' in (sv|string) else (8 if 'Very' in (sv|string) else (6 if 'Moderate' in (sv|string) else 5)) %}
-                {% elif sk == 'latency' %}
-                    {% set score = 10 if ('Very Low' in (sv|string) and mod.id == 'wireguard') else (9 if 'Very Low' in (sv|string) else (8 if 'Low' in (sv|string) else 5)) %}
-                {% elif sk == 'resistance' %}
-                    {% set score = 10 if 'Extreme' in (sv|string) else (8 if 'Very High' in (sv|string) else (5 if 'Medium' in (sv|string) else (3 if mod.id == 'wireguard' else 2))) %}
                 {% else %}
                     {% set score = 5 %}
                 {% endif %}
@@ -328,12 +146,12 @@
             </div>
             {% endif %}
 
-            <!-- Centered Bottom Actions Row -->
+            <!-- Minimal Centered Actions Row -->
             <div id="mod-actions-{{ mod.id }}" class="tm-card-actions flex flex-wrap items-center justify-center gap-2 w-full mt-auto pt-3" style="border-top: 1px solid var(--bf-border);">
                 <div class="bf-normal-actions flex flex-wrap items-center justify-center gap-2">
                 {% if mod.installed %}
                     {% if is_unified_vpn %}
-                        <button type="button" id="tm-svc-btn-{{ mod.id }}" onclick="toggleUnifiedVpnService('{{ mod.id }}', {{ 'true' if t_running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if t_running else 'is-off' }} !h-[34px] !px-3 !text-xs" title="{{ 'Click to stop' if t_running else 'Click to start' }}">
+                        <button type="button" id="tm-svc-btn-{{ mod.id }}" onclick="toggleUnifiedVpnService('{{ mod.id }}', {{ 'true' if t_running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if t_running else 'is-off' }} !h-[34px] !px-3.5 !text-xs" title="{{ 'Click to stop' if t_running else 'Click to start' }}">
                             <span class="bf-st-idle">
                                 <span class="bf-pulse-dot {{ 'is-live' if t_running else 'is-off' }}"></span>
                                 <span>{{ 'Running' if t_running else 'Stopped' }}</span>
@@ -345,14 +163,12 @@
                         <button type="button" onclick="openTmVpnSettings('{{ mod.id }}')" class="bf-gear-btn !w-[34px] !h-[34px]" title="{{ short_title }} Settings" aria-label="{{ short_title }} Settings">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                         </button>
-                        <button type="button" onclick="toggleTmCardExpand('{{ mod.id }}', this)" class="tm-expand-trigger bf-btn-secondary !py-1.5 !px-2.5 !text-[11px]">Details ▾</button>
-                    {% elif mod.has_plugin %}
+                    {% else %}
+                        {% if mod.has_plugin %}
                         <a href="{{ mod.url_prefix }}" class="px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Open</a>
+                        {% endif %}
+                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
                     {% endif %}
-                    <button type="button" id="mod-upd-btn-{{ mod.id }}" data-mod-ver="{{ mod.installed_version or '' }}" onclick="openModuleUpdateModal('{{ mod.id }}', '{{ mod.name }}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A32] border border-[#32323A] text-gray-300 text-xs font-semibold transition">
-                        <span class="font-mono">{% if mod.installed_version and mod.installed_version != 'installed' %}{{ mod.installed_version }}{% else %}Updates{% endif %}</span>
-                    </button>
-                    <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
                 {% elif mod.id not in ['warp', 'openvpn', 'wireguard', 'amneziawg'] %}
                     <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Install</button>
                 {% else %}
@@ -375,7 +191,7 @@
             <!-- Inline Error Container per Card -->
             <div id="card-err-{{ mod.id }}" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-medium bg-red-900/50 border border-red-500 text-red-200"></div>
 
-            <!-- Inline Setup Bar (Only shown when NOT installed for configurable modules) -->
+            <!-- Hidden Configure Forms (mounted into popup modal on click) -->
             {% if not mod.installed %}
                 {% if mod.id == 'warp' %}
                 <form onsubmit="submitInlineInstall(event, 'warp', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
@@ -556,7 +372,7 @@
         {% endfor %}
     </div>
 
-    <!-- App Store Popup Configuration Modal -->
+    <!-- Install / Configure Popup Modal -->
     <div id="store-config-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeStoreConfigModal()">
         <div class="material-card max-w-4xl w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
             <div class="flex items-start justify-between gap-3">
@@ -578,51 +394,27 @@
             <div id="store-cfg-modal-form-slot"></div>
         </div>
     </div>
+</div>
 
-    <!-- Windows 11-Style Module Update & Changelog Popup Modal -->
-    <div id="store-update-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeModuleUpdateModal()">
-        <div class="material-card max-w-xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
-            <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                    <h3 id="upd-modal-title" class="text-sm font-bold uppercase tracking-wider truncate" style="color: var(--bf-text-dim);">Module Update</h3>
-                    <a id="upd-modal-dev" href="#" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-1 hidden" title="View on GitHub">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
-                        <span id="upd-modal-dev-text">BlueFalcon</span>
-                    </a>
-                </div>
-                <button type="button" onclick="closeModuleUpdateModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close update modal">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-                </button>
+<!-- Embedded VPN Tool Settings Modal (Includes Danger Zone Uninstall) -->
+<div id="tm-vpn-settings-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeTmVpnSettings()">
+    <div class="material-card max-w-lg w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 id="tm-vpn-settings-title" class="text-base font-extrabold" style="color: var(--bf-text);">VPN Settings</h3>
+            <button type="button" onclick="closeTmVpnSettings()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <form onsubmit="submitTmVpnSettings(event)" class="space-y-4">
+            <div id="tm-vpn-settings-fields" class="space-y-3"></div>
+            <div class="flex justify-center pt-1">
+                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[170px] h-[38px]">Save &amp; Apply</button>
             </div>
-
-            <!-- Windows 11 Update Hero Bar -->
-            <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="bf-win11-upd-icon" aria-hidden="true">
-                        <svg id="mod-win-arrows" class="w-10 h-10 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                            <path d="M3 3v5h5"/>
-                            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-                            <path d="M16 16h5v5"/>
-                        </svg>
-                        <span id="mod-win-badge" class="bf-win11-upd-badge bg-[#22C55E] text-white">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                        </span>
-                    </div>
-                    <div class="min-w-0">
-                        <div id="upd-modal-headline" class="text-base font-extrabold tracking-tight" style="color: var(--bf-text);">You're up to date</div>
-                        <div id="upd-modal-ver-line" class="text-xs font-mono mt-0.5" style="color: var(--bf-text-muted);">--</div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" id="upd-modal-check-btn" onclick="recheckModalModuleUpdate()" class="px-3.5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white text-xs font-semibold transition whitespace-nowrap">Check for updates</button>
-                    <button type="button" id="upd-modal-action-btn" onclick="triggerModalModuleUpdate()" class="hidden px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition whitespace-nowrap">Install update</button>
-                </div>
+        </form>
+        <div class="pt-4 mt-2 flex items-center justify-between gap-3" style="border-top: 1px solid var(--bf-border);">
+            <div class="min-w-0">
+                <div class="text-xs font-bold text-red-400">Danger Zone</div>
+                <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove service, configs, and files.</div>
             </div>
-
-            <div class="rounded-2xl p-4 space-y-1.5 max-h-64 overflow-y-auto bf-cl-body" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);" id="upd-modal-changelog">
-                <p>Loading changelog...</p>
-            </div>
+            <button type="button" id="tm-vpn-uninstall-btn" onclick="uninstallFromTmSettings()" class="bf-btn-danger h-[36px] px-4 text-xs shrink-0">Uninstall</button>
         </div>
     </div>
 </div>
@@ -653,18 +445,6 @@
             uninstall: 'Removing…',
         };
         const busyText = cancelling ? 'Cancelling…' : (labelMap[action] || 'Working…');
-
-        const updAllBtn = document.getElementById('store-update-all-btn');
-        const updAllLbl = document.getElementById('store-update-all-label');
-        if (updAllBtn) {
-            updAllBtn.disabled = running;
-            updAllBtn.classList.toggle('opacity-60', running);
-            if (running && activeMod === 'all' && updAllLbl) {
-                updAllLbl.textContent = cancelling ? 'Cancelling…' : 'Updating All…';
-            } else if (!running) {
-                syncUpdateAllButton();
-            }
-        }
 
         document.querySelectorAll('.bf-tool-card').forEach(card => {
             const mid = card.dataset.modId || '';
@@ -780,54 +560,6 @@
         }
     }
 
-    async function refreshCatalog() {
-        const btn = document.getElementById('store-refresh-btn');
-        const icon = document.getElementById('store-refresh-icon');
-        const lbl = document.getElementById('store-refresh-label');
-        if (btn) btn.disabled = true;
-        if (icon) icon.classList.add('bf-win-spinning');
-        if (lbl) lbl.textContent = 'Checking...';
-        try {
-            const [catRes, updRes] = await Promise.all([
-                fetch('/api/store/catalog?refresh=1', { cache: 'no-store' }),
-                fetch('/api/store/updates?refresh=1', { cache: 'no-store' }),
-            ]);
-            if (updRes.ok) {
-                const udata = await updRes.json();
-                if (udata && udata.ok) {
-                    storeUpdateMap = udata.updates || {};
-                    storeUpdatesCheckedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-                    try {
-                        localStorage.setItem('bf_store_upd_cache', JSON.stringify({ updates: storeUpdateMap, checkedAt: storeUpdatesCheckedAt }));
-                    } catch (_) {}
-                    Object.entries(storeUpdateMap).forEach(([id, info]) => paintModuleUpdateButton(id, info));
-                    const availCount = Object.values(storeUpdateMap).filter(x => x && x.update_available).length;
-                    syncUpdateAllButton();
-                    showStoreAlert(
-                        availCount > 0
-                            ? `${availCount} tool update${availCount > 1 ? 's' : ''} available.`
-                            : 'All installed tools are up to date.',
-                        false
-                    );
-                }
-            }
-            if (catRes.ok) {
-                const cdata = await catRes.json();
-                const curCards = document.querySelectorAll('.bf-tool-card').length;
-                if (cdata && Array.isArray(cdata.modules) && cdata.modules.length !== curCards) {
-                    window.location.reload();
-                    return;
-                }
-            }
-        } catch (err) {
-            showStoreAlert('Could not check GitHub for updates: ' + err, true);
-        } finally {
-            if (btn) btn.disabled = false;
-            if (icon) icon.classList.remove('bf-win-spinning');
-            if (lbl) lbl.textContent = 'Check for updates';
-        }
-    }
-
     async function runModuleAction(moduleId, action, name) {
         showCardErr(moduleId, '');
         if (action === 'uninstall') {
@@ -849,7 +581,7 @@
             syncStoreBusyState({ running: true, module_id: moduleId, action, cancelling: false });
             forceOpenTerminal();
             const shortName = String(name || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
-            const verb = action === 'update' ? 'Updating' : (action === 'uninstall' ? 'Removing' : 'Installing');
+            const verb = action === 'uninstall' ? 'Removing' : 'Installing';
             showStoreAlert(`${verb} ${shortName}…`, false);
         } catch (err) {
             showCardErr(moduleId, 'Request failed: ' + err);
@@ -912,269 +644,16 @@
         }
     }
 
-    let storeUpdateMap = {};
-    let storeUpdatesCheckedAt = '';
-    let activeUpdateMod = null;
-
-    function escHtml(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
-    function renderChangelogHtml(md) {
-        if (!md) return '<p>Click "Check for updates" to fetch the latest release notes.</p>';
-        const lines = String(md).split('\n');
-        let html = '';
-        let inList = false;
-        const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
-        const fmtInline = (s) => escHtml(s)
-            .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--bf-text);">$1</strong>')
-            .replace(/`([^`]+)`/g, '<code style="font-family:var(--bf-mono,monospace);color:var(--bf-accent);font-size:11.5px;">$1</code>');
-
-        for (const raw of lines) {
-            const line = raw.trim();
-            if (!line) { closeList(); continue; }
-            if (line.startsWith('## ')) {
-                closeList();
-                html += `<h2>${fmtInline(line.slice(3))}</h2>`;
-            } else if (line.startsWith('### ')) {
-                closeList();
-                html += `<h3>${fmtInline(line.slice(4))}</h3>`;
-            } else if (line.startsWith('- ') || line.startsWith('* ')) {
-                if (!inList) { html += '<ul>'; inList = true; }
-                html += `<li>${fmtInline(line.slice(2))}</li>`;
-            } else {
-                closeList();
-                html += `<p>${fmtInline(line)}</p>`;
-            }
-        }
-        closeList();
-        return html || '<p>No changelog details available.</p>';
-    }
-
-    function paintModuleUpdateButton(modId, info) {
-        const btn = document.getElementById('mod-upd-btn-' + modId);
-        if (!btn) return;
-        const cur = info && info.installed_version && info.installed_version !== 'unknown'
-            ? info.installed_version : (btn.dataset.modVer || '');
-        const lat = info && info.latest_version && info.latest_version !== 'unknown'
-            ? info.latest_version : cur;
-
-        if (info && info.update_available) {
-            btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] border border-[#38BDF8]/40 text-[#A8C7FA] text-xs font-bold transition';
-            btn.innerHTML = `<span>Update</span><span class="opacity-50">·</span><span class="font-mono text-[11px]">${escHtml(lat)}</span>`;
-        } else {
-            btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A32] border border-[#32323A] text-gray-300 text-xs font-semibold transition';
-            const verPart = cur ? `<span class="font-mono">${escHtml(cur)}</span><span class="opacity-50">·</span>` : '';
-            btn.innerHTML = `${verPart}<span class="text-[#81C995]">Up to date</span>`;
-        }
-    }
-
-    function getOutdatedModuleIds() {
-        const ids = [];
-        Object.entries(storeUpdateMap || {}).forEach(([id, info]) => {
-            if (!info || !info.update_available) return;
-            if (document.getElementById('mod-upd-btn-' + id)) ids.push(id);
-        });
-        return ids;
-    }
-
-    function syncUpdateAllButton() {
-        const btn = document.getElementById('store-update-all-btn');
-        const lbl = document.getElementById('store-update-all-label');
-        if (!btn) return;
-        const outdated = getOutdatedModuleIds();
-        if (outdated.length > 0) {
-            if (lbl) lbl.textContent = `Update All (${outdated.length})`;
-            btn.classList.remove('hidden');
-        } else {
-            btn.classList.add('hidden');
-        }
-    }
-
-    async function triggerUpdateAll() {
-        const outdated = getOutdatedModuleIds();
-        if (!outdated.length) {
-            syncUpdateAllButton();
-            showStoreAlert('All installed tools are already up to date.', false);
-            return;
-        }
-        try {
-            const res = await fetch('/api/store/update-all', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ module_ids: outdated })
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showStoreAlert(data.error || data.message || 'Unable to start batch update.', true);
-                return;
-            }
-            syncStoreBusyState({ running: true, module_id: 'all', action: 'update', cancelling: false });
-            forceOpenTerminal();
-            showStoreAlert(`Updating ${data.count || outdated.length} tool${(data.count || outdated.length) > 1 ? 's' : ''}…`, false);
-        } catch (err) {
-            showStoreAlert('Request failed: ' + err, true);
-        }
-    }
-
-    function hydrateCachedModuleUpdates() {
-        try {
-            const raw = JSON.parse(localStorage.getItem('bf_store_upd_cache') || 'null');
-            if (!raw || !raw.updates) return;
-            storeUpdatesCheckedAt = raw.checkedAt || '';
-            Object.entries(raw.updates).forEach(([id, info]) => {
-                const btn = document.getElementById('mod-upd-btn-' + id);
-                if (!btn) return;
-                const liveVer = btn.dataset.modVer || '';
-                if (liveVer && info.installed_version && info.installed_version !== liveVer) return;
-                storeUpdateMap[id] = info;
-                paintModuleUpdateButton(id, info);
-            });
-        } catch (_) {}
-        syncUpdateAllButton();
-    }
-
-    function renderModuleUpdateModalState(info, modName) {
-        const headline = document.getElementById('upd-modal-headline');
-        const verLine = document.getElementById('upd-modal-ver-line');
-        const badge = document.getElementById('mod-win-badge');
-        const actBtn = document.getElementById('upd-modal-action-btn');
-        const chkBtn = document.getElementById('upd-modal-check-btn');
-        const checkedSuffix = storeUpdatesCheckedAt ? ` · Last checked: Today, ${storeUpdatesCheckedAt}` : '';
-
-        const updCard = document.querySelector(`.bf-tool-card[data-mod-id="${info.id || ''}"]`);
-        const shortUpdName = updCard?.dataset.shortName || String(modName || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
-        document.getElementById('upd-modal-title').textContent = shortUpdName + ' Update';
-
-        if (info.update_available) {
-            headline.textContent = `Update available (${info.latest_version})`;
-            verLine.textContent = `Current: ${info.installed_version}${checkedSuffix}`;
-            badge.className = 'bf-win11-upd-badge bg-[#0078D4] text-white';
-            badge.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>';
-            actBtn.textContent = `Install ${info.latest_version}`;
-            actBtn.classList.remove('hidden');
-            chkBtn.className = 'px-3 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 text-xs font-semibold transition whitespace-nowrap';
-        } else {
-            headline.textContent = "You're up to date";
-            verLine.textContent = `Version ${info.installed_version}${checkedSuffix}`;
-            badge.className = 'bf-win11-upd-badge bg-[#22C55E] text-white';
-            badge.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
-            actBtn.classList.add('hidden');
-            chkBtn.className = 'px-3.5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white text-xs font-semibold transition whitespace-nowrap';
-        }
-
-        document.getElementById('upd-modal-changelog').innerHTML = renderChangelogHtml(info.changelog);
-    }
-
-    function openModuleUpdateModal(modId, modName) {
-        const info = storeUpdateMap[modId] || {
-            id: modId,
-            name: modName,
-            installed_version: document.getElementById('mod-upd-btn-' + modId)?.dataset.modVer || 'unknown',
-            latest_version: document.getElementById('mod-upd-btn-' + modId)?.dataset.modVer || 'unknown',
-            update_available: false,
-            changelog: 'Click "Check for updates" above to check GitHub for newer versions and release notes.',
-        };
-        activeUpdateMod = { id: modId, name: modName };
-        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
-        const updTitle = document.getElementById('upd-modal-title');
-        const updDev = document.getElementById('upd-modal-dev');
-        if (card) {
-            if (updTitle) updTitle.textContent = (card.dataset.shortName || modName) + ' Update';
-            if (updDev && card.dataset.repoUrl) {
-                updDev.href = card.dataset.repoUrl;
-                updDev.title = `${card.dataset.fullName || modName} — View on GitHub`;
-                document.getElementById('upd-modal-dev-text').textContent = card.dataset.devName || 'BlueFalcon';
-                updDev.classList.remove('hidden');
-            }
-        }
-        renderModuleUpdateModalState(info, modName);
-
-        const modal = document.getElementById('store-update-modal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-    }
-
-    async function recheckModalModuleUpdate() {
-        if (!activeUpdateMod) return;
-        const { id, name } = activeUpdateMod;
-        const arrows = document.getElementById('mod-win-arrows');
-        const headline = document.getElementById('upd-modal-headline');
-        if (arrows) arrows.classList.add('bf-win-spinning');
-        if (headline) headline.textContent = 'Checking for updates...';
-        try {
-            const res = await fetch(`/api/store/updates?refresh=1&module=${encodeURIComponent(id)}`, { cache: 'no-store' });
-            const data = await res.json();
-            if (arrows) arrows.classList.remove('bf-win-spinning');
-            if (res.ok && data.ok && data.updates && data.updates[id]) {
-                storeUpdateMap[id] = data.updates[id];
-                storeUpdatesCheckedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-                try {
-                    localStorage.setItem('bf_store_upd_cache', JSON.stringify({ updates: storeUpdateMap, checkedAt: storeUpdatesCheckedAt }));
-                } catch (_) {}
-                paintModuleUpdateButton(id, data.updates[id]);
-                syncUpdateAllButton();
-                renderModuleUpdateModalState(data.updates[id], name);
-                if (!data.updates[id].update_available) {
-                    showStoreAlert(`${name} is already up to date (${data.updates[id].installed_version}).`, false);
-                }
-            }
-        } catch (err) {
-            if (arrows) arrows.classList.remove('bf-win-spinning');
-            showStoreAlert('Could not check GitHub for updates: ' + err, true);
-        }
-    }
-
-    function closeModuleUpdateModal() {
-        activeUpdateMod = null;
-        const modal = document.getElementById('store-update-modal');
-        if (modal) {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-    }
-
-    function triggerModalModuleUpdate() {
-        if (!activeUpdateMod) return;
-        const { id, name } = activeUpdateMod;
-        closeModuleUpdateModal();
-        runModuleAction(id, 'update', name);
-    }
-
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             closeStoreConfigModal();
-            closeModuleUpdateModal();
             closeTmVpnSettings();
         }
     });
 
-    /* ---------- Tools Management: 4 Live Preview Layouts + Unified VPN Settings Modal ---------- */
+    /* ---------- Embedded VPN Tool Controls & Settings Modal ---------- */
     let tmOverviewCache = {{ (tools_overview or {}) | tojson }};
     let tmActiveSettingsProto = null;
-
-    window.applyToolsManagementLayout = function(layout) {
-        const root = document.getElementById('store-root');
-        if (!root) return;
-        const v = ['1','2','3','4'].includes(String(layout)) ? String(layout) : '1';
-        root.setAttribute('data-tools-layout', v);
-        const sel = document.getElementById('bf-tools-layout-select');
-        if (sel && sel.value !== v) sel.value = v;
-        // Reorder installed first when in Layout 3 Split View
-        const list = document.getElementById('module-list');
-        if (list && v === '3') {
-            const cards = Array.from(list.querySelectorAll('.bf-tool-card'));
-            cards.sort((a, b) => Number(b.getAttribute('data-installed')) - Number(a.getAttribute('data-installed')));
-            cards.forEach(c => list.appendChild(c));
-        }
-    };
-
-    function toggleTmCardExpand(modId, btn) {
-        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
-        if (!card) return;
-        const expanded = card.classList.toggle('is-expanded');
-        if (btn) btn.textContent = expanded ? 'Details ▴' : 'Details ▾';
-    }
 
     async function toggleUnifiedVpnService(proto, currentlyRunning) {
         const action = currentlyRunning ? 'stop' : 'start';
@@ -1322,6 +801,15 @@
         tmActiveSettingsProto = null;
     }
 
+    function uninstallFromTmSettings() {
+        const proto = tmActiveSettingsProto;
+        if (!proto) return;
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${proto}"]`);
+        const fullName = card?.dataset.fullName || proto;
+        closeTmVpnSettings();
+        runModuleAction(proto, 'uninstall', fullName);
+    }
+
     async function submitTmVpnSettings(e) {
         e.preventDefault();
         const proto = tmActiveSettingsProto;
@@ -1364,24 +852,5 @@
             showStoreAlert('Failed: ' + err, true);
         }
     }
-
-    window.applyToolsManagementLayout(document.getElementById('store-root')?.getAttribute('data-tools-layout') || '1');
-    hydrateCachedModuleUpdates();
 </script>
-
-<!-- Embedded VPN Tool Settings Modal (Tools Management) -->
-<div id="tm-vpn-settings-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeTmVpnSettings()">
-    <div class="material-card max-w-lg w-full p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <h3 id="tm-vpn-settings-title" class="text-base font-extrabold" style="color: var(--bf-text);">VPN Settings</h3>
-            <button type="button" onclick="closeTmVpnSettings()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-        <form onsubmit="submitTmVpnSettings(event)" class="space-y-4">
-            <div id="tm-vpn-settings-fields" class="space-y-3"></div>
-            <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[170px] h-[38px]">Save &amp; Apply</button>
-            </div>
-        </form>
-    </div>
-</div>
 {% endblock %}

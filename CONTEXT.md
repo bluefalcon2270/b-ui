@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui`
-- **Current Version:** `v1.3`
+- **Current Version:** `v1.4`
 
 ### Directory Layout
 ```text
@@ -57,7 +57,7 @@
 - **Header & Sidebar:**
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
-  - Sidebar groups: Dashboard + **Users** (unified multi-protocol user management for OpenVPN, WireGuard, AmneziaWG) → non-unified tools (`Essentials`, `WARP`, `Xray`) → **Tools Management** (with embedded VPN Start/Stop + `⚙ Settings` modals and a temporary 4-layout preview switcher until user picks a winner) → Preferences & Logout.
+  - Sidebar groups: Dashboard + **Users** (unified multi-protocol user management for OpenVPN, WireGuard, AmneziaWG) → non-unified tools (`Essentials`, `WARP`) → **Tools Management** (locked-in Compact Cards, minimal 2-button VPN cards with `Running/Stopped` + `⚙ Settings` modal containing Danger Zone `Uninstall`, no redundant per-tool update buttons) → Preferences & Logout.
   - Mobile top tabs scroll horizontally on **one line**.
 - **Info (`ⓘ`) Icons:** Ultra-short and simple (1–2 plain sentences, no jargon). **Never mention third-party inspiration projects/authors** in UI text. Place `ⓘ` on the **right** of its title/chip.
 - **Clipboard Copy:** Always use the global `window.bfCopyText(text)` helper (defined in `base.html`) so copy works on both HTTP (`http://IP:port`) and HTTPS.
@@ -74,7 +74,7 @@
 
 ### Dashboard, Tools Management & Preferences
 - **Dashboard:** Minimal single-line System Info strip (`Server`, `Distro`, `Arch`, `Uptime`), 4 resource graphs (high-contrast dark/light-aware multi-core colors), Network monitors below, group range dropdowns, full-screen popup expand. No installed-tools strip on Dashboard.
-- **Tools Management:** 3-column App Store grid + Configure & Update popups, short titles + verified `BlueFalcon` badge, plain-English 0–10 colored spec scale (red → white → green) for VPN tools only (no spec chips for Essentials/WARP, no `Devices` row), manual **Check for updates** button + conditional green **Update All** button to its left, plus temporary 4-layout preview switcher in the sidebar.
+- **Tools Management:** Locked-in 3-column Compact Cards + Configure & Settings popups, short titles + verified `BlueFalcon` badge, plain-English 0–10 colored spec scale (red → white → green) for VPN tools only (no spec chips for Essentials/WARP, no `Devices` row). Installed VPN cards show only `Running/Stopped` + `⚙ Settings` (with `Uninstall` inside Settings Danger Zone); no per-tool update buttons (all updates handled in Preferences → Updates).
 - **Preferences:** Combined Panel Settings card (Server Name, Port, Admin Username/Password), separate 2-side toggle cards (`Title + ⓘ` left, `Toggle` right, no redundant `Active`/`Off` pills) for **Domain & HTTPS (SSL)**, **Panel URLs**, **Authenticator** (TOTP 2FA), **Backup & Restore**, and **Telegram**; Updates, Logs/Activity, Report Bug, About (`Created with ❤️ by BlueFalcon`).
 
 ### Engine-Specific Highlights
