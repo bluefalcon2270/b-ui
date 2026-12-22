@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.6] - 2026-12-22
+### Changed
+- **Unified Minimal Auth Pages (Admin Login, User Login, Initial Setup):** Unified [login.html](app/templates/login.html), [portal_login.html](app/templates/portal_login.html), and [setup.html](app/templates/setup.html) onto one shared clean minimal design with identical inputs, password eye toggle, error/loading feedback, and synced Dark/Light mode (`bf_color_mode`).
+- **5 Popular Website-Inspired Live Login Preview Styles:** Added a temporary top-left style switcher (`1 · Linear / Vercel`, `2 · Apple / iCloud`, `3 · Stripe / Notion`, `4 · Supabase Split`, `5 · Raycast Glass`) synced across Admin & User login so you can compare all 5 minimal styles live in Dark & Light mode before locking in the final style.
+
 ## [v1.5] - 2026-12-22
 ### Fixed
 - **Panel Update Checker (`Preferences → Check for updates`):** Decoupled `/api/panel/update-check` from `BF_CATALOG_FETCH_ENABLED` via a dedicated `BF_UPDATE_CHECK_ENABLED` flag (enabled by default in production), queried GitHub's zero-cache Contents API first with raw fallback so new releases appear immediately, and displayed a clear warning when GitHub is unreachable instead of falsely claiming `"You're up to date"`.

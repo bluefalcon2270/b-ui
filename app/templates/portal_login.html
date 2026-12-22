@@ -1,3 +1,4 @@
+{% from 'partials/controls.html' import ui_controls %}
 {% from 'partials/brand_icons.html' import brand_logo %}
 <!DOCTYPE html>
 <html lang="en" data-theme="{{ active_theme.id }}" data-mode="{{ color_mode }}">
@@ -5,88 +6,106 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="bf-csrf" content="{{ csrf_token }}">
-    <title>User Portal | {{ settings.server_name }}</title>
+    <title>Sign In | {{ settings.server_name or 'BlueFalcon UI' }}</title>
     <script>
         (function() {
             try {
-                var saved = localStorage.getItem('bf_mode');
-                if (saved === 'light' || saved === 'dark') {
-                    document.documentElement.setAttribute('data-mode', saved);
-                }
+                var saved = localStorage.getItem('bf_color_mode') || localStorage.getItem('bf_mode');
+                document.documentElement.dataset.mode = (saved === 'light' || saved === 'dark') ? saved : '{{ color_mode }}';
             } catch (_) {}
         })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
     <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
+    {% include 'partials/auth_styles.html' %}
 </head>
-<body class="bf-theme-{{ active_theme.id }} bf-auth-body">
-    <div class="fixed top-4 right-4 z-50">
-        <button type="button" onclick="togglePortalMode()" class="bf-mode-btn" title="Toggle Light / Dark Mode" aria-label="Toggle Light / Dark Mode">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364-.707.707M6.343 17.657l-.707.707m12.728 0-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
-        </button>
+<body class="bf-theme-{{ active_theme.id }} bf-auth-page" data-auth-style="linear">
+    {% include 'partials/auth_preview_bar.html' %}
+
+    <div class="fixed top-4 right-4 z-30">
+        {{ ui_controls(available_themes, active_theme) }}
     </div>
 
-    <main class="min-h-screen flex items-center justify-center p-4">
-        <div class="material-card w-full max-w-md p-7 sm:p-8 space-y-6">
-            <div class="flex flex-col items-center text-center gap-3">
-                <span class="bf-brand-emblem w-12 h-12 flex items-center justify-center">
-                    {{ brand_logo('w-8 h-8') }}
-                </span>
-                <div>
-                    <h1 class="text-xl font-extrabold tracking-tight" style="color: var(--bf-text);">{{ settings.server_name }}</h1>
-                    <p class="text-xs mt-0.5" style="color: var(--bf-text-muted);">VPN User Portal</p>
-                </div>
+    <main class="bf-auth-stage">
+        <aside class="bf-auth-aside" aria-hidden="true">
+            <div class="bf-auth-aside-grid"></div>
+            <div class="bf-auth-aside-inner">
+                <div class="bf-auth-aside-mark">{{ brand_logo('w-7 h-7') }}</div>
+                <div class="bf-auth-aside-title">{{ settings.server_name or 'BlueFalcon UI' }}</div>
+                <div class="bf-auth-aside-sub">User Portal — view your VPN usage, scan QR codes, and download configs anytime.</div>
             </div>
+        </aside>
 
-            <div id="portal-err" class="{% if not error %}hidden{% endif %} px-3.5 py-2.5 rounded-xl text-xs font-semibold text-center" style="background: var(--bf-danger-soft); color: var(--bf-danger); border: 1px solid rgba(239,68,68,0.28);">
-                {{ error or '' }}
-            </div>
-
-            <form id="portal-login-form" action="{{ portal_prefix }}/login" method="POST" class="space-y-4">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <div>
-                    <label for="p-user" class="block text-[11px] uppercase font-semibold mb-1.5" style="color: var(--bf-text-muted);">Username</label>
-                    <input id="p-user" name="username" type="text" required autocomplete="username" placeholder="Your VPN username" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                </div>
-                <div>
-                    <label for="p-pass" class="block text-[11px] uppercase font-semibold mb-1.5" style="color: var(--bf-text-muted);">Password</label>
-                    <div class="bf-pw-wrap">
-                        <input id="p-pass" name="password" type="password" required autocomplete="current-password" placeholder="Your password" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <button type="button" onclick="togglePortalPw(this)" class="bf-pw-eye" aria-label="Show or hide password">
-                            <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                            <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
-                        </button>
+        <section class="bf-auth-main">
+            <div id="auth-card" class="bf-auth-surface bf-auth-enter">
+                <header class="bf-auth-header">
+                    <div class="bf-auth-mark">{{ brand_logo('w-6 h-6') }}</div>
+                    <div class="bf-auth-titles">
+                        <h1 class="bf-auth-title">{{ settings.server_name or 'BlueFalcon UI' }}</h1>
+                        <p class="bf-auth-subtitle">User Portal</p>
                     </div>
-                </div>
-                <button type="submit" id="portal-submit" class="bf-btn-primary w-full h-[42px]">Sign In</button>
-            </form>
-        </div>
+                </header>
+
+                <div id="portal-err" class="bf-auth-alert {% if not error %}hidden{% endif %}">{{ error or '' }}</div>
+
+                <form id="portal-login-form" action="{{ portal_prefix }}/login" method="POST" class="bf-auth-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                    <div class="bf-auth-field">
+                        <label for="p-user" class="bf-auth-label">Username</label>
+                        <div class="bf-auth-input-wrap">
+                            <input id="p-user" name="username" type="text" required autofocus autocomplete="username" placeholder="Enter username" class="bf-auth-input">
+                        </div>
+                    </div>
+
+                    <div class="bf-auth-field">
+                        <label for="p-pass" class="bf-auth-label">Password</label>
+                        <div class="bf-auth-input-wrap">
+                            <input id="p-pass" name="password" type="password" required autocomplete="current-password" placeholder="Enter password" class="bf-auth-input has-eye">
+                            <button type="button" onclick="bfToggleEye('p-pass', this)" class="bf-auth-eye" aria-label="Toggle password visibility">
+                                <svg class="eye-open w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg class="eye-closed w-[17px] h-[17px] hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="portal-submit" class="bf-auth-submit">
+                        <span id="portal-btn-icon" class="inline-flex hidden"></span>
+                        <span id="portal-btn-text">Sign In</span>
+                    </button>
+                </form>
+            </div>
+        </section>
     </main>
 
     <script>
-        function togglePortalMode() {
-            const cur = document.documentElement.getAttribute('data-mode') || 'dark';
-            const next = cur === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-mode', next);
-            try { localStorage.setItem('bf_mode', next); } catch (_) {}
-        }
-        function togglePortalPw(btn) {
-            const inp = document.getElementById('p-pass');
-            const reveal = inp.type === 'password';
-            inp.type = reveal ? 'text' : 'password';
-            btn.querySelector('.eye-open').classList.toggle('hidden', reveal);
-            btn.querySelector('.eye-closed').classList.toggle('hidden', !reveal);
-        }
+        const ICONS = {
+            spin: '<svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>',
+            ok:   '<svg class="w-4 h-4 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 12.5l2.4 2.4 4.8-5"/></svg>',
+            err:  '<svg class="w-4 h-4 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M15 9l-6 6M9 9l6 6"/></svg>'
+        };
+
+        let resetTimer = null;
         document.getElementById('portal-login-form').addEventListener('submit', async function(e) {
             e.preventDefault();
+            if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
             const errBox = document.getElementById('portal-err');
             const btn = document.getElementById('portal-submit');
+            const btnText = document.getElementById('portal-btn-text');
+            const btnIcon = document.getElementById('portal-btn-icon');
+            const card = document.getElementById('auth-card');
+
             errBox.classList.add('hidden');
             btn.disabled = true;
+            btn.classList.remove('is-error', 'is-success');
+            btnText.textContent = 'Signing in...';
+            btnIcon.innerHTML = ICONS.spin;
+            btnIcon.classList.remove('hidden');
+
             try {
                 const csrf = (document.querySelector('meta[name="bf-csrf"]') || {}).content || '';
                 const res = await fetch(this.action, {
@@ -95,18 +114,40 @@
                     body: new FormData(this)
                 });
                 const data = await res.json();
-                if (!res.ok || !data.ok) {
-                    errBox.textContent = data.error || 'Sign in failed.';
-                    errBox.classList.remove('hidden');
-                    btn.disabled = false;
+                if (res.ok && data.ok) {
+                    btn.classList.add('is-success');
+                    btnText.textContent = 'Welcome';
+                    btnIcon.innerHTML = ICONS.ok;
+                    setTimeout(() => { window.location.href = data.redirect || '{{ portal_prefix }}/home'; }, 360);
                     return;
                 }
-                window.location.href = data.redirect || '{{ portal_prefix }}/home';
+                const shortMsg = data.locked
+                    ? 'Too Many Attempts'
+                    : ((data.error || '').toLowerCase().includes('invalid') ? 'Invalid Credentials' : (data.error || 'Sign In Failed'));
+                if (data.locked || res.status === 403) {
+                    errBox.textContent = data.error || shortMsg;
+                    errBox.classList.remove('hidden');
+                }
+                btn.classList.add('is-error');
+                btnText.textContent = shortMsg;
+                btnIcon.innerHTML = ICONS.err;
+                card.classList.remove('bf-auth-shake');
+                void card.offsetWidth;
+                card.classList.add('bf-auth-shake');
             } catch (_) {
                 errBox.textContent = 'Connection error. Please try again.';
                 errBox.classList.remove('hidden');
-                btn.disabled = false;
+                btn.classList.add('is-error');
+                btnText.textContent = 'Connection Error';
+                btnIcon.innerHTML = ICONS.err;
             }
+            resetTimer = setTimeout(() => {
+                btn.disabled = false;
+                btn.classList.remove('is-error');
+                btnText.textContent = 'Sign In';
+                btnIcon.classList.add('hidden');
+                btnIcon.innerHTML = '';
+            }, 1800);
         });
     </script>
 </body>

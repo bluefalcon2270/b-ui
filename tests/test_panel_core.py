@@ -552,12 +552,14 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     dash_light = authed_client.get("/dashboard")
     assert b'data-mode="light"' in dash_light.data
 
-    # Login page locks in Style 5 (Aurora Edge) without auth style picker, and AJAX JSON auth works
+    # Login page uses unified minimal auth layout + 5-style live preview switcher, and AJAX JSON auth works
     authed_client.get("/logout")
     login_page = authed_client.get("/login")
     assert login_page.status_code == 200
     assert b'id="bf-mode-toggle"' in login_page.data
-    assert b'id="bf-auth-style-picker"' not in login_page.data
+    assert b'id="bf-login-style-select"' in login_page.data
+    assert b'data-auth-style="linear"' in login_page.data
+    assert b'bf-auth-surface' in login_page.data
     assert b'id="bf-theme-switcher"' not in login_page.data
 
     bad_ajax = authed_client.post(
@@ -1136,9 +1138,12 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert portal_client.get("/_portal/login").status_code == 404
     assert portal_client.get("/dashboard").status_code == 404
 
-    # Normal user logs in at /portal/login without knowing /adminsec
+    # Normal user logs in at /portal/login using the same unified minimal layout without knowing /adminsec
     plogin = portal_client.get("/portal/login")
     assert plogin.status_code == 200
+    assert b'id="bf-login-style-select"' in plogin.data
+    assert b'bf-auth-surface' in plogin.data
+    assert b'id="bf-mode-toggle"' in plogin.data
     assert b"adminsec" not in plogin.data
 
     res_plog = portal_client.post(

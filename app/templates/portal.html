@@ -8,7 +8,7 @@
     <script>
         (function() {
             try {
-                var saved = localStorage.getItem('bf_mode');
+                var saved = localStorage.getItem('bf_color_mode') || localStorage.getItem('bf_mode');
                 if (saved === 'light' || saved === 'dark') {
                     document.documentElement.setAttribute('data-mode', saved);
                 }
@@ -231,7 +231,10 @@
             const cur = document.documentElement.getAttribute('data-mode') || 'dark';
             const next = cur === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-mode', next);
-            try { localStorage.setItem('bf_mode', next); } catch (_) {}
+            try {
+                localStorage.setItem('bf_color_mode', next);
+                localStorage.setItem('bf_mode', next);
+            } catch (_) {}
         }
 
         function _defaultHint(idx, mode) {

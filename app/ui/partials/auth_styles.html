@@ -1,246 +1,718 @@
-{# Shared Minimal Auth Animations, Calm Backlit Logo, Grouped Fields & 5 Previewable Auth Layouts #}
+{# Unified Minimal Auth Styles + 5 Popular Website-Inspired Preview Styles #}
 <style>
-    @keyframes bfLogoBreathe {
-        0%, 100% { opacity: 0.46; transform: scale(0.96); }
-        50% { opacity: 0.80; transform: scale(1.06); }
-    }
-    @keyframes bfFadeUp {
-        from { opacity: 0; transform: translateY(10px); }
+    @keyframes bfAuthEnter {
+        from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
     }
-    @keyframes bfShake {
+    @keyframes bfAuthShake {
         0%, 100% { transform: translateX(0); }
-        18% { transform: translateX(-7px); }
-        36% { transform: translateX(6px); }
-        54% { transform: translateX(-4px); }
-        72% { transform: translateX(3px); }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(6px); }
+        60% { transform: translateX(-4px); }
+        80% { transform: translateX(3px); }
     }
     @keyframes bfIconPop {
-        0% { transform: scale(0.55) rotate(-14deg); opacity: 0; }
-        65% { transform: scale(1.16) rotate(4deg); opacity: 1; }
-        100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        0% { transform: scale(0.6); opacity: 0; }
+        70% { transform: scale(1.1); opacity: 1; }
+        100% { transform: scale(1); opacity: 1; }
     }
 
-    .bf-auth-enter { animation: bfFadeUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
-    .bf-auth-enter-2 { animation: bfFadeUp 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.07s both; }
-    .bf-auth-enter-3 { animation: bfFadeUp 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both; }
-    .bf-auth-shake { animation: bfShake 0.42s ease; }
-    .bf-icon-pop { animation: bfIconPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    .bf-auth-enter { animation: bfAuthEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .bf-auth-shake { animation: bfAuthShake 0.38s ease; }
+    .bf-icon-pop { animation: bfIconPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 
-    /* Calm Backlit Panel Logo (no mouse-hover jump) */
-    .bf-logo-wrap {
-        position: relative;
-        width: 62px;
-        height: 62px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .bf-logo-halo {
-        position: absolute;
-        inset: -11px;
-        border-radius: 26px;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.50) 0%, rgba(99, 102, 241, 0.26) 46%, transparent 72%);
-        filter: blur(13px);
-        animation: bfLogoBreathe 4.6s ease-in-out infinite;
-        pointer-events: none;
-    }
-    .bf-logo-badge {
-        position: relative;
-        width: 56px;
-        height: 56px;
-        border-radius: 18px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(135deg, #38BDF8 0%, #4F46E5 100%);
-        color: #FFFFFF;
-        box-shadow: 0 10px 28px rgba(56, 189, 248, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    /* =========================================================================
+       Base Reset & Shared Layout (Admin Login, User Login, Initial Setup)
+       ========================================================================= */
+    body.bf-auth-page {
+        min-height: 100vh;
+        margin: 0;
+        padding: 0;
+        font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition: background 0.25s ease, color 0.2s ease;
     }
 
-    /* Refined Brand Eyebrow Pill */
-    .bf-brand-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 12px;
-        border-radius: 999px;
-        font-size: 10.5px;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        background: var(--bf-accent-soft, rgba(56, 189, 248, 0.14));
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        color: var(--bf-accent, #38BDF8);
-    }
-    html[data-mode="light"] .bf-brand-eyebrow {
-        border-color: rgba(0, 122, 255, 0.22);
-    }
-
-    /* Grouped Field Containers */
-    .bf-field-group {
-        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
-        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.1));
-        border-radius: 16px;
-        padding: 12px 14px;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .bf-field-group:focus-within {
-        border-color: var(--bf-accent, #38BDF8);
-        box-shadow: 0 0 0 3px var(--bf-accent-ring, rgba(56, 189, 248, 0.18));
-    }
-    .bf-field-group-label {
-        font-size: 10px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.09em;
-        color: var(--bf-text-dim, #71717A);
-        margin-bottom: 6px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .bf-input-row {
-        position: relative;
-        display: flex;
-        align-items: center;
-    }
-    .bf-input-icon {
-        position: absolute;
-        left: 12px;
-        color: var(--bf-text-dim, #71717A);
-        pointer-events: none;
-        display: inline-flex;
-    }
-    .bf-auth-input {
+    .bf-auth-stage {
+        min-height: 100vh;
         width: 100%;
-        padding: 11px 42px 11px 38px !important;
-        border-radius: 12px !important;
-        font-size: 0.92rem;
-        font-weight: 500;
-    }
-    .bf-eye-btn {
-        position: absolute;
-        right: 7px;
-        width: 32px;
-        height: 32px;
-        border-radius: 9px;
-        display: inline-flex;
+        display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--bf-text-muted, #A1A1AA);
-        background: transparent;
-        border: none;
-        cursor: pointer;
-        transition: color 0.16s ease, background-color 0.16s ease;
-    }
-    .bf-eye-btn:hover {
-        color: var(--bf-accent, #38BDF8);
-        background: var(--bf-surface-3, rgba(255, 255, 255, 0.08));
-    }
-    .bf-eye-btn-inline {
-        width: 30px;
-        height: 30px;
-        border-radius: 9px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--bf-text-muted, #A1A1AA);
-        background: transparent;
-        border: none;
-        cursor: pointer;
-        transition: color 0.16s ease, background-color 0.16s ease;
-        flex-shrink: 0;
-    }
-    .bf-eye-btn-inline:hover {
-        color: var(--bf-accent, #38BDF8);
-        background: var(--bf-surface-3, rgba(255, 255, 255, 0.08));
     }
 
-    /* Password Pair Separator inside Setup */
-    .bf-pw-pair {
-        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
-        border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16));
-        border-radius: 16px;
-        padding: 12px 14px;
+    .bf-auth-aside {
+        display: none;
+    }
+
+    .bf-auth-main {
+        width: 100%;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 72px 20px 36px;
+    }
+
+    .bf-auth-surface {
+        width: 100%;
+        max-width: 372px;
+        position: relative;
+        transition: background 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease, padding 0.24s ease, border-radius 0.24s ease;
+    }
+
+    /* Header */
+    .bf-auth-header {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .bf-pw-pair:focus-within {
-        border-color: var(--bf-accent, #38BDF8);
-        box-shadow: 0 0 0 3px var(--bf-accent-ring, rgba(56, 189, 248, 0.18));
+        align-items: center;
+        text-align: center;
+        gap: 12px;
+        margin-bottom: 24px;
     }
 
-    /* Cursor-Reactive Interactive Submit Button (Single Left Morphing Status Icon) */
-    .bf-submit-btn {
-        position: relative;
-        overflow: hidden;
-        isolation: isolate;
-        width: 100%;
+    .bf-auth-mark {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 10px;
-        padding: 13.5px 20px;
-        border-radius: 14px;
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        cursor: pointer;
-        font-size: 0.96rem;
+        color: var(--bf-accent, #38BDF8);
+        flex-shrink: 0;
+        transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .bf-auth-titles {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .bf-auth-title {
+        font-size: 1.35rem;
         font-weight: 700;
-        color: #FFFFFF;
-        background: linear-gradient(135deg, #0284C7 0%, #2563EB 52%, #4F46E5 100%);
-        box-shadow: 0 8px 24px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-        transition: transform 0.18s ease, box-shadow 0.22s ease, background 0.28s ease, border-color 0.22s ease;
-    }
-    .bf-submit-btn::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: radial-gradient(
-            150px circle at var(--mx, 50%) var(--my, 50%),
-            rgba(255, 255, 255, 0.36),
-            transparent 66%
-        );
-        opacity: 0;
-        transition: opacity 0.22s ease;
-        pointer-events: none;
-        z-index: 0;
-    }
-    .bf-submit-btn > * { position: relative; z-index: 1; }
-    .bf-submit-btn:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 12px 30px rgba(56, 189, 248, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.42);
-    }
-    .bf-submit-btn:hover::before { opacity: 1; }
-    .bf-submit-btn:active { transform: scale(0.985); }
-
-    .bf-submit-btn.is-success {
-        background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
-        border-color: rgba(167, 243, 208, 0.45) !important;
-        box-shadow: 0 10px 30px rgba(16, 185, 129, 0.42) !important;
-    }
-    .bf-submit-btn.is-error {
-        background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%) !important;
-        border-color: rgba(254, 202, 202, 0.4) !important;
-        box-shadow: 0 10px 28px rgba(239, 68, 68, 0.38) !important;
+        letter-spacing: -0.025em;
+        line-height: 1.25;
+        color: var(--bf-text);
+        margin: 0;
     }
 
-    /* Locked-In Auth Card Style: Aurora Edge */
-    .bf-auth-shell { width: 100%; max-width: 424px; }
-    .bf-auth-card {
-        padding: 32px;
+    .bf-auth-subtitle {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--bf-text-muted);
+        margin: 0;
+    }
+
+    /* Error Alert */
+    .bf-auth-alert {
+        margin-bottom: 16px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-align: center;
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.30);
+        color: #F87171;
+    }
+    html[data-mode="light"] .bf-auth-alert {
+        background: rgba(220, 38, 38, 0.08);
+        border-color: rgba(220, 38, 38, 0.24);
+        color: #DC2626;
+    }
+
+    /* Clean Single-Layer Form Fields (No Double-Box Nesting) */
+    .bf-auth-form {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        text-align: left;
+    }
+
+    .bf-auth-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .bf-auth-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .bf-auth-label {
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--bf-text-muted);
+        letter-spacing: -0.005em;
+    }
+
+    .bf-auth-input-wrap {
         position: relative;
-        overflow: hidden;
+        display: flex;
+        align-items: center;
     }
-    .bf-auth-card::before {
-        content: "";
+
+    .bf-auth-input {
+        width: 100% !important;
+        height: 42px;
+        padding: 0 13px !important;
+        border-radius: 10px !important;
+        font-size: 0.875rem !important;
+        font-weight: 450;
+        line-height: 1.4;
+        color: var(--bf-text) !important;
+        outline: none !important;
+        transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .bf-auth-input.has-eye {
+        padding-right: 42px !important;
+    }
+    .bf-auth-input::placeholder {
+        color: var(--bf-text-dim);
+        opacity: 0.72;
+    }
+
+    .bf-auth-eye {
         position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 3px;
-        background: linear-gradient(90deg, #38BDF8, #818CF8, #34D399, #38BDF8);
+        right: 6px;
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--bf-text-dim);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .bf-auth-eye:hover {
+        color: var(--bf-text);
+        background: rgba(128, 128, 128, 0.12);
+    }
+
+    /* Submit Button */
+    .bf-auth-submit {
+        width: 100%;
+        height: 43px;
+        margin-top: 4px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        cursor: pointer;
+        transition: background-color 0.16s ease, opacity 0.16s ease, transform 0.12s ease, box-shadow 0.18s ease, border-color 0.16s ease;
+    }
+    .bf-auth-submit:active:not(:disabled) {
+        transform: scale(0.99);
+    }
+    .bf-auth-submit:disabled {
+        opacity: 0.75;
+        cursor: not-allowed;
+    }
+    .bf-auth-submit.is-success {
+        background: #10B981 !important;
+        color: #FFFFFF !important;
+        border-color: transparent !important;
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.30) !important;
+    }
+    .bf-auth-submit.is-error {
+        background: #EF4444 !important;
+        color: #FFFFFF !important;
+        border-color: transparent !important;
+        box-shadow: 0 6px 20px rgba(239, 68, 68, 0.28) !important;
+    }
+
+    /* =========================================================================
+       Temporary Top-Left Style Preview Switcher
+       ========================================================================= */
+    .bf-auth-style-bar {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 30;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 8px 5px 12px;
+        border-radius: 999px;
+        background: rgba(18, 18, 22, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+    }
+    html[data-mode="light"] .bf-auth-style-bar {
+        background: rgba(255, 255, 255, 0.86);
+        border-color: rgba(15, 23, 42, 0.12);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+    .bf-auth-style-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--bf-text-muted);
+        user-select: none;
+    }
+    .bf-auth-style-select {
+        appearance: none;
+        -webkit-appearance: none;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: var(--bf-text) !important;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 3px 20px 3px 4px !important;
+        cursor: pointer;
+        outline: none !important;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888894' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 4px center !important;
+    }
+    .bf-auth-style-select option {
+        background: #141418;
+        color: #F5F5F7;
+    }
+    html[data-mode="light"] .bf-auth-style-select option {
+        background: #FFFFFF;
+        color: #0F172A;
+    }
+
+    /* =========================================================================
+       STYLE 1: Linear / Vercel — Ultra-Minimal Frameless Monochrome
+       ========================================================================= */
+    body.bf-auth-page[data-auth-style="linear"] {
+        background: radial-gradient(60% 42% at 50% 0%, rgba(255, 255, 255, 0.055) 0%, transparent 100%), #09090B !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] {
+        background: radial-gradient(60% 42% at 50% 0%, rgba(15, 23, 42, 0.04) 0%, transparent 100%), #FAFAFA !important;
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-surface {
+        max-width: 344px;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 8px 4px;
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-mark {
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        color: #FAFAFA;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] .bf-auth-mark {
+        background: #FFFFFF;
+        border-color: rgba(0, 0, 0, 0.10);
+        color: #09090B;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-input {
+        background: rgba(255, 255, 255, 0.03) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 8px !important;
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-input:focus {
+        background: rgba(255, 255, 255, 0.05) !important;
+        border-color: rgba(255, 255, 255, 0.42) !important;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] .bf-auth-input {
+        background: #FFFFFF !important;
+        border-color: rgba(0, 0, 0, 0.13) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] .bf-auth-input:focus {
+        border-color: #18181B !important;
+        box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08) !important;
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-submit {
+        border-radius: 8px;
+        background: #FAFAFA;
+        color: #09090B;
+        font-weight: 600;
+    }
+    body.bf-auth-page[data-auth-style="linear"] .bf-auth-submit:hover:not(:disabled) {
+        background: #E4E4E7;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] .bf-auth-submit {
+        background: #09090B;
+        color: #FAFAFA;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="linear"] .bf-auth-submit:hover:not(:disabled) {
+        background: #27272A;
+    }
+
+    /* =========================================================================
+       STYLE 2: Apple / iCloud — Calm Soft Frosted Minimal
+       ========================================================================= */
+    body.bf-auth-page[data-auth-style="apple"] {
+        background: radial-gradient(circle at 50% 15%, rgba(10, 132, 255, 0.08), transparent 48%), #0E0E11 !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] {
+        background: #F5F5F7 !important;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-surface {
+        max-width: 392px;
+        padding: 36px 32px;
+        border-radius: 26px;
+        background: rgba(28, 28, 32, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-surface {
+        background: #FFFFFF;
+        border: 1px solid rgba(0, 0, 0, 0.06);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.03);
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-mark {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: rgba(10, 132, 255, 0.14);
+        color: #0A84FF;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-mark {
+        background: rgba(0, 113, 227, 0.10);
+        color: #0071E3;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-title {
+        font-size: 1.45rem;
+        font-weight: 700;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-input {
+        height: 44px;
+        border-radius: 12px !important;
+        background: rgba(255, 255, 255, 0.05) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-input:focus {
+        border-color: #0A84FF !important;
+        box-shadow: 0 0 0 3.5px rgba(10, 132, 255, 0.22) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-input {
+        background: #FBFBFD !important;
+        border-color: rgba(0, 0, 0, 0.14) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-input:focus {
+        background: #FFFFFF !important;
+        border-color: #0071E3 !important;
+        box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.18) !important;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-submit {
+        height: 44px;
+        border-radius: 999px;
+        background: #0A84FF;
+        color: #FFFFFF;
+    }
+    body.bf-auth-page[data-auth-style="apple"] .bf-auth-submit:hover:not(:disabled) {
+        background: #2390FF;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-submit {
+        background: #0071E3;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="apple"] .bf-auth-submit:hover:not(:disabled) {
+        background: #0077ED;
+    }
+
+    /* =========================================================================
+       STYLE 3: Stripe / Notion — Crisp Left-Aligned Elevated Card
+       ========================================================================= */
+    body.bf-auth-page[data-auth-style="stripe"] {
+        background: linear-gradient(155deg, #0A0D16 0%, #0E111B 52%, #090A10 100%) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="stripe"] {
+        background: linear-gradient(155deg, #F7F9FC 0%, #EFF3FA 100%) !important;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-surface {
+        max-width: 404px;
+        padding: 34px 32px;
+        border-radius: 16px;
+        background: #131622;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="stripe"] .bf-auth-surface {
+        background: #FFFFFF;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        box-shadow: 0 15px 35px rgba(50, 50, 93, 0.08), 0 5px 15px rgba(0, 0, 0, 0.05);
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-header {
+        flex-direction: row;
+        align-items: center;
+        text-align: left;
+        gap: 13px;
+        margin-bottom: 24px;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-mark {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(99, 91, 255, 0.16);
+        border: 1px solid rgba(99, 91, 255, 0.28);
+        color: #818CF8;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="stripe"] .bf-auth-mark {
+        background: rgba(99, 91, 255, 0.10);
+        border-color: rgba(99, 91, 255, 0.20);
+        color: #635BFF;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-title {
+        font-size: 1.25rem;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-input {
+        border-radius: 9px !important;
+        background: rgba(255, 255, 255, 0.035) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-input:focus {
+        border-color: #818CF8 !important;
+        box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.22) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="stripe"] .bf-auth-input {
+        background: #FFFFFF !important;
+        border-color: #D8DEE9 !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="stripe"] .bf-auth-input:focus {
+        border-color: #635BFF !important;
+        box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.16) !important;
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-submit {
+        border-radius: 9px;
+        background: #635BFF;
+        color: #FFFFFF;
+        box-shadow: 0 4px 14px rgba(99, 91, 255, 0.28);
+    }
+    body.bf-auth-page[data-auth-style="stripe"] .bf-auth-submit:hover:not(:disabled) {
+        background: #544CF5;
+    }
+
+    /* =========================================================================
+       STYLE 4: Supabase / Cloudflare — Modern Split Canvas (Stacks on Mobile)
+       ========================================================================= */
+    body.bf-auth-page[data-auth-style="split"] {
+        background: #0B0D0F !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] {
+        background: #FFFFFF !important;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-surface {
+        max-width: 356px;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 8px 4px;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-header {
+        align-items: flex-start;
+        text-align: left;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.26);
+        color: #38BDF8;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-mark {
+        background: rgba(2, 132, 199, 0.10);
+        border-color: rgba(2, 132, 199, 0.22);
+        color: #0284C7;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-input {
+        border-radius: 8px !important;
+        background: rgba(255, 255, 255, 0.03) !important;
+        border: 1px solid rgba(255, 255, 255, 0.13) !important;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-input:focus {
+        border-color: #38BDF8 !important;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-input {
+        background: #F8FAFC !important;
+        border-color: #CBD5E1 !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-input:focus {
+        background: #FFFFFF !important;
+        border-color: #0284C7 !important;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15) !important;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-submit {
+        border-radius: 8px;
+        background: #0EA5E9;
+        color: #FFFFFF;
+    }
+    body.bf-auth-page[data-auth-style="split"] .bf-auth-submit:hover:not(:disabled) {
+        background: #0284C7;
+    }
+
+    @media (min-width: 880px) {
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-stage {
+            display: grid;
+            grid-template-columns: 1.05fr 1fr;
+            align-items: stretch;
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            padding: 48px;
+            background: radial-gradient(circle at 22% 20%, rgba(56, 189, 248, 0.13), transparent 50%),
+                        radial-gradient(circle at 80% 85%, rgba(99, 102, 241, 0.10), transparent 52%),
+                        #07090C;
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-aside {
+            background: radial-gradient(circle at 22% 20%, rgba(14, 165, 233, 0.12), transparent 50%),
+                        radial-gradient(circle at 80% 85%, rgba(99, 102, 241, 0.08), transparent 52%),
+                        #F4F7FB;
+            border-right-color: rgba(15, 23, 42, 0.08);
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-grid {
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+            background-size: 24px 24px;
+            mask-image: radial-gradient(circle at center, black 35%, transparent 80%);
+            -webkit-mask-image: radial-gradient(circle at center, black 35%, transparent 80%);
+            pointer-events: none;
+        }
+        html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-grid {
+            background-image: radial-gradient(rgba(15, 23, 42, 0.10) 1px, transparent 1px);
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-inner {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 14px;
+            max-width: 340px;
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 15px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            color: #38BDF8;
+        }
+        html[data-mode="light"] body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-mark {
+            background: #FFFFFF;
+            border-color: rgba(2, 132, 199, 0.22);
+            color: #0284C7;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-title {
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: var(--bf-text);
+            line-height: 1.15;
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-aside-sub {
+            font-size: 0.9rem;
+            line-height: 1.55;
+            color: var(--bf-text-muted);
+        }
+        body.bf-auth-page[data-auth-style="split"] .bf-auth-main .bf-auth-mark {
+            display: none;
+        }
+    }
+
+    /* =========================================================================
+       STYLE 5: Raycast / Tailscale — Soft Glass Spotlight
+       ========================================================================= */
+    body.bf-auth-page[data-auth-style="raycast"] {
+        background: radial-gradient(48% 42% at 50% 42%, rgba(56, 189, 248, 0.14) 0%, rgba(14, 165, 233, 0.04) 48%, transparent 76%), #06070A !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] {
+        background: radial-gradient(50% 44% at 50% 40%, rgba(56, 189, 248, 0.20) 0%, rgba(167, 139, 250, 0.10) 48%, transparent 78%), #EEF3FA !important;
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-surface {
+        max-width: 386px;
+        padding: 34px 30px;
+        border-radius: 22px;
+        background: rgba(18, 20, 26, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(28px) saturate(160%);
+        -webkit-backdrop-filter: blur(28px) saturate(160%);
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-surface {
+        background: rgba(255, 255, 255, 0.74);
+        border-color: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-mark {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #38BDF8;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-mark {
+        background: rgba(255, 255, 255, 0.9);
+        border-color: rgba(15, 23, 42, 0.08);
+        color: #0284C7;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-input {
+        border-radius: 12px !important;
+        background: rgba(255, 255, 255, 0.055) !important;
+        border: 1px solid rgba(255, 255, 255, 0.07) !important;
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-input:focus {
+        background: rgba(255, 255, 255, 0.085) !important;
+        border-color: rgba(56, 189, 248, 0.55) !important;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-input {
+        background: rgba(15, 23, 42, 0.045) !important;
+        border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-input:focus {
+        background: rgba(255, 255, 255, 0.96) !important;
+        border-color: rgba(2, 132, 199, 0.50) !important;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14) !important;
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-submit {
+        border-radius: 12px;
+        background: #38BDF8;
+        color: #04131E;
+        font-weight: 700;
+        box-shadow: 0 6px 20px rgba(56, 189, 248, 0.24);
+    }
+    body.bf-auth-page[data-auth-style="raycast"] .bf-auth-submit:hover:not(:disabled) {
+        background: #56CCF9;
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-submit {
+        background: #0284C7;
+        color: #FFFFFF;
+        box-shadow: 0 6px 18px rgba(2, 132, 199, 0.24);
+    }
+    html[data-mode="light"] body.bf-auth-page[data-auth-style="raycast"] .bf-auth-submit:hover:not(:disabled) {
+        background: #0369A1;
     }
 </style>

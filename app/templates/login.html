@@ -7,128 +7,95 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="bf-csrf" content="{{ csrf_token }}">
     <meta name="bf-base" content="{{ base_path }}">
-    <title>Login | BlueFalcon UI</title>
+    <title>Sign In | {{ settings.server_name or 'BlueFalcon UI' }}</title>
     <script>
         (function() {
             try {
-                var saved = localStorage.getItem('bf_color_mode');
+                var saved = localStorage.getItem('bf_color_mode') || localStorage.getItem('bf_mode');
                 document.documentElement.dataset.mode = (saved === 'light' || saved === 'dark') ? saved : '{{ color_mode }}';
             } catch (_) {}
         })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
     <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
     {% include 'partials/auth_styles.html' %}
 </head>
-<body class="bf-theme-{{ active_theme.id }} min-h-screen flex items-center justify-center p-4 sm:p-6 relative">
-    <!-- Top Right Animated Day/Night Toggle -->
-    <div class="fixed top-4 right-4 z-20">
+<body class="bf-theme-{{ active_theme.id }} bf-auth-page" data-auth-style="linear">
+    {% include 'partials/auth_preview_bar.html' %}
+
+    <div class="fixed top-4 right-4 z-30">
         {{ ui_controls(available_themes, active_theme) }}
     </div>
 
-    <div class="bf-auth-shell">
-        <div id="auth-card" class="material-card bf-auth-card">
-            <div class="space-y-5">
-                <div class="text-center space-y-3 bf-auth-enter">
-                    <div class="bf-logo-wrap mx-auto">
-                        <span class="bf-logo-halo"></span>
-                        <span class="bf-logo-badge">{{ brand_logo('w-7 h-7') }}</span>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div><span class="bf-brand-eyebrow">BlueFalcon UI</span></div>
-                        <h1 class="text-2xl font-extrabold tracking-tight" style="color: var(--bf-text);">Welcome Back</h1>
-                    </div>
-                </div>
+    <main class="bf-auth-stage">
+        <aside class="bf-auth-aside" aria-hidden="true">
+            <div class="bf-auth-aside-grid"></div>
+            <div class="bf-auth-aside-inner">
+                <div class="bf-auth-aside-mark">{{ brand_logo('w-7 h-7') }}</div>
+                <div class="bf-auth-aside-title">{{ settings.server_name or 'BlueFalcon UI' }}</div>
+                <div class="bf-auth-aside-sub">Admin Panel — manage your server, VPN engines, and users from one clean interface.</div>
+            </div>
+        </aside>
 
-                <div id="auth-error" class="{% if not error %}hidden {% endif %}bg-red-500/15 border border-red-500/45 text-red-400 px-4 py-2.5 rounded-xl text-xs font-semibold text-center">{{ error or '' }}</div>
+        <section class="bf-auth-main">
+            <div id="auth-card" class="bf-auth-surface bf-auth-enter">
+                <header class="bf-auth-header">
+                    <div class="bf-auth-mark">{{ brand_logo('w-6 h-6') }}</div>
+                    <div class="bf-auth-titles">
+                        <h1 class="bf-auth-title">{{ settings.server_name or 'BlueFalcon UI' }}</h1>
+                        <p class="bf-auth-subtitle">Admin Panel</p>
+                    </div>
+                </header>
 
-                <form id="login-form" action="/login" method="POST" class="space-y-3.5 text-left bf-auth-enter-2">
+                <div id="auth-error" class="bf-auth-alert {% if not error %}hidden{% endif %}">{{ error or '' }}</div>
+
+                <form id="login-form" action="/login" method="POST" class="bf-auth-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <div class="bf-field-group">
-                        <label for="login-user" class="bf-field-group-label">Username</label>
-                        <div class="bf-input-row">
-                            <span class="bf-input-icon">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.118a7.5 7.5 0 0115 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.5-1.632z"/></svg>
-                            </span>
-                            <input id="login-user" type="text" name="username" value="{{ submitted_user or '' }}" placeholder="Username" required autofocus autocomplete="username" class="input-field bf-auth-input">
+
+                    <div class="bf-auth-field">
+                        <label for="login-user" class="bf-auth-label">Username</label>
+                        <div class="bf-auth-input-wrap">
+                            <input id="login-user" type="text" name="username" value="{{ submitted_user or '' }}" placeholder="Enter username" required autofocus autocomplete="username" class="bf-auth-input">
                         </div>
                     </div>
 
-                    <div class="bf-field-group">
-                        <label for="login-pass" class="bf-field-group-label">Password</label>
-                        <div class="bf-input-row">
-                            <span class="bf-input-icon">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path stroke-linecap="round" d="M8 11V7.5a4 4 0 018 0V11"/></svg>
-                            </span>
-                            <input id="login-pass" type="password" name="password" placeholder="Password" required autocomplete="current-password" class="input-field bf-auth-input">
-                            <button type="button" onclick="bfToggleEye('login-pass', this)" class="bf-eye-btn" aria-label="Toggle password visibility">
-                                <svg class="eye-open w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                                <svg class="eye-closed w-[18px] h-[18px] hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                    <div class="bf-auth-field">
+                        <label for="login-pass" class="bf-auth-label">Password</label>
+                        <div class="bf-auth-input-wrap">
+                            <input id="login-pass" type="password" name="password" placeholder="Enter password" required autocomplete="current-password" class="bf-auth-input has-eye">
+                            <button type="button" onclick="bfToggleEye('login-pass', this)" class="bf-auth-eye" aria-label="Toggle password visibility">
+                                <svg class="eye-open w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg class="eye-closed w-[17px] h-[17px] hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
                             </button>
                         </div>
                     </div>
 
-                    <div id="login-totp-group" class="bf-field-group {% if not totp_required %}hidden{% endif %}">
-                        <label for="login-totp" class="bf-field-group-label">2-Step Code (Authenticator App)</label>
-                        <div class="bf-input-row">
-                            <span class="bf-input-icon">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4z"/></svg>
-                            </span>
-                            <input id="login-totp" type="text" name="totp_code" inputmode="numeric" pattern="[0-9\s-]*" maxlength="8" placeholder="6-digit code" autocomplete="one-time-code" class="input-field bf-auth-input font-mono tracking-widest">
+                    <div id="login-totp-group" class="bf-auth-field {% if not totp_required %}hidden{% endif %}">
+                        <label for="login-totp" class="bf-auth-label">Authenticator Code</label>
+                        <div class="bf-auth-input-wrap">
+                            <input id="login-totp" type="text" name="totp_code" inputmode="numeric" pattern="[0-9\s-]*" maxlength="8" placeholder="6-digit code" autocomplete="one-time-code" class="bf-auth-input font-mono tracking-widest">
                         </div>
                     </div>
 
-                    <div class="pt-1 bf-auth-enter-3">
-                        <button type="submit" id="login-submit-btn" class="bf-submit-btn">
-                            <span id="login-btn-icon" class="inline-flex">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
-                            </span>
-                            <span id="login-btn-text">{{ 'Verify Code' if totp_required else 'Log In' }}</span>
-                        </button>
-                    </div>
+                    <button type="submit" id="login-submit-btn" class="bf-auth-submit">
+                        <span id="login-btn-icon" class="inline-flex hidden"></span>
+                        <span id="login-btn-text">{{ 'Verify Code' if totp_required else 'Sign In' }}</span>
+                    </button>
                 </form>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
 
     <script>
         const ICONS = {
-            login: '<svg class="w-5 h-5 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>',
-            spin:  '<svg class="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>',
-            ok:    '<svg class="w-5 h-5 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 12.5l2.4 2.4 4.8-5"/></svg>',
-            err:   '<svg class="w-5 h-5 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M15 9l-6 6M9 9l6 6"/></svg>'
+            spin: '<svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>',
+            ok:   '<svg class="w-4 h-4 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 12.5l2.4 2.4 4.8-5"/></svg>',
+            err:  '<svg class="w-4 h-4 bf-icon-pop" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M15 9l-6 6M9 9l6 6"/></svg>'
         };
-
-        (function initAuthUi() {
-            const btn = document.getElementById('login-submit-btn');
-            if (btn) {
-                btn.addEventListener('pointermove', (e) => {
-                    const r = btn.getBoundingClientRect();
-                    btn.style.setProperty('--mx', (e.clientX - r.left).toFixed(1) + 'px');
-                    btn.style.setProperty('--my', (e.clientY - r.top).toFixed(1) + 'px');
-                }, { passive: true });
-            }
-        })();
-
-        function bfToggleColorMode() {
-            const root = document.documentElement;
-            const next = root.dataset.mode === 'light' ? 'dark' : 'light';
-            root.dataset.mode = next;
-            try { localStorage.setItem('bf_color_mode', next); } catch (_) {}
-        }
-
-        function bfToggleEye(inputId, btn) {
-            const inp = document.getElementById(inputId);
-            if (!inp) return;
-            const reveal = inp.type === 'password';
-            inp.type = reveal ? 'text' : 'password';
-            btn.querySelector('.eye-open').classList.toggle('hidden', reveal);
-            btn.querySelector('.eye-closed').classList.toggle('hidden', !reveal);
-        }
 
         let resetTimer = null;
         let totpActive = {{ 'true' if totp_required else 'false' }};
@@ -153,6 +120,7 @@
             if (errBox) errBox.classList.add('hidden');
             btnText.textContent = totpActive ? 'Verifying...' : 'Signing in...';
             btnIcon.innerHTML = ICONS.spin;
+            btnIcon.classList.remove('hidden');
 
             try {
                 const headers = { 'X-Requested-With': 'XMLHttpRequest' };
@@ -165,9 +133,9 @@
                 const data = await res.json();
                 if (res.ok && data.ok) {
                     btn.classList.add('is-success');
-                    btnText.textContent = 'Welcome!';
+                    btnText.textContent = 'Welcome';
                     btnIcon.innerHTML = ICONS.ok;
-                    setTimeout(() => { window.location.href = data.redirect || (basePath + '/dashboard'); }, 420);
+                    setTimeout(() => { window.location.href = data.redirect || (basePath + '/dashboard'); }, 360);
                     return;
                 }
                 if (data.totp_required && !data.error) {
@@ -175,7 +143,8 @@
                     if (totpGroup) totpGroup.classList.remove('hidden');
                     btn.disabled = false;
                     btnText.textContent = 'Verify Code';
-                    btnIcon.innerHTML = ICONS.login;
+                    btnIcon.classList.add('hidden');
+                    btnIcon.innerHTML = '';
                     if (totpInp) { totpInp.focus(); totpInp.select(); }
                     return;
                 }
@@ -188,8 +157,8 @@
                     : ((data.error || '').toLowerCase().includes('authenticator')
                         ? 'Invalid 2FA Code'
                         : ((data.error || '').toLowerCase().includes('invalid')
-                            ? 'Wrong Username or Password'
-                            : (data.error || 'Login Failed')));
+                            ? 'Invalid Credentials'
+                            : (data.error || 'Sign In Failed')));
                 if (errBox && (data.locked || data.totp_required || res.status === 403)) {
                     errBox.textContent = data.error || shortMsg;
                     errBox.classList.remove('hidden');
@@ -207,10 +176,11 @@
             resetTimer = setTimeout(() => {
                 btn.disabled = false;
                 btn.classList.remove('is-error');
-                btnText.textContent = totpActive ? 'Verify Code' : 'Log In';
-                btnIcon.innerHTML = ICONS.login;
+                btnText.textContent = totpActive ? 'Verify Code' : 'Sign In';
+                btnIcon.classList.add('hidden');
+                btnIcon.innerHTML = '';
                 if (totpActive && totpInp) totpInp.focus();
-            }, 1850);
+            }, 1800);
         });
     </script>
 </body>
