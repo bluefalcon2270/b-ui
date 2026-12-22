@@ -1,5 +1,16 @@
 # Changelog
 
+## [v1.8] - 2026-12-22
+### Changed
+- **Apple / iCloud Login Locked In:** Locked in the calm Apple / iCloud minimal design across Admin Login, User Portal Login, and Initial Setup, and removed the temporary style preview switcher.
+- **100% Unified Install & Settings Popups (`Tools Management` & `WARP`):** Rebuilt Install and Settings popups onto one shared modal and form renderer so every tool (`OpenVPN`, `WireGuard`, `AmneziaWG`, `WARP`) shows the exact same layout, field order, labels, and centered primary button before and after installation (with Danger Zone `Uninstall` added in Settings mode).
+- **Unified DNS Selector Everywhere:** Standardized the DNS picker (`Cloudflare (1.1.1.1)` default, `Google`, `Quad9`, `OpenDNS`, `AdGuard`, `Manual`) across all Install & Settings forms, with `Manual` revealing **Primary DNS IP (required)** + **Secondary DNS IP (optional)** directly beneath the DNS dropdown.
+- **OpenVPN Connection Limit & Collapsible Advanced Options:** Simplified Connection Limit to `Unlimited` or `Custom` (`1–50`), and added a collapsed-by-default **Advanced Options** section (`Cipher`, `MTU / MSSFix`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
+- **AmneziaWG Inline Advanced Stealth Options:** Moved `I1 Decoy Packet` and the full **Stealth Parameters** editor (`Jc`, `Jmin`, `Jmax`, `S1–S4`, `H1–H4`, `HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`, per-field `↻` randomize, and `Randomize All`) into a collapsed-by-default **Advanced Options** section inside both Install and Settings popups.
+- **Smart `b-ui update` CLI Check:** `b-ui update` now checks GitHub's zero-cache Contents API first, reports `BlueFalcon UI is already up to date` without reinstalling when current, supports `b-ui update --force`, and refreshes the CLI menu version live.
+### Removed
+- **Retired Legacy Per-Tool VPN Pages:** Deleted unused legacy `openvpn.html`, `wireguard.html`, and `amneziawg.html` templates (redirecting `/openvpn/`, `/wireguard/`, and `/amneziawg/` cleanly to `/store` while preserving backend `/api/...` routes) and updated remaining `BlueFalcon Server Panel` tab titles in `Essentials` and `WARP` to `BlueFalcon UI`.
+
 ## [v1.7] - 2026-12-22
 ### Fixed
 - **WireGuard & AmneziaWG 15-Char Config Filenames:** Enforced a strict maximum 15-character tunnel filename stem (`[a-z0-9_-]`) for `.conf` downloads across Admin Users, QR download links, and User Portal (e.g., `paris_user1_awg.conf`, `paris_user1_wg.conf`) so WireGuard and AmneziaWG apps import configs immediately without manual renaming.

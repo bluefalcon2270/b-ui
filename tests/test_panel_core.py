@@ -265,23 +265,41 @@ def test_store_catalog_and_validation(authed_client):
     )
     assert awg_bad_stealth.status_code == 400
 
-    # Store UI renders separate WireGuard & AmneziaWG cards with no Initial Users clutter
+    # Store UI renders separate WireGuard & AmneziaWG cards with unified Install/Settings modal, unified DNS & collapsed Advanced Options
     assert b"BlueFalcon AmneziaWG Server" in page.data
     assert b"AWG 3.1 (Max Stealth)" in page.data
     assert b"Create Initial Users" not in page.data
     assert b'value="random"' not in page.data
-    assert b"rollStorePort('inline-awg-port', this)" in page.data
-    assert b"rollStorePort('inline-wg-port', this)" in page.data
-    assert b"rollStorePort('inline-ovpn-port', this)" in page.data
+    assert b"rollStorePort(" in page.data
+    assert b"buildUnifiedDnsHtml" in page.data
+    assert b"Advanced Options" in page.data
+    assert b"Advanced Stealth Editor" not in page.data
+    assert b"Randomize All" in page.data
 
-    # OpenVPN install accepts multi-device connection limits (1..50, unlimited) and rejects invalid values
+    # OpenVPN install accepts multi-device connection limits (1..50, unlimited) + advanced options and rejects invalid values
     bad_lim = authed_client.post(
         "/api/store/action",
         json={"module_id": "openvpn", "action": "install", "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "conn_limit": "999"}},
     )
     assert bad_lim.status_code == 400
-    assert b"2 Devices" in page.data
+    bad_cipher = authed_client.post(
+        "/api/store/action",
+        json={"module_id": "openvpn", "action": "install", "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "cipher": "RC4"}},
+    )
+    assert bad_cipher.status_code == 400
+    bad_mss = authed_client.post(
+        "/api/store/action",
+        json={"module_id": "openvpn", "action": "install", "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "mssfix": 900}},
+    )
+    assert bad_mss.status_code == 400
     assert b"tm-set-conn-limit" in page.data
+    assert b"tm-ovpn-adv-panel" in page.data
+
+    # Pre-install AmneziaWG stealth randomizer API works cleanly for all stealth modes
+    st_rng = authed_client.post("/api/tools/amneziawg/stealth-random", json={"field": "all", "stealth_mode": "awg31"})
+    assert st_rng.status_code == 200
+    st_vals = st_rng.get_json()["values"]
+    assert "jc" in st_vals and "header_protection_key" in st_vals
 
     # WireGuard & AmneziaWG downloaded .conf filenames strictly respect the 15-char interface limit
     import re as _re
@@ -576,13 +594,12 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     dash_light = authed_client.get("/dashboard")
     assert b'data-mode="light"' in dash_light.data
 
-    # Login page uses unified minimal auth layout + 5-style live preview switcher, and AJAX JSON auth works
+    # Login page locks in Apple / iCloud unified minimal layout without style switcher, and AJAX JSON auth works
     authed_client.get("/logout")
     login_page = authed_client.get("/login")
     assert login_page.status_code == 200
     assert b'id="bf-mode-toggle"' in login_page.data
-    assert b'id="bf-login-style-select"' in login_page.data
-    assert b'data-auth-style="linear"' in login_page.data
+    assert b'id="bf-login-style-select"' not in login_page.data
     assert b'bf-auth-surface' in login_page.data
     assert b'id="bf-theme-switcher"' not in login_page.data
 
@@ -1162,10 +1179,10 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert portal_client.get("/_portal/login").status_code == 404
     assert portal_client.get("/dashboard").status_code == 404
 
-    # Normal user logs in at /portal/login using the same unified minimal layout without knowing /adminsec
+    # Normal user logs in at /portal/login using the same locked-in Apple minimal layout without knowing /adminsec
     plogin = portal_client.get("/portal/login")
     assert plogin.status_code == 200
-    assert b'id="bf-login-style-select"' in plogin.data
+    assert b'id="bf-login-style-select"' not in plogin.data
     assert b'bf-auth-surface' in plogin.data
     assert b'id="bf-mode-toggle"' in plogin.data
     assert b"adminsec" not in plogin.data
@@ -1203,12 +1220,12 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert portal_client.get("/adminsec/dashboard", follow_redirects=False).status_code == 302
     assert portal_client.get("/adminsec/api/users/traffic").status_code == 401
 
-    # 4. Tools Management (Compact Cards locked in, preview switcher removed, Uninstall inside Settings modal)
+    # 4. Tools Management (Compact Cards + Unified Install/Settings Modal, Uninstall inside Settings)
     store_pg = c.get("/adminsec/store")
     assert store_pg.status_code == 200
     assert b"Tools Management" in store_pg.data
     assert b"bf-tools-layout-select" not in store_pg.data
-    assert b"tm-vpn-settings-modal" in store_pg.data
+    assert b"store-config-modal" in store_pg.data
     assert b"tm-vpn-uninstall-btn" in store_pg.data
 
     ov = c.get("/adminsec/api/tools/overview").get_json()

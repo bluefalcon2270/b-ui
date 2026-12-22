@@ -149,10 +149,10 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Not installed yet -> renders Install OpenVPN form
-    page = client.get("/openvpn/")
-    assert page.status_code == 200
-    assert b"Deploy Dual-Stack OpenVPN Server" in page.data
+    # Legacy per-tool /openvpn/ page redirects cleanly to Tools Management (/store)
+    page = client.get("/openvpn/", follow_redirects=False)
+    assert page.status_code == 302
+    assert "/store" in page.headers["Location"]
 
     # Invalid install input rejected
     assert client.post("/openvpn/api/install", json={"protocol": "icmp", "port": 1194}).status_code == 400
@@ -172,28 +172,17 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     assert conflict_res.status_code == 409
     assert "WireGuard" in conflict_res.get_json()["error"]
 
-    # Simulate installed engine -> prefilled User1 default, add user, toggle pause, delete via API
+    # Simulate installed engine -> add user via legacy POST, toggle pause, limits, QR & delete via API
     update_settings(ovpn_db, protocol="udp", port=1194, is_installed=1)
-    installed_page = client.get("/openvpn/")
-    assert installed_page.status_code == 200
-    assert b"Add New User" in installed_page.data
-    assert b"ovpn-bulk-toggle" in installed_page.data
-    assert b"bf-card-row-head" in installed_page.data
-    assert b"bf-users-table" in installed_page.data
-    assert b"Users (0)" in installed_page.data
-    assert b'value="User1"' in installed_page.data
-    assert b'value="1234"' in installed_page.data
-    assert b"OpenVPN Settings" in installed_page.data
+    assert client.get("/openvpn/", follow_redirects=False).status_code == 302
 
     add_res = client.post(
         "/openvpn/",
         data={"new_user": "Bob", "new_pass": "bobpass", "exp_days": "7"},
-        follow_redirects=True,
+        follow_redirects=False,
     )
-    assert add_res.status_code == 200
-    assert b"Bob" in add_res.data
-    assert b"bf-meta-chip" in add_res.data
-    assert b"Protocol" in add_res.data
+    assert add_res.status_code == 302
+    assert "/store" in add_res.headers["Location"]
 
     tog = client.post("/openvpn/api/toggle/Bob")
     assert tog.status_code == 200
@@ -223,11 +212,6 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     assert b"Download Config File" in st_res.data
     assert anon_client.get("/openvpn/status/invalid-token").status_code == 404
     assert anon_client.get("/openvpn/qr-dl/invalid-token").status_code == 404
-
-    # Search & filter controls appear when users exist
-    page_with_users = client.get("/openvpn/").data
-    assert b'id="ovpn-user-search"' in page_with_users
-    assert b'data-ovpn-filter="online"' in page_with_users
 
     rev = client.post("/openvpn/api/revoke/Bob")
     assert rev.status_code == 200

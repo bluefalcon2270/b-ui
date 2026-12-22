@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui`
-- **Current Version:** `v1.7`
+- **Current Version:** `v1.8`
 
 ### Directory Layout
 ```text

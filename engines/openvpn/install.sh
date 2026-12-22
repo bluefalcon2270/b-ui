@@ -28,7 +28,11 @@ if [[ "${BF_AUTO_SETUP:-1}" == "1" ]]; then
         "${BF_OVPN_PORT:-1194}" \
         "${BF_OVPN_DNS1:-1.1.1.1}" \
         "${BF_OVPN_DNS2:-1.0.0.1}" \
-        "${BF_OVPN_LIMIT:-unlimited}" || exit $?
+        "${BF_OVPN_LIMIT:-unlimited}" \
+        "${BF_OVPN_CIPHER:-AES-256-GCM}" \
+        "${BF_OVPN_IPV6:-1}" \
+        "${BF_OVPN_C2C:-0}" \
+        "${BF_OVPN_MSSFIX:-1240}" || exit $?
 fi
 
 if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then

@@ -19,9 +19,11 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    redirect,
     render_template,
     request,
     send_file,
+    url_for,
 )
 from jinja2 import TemplateNotFound
 
@@ -88,27 +90,7 @@ def create_blueprint(app: Flask) -> Blueprint:
     @bp.route("/")
     @login_required
     def index():
-        awg_settings = db_mod.get_settings(db_path)
-        peers = db_mod.list_peers(db_path)
-        traffic = svc_mod.collect_peer_traffic(db_path=db_path)
-        running = svc_mod.is_service_running() if awg_settings.get("is_installed") == 1 else False
-        suggested_port = (
-            awg_settings.get("port")
-            if awg_settings.get("is_installed") == 1
-            else ports_mod.pick_random_free_udp_port(modules_root=modules_root)
-        )
-        return render_template(
-            "amneziawg.html",
-            awg=awg_settings,
-            awg_running=running,
-            stealth_modes=stealth_mod.STEALTH_MODES,
-            i1_modes=stealth_mod.I1_MODES,
-            suggested_port=suggested_port,
-            peers=peers,
-            traffic=traffic,
-            default_username=db_mod.next_default_username(db_path),
-            now_ts=int(time.time()),
-        )
+        return redirect(url_for("core.store"))
 
     @bp.route("/api/install", methods=["POST"])
     @login_required
@@ -147,6 +129,15 @@ def create_blueprint(app: Flask) -> Blueprint:
         )
         if conflict:
             return jsonify({"ok": False, "error": conflict}), 409
+
+        # Optional custom stealth parameters passed together with server settings
+        stealth_keys = ("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "header_protection_key", "random_trailers", "disable_cookies")
+        if any(payload.get(k) not in (None, "") for k in stealth_keys):
+            cleaned_st, st_err = stealth_mod.validate_stealth_params(payload, stealth_mode)
+            if st_err or cleaned_st is None:
+                return jsonify({"ok": False, "error": st_err or "Invalid stealth parameters."}), 400
+            db_mod.update_settings(db_path, **cleaned_st)
+            regen = "0"
 
         runner = current_app.extensions["bluefalcon"]["runner"]
         ok, msg = runner.start_command(

@@ -19,9 +19,11 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    redirect,
     render_template,
     request,
     send_file,
+    url_for,
 )
 from jinja2 import TemplateNotFound
 
@@ -87,27 +89,7 @@ def create_blueprint(app: Flask) -> Blueprint:
     @bp.route("/")
     @login_required
     def index():
-        wg_settings = db_mod.get_settings(db_path)
-        peers = db_mod.list_peers(db_path)
-        traffic = svc_mod.collect_peer_traffic(db_path=db_path)
-        wg_running = (
-            svc_mod.is_service_running() if wg_settings.get("is_installed") == 1 else False
-        )
-        suggested_port = (
-            wg_settings.get("port")
-            if wg_settings.get("is_installed") == 1
-            else ports_mod.pick_random_free_udp_port(modules_root=modules_root)
-        )
-        return render_template(
-            "wireguard.html",
-            wg=wg_settings,
-            wg_running=wg_running,
-            suggested_port=suggested_port,
-            peers=peers,
-            traffic=traffic,
-            default_username=db_mod.next_default_username(db_path),
-            now_ts=int(time.time()),
-        )
+        return redirect(url_for("core.store"))
 
     @bp.route("/api/install", methods=["POST"])
     @login_required

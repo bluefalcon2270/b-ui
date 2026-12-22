@@ -2,7 +2,7 @@
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Dual-Stack Server Engine Installer
 # Version: v1.11
-# Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50]
+# Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50] [cipher] [ipv6] [client_to_client] [mssfix]
 # ==============================================================================
 
 set -uo pipefail
@@ -30,6 +30,10 @@ PORT="${2:-1194}"
 DNS1="${3:-1.1.1.1}"
 DNS2="${4:-8.8.8.8}"
 CONN_LIMIT="${5:-unlimited}"
+CIPHER="${6:-AES-256-GCM}"
+ENABLE_IPV6="${7:-1}"
+CLIENT_TO_CLIENT="${8:-0}"
+MSSFIX="${9:-1240}"
 
 # Sanitize inputs
 PROTOCOL="${PROTOCOL,,}"
@@ -52,6 +56,22 @@ if [[ "${CONN_LIMIT}" =~ ^[0-9]+$ ]] && (( CONN_LIMIT >= 1 && CONN_LIMIT <= 50 )
 else
     CONN_LIMIT="unlimited"
     MAX_CONN_VAL="0"
+fi
+CIPHER="${CIPHER^^}"
+case "${CIPHER}" in
+    AES-256-GCM|AES-128-GCM|CHACHA20-POLY1305) ;;
+    *) CIPHER="AES-256-GCM" ;;
+esac
+case "${ENABLE_IPV6,,}" in
+    0|off|false|no) ENABLE_IPV6="0" ;;
+    *) ENABLE_IPV6="1" ;;
+esac
+case "${CLIENT_TO_CLIENT,,}" in
+    1|on|true|yes) CLIENT_TO_CLIENT="1" ;;
+    *) CLIENT_TO_CLIENT="0" ;;
+esac
+if [[ ! "${MSSFIX}" =~ ^[0-9]+$ ]] || (( MSSFIX < 1200 || MSSFIX > 1450 )); then
+    MSSFIX="1240"
 fi
 
 # Cross-tool & live-socket port-conflict guard
@@ -165,12 +185,16 @@ dh dh.pem
 tls-crypt tc.key
 crl-verify crl.pem
 server 10.8.0.0 255.255.255.0
-server-ipv6 fd42:42:42:42::/112
-push "route-ipv6 2000::/3"
 push "redirect-gateway def1 bypass-dhcp"
 push "dhcp-option DNS ${DNS1}"
 EOCONF
 
+if [[ "${ENABLE_IPV6}" == "1" ]]; then
+    cat >> /etc/openvpn/server/server.conf <<'EOIPV6'
+server-ipv6 fd42:42:42:42::/112
+push "route-ipv6 2000::/3"
+EOIPV6
+fi
 if [[ -n "${DNS2}" && "${DNS2}" != "None" ]]; then
     echo "push \"dhcp-option DNS ${DNS2}\"" >> /etc/openvpn/server/server.conf
 fi
@@ -180,11 +204,15 @@ fi
 if [[ "${CONN_LIMIT}" != "1" ]]; then
     echo "duplicate-cn" >> /etc/openvpn/server/server.conf
 fi
+if [[ "${CLIENT_TO_CLIENT}" == "1" ]]; then
+    echo "client-to-client" >> /etc/openvpn/server/server.conf
+fi
 
-cat >> /etc/openvpn/server/server.conf <<'EOCONF'
-mssfix 1240
+cat >> /etc/openvpn/server/server.conf <<EOCONF
+mssfix ${MSSFIX}
 keepalive 10 120
-cipher AES-256-GCM
+cipher ${CIPHER}
+data-ciphers ${CIPHER}:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
 persist-key
 persist-tun
 script-security 2
@@ -232,7 +260,7 @@ if command -v crontab >/dev/null 2>&1; then
 fi
 
 # Persist settings into isolated openvpn.db
-(cd "${MODULE_DIR}" && python3 -m core.db set-install "${PROTOCOL}" "${PORT}" "${DNS1}" "${DNS2}" "${CONN_LIMIT}" "${PUBLIC_IP}" 1)
+(cd "${MODULE_DIR}" && python3 -m core.db set-install "${PROTOCOL}" "${PORT}" "${DNS1}" "${DNS2}" "${CONN_LIMIT}" "${PUBLIC_IP}" 1 "${CIPHER}" "${ENABLE_IPV6}" "${CLIENT_TO_CLIENT}" "${MSSFIX}")
 (cd "${MODULE_DIR}" && python3 -m core.db sync-auth)
 
 # Regenerate any existing user .ovpn files so Protocol/Port updates stay in sync

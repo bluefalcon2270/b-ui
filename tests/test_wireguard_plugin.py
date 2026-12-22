@@ -162,9 +162,12 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     for label in (b"Essentials", b"WARP", b"Tools Management", b"Users"):
         assert label in dash.data
 
-    # Every module page responds 200 cleanly side-by-side
-    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
+    # Essentials & WARP render 200; retired per-tool VPN pages redirect cleanly to /store
+    for prefix in ("/essentials/", "/warp/"):
         assert client.get(prefix).status_code == 200
+    for prefix in ("/openvpn/", "/wireguard/", "/amneziawg/"):
+        r = client.get(prefix, follow_redirects=False)
+        assert r.status_code == 302 and "/store" in r.headers["Location"]
 
     # WireGuard install validation, UDP conflict guard, & user CRUD
     assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400
@@ -183,16 +186,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert "OpenVPN" in conflict_res.get_json()["error"]
 
     update_settings(wg_db, port=51820, is_installed=1)
-    wg_page = client.get("/wireguard/")
-    assert wg_page.status_code == 200
-    assert b"Add New User" in wg_page.data
-    assert b"wg-bulk-toggle" in wg_page.data
-    assert b"bf-card-row-head" in wg_page.data
-    assert b"bf-users-table" in wg_page.data
-    assert b"Users (0)" in wg_page.data
-    assert b'value="User1"' in wg_page.data
-    assert b"51820/UDP" not in wg_page.data
-    assert b"WireGuard Settings" in wg_page.data
+    assert client.get("/wireguard/", follow_redirects=False).status_code == 302
 
     add_res = client.post(
         "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14, "data_limit_gb": 20}
@@ -210,10 +204,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert tog.status_code == 200
     assert tog.get_json()["status"] == "paused"
 
-    # Search/filter bar & public read-only user status page
-    wg_with_users = client.get("/wireguard/").data
-    assert b'id="wg-user-search"' in wg_with_users
-    assert b'data-wg-filter="online"' in wg_with_users
+    # Public read-only user status page
     wg_cfgs = modules_root / "wireguard" / "configs"
     wg_cfgs.mkdir(parents=True, exist_ok=True)
     (wg_cfgs / "pixel9.conf").write_text("[Interface]\nPrivateKey = x\n", encoding="utf-8")

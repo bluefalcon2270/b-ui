@@ -36,10 +36,12 @@ build_client() {
         exit 1
     fi
 
-    local pub_ip proto port
+    local pub_ip proto port cipher
     pub_ip="$(cd "${MODULE_DIR}" && python3 -m core.db get public_ip)"
     proto="$(cd "${MODULE_DIR}" && python3 -m core.db get protocol)"
     port="$(cd "${MODULE_DIR}" && python3 -m core.db get port)"
+    cipher="$(cd "${MODULE_DIR}" && python3 -m core.db get cipher 2>/dev/null || echo 'AES-256-GCM')"
+    [[ -z "${cipher}" ]] && cipher="AES-256-GCM"
 
     if [[ -z "${pub_ip}" || "${pub_ip}" == "127.0.0.1" ]]; then
         local eth
@@ -64,7 +66,7 @@ nobind
 persist-key
 persist-tun
 remote-cert-tls server
-cipher AES-256-GCM
+cipher ${cipher}
 ignore-unknown-option block-outside-dns
 block-outside-dns
 auth-user-pass

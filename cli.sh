@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified CLI Manager
-# Version: v1.7
+# Version: v1.8
 # Command: b-ui
 # ==============================================================================
 
@@ -11,12 +11,19 @@ SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 readonly INSTALL_DIR="${SCRIPT_DIR}"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+readonly VERSION_API_URL="https://api.github.com/repos/bluefalcon2270/b-ui/contents/VERSION"
 readonly VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/VERSION"
 readonly INSTALLER_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/install.sh"
 
-BUI_VERSION="v1.7"
-[[ -f "${INSTALL_DIR}/VERSION" ]] && BUI_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
-readonly BUI_VERSION
+get_local_version() {
+    if [[ -f "${INSTALL_DIR}/VERSION" ]]; then
+        tr -d '[:space:]' < "${INSTALL_DIR}/VERSION"
+    else
+        echo "v1.8"
+    fi
+}
+
+BUI_VERSION="$(get_local_version)"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -170,11 +177,44 @@ security_recovery_menu() {
     done
 }
 
+fetch_latest_version() {
+    local remote=""
+    if command -v curl >/dev/null 2>&1; then
+        remote="$(curl -fsSL --max-time 6 -H "Accept: application/vnd.github.v3.raw" -H "User-Agent: BlueFalcon-UI" "${VERSION_API_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+        if [[ ! "${remote}" =~ ^v?[0-9]+\.[0-9]+ ]]; then
+            remote="$(curl -fsSL --max-time 6 "${VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+        fi
+    fi
+    if [[ "${remote}" =~ ^v?[0-9]+\.[0-9]+ ]]; then
+        echo "${remote}"
+    else
+        echo ""
+    fi
+}
+
 update_bui() {
     require_root
-    echo -e "${CYAN}[*]${NC} Updating BlueFalcon UI..."
+    local force=0
+    [[ "${1:-}" == "--force" || "${1:-}" == "-f" ]] && force=1
+    local cur latest
+    cur="$(get_local_version)"
+    echo -e "${CYAN}[*]${NC} Checking for updates..."
+    latest="$(fetch_latest_version)"
+
+    if (( force == 0 )) && [[ -n "${latest}" && "${cur}" == "${latest}" ]]; then
+        echo -e "${GREEN}[✔]${NC} BlueFalcon UI is already up to date (${cur})."
+        echo -e "    Tip: run ${CYAN}b-ui update --force${NC} to force reinstall."
+        return 0
+    fi
+
+    if [[ -n "${latest}" && "${cur}" != "${latest}" ]]; then
+        echo -e "${CYAN}[*]${NC} Updating BlueFalcon UI (${cur} -> ${GREEN}${latest}${NC})..."
+    else
+        echo -e "${CYAN}[*]${NC} Updating BlueFalcon UI..."
+    fi
     BF_NON_INTERACTIVE=1 bash -c "curl -fsSL ${INSTALLER_URL} | bash"
-    echo -e "${GREEN}[✔] Update complete.${NC}"
+    BUI_VERSION="$(get_local_version)"
+    echo -e "${GREEN}[✔] Update complete (${BUI_VERSION}).${NC}"
 }
 
 interactive_menu() {
@@ -182,6 +222,7 @@ interactive_menu() {
     while true; do
         clear
         local st url engs
+        BUI_VERSION="$(get_local_version)"
         st="$(get_service_status)"
         url="$(get_panel_url)"
         engs="$(count_installed_engines)"
@@ -239,7 +280,7 @@ case "${1:-}" in
         echo -e "${GREEN}[✔] ${SERVICE_NAME} restarted.${NC}"
         ;;
     update)
-        update_bui
+        update_bui "${2:-}"
         ;;
     reset-secret-url)
         require_root
@@ -262,7 +303,7 @@ case "${1:-}" in
         ;;
     help|-h|--help)
         echo "BlueFalcon UI (b-ui ${BUI_VERSION})"
-        echo "Usage: b-ui [status|url|version|restart|update|reset-secret-url|disable-2fa|clear-lockouts|uninstall]"
+        echo "Usage: b-ui [status|url|version|restart|update [--force]|reset-secret-url|disable-2fa|clear-lockouts|uninstall]"
         ;;
     "")
         interactive_menu

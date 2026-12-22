@@ -146,32 +146,13 @@ def create_blueprint(app: Flask) -> Blueprint:
                             stderr=subprocess.DEVNULL,
                             check=False,
                         )
-                    return redirect(url_for("bf_openvpn.index"))
+                    return redirect(url_for("core.store"))
                 except ValueError as exc:
-                    error = str(exc)
+                    return jsonify({"ok": False, "error": str(exc)}), 400
+            if error:
+                return jsonify({"ok": False, "error": error}), 400
 
-        ovpn_settings = db_mod.get_settings(db_path)
-        clients = db_mod.list_clients(db_path)
-        traffic = svc_mod.collect_client_traffic(db_path=db_path, status_log=status_log_path)
-        ovpn_running = (
-            svc_mod.is_service_running() if ovpn_settings.get("is_installed") == 1 else False
-        )
-        suggested_port = (
-            ovpn_settings.get("port")
-            if ovpn_settings.get("is_installed") == 1
-            else ports_mod.pick_random_free_port("udp", modules_root=modules_root)
-        )
-        return render_template(
-            "openvpn.html",
-            ovpn=ovpn_settings,
-            ovpn_running=ovpn_running,
-            suggested_port=suggested_port,
-            clients=clients,
-            traffic=traffic,
-            default_username=db_mod.next_default_username(db_path),
-            now_ts=int(time.time()),
-            error=error,
-        )
+        return redirect(url_for("core.store"))
 
     @bp.route("/api/install", methods=["POST"])
     @login_required
@@ -211,6 +192,20 @@ def create_blueprint(app: Flask) -> Blueprint:
             except ValueError:
                 return jsonify({"ok": False, "error": "Connection limit must be Unlimited or between 1 and 50."}), 400
 
+        cipher = str(payload.get("cipher") or "AES-256-GCM").strip().upper()
+        if cipher not in {"AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"}:
+            return jsonify({"ok": False, "error": "Cipher must be AES-256-GCM, AES-128-GCM, or CHACHA20-POLY1305."}), 400
+        ipv6_raw = str(payload.get("ipv6") if payload.get("ipv6") is not None else "1").strip().lower()
+        ipv6 = "0" if ipv6_raw in {"0", "off", "false", "no"} else "1"
+        c2c_raw = str(payload.get("client_to_client") if payload.get("client_to_client") is not None else "0").strip().lower()
+        c2c = "1" if c2c_raw in {"1", "on", "true", "yes"} else "0"
+        try:
+            mssfix = int(str(payload.get("mssfix") if payload.get("mssfix") not in (None, "") else "1240").strip())
+            if not (1200 <= mssfix <= 1450):
+                raise ValueError
+        except ValueError:
+            return jsonify({"ok": False, "error": "MTU / MSSFix must be between 1200 and 1450."}), 400
+
         cur = db_mod.get_settings(db_path)
         ign_proto = cur.get("protocol") if cur.get("is_installed") == 1 else None
         ign_port = cur.get("port") if cur.get("is_installed") == 1 else None
@@ -227,7 +222,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         runner = current_app.extensions["bluefalcon"]["runner"]
         ok, msg = runner.start_command(
             title=f"Configure OpenVPN Server ({protocol.upper()} :{port})",
-            cmd=["bash", str(SETUP_SCRIPT), protocol, str(port), dns1, dns2, conn_limit],
+            cmd=["bash", str(SETUP_SCRIPT), protocol, str(port), dns1, dns2, conn_limit, cipher, ipv6, c2c, str(mssfix)],
             reload_panel_on_success=False,
         )
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)

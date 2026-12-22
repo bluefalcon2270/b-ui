@@ -360,6 +360,19 @@ def _validate_store_install_config(
                 conn_limit = str(conn_n)
             except ValueError:
                 return None, "Connection limit must be Unlimited or between 1 and 50.", 400
+        cipher = str(config.get("cipher") or "AES-256-GCM").strip().upper()
+        if cipher not in {"AES-256-GCM", "AES-128-GCM", "CHACHA20-POLY1305"}:
+            return None, "OpenVPN cipher must be AES-256-GCM, AES-128-GCM, or CHACHA20-POLY1305.", 400
+        ipv6_raw = str(config.get("ipv6") if config.get("ipv6") is not None else "1").strip().lower()
+        ipv6 = "0" if ipv6_raw in {"0", "off", "false", "no"} else "1"
+        c2c_raw = str(config.get("client_to_client") if config.get("client_to_client") is not None else "0").strip().lower()
+        c2c = "1" if c2c_raw in {"1", "on", "true", "yes"} else "0"
+        try:
+            mssfix = int(str(config.get("mssfix") if config.get("mssfix") not in (None, "") else "1240").strip())
+            if not (1200 <= mssfix <= 1450):
+                raise ValueError
+        except ValueError:
+            return None, "OpenVPN MTU / MSSFix must be between 1200 and 1450.", 400
         conflict = check_module_port_conflict(
             "openvpn", proto, port, modules_root=modules_root, panel_port=panel_port
         )
@@ -372,6 +385,10 @@ def _validate_store_install_config(
             "BF_OVPN_DNS1": dns1,
             "BF_OVPN_DNS2": dns2,
             "BF_OVPN_LIMIT": conn_limit,
+            "BF_OVPN_CIPHER": cipher,
+            "BF_OVPN_IPV6": ipv6,
+            "BF_OVPN_C2C": c2c,
+            "BF_OVPN_MSSFIX": str(mssfix),
         }, None, 200
 
     if module_id == "wireguard":
@@ -437,7 +454,7 @@ def _validate_store_install_config(
         if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
             return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
 
-        return {
+        env_out = {
             "BF_NONINTERACTIVE": "1",
             "BF_AWG_PORT": port_val,
             "BF_AWG_DNS": dns1,
@@ -445,9 +462,55 @@ def _validate_store_install_config(
             "BF_AWG_STEALTH": stealth,
             "BF_AWG_I1_MODE": i1_mode,
             "BF_AWG_I1_SNI": i1_sni,
-        }, None, 200
+        }
+        stealth_keys = (
+            "jc", "jmin", "jmax", "s1", "s2", "s3", "s4",
+            "h1", "h2", "h3", "h4", "header_protection_key",
+            "random_trailers", "disable_cookies",
+        )
+        if any(config.get(k) not in (None, "") for k in stealth_keys):
+            try:
+                import importlib.util
+                st_path = Path(__file__).resolve().parents[2] / "engines" / "amneziawg" / "core" / "stealth.py"
+                spec = importlib.util.spec_from_file_location("_bf_awg_stealth_val", str(st_path))
+                if spec and spec.loader:
+                    st_mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(st_mod)
+                    cleaned_st, st_err = st_mod.validate_stealth_params(config, stealth)
+                    if st_err or cleaned_st is None:
+                        return None, st_err or "Invalid AmneziaWG stealth parameters.", 400
+                    env_out["BF_AWG_STEALTH_JSON"] = json.dumps(cleaned_st)
+            except Exception as exc:
+                return None, f"Failed to validate stealth parameters: {exc}", 400
+
+        return env_out, None, 200
 
     return {}, None, 200
+
+
+@api_bp.route("/tools/amneziawg/stealth-random", methods=["POST"])
+@login_required
+def api_tools_awg_stealth_random():
+    """Generate spec-compliant random AmneziaWG stealth field(s) even before install."""
+    payload = request.get_json(silent=True) or {}
+    field = str(payload.get("field") or "all").strip().lower()
+    mode = str(payload.get("stealth_mode") or "awg31").strip().lower()
+    current_vals = payload.get("current") if isinstance(payload.get("current"), dict) else {}
+    try:
+        import importlib.util
+        st_path = Path(__file__).resolve().parents[2] / "engines" / "amneziawg" / "core" / "stealth.py"
+        spec = importlib.util.spec_from_file_location("_bf_awg_stealth_rng", str(st_path))
+        if not spec or not spec.loader:
+            return jsonify({"ok": False, "error": "Stealth helper unavailable."}), 500
+        st_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(st_mod)
+        norm_mode = st_mod.normalize_stealth_mode(mode)
+        values = st_mod.randomize_stealth_field(field, norm_mode, current_vals)
+        return jsonify({"ok": True, "stealth_mode": norm_mode, "values": values})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @api_bp.route("/store/action", methods=["POST"])

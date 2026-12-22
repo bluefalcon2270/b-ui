@@ -24,24 +24,12 @@
     <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
     {% include 'partials/auth_styles.html' %}
 </head>
-<body class="bf-theme-{{ active_theme.id }} bf-auth-page" data-auth-style="linear">
-    {% include 'partials/auth_preview_bar.html' %}
-
+<body class="bf-theme-{{ active_theme.id }} bf-auth-page">
     <div class="fixed top-4 right-4 z-30">
         {{ ui_controls(available_themes, active_theme) }}
     </div>
 
-    <main class="bf-auth-stage">
-        <aside class="bf-auth-aside" aria-hidden="true">
-            <div class="bf-auth-aside-grid"></div>
-            <div class="bf-auth-aside-inner">
-                <div class="bf-auth-aside-mark">{{ brand_logo('w-7 h-7') }}</div>
-                <div class="bf-auth-aside-title">BlueFalcon UI</div>
-                <div class="bf-auth-aside-sub">Create your admin account to finish setting up your server control panel.</div>
-            </div>
-        </aside>
-
-        <section class="bf-auth-main">
+    <main class="bf-auth-main">
             <div id="auth-card" class="bf-auth-surface bf-auth-enter">
                 <header class="bf-auth-header">
                     <div class="bf-auth-mark">{{ brand_logo('w-6 h-6') }}</div>
@@ -93,8 +81,7 @@
                         <span id="setup-btn-text">Start Panel</span>
                     </button>
                 </form>
-            </div>
-        </section>
+        </div>
     </main>
 
     <script>

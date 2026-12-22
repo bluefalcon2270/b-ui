@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.7
+# Version: v1.8
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -9,13 +9,14 @@
 set -uo pipefail
 
 readonly BUI_REPO="https://github.com/bluefalcon2270/b-ui.git"
+readonly BUI_VERSION_API_URL="https://api.github.com/repos/bluefalcon2270/b-ui/contents/VERSION"
 readonly BUI_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/VERSION"
 readonly INSTALL_DIR="/opt/b-ui"
 readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.7"
+readonly FALLBACK_VERSION="v1.8"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -55,9 +56,16 @@ read_tty() {
 fetch_latest_version() {
     local remote=""
     if command -v curl >/dev/null 2>&1; then
-        remote="$(curl -fsSL --max-time 6 "${BUI_VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+        remote="$(curl -fsSL --max-time 6 -H "Accept: application/vnd.github.v3.raw" -H "User-Agent: BlueFalcon-UI" "${BUI_VERSION_API_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+        if [[ ! "${remote}" =~ ^v?[0-9]+\.[0-9]+ ]]; then
+            remote="$(curl -fsSL --max-time 6 "${BUI_VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+        fi
     fi
-    echo "${remote:-${FALLBACK_VERSION}}"
+    if [[ "${remote}" =~ ^v?[0-9]+\.[0-9]+ ]]; then
+        echo "${remote}"
+    else
+        echo "${FALLBACK_VERSION}"
+    fi
 }
 
 get_local_version() {

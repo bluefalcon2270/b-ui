@@ -5,7 +5,7 @@
 
 {% block content %}
 <style>
-    /* Locked-In Compact 3-Column Cards + Glass Popup Modals */
+    /* Compact 3-Column Cards + Unified Tool Modal */
     .bf-store-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -27,7 +27,6 @@
         flex-direction: column;
         height: 100%;
     }
-    .bf-tool-card > form { display: none !important; }
 
     /* Verified developer badge line */
     .bf-dev-link {
@@ -54,6 +53,55 @@
     html[data-mode="light"] .bf-dev-link svg {
         color: #0284C7;
     }
+
+    /* Collapsible Advanced Options Accordion (Collapsed by Default) */
+    .bf-adv-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 13px;
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.04));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.11));
+        color: var(--bf-text-muted, #A1A1AA);
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+    }
+    .bf-adv-toggle:hover {
+        border-color: var(--bf-border-strong, rgba(255, 255, 255, 0.22));
+        color: var(--bf-text, #F5F5F7);
+    }
+    .bf-adv-toggle .bf-adv-chev {
+        width: 15px;
+        height: 15px;
+        transition: transform 0.2s ease;
+        flex-shrink: 0;
+    }
+    .bf-adv-toggle.is-open .bf-adv-chev {
+        transform: rotate(180deg);
+    }
+    .bf-adv-panel {
+        margin-top: 10px;
+        padding: 14px;
+        border-radius: 14px;
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.10));
+    }
+    .bf-field-lbl {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-muted, #9CA3AF);
+        margin-bottom: 6px;
+    }
 </style>
 
 <div id="store-root" class="w-full space-y-4">
@@ -70,7 +118,7 @@
         {% set dev_name = mod.developer if mod.developer else 'BlueFalcon' %}
         {% set repo_url = ('https://github.com/' ~ (catalog.github_org or 'bluefalcon2270') ~ '/' ~ mod.repo) if mod.repo else (mod.developer_url or 'https://github.com/bluefalcon2270') %}
         <div data-mod-id="{{ mod.id }}" data-installed="{{ '1' if mod.installed else '0' }}" data-short-name="{{ short_title }}" data-full-name="{{ mod.name }}" data-dev-name="{{ dev_name }}" data-repo-url="{{ repo_url }}" class="bf-tool-card material-card p-5 gap-4 transition-colors hover:border-[#3A3A3C]">
-            <!-- Card Header: Icon + Title on Left, Clean Status Badge on Right -->
+            <!-- Card Header: Icon + Title on Left, Status Badge on Right -->
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     {% if mod.id == 'essentials' %}
@@ -160,19 +208,19 @@
                                 <span>{{ 'Stop' if t_running else 'Start' }}</span>
                             </span>
                         </button>
-                        <button type="button" onclick="openTmVpnSettings('{{ mod.id }}')" class="bf-gear-btn !w-[34px] !h-[34px]" title="{{ short_title }} Settings" aria-label="{{ short_title }} Settings">
+                        <button type="button" onclick="openUnifiedToolModal('{{ mod.id }}', 'settings')" class="bf-gear-btn !w-[34px] !h-[34px]" title="{{ short_title }} Settings" aria-label="{{ short_title }} Settings">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                         </button>
                     {% else %}
                         {% if mod.has_plugin %}
-                        <a href="{{ mod.url_prefix }}" class="px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Open</a>
+                        <a href="{{ mod.url_prefix }}" class="bf-btn-primary !h-[34px] !px-4 !text-xs">Open</a>
                         {% endif %}
-                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
+                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="h-[34px] px-3.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
                     {% endif %}
                 {% elif mod.id not in ['warp', 'openvpn', 'wireguard', 'amneziawg'] %}
-                    <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Install</button>
+                    <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="bf-btn-primary !h-[34px] !px-5 !text-xs">Install</button>
                 {% else %}
-                    <button type="button" onclick="openStoreConfigModal('{{ mod.id }}', '{{ mod.name }}')" class="bf-expand-btn px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Configure</button>
+                    <button type="button" onclick="openUnifiedToolModal('{{ mod.id }}', 'install')" class="bf-btn-primary !h-[34px] !px-5 !text-xs">Install</button>
                 {% endif %}
                 </div>
                 <button type="button" id="mod-busy-btn-{{ mod.id }}" onclick="bfCancelTerminalTask(event)" class="bf-btn-busy hidden" title="Click to cancel">
@@ -190,241 +238,72 @@
 
             <!-- Inline Error Container per Card -->
             <div id="card-err-{{ mod.id }}" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-medium bg-red-900/50 border border-red-500 text-red-200"></div>
-
-            <!-- Hidden Configure Forms (mounted into popup modal on click) -->
-            {% if not mod.installed %}
-                {% if mod.id == 'warp' %}
-                <form onsubmit="submitInlineInstall(event, 'warp', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Routing Mode</label>
-                            <select name="target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="3" selected>IPv4 + IPv6 (Both)</option>
-                                <option value="1">IPv4 Only</option>
-                                <option value="2">IPv6 Only</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">WARP+ Key (Optional)</label>
-                            <input type="text" name="license" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        </div>
-                    </div>
-                    <div class="flex justify-end pt-1">
-                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
-                    </div>
-                </form>
-
-                {% elif mod.id == 'openvpn' %}
-                <form onsubmit="submitInlineInstall(event, 'openvpn', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Protocol</label>
-                            <select name="protocol" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="udp" selected>UDP</option>
-                                <option value="tcp">TCP</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Port</label>
-                            <div class="bf-port-wrap">
-                                <input id="inline-ovpn-port" type="number" name="port" value="{{ random_ports.openvpn }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                                <button type="button" onclick="rollStorePort('inline-ovpn-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
-                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
-                            <select id="inline-ovpn-dns-preset" onchange="toggleInlineCustomDns('ovpn')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
-                                <option value="8.8.8.8|8.8.4.4">Google</option>
-                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
-                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
-                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
-                                <option value="custom">Custom DNS</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Connection Limit</label>
-                            <select name="conn_limit" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="unlimited" selected>Unlimited</option>
-                                <option value="1">1 Device</option>
-                                <option value="2">2 Devices</option>
-                                <option value="3">3 Devices</option>
-                                <option value="4">4 Devices</option>
-                                <option value="5">5 Devices</option>
-                                <option value="10">10 Devices</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div id="inline-ovpn-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
-                            <input id="inline-ovpn-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
-                            <input id="inline-ovpn-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                    </div>
-                    <div class="flex justify-end pt-1">
-                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
-                    </div>
-                </form>
-
-                {% elif mod.id == 'wireguard' %}
-                <form onsubmit="submitInlineInstall(event, 'wireguard', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">UDP Port</label>
-                            <div class="bf-port-wrap">
-                                <input id="inline-wg-port" type="number" name="port" value="{{ random_ports.wireguard }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                                <button type="button" onclick="rollStorePort('inline-wg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
-                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
-                            <select id="inline-wg-dns-preset" onchange="toggleInlineCustomDns('wg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
-                                <option value="8.8.8.8|8.8.4.4">Google</option>
-                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
-                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
-                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
-                                <option value="custom">Custom DNS</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div id="inline-wg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
-                            <input id="inline-wg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
-                            <input id="inline-wg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                    </div>
-                    <div class="flex justify-end pt-1">
-                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
-                    </div>
-                </form>
-
-                {% elif mod.id == 'amneziawg' %}
-                <form onsubmit="submitInlineInstall(event, 'amneziawg', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">UDP Port</label>
-                            <div class="bf-port-wrap">
-                                <input id="inline-awg-port" type="number" name="port" value="{{ random_ports.amneziawg }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                                <button type="button" onclick="rollStorePort('inline-awg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
-                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Stealth Mode</label>
-                            <select name="stealth_mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
-                                <option value="awg20">AWG 2.0 (Strong Stealth)</option>
-                                <option value="awg15">AWG 1.5 (Universal)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
-                            <select id="inline-awg-dns-preset" onchange="toggleInlineCustomDns('awg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
-                                <option value="8.8.8.8|8.8.4.4">Google</option>
-                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
-                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
-                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
-                                <option value="custom">Custom DNS</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Optional I1 Decoy Packet</label>
-                            <select name="i1_mode" onchange="document.getElementById('inline-awg-i1-sni').classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="off" selected>Off (Pure Random Noise)</option>
-                                <option value="quic">QUIC Initial + SNI</option>
-                                <option value="stun">STUN / WebRTC Call</option>
-                            </select>
-                        </div>
-                        <div id="inline-awg-i1-sni" class="hidden">
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">QUIC Decoy SNI Domain</label>
-                            <input type="text" name="i1_sni" value="www.microsoft.com" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                        </div>
-                    </div>
-                    <div id="inline-awg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
-                            <input id="inline-awg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
-                            <input id="inline-awg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
-                        </div>
-                    </div>
-                    <div class="flex justify-end pt-1">
-                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
-                    </div>
-                </form>
-                {% endif %}
-            {% endif %}
         </div>
         {% endfor %}
     </div>
 
-    <!-- Install / Configure Popup Modal -->
-    <div id="store-config-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeStoreConfigModal()">
-        <div class="material-card max-w-4xl w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+    <!-- Unified Tool Install & Settings Popup Modal (100% Identical UI for Both Modes) -->
+    <div id="store-config-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeUnifiedToolModal()">
+        <div class="material-card max-w-2xl w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                     <div class="flex items-center gap-2 min-w-0">
-                        <h3 id="store-cfg-modal-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Configure Tool</h3>
-                        <button type="button" id="store-cfg-modal-tip" class="bf-info-tip hidden" data-tip-title="" data-tip="" aria-label="Tool description"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        <h3 id="tm-modal-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Tool Settings</h3>
+                        <button type="button" id="tm-modal-tip" class="bf-info-tip hidden" data-tip-title="" data-tip="" aria-label="Tool description"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>
-                    <a id="store-cfg-modal-dev" href="#" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-1 hidden" title="View on GitHub">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
-                        <span id="store-cfg-modal-dev-text">BlueFalcon</span>
-                    </a>
                 </div>
-                <button type="button" onclick="closeStoreConfigModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close modal">
+                <button type="button" onclick="closeUnifiedToolModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close modal">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
                 </button>
             </div>
-            <div id="store-cfg-modal-err-slot"></div>
-            <div id="store-cfg-modal-form-slot"></div>
-        </div>
-    </div>
-</div>
 
-<!-- Embedded VPN Tool Settings Modal (Includes Danger Zone Uninstall) -->
-<div id="tm-vpn-settings-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeTmVpnSettings()">
-    <div class="material-card max-w-lg w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <h3 id="tm-vpn-settings-title" class="text-base font-extrabold" style="color: var(--bf-text);">VPN Settings</h3>
-            <button type="button" onclick="closeTmVpnSettings()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-        <form onsubmit="submitTmVpnSettings(event)" class="space-y-4">
-            <div id="tm-vpn-settings-fields" class="space-y-3"></div>
-            <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[170px] h-[38px]">Save &amp; Apply</button>
+            <div id="tm-modal-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+            <form id="tm-unified-form" onsubmit="submitUnifiedToolModal(event)" class="space-y-4">
+                <div id="tm-modal-fields" class="space-y-4"></div>
+                <div class="flex justify-center pt-1">
+                    <button type="submit" id="tm-modal-submit-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Install</button>
+                </div>
+            </form>
+
+            <div id="tm-modal-danger" class="hidden bf-danger-zone">
+                <div>
+                    <div class="text-xs font-bold text-[#F28B82]">Danger Zone</div>
+                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove service, configs, and files.</div>
+                </div>
+                <button type="button" id="tm-vpn-uninstall-btn" onclick="uninstallFromUnifiedModal()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Uninstall</button>
             </div>
-        </form>
-        <div class="pt-4 mt-2 flex items-center justify-between gap-3" style="border-top: 1px solid var(--bf-border);">
-            <div class="min-w-0">
-                <div class="text-xs font-bold text-red-400">Danger Zone</div>
-                <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove service, configs, and files.</div>
-            </div>
-            <button type="button" id="tm-vpn-uninstall-btn" onclick="uninstallFromTmSettings()" class="bf-btn-danger h-[36px] px-4 text-xs shrink-0">Uninstall</button>
         </div>
     </div>
 </div>
 
 <script>
+    const RANDOM_PORTS = {{ (random_ports or {}) | tojson }};
+    const AWG_DEFAULTS = {{ (awg_defaults or {}) | tojson }};
+    let tmOverviewCache = {{ (tools_overview or {}) | tojson }};
+    let tmActiveTool = null;
+    let tmActiveMode = 'install'; // 'install' | 'settings'
+
+    const DNS_PRESETS = [
+        ['1.1.1.1|1.0.0.1', 'Cloudflare (1.1.1.1)'],
+        ['8.8.8.8|8.8.4.4', 'Google (8.8.8.8)'],
+        ['9.9.9.9|149.112.112.112', 'Quad9 (9.9.9.9)'],
+        ['208.67.222.222|208.67.220.220', 'OpenDNS (208.67.222.222)'],
+        ['94.140.14.14|94.140.15.15', 'AdGuard (94.140.14.14)']
+    ];
+
+    const ROLL_SVG = '<svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+    const INFO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+    const CHEV_SVG = '<svg class="bf-adv-chev" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>';
+
+    function escAttr(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function tipBtnHtml(title, body) {
+        return `<button type="button" class="bf-info-tip" data-tip-title="${escAttr(title)}" data-tip="${escAttr(body)}" aria-label="Info about ${escAttr(title)}">${INFO_SVG}</button>`;
+    }
+
     function rollStorePort(id, btn) {
         let p = 10000 + Math.floor(Math.random() * 50000);
         if (p >= 51820 && p <= 51830) p += 100;
@@ -438,17 +317,562 @@
         }
     }
 
+    function buildUnifiedDnsHtml(dns1Val, dns2Val) {
+        const d1 = String(dns1Val || '1.1.1.1').trim();
+        const d2Raw = String(dns2Val || '').trim();
+        const d2 = (d2Raw.toLowerCase() === 'none') ? '' : d2Raw;
+        const pair = `${d1}|${d2}`;
+        const matched = DNS_PRESETS.find(([v]) => v === pair || (!d2 && v.split('|')[0] === d1 && d2Raw === ''));
+        const isManual = !matched;
+        const selectedVal = matched ? matched[0] : 'manual';
+        return `
+            <div class="space-y-3">
+                <div>
+                    <label for="tm-dns-preset" class="bf-field-lbl">DNS</label>
+                    <select id="tm-dns-preset" onchange="onTmDnsChange()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        ${DNS_PRESETS.map(([v, lbl]) => `<option value="${v}" ${selectedVal === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+                        <option value="manual" ${isManual ? 'selected' : ''}>Manual</option>
+                    </select>
+                </div>
+                <div id="tm-dns-manual-wrap" class="${isManual ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="tm-dns1" class="bf-field-lbl">Primary DNS IP</label>
+                        <input id="tm-dns1" type="text" value="${escAttr(isManual ? d1 : '')}" ${isManual ? 'required' : ''} placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                    <div>
+                        <label for="tm-dns2" class="bf-field-lbl">Secondary DNS IP (Optional)</label>
+                        <input id="tm-dns2" type="text" value="${escAttr(isManual ? d2 : '')}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                </div>
+            </div>`;
+    }
+
+    function onTmDnsChange() {
+        const sel = document.getElementById('tm-dns-preset');
+        const wrap = document.getElementById('tm-dns-manual-wrap');
+        const d1 = document.getElementById('tm-dns1');
+        const isManual = sel && sel.value === 'manual';
+        if (wrap) wrap.classList.toggle('hidden', !isManual);
+        if (d1) d1.required = Boolean(isManual);
+    }
+
+    function onTmOvpnLimitChange() {
+        const sel = document.getElementById('tm-set-conn-limit');
+        const wrap = document.getElementById('tm-conn-custom-wrap');
+        const inp = document.getElementById('tm-conn-custom-val');
+        const isCustom = sel && sel.value === 'custom';
+        if (wrap) wrap.classList.toggle('hidden', !isCustom);
+        if (inp) {
+            inp.required = Boolean(isCustom);
+            if (isCustom && !inp.value) inp.value = '2';
+        }
+    }
+
+    function toggleAdvSection(btnId, panelId) {
+        const btn = document.getElementById(btnId);
+        const panel = document.getElementById(panelId);
+        if (!btn || !panel) return;
+        const opening = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !opening);
+        btn.classList.toggle('is-open', opening);
+    }
+
+    function syncAwgModeFields(mode, autoRefreshValues) {
+        const m = String(mode || 'awg31').toLowerCase();
+        document.querySelectorAll('.tm-awg-s34').forEach(el => el.classList.toggle('hidden', m === 'awg15'));
+        document.querySelectorAll('.tm-awg-31').forEach(el => el.classList.toggle('hidden', m !== 'awg31'));
+        const badge = document.getElementById('tm-awg-mode-badge');
+        if (badge) badge.textContent = m === 'awg20' ? 'AWG 2.0' : (m === 'awg15' ? 'AWG 1.5' : 'AWG 3.1');
+        if (autoRefreshValues) {
+            rollTmAwgStealth('all', null);
+        }
+    }
+
+    async function rollTmAwgStealth(field, btn) {
+        if (btn) {
+            btn.classList.remove('is-rolling');
+            void btn.offsetWidth;
+            btn.classList.add('is-rolling');
+            setTimeout(() => btn.classList.remove('is-rolling'), 460);
+        }
+        const mode = document.getElementById('tm-awg-mode')?.value || 'awg31';
+        const current = {
+            jc: document.getElementById('tm-awg-jc')?.value,
+            jmin: document.getElementById('tm-awg-jmin')?.value,
+            jmax: document.getElementById('tm-awg-jmax')?.value,
+            s1: document.getElementById('tm-awg-s1')?.value,
+            s2: document.getElementById('tm-awg-s2')?.value,
+            s3: document.getElementById('tm-awg-s3')?.value,
+            s4: document.getElementById('tm-awg-s4')?.value,
+            h1: document.getElementById('tm-awg-h1')?.value,
+            h2: document.getElementById('tm-awg-h2')?.value,
+            h3: document.getElementById('tm-awg-h3')?.value,
+            h4: document.getElementById('tm-awg-h4')?.value,
+            header_protection_key: document.getElementById('tm-awg-hpk')?.value,
+            random_trailers: document.getElementById('tm-awg-rt')?.value || 'on',
+            disable_cookies: document.getElementById('tm-awg-dc')?.value || 'on'
+        };
+        try {
+            const res = await fetch('/api/tools/amneziawg/stealth-random', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ field, stealth_mode: mode, current })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok || !data.values) return;
+            const map = {
+                jc: 'tm-awg-jc', jmin: 'tm-awg-jmin', jmax: 'tm-awg-jmax',
+                s1: 'tm-awg-s1', s2: 'tm-awg-s2', s3: 'tm-awg-s3', s4: 'tm-awg-s4',
+                h1: 'tm-awg-h1', h2: 'tm-awg-h2', h3: 'tm-awg-h3', h4: 'tm-awg-h4',
+                header_protection_key: 'tm-awg-hpk',
+                random_trailers: 'tm-awg-rt', disable_cookies: 'tm-awg-dc'
+            };
+            Object.entries(data.values).forEach(([k, v]) => {
+                const el = document.getElementById(map[k]);
+                if (el && v !== undefined && v !== null) el.value = String(v);
+            });
+        } catch (_) {}
+    }
+
+    function renderUnifiedToolFields(toolId, mode, st) {
+        if (toolId === 'warp') {
+            return `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="tm-warp-target" class="bf-field-lbl">Routing Mode</label>
+                        <select id="tm-warp-target" name="target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="3" selected>IPv4 + IPv6 (Both)</option>
+                            <option value="1">IPv4 Only</option>
+                            <option value="2">IPv6 Only</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="tm-warp-license" class="bf-field-lbl">WARP+ Key (Optional)</label>
+                        <input id="tm-warp-license" type="text" name="license" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>`;
+        }
+
+        if (toolId === 'wireguard') {
+            const port = mode === 'settings' ? (st.port || 51820) : (RANDOM_PORTS.wireguard || 51820);
+            const d1 = mode === 'settings' ? (st.dns || '1.1.1.1') : '1.1.1.1';
+            const d2 = mode === 'settings' ? (st.dns2 || '1.0.0.1') : '1.0.0.1';
+            return `
+                <div>
+                    <label for="tm-port" class="bf-field-lbl">UDP Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="tm-port" type="number" name="port" value="${escAttr(port)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" onclick="rollStorePort('tm-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                    </div>
+                </div>
+                ${buildUnifiedDnsHtml(d1, d2)}`;
+        }
+
+        if (toolId === 'openvpn') {
+            const proto = mode === 'settings' ? (st.protocol || 'udp') : 'udp';
+            const port = mode === 'settings' ? (st.port || 1194) : (RANDOM_PORTS.openvpn || 1194);
+            const d1 = mode === 'settings' ? (st.dns || '1.1.1.1') : '1.1.1.1';
+            const d2 = mode === 'settings' ? (st.dns2 || '1.0.0.1') : '1.0.0.1';
+            const rawLim = String(mode === 'settings' ? (st.conn_limit || 'unlimited') : 'unlimited').toLowerCase();
+            const isCustomLim = /^\d+$/.test(rawLim) && Number(rawLim) >= 1;
+            const cipher = mode === 'settings' ? (st.cipher || 'AES-256-GCM') : 'AES-256-GCM';
+            const ipv6On = mode === 'settings' ? (String(st.ipv6 ?? '1') !== '0') : true;
+            const c2cOn = mode === 'settings' ? (String(st.client_to_client ?? '0') === '1') : false;
+            const mssfix = mode === 'settings' ? (st.mssfix || 1240) : 1240;
+
+            return `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="tm-ovpn-proto" class="bf-field-lbl">Protocol</label>
+                        <select id="tm-ovpn-proto" name="protocol" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="udp" ${proto === 'udp' ? 'selected' : ''}>UDP</option>
+                            <option value="tcp" ${proto === 'tcp' ? 'selected' : ''}>TCP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="tm-port" class="bf-field-lbl">Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="tm-port" type="number" name="port" value="${escAttr(port)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                            <button type="button" onclick="rollStorePort('tm-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                    <div>
+                        <label for="tm-set-conn-limit" class="bf-field-lbl">Connection Limit ${tipBtnHtml('Connection Limit', 'Maximum devices allowed per user at the same time.')}</label>
+                        <select id="tm-set-conn-limit" onchange="onTmOvpnLimitChange()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="unlimited" ${isCustomLim ? '' : 'selected'}>Unlimited</option>
+                            <option value="custom" ${isCustomLim ? 'selected' : ''}>Custom</option>
+                        </select>
+                    </div>
+                    <div id="tm-conn-custom-wrap" class="${isCustomLim ? '' : 'hidden'}">
+                        <label for="tm-conn-custom-val" class="bf-field-lbl">Max Devices (1–50)</label>
+                        <input id="tm-conn-custom-val" type="number" min="1" max="50" value="${escAttr(isCustomLim ? rawLim : '2')}" ${isCustomLim ? 'required' : ''} placeholder="e.g. 2" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                </div>
+
+                ${buildUnifiedDnsHtml(d1, d2)}
+
+                <div>
+                    <button type="button" id="tm-ovpn-adv-btn" onclick="toggleAdvSection('tm-ovpn-adv-btn', 'tm-ovpn-adv-panel')" class="bf-adv-toggle">
+                        <span>Advanced Options</span>
+                        ${CHEV_SVG}
+                    </button>
+                    <div id="tm-ovpn-adv-panel" class="bf-adv-panel hidden space-y-3.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tm-ovpn-cipher" class="bf-field-lbl">Cipher ${tipBtnHtml('Encryption Cipher', 'AES-256-GCM is default. CHACHA20-POLY1305 can be faster on older phones.')}</label>
+                                <select id="tm-ovpn-cipher" class="w-full px-3 py-2 rounded-xl text-sm">
+                                    <option value="AES-256-GCM" ${cipher === 'AES-256-GCM' ? 'selected' : ''}>AES-256-GCM (Default)</option>
+                                    <option value="AES-128-GCM" ${cipher === 'AES-128-GCM' ? 'selected' : ''}>AES-128-GCM</option>
+                                    <option value="CHACHA20-POLY1305" ${cipher === 'CHACHA20-POLY1305' ? 'selected' : ''}>CHACHA20-POLY1305</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="tm-ovpn-mssfix" class="bf-field-lbl">MTU / MSSFix ${tipBtnHtml('MTU / MSSFix', 'Packet size limit (1200–1450). Default 1240 prevents stalled pages.')}</label>
+                                <input id="tm-ovpn-mssfix" type="number" min="1200" max="1450" value="${escAttr(mssfix)}" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
+                            </div>
+                            <div>
+                                <label for="tm-ovpn-ipv6" class="bf-field-lbl">IPv6 Support ${tipBtnHtml('IPv6 Support', 'Enable or disable IPv6 routing inside the VPN tunnel.')}</label>
+                                <select id="tm-ovpn-ipv6" class="w-full px-3 py-2 rounded-xl text-sm">
+                                    <option value="1" ${ipv6On ? 'selected' : ''}>On</option>
+                                    <option value="0" ${ipv6On ? '' : 'selected'}>Off</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="tm-ovpn-c2c" class="bf-field-lbl">Client-to-Client ${tipBtnHtml('Client-to-Client', 'Allow VPN users to reach each other directly like a private LAN.')}</label>
+                                <select id="tm-ovpn-c2c" class="w-full px-3 py-2 rounded-xl text-sm">
+                                    <option value="0" ${c2cOn ? '' : 'selected'}>Off</option>
+                                    <option value="1" ${c2cOn ? 'selected' : ''}>On</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        if (toolId === 'amneziawg') {
+            const src = mode === 'settings' ? st : AWG_DEFAULTS;
+            const rawMode = String(src.stealth_mode || 'awg31').toLowerCase();
+            const sMode = rawMode.includes('20') ? 'awg20' : (rawMode.includes('15') ? 'awg15' : 'awg31');
+            const port = mode === 'settings' ? (st.port || 51821) : (RANDOM_PORTS.amneziawg || 51821);
+            const d1 = mode === 'settings' ? (st.dns || '1.1.1.1') : '1.1.1.1';
+            const d2 = mode === 'settings' ? (st.dns2 || '1.0.0.1') : '1.0.0.1';
+            const i1Mode = String(mode === 'settings' ? (st.i1_mode || 'off') : 'off').toLowerCase();
+            const i1Sni = (mode === 'settings' ? st.i1_sni : '') || 'www.microsoft.com';
+            const badgeText = sMode === 'awg20' ? 'AWG 2.0' : (sMode === 'awg15' ? 'AWG 1.5' : 'AWG 3.1');
+            const rollBtn = (fld, lbl) => `<button type="button" onclick="rollTmAwgStealth('${fld}', this)" title="Randomize ${lbl}" aria-label="Randomize ${lbl}" class="bf-port-roll">${ROLL_SVG}</button>`;
+
+            return `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="tm-awg-mode" class="bf-field-lbl">Stealth Mode</label>
+                        <select id="tm-awg-mode" name="stealth_mode" onchange="syncAwgModeFields(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="awg31" ${sMode === 'awg31' ? 'selected' : ''}>AWG 3.1 (Max Stealth)</option>
+                            <option value="awg20" ${sMode === 'awg20' ? 'selected' : ''}>AWG 2.0 (Strong Stealth)</option>
+                            <option value="awg15" ${sMode === 'awg15' ? 'selected' : ''}>AWG 1.5 (Universal)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="tm-port" class="bf-field-lbl">UDP Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="tm-port" type="number" name="port" value="${escAttr(port)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                            <button type="button" onclick="rollStorePort('tm-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                </div>
+
+                ${buildUnifiedDnsHtml(d1, d2)}
+
+                <div>
+                    <button type="button" id="tm-awg-adv-btn" onclick="toggleAdvSection('tm-awg-adv-btn', 'tm-awg-adv-panel')" class="bf-adv-toggle">
+                        <span>Advanced Options</span>
+                        ${CHEV_SVG}
+                    </button>
+                    <div id="tm-awg-adv-panel" class="bf-adv-panel hidden space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tm-awg-i1" class="bf-field-lbl">I1 Decoy Packet ${tipBtnHtml('I1 Decoy Packet', 'Optional decoy packet sent before connecting.')}</label>
+                                <select id="tm-awg-i1" onchange="document.getElementById('tm-awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
+                                    <option value="off" ${i1Mode === 'off' ? 'selected' : ''}>Off</option>
+                                    <option value="quic" ${i1Mode === 'quic' ? 'selected' : ''}>QUIC Initial + SNI</option>
+                                    <option value="stun" ${i1Mode === 'stun' ? 'selected' : ''}>STUN Decoy</option>
+                                </select>
+                            </div>
+                            <div id="tm-awg-i1-sni-wrap" class="${i1Mode === 'quic' ? '' : 'hidden'}">
+                                <label for="tm-awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
+                                <input id="tm-awg-i1-sni" type="text" value="${escAttr(i1Sni)}" placeholder="www.microsoft.com" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 space-y-3" style="border-top: 1px solid var(--bf-border);">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text);">Stealth Parameters</span>
+                                    ${tipBtnHtml('Stealth Parameters', 'Packet disguise parameters. Changing these requires users to re-download configs.')}
+                                    <span id="tm-awg-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#243B6B]/60 text-[#A8C7FA] border border-[#3B5998]/50">${badgeText}</span>
+                                </div>
+                                <button type="button" onclick="rollTmAwgStealth('all', this)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition" style="background: var(--bf-surface-3); border: 1px solid var(--bf-border); color: var(--bf-text);">Randomize All</button>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">Jc ${tipBtnHtml('Jc', 'Junk packets sent before connecting (0–128).')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-jc" type="number" min="0" max="128" value="${escAttr(src.jc ?? 5)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('jc', 'Jc')}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">Jmin ${tipBtnHtml('Jmin', 'Minimum junk packet size in bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-jmin" type="number" min="8" max="1280" value="${escAttr(src.jmin ?? 50)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('jmin', 'Jmin')}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">Jmax ${tipBtnHtml('Jmax', 'Maximum junk packet size in bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-jmax" type="number" min="8" max="1280" value="${escAttr(src.jmax ?? 900)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('jmax', 'Jmax')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">S1 ${tipBtnHtml('S1', 'Init packet padding bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-s1" type="number" min="12" max="1132" value="${escAttr(src.s1 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('s1', 'S1')}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">S2 ${tipBtnHtml('S2', 'Response packet padding bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-s2" type="number" min="12" max="1132" value="${escAttr(src.s2 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('s2', 'S2')}
+                                    </div>
+                                </div>
+                                <div class="tm-awg-s34 ${sMode === 'awg15' ? 'hidden' : ''}">
+                                    <label class="bf-field-lbl !mb-1">S3 ${tipBtnHtml('S3', 'Cookie packet padding bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-s3" type="number" min="0" max="1132" value="${escAttr(src.s3 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('s3', 'S3')}
+                                    </div>
+                                </div>
+                                <div class="tm-awg-s34 ${sMode === 'awg15' ? 'hidden' : ''}">
+                                    <label class="bf-field-lbl !mb-1">S4 ${tipBtnHtml('S4', 'Data packet padding bytes.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-s4" type="number" min="0" max="1132" value="${escAttr(src.s4 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('s4', 'S4')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                ${['h1', 'h2', 'h3', 'h4'].map((hk) => `
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">${hk.toUpperCase()} ${tipBtnHtml(hk.toUpperCase(), 'Packet header magic value or range.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-${hk}" type="text" value="${escAttr(src[hk] || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn(hk, hk.toUpperCase())}
+                                    </div>
+                                </div>`).join('')}
+                            </div>
+
+                            <div class="tm-awg-31 space-y-2.5 ${sMode === 'awg31' ? '' : 'hidden'}">
+                                <div>
+                                    <label class="bf-field-lbl !mb-1">HeaderProtectionKey ${tipBtnHtml('HeaderProtectionKey', 'Key that hides packet headers from DPI filters.')}</label>
+                                    <div class="bf-port-wrap">
+                                        <input id="tm-awg-hpk" type="text" value="${escAttr(src.header_protection_key || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">
+                                        ${rollBtn('header_protection_key', 'HeaderProtectionKey')}
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="bf-field-lbl !mb-1">RandomTrailers ${tipBtnHtml('RandomTrailers', 'Adds random trailing bytes to hide packet sizes.')}</label>
+                                        <select id="tm-awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs">
+                                            <option value="on" ${(src.random_trailers || 'on') === 'on' ? 'selected' : ''}>On</option>
+                                            <option value="off" ${src.random_trailers === 'off' ? 'selected' : ''}>Off</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="bf-field-lbl !mb-1">DisableCookies ${tipBtnHtml('DisableCookies', 'Keeps the server silent to unknown packets.')}</label>
+                                        <select id="tm-awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs">
+                                            <option value="on" ${(src.disable_cookies || 'on') === 'on' ? 'selected' : ''}>On</option>
+                                            <option value="off" ${src.disable_cookies === 'off' ? 'selected' : ''}>Off</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        return '';
+    }
+
+    async function openUnifiedToolModal(toolId, mode) {
+        tmActiveTool = toolId;
+        tmActiveMode = mode;
+
+        if (mode === 'settings' && ['openvpn', 'wireguard', 'amneziawg'].includes(toolId)) {
+            try {
+                const r = await fetch('/api/tools/overview', { cache: 'no-store' });
+                if (r.ok) {
+                    const d = await r.json();
+                    if (d.ok && d.tools) tmOverviewCache = d.tools;
+                }
+            } catch (_) {}
+        }
+
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${toolId}"]`);
+        const shortName = card?.dataset.shortName || toolId;
+        const fullName = card?.dataset.fullName || shortName;
+        const desc = card?.querySelector('.tm-card-desc')?.textContent || '';
+
+        document.getElementById('tm-modal-title').textContent = mode === 'install' ? `Install ${shortName}` : `${shortName} Settings`;
+        const tipBtn = document.getElementById('tm-modal-tip');
+        if (tipBtn) {
+            tipBtn.setAttribute('data-tip-title', fullName);
+            tipBtn.setAttribute('data-tip', desc);
+            tipBtn.classList.toggle('hidden', !desc);
+        }
+
+        const errEl = document.getElementById('tm-modal-err');
+        if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+
+        const st = (tmOverviewCache[toolId] && tmOverviewCache[toolId].settings) ? tmOverviewCache[toolId].settings : {};
+        document.getElementById('tm-modal-fields').innerHTML = renderUnifiedToolFields(toolId, mode, st);
+        document.getElementById('tm-modal-submit-btn').textContent = mode === 'install' ? 'Install' : 'Save & Apply';
+        document.getElementById('tm-modal-danger').classList.toggle('hidden', mode !== 'settings');
+
+        const modal = document.getElementById('store-config-modal');
+        modal?.classList.remove('hidden');
+        modal?.classList.add('flex');
+    }
+
+    function closeUnifiedToolModal() {
+        const modal = document.getElementById('store-config-modal');
+        modal?.classList.add('hidden');
+        modal?.classList.remove('flex');
+        tmActiveTool = null;
+    }
+
+    function showModalErr(msg) {
+        const el = document.getElementById('tm-modal-err');
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    }
+
+    function collectUnifiedDns() {
+        const preset = document.getElementById('tm-dns-preset')?.value || '1.1.1.1|1.0.0.1';
+        if (preset === 'manual') {
+            const d1 = (document.getElementById('tm-dns1')?.value || '').trim();
+            const d2 = (document.getElementById('tm-dns2')?.value || '').trim();
+            return { dns: d1, dns2: d2 || 'None' };
+        }
+        const parts = preset.split('|');
+        return { dns: parts[0] || '1.1.1.1', dns2: parts[1] || 'None' };
+    }
+
+    async function submitUnifiedToolModal(e) {
+        e.preventDefault();
+        showModalErr('');
+        const toolId = tmActiveTool;
+        const mode = tmActiveMode;
+        if (!toolId) return;
+
+        const payload = {};
+        if (toolId === 'warp') {
+            payload.target = document.getElementById('tm-warp-target')?.value || '3';
+            payload.license = (document.getElementById('tm-warp-license')?.value || '').trim();
+        } else {
+            payload.port = document.getElementById('tm-port')?.value;
+            const dnsObj = collectUnifiedDns();
+            payload.dns = dnsObj.dns;
+            payload.dns2 = dnsObj.dns2;
+
+            if (toolId === 'openvpn') {
+                payload.protocol = document.getElementById('tm-ovpn-proto')?.value || 'udp';
+                const limMode = document.getElementById('tm-set-conn-limit')?.value || 'unlimited';
+                payload.conn_limit = limMode === 'custom'
+                    ? (document.getElementById('tm-conn-custom-val')?.value || '2')
+                    : 'unlimited';
+                payload.cipher = document.getElementById('tm-ovpn-cipher')?.value || 'AES-256-GCM';
+                payload.ipv6 = document.getElementById('tm-ovpn-ipv6')?.value || '1';
+                payload.client_to_client = document.getElementById('tm-ovpn-c2c')?.value || '0';
+                payload.mssfix = document.getElementById('tm-ovpn-mssfix')?.value || '1240';
+            } else if (toolId === 'amneziawg') {
+                payload.stealth_mode = document.getElementById('tm-awg-mode')?.value || 'awg31';
+                payload.i1_mode = document.getElementById('tm-awg-i1')?.value || 'off';
+                payload.i1_sni = (document.getElementById('tm-awg-i1-sni')?.value || 'www.microsoft.com').trim();
+                payload.jc = document.getElementById('tm-awg-jc')?.value;
+                payload.jmin = document.getElementById('tm-awg-jmin')?.value;
+                payload.jmax = document.getElementById('tm-awg-jmax')?.value;
+                payload.s1 = document.getElementById('tm-awg-s1')?.value;
+                payload.s2 = document.getElementById('tm-awg-s2')?.value;
+                payload.s3 = document.getElementById('tm-awg-s3')?.value;
+                payload.s4 = document.getElementById('tm-awg-s4')?.value;
+                payload.h1 = document.getElementById('tm-awg-h1')?.value;
+                payload.h2 = document.getElementById('tm-awg-h2')?.value;
+                payload.h3 = document.getElementById('tm-awg-h3')?.value;
+                payload.h4 = document.getElementById('tm-awg-h4')?.value;
+                payload.header_protection_key = document.getElementById('tm-awg-hpk')?.value || '';
+                payload.random_trailers = document.getElementById('tm-awg-rt')?.value || 'on';
+                payload.disable_cookies = document.getElementById('tm-awg-dc')?.value || 'on';
+            }
+        }
+
+        try {
+            const url = mode === 'install' ? '/api/store/action' : `/${toolId}/api/install`;
+            const body = mode === 'install'
+                ? { module_id: toolId, action: 'install', config: payload }
+                : payload;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showModalErr(data.error || data.message || 'Action failed.');
+                return;
+            }
+            const card = document.querySelector(`.bf-tool-card[data-mod-id="${toolId}"]`);
+            const shortName = card?.dataset.shortName || toolId;
+            closeUnifiedToolModal();
+            if (mode === 'install') {
+                syncStoreBusyState({ running: true, module_id: toolId, action: 'install', cancelling: false });
+            }
+            forceOpenTerminal();
+            showStoreAlert(mode === 'install' ? `Installing ${shortName}…` : `Applying ${shortName} settings…`, false);
+        } catch (err) {
+            showModalErr('Request failed: ' + err);
+        }
+    }
+
+    function uninstallFromUnifiedModal() {
+        const toolId = tmActiveTool;
+        if (!toolId) return;
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${toolId}"]`);
+        const fullName = card?.dataset.fullName || toolId;
+        closeUnifiedToolModal();
+        runModuleAction(toolId, 'uninstall', fullName);
+    }
+
     function syncStoreBusyState(termData) {
         const running = Boolean(termData && termData.running);
         const activeMod = running ? (termData.module_id || '') : '';
         const action = (termData && termData.action) || 'install';
         const cancelling = Boolean(running && termData.cancelling);
 
-        const labelMap = {
-            install: 'Installing…',
-            update: 'Updating…',
-            uninstall: 'Removing…',
-        };
+        const labelMap = { install: 'Installing…', update: 'Updating…', uninstall: 'Removing…' };
         const busyText = cancelling ? 'Cancelling…' : (labelMap[action] || 'Working…');
 
         document.querySelectorAll('.bf-tool-card').forEach(card => {
@@ -518,53 +942,6 @@
         el.classList.remove('hidden');
     }
 
-    function toggleInlineCustomDns(key) {
-        const sel = document.getElementById(`inline-${key}-dns-preset`);
-        const box = document.getElementById(`inline-${key}-custom-dns`);
-        if (sel && box) box.classList.toggle('hidden', sel.value !== 'custom');
-    }
-
-    async function submitInlineInstall(e, moduleId, name) {
-        e.preventDefault();
-        showCardErr(moduleId, '');
-        const fd = new FormData(e.target);
-        const cfg = Object.fromEntries(fd.entries());
-
-        if (moduleId === 'openvpn' || moduleId === 'wireguard' || moduleId === 'amneziawg') {
-            const key = moduleId === 'openvpn' ? 'ovpn' : (moduleId === 'wireguard' ? 'wg' : 'awg');
-            const preset = document.getElementById(`inline-${key}-dns-preset`).value;
-            if (preset === 'custom') {
-                cfg.dns = (document.getElementById(`inline-${key}-dns1`).value || '').trim();
-                const d2 = (document.getElementById(`inline-${key}-dns2`).value || '').trim();
-                cfg.dns2 = d2 || 'None';
-            } else {
-                const parts = preset.split('|');
-                cfg.dns = parts[0];
-                cfg.dns2 = parts[1] || 'None';
-            }
-        }
-
-        try {
-            const res = await fetch('/api/store/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ module_id: moduleId, action: 'install', config: cfg })
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showCardErr(moduleId, data.error || data.message || 'Unable to start installation.');
-                return;
-            }
-            closeStoreConfigModal();
-            syncStoreBusyState({ running: true, module_id: moduleId, action: 'install', cancelling: false });
-            forceOpenTerminal();
-            const shortName = String(name || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
-            showStoreAlert(`Installing ${shortName}…`, false);
-        } catch (err) {
-            showCardErr(moduleId, 'Request failed: ' + err);
-        }
-    }
-
     async function runModuleAction(moduleId, action, name) {
         showCardErr(moduleId, '');
         if (action === 'uninstall') {
@@ -593,73 +970,6 @@
         }
     }
 
-    let activeModalCard = null;
-    let activeModalForm = null;
-    let activeModalErr = null;
-
-    function openStoreConfigModal(modId, modName) {
-        closeStoreConfigModal();
-        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
-        if (!card) return;
-        const form = card.querySelector('form');
-        const err = document.getElementById('card-err-' + modId);
-        if (!form) return;
-
-        activeModalCard = card;
-        activeModalForm = form;
-        activeModalErr = err;
-
-        const desc = card.querySelector('p')?.textContent || '';
-        const shortName = card.dataset.shortName || String(modName || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
-        const fullName = card.dataset.fullName || modName || shortName;
-        const devName = card.dataset.devName || 'BlueFalcon';
-        const repoUrl = card.dataset.repoUrl || '';
-        document.getElementById('store-cfg-modal-title').textContent = 'Install ' + shortName;
-        const devEl = document.getElementById('store-cfg-modal-dev');
-        if (devEl && repoUrl) {
-            devEl.href = repoUrl;
-            devEl.title = `${fullName} — View on GitHub`;
-            document.getElementById('store-cfg-modal-dev-text').textContent = devName;
-            devEl.classList.remove('hidden');
-        }
-        const tipBtn = document.getElementById('store-cfg-modal-tip');
-        if (tipBtn) {
-            tipBtn.setAttribute('data-tip-title', fullName);
-            tipBtn.setAttribute('data-tip', desc);
-            tipBtn.classList.toggle('hidden', !desc);
-        }
-        if (err) document.getElementById('store-cfg-modal-err-slot').appendChild(err);
-        document.getElementById('store-cfg-modal-form-slot').appendChild(form);
-
-        const modal = document.getElementById('store-config-modal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-    }
-
-    function closeStoreConfigModal() {
-        const modal = document.getElementById('store-config-modal');
-        if (activeModalCard && activeModalErr) activeModalCard.appendChild(activeModalErr);
-        if (activeModalCard && activeModalForm) activeModalCard.appendChild(activeModalForm);
-        activeModalCard = null;
-        activeModalForm = null;
-        activeModalErr = null;
-        if (modal) {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-    }
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            closeStoreConfigModal();
-            closeTmVpnSettings();
-        }
-    });
-
-    /* ---------- Embedded VPN Tool Controls & Settings Modal ---------- */
-    let tmOverviewCache = {{ (tools_overview or {}) | tojson }};
-    let tmActiveSettingsProto = null;
-
     async function toggleUnifiedVpnService(proto, currentlyRunning) {
         const action = currentlyRunning ? 'stop' : 'start';
         try {
@@ -680,197 +990,8 @@
         }
     }
 
-    async function openTmVpnSettings(proto) {
-        tmActiveSettingsProto = proto;
-        try {
-            const r = await fetch('/api/tools/overview', { cache: 'no-store' });
-            if (r.ok) {
-                const d = await r.json();
-                if (d.ok && d.tools) tmOverviewCache = d.tools;
-            }
-        } catch (_) {}
-        const info = tmOverviewCache[proto] || {};
-        const st = info.settings || {};
-        const labels = { openvpn: 'OpenVPN Settings', wireguard: 'WireGuard Settings', amneziawg: 'AmneziaWG Settings' };
-        document.getElementById('tm-vpn-settings-title').textContent = labels[proto] || 'VPN Settings';
-
-        const dnsVal = st.dns || '1.1.1.1, 1.0.0.1';
-        const dnsPresetOpts = [
-            ['1.1.1.1|1.0.0.1', 'Cloudflare (1.1.1.1)'],
-            ['8.8.8.8|8.8.4.4', 'Google (8.8.8.8)'],
-            ['9.9.9.9|149.112.112.112', 'Quad9 (9.9.9.9)'],
-            ['208.67.222.222|208.67.220.220', 'OpenDNS'],
-            ['94.140.14.14|94.140.15.15', 'AdGuard DNS']
-        ];
-        const firstDns = String(dnsVal).split(',')[0].trim();
-        const matchedDns = dnsPresetOpts.some(([v]) => v.split('|')[0] === firstDns);
-        const dnsSelectHtml = `
-            <div>
-                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">DNS</label>
-                <select id="tm-set-dns-preset" onchange="document.getElementById('tm-set-dns-custom-wrap').classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3 py-2 rounded-xl text-sm">
-                    ${dnsPresetOpts.map(([v, l]) => `<option value="${v}" ${(v.split('|')[0] === firstDns) ? 'selected' : ''}>${l}</option>`).join('')}
-                    <option value="custom" ${matchedDns ? '' : 'selected'}>Custom DNS</option>
-                </select>
-                <div id="tm-set-dns-custom-wrap" class="${matchedDns ? 'hidden' : ''} mt-2">
-                    <input id="tm-set-dns-custom" type="text" value="${dnsVal}" placeholder="1.1.1.1, 1.0.0.1" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                </div>
-            </div>`;
-
-        let fieldsHtml = '';
-        if (proto === 'openvpn') {
-            const curLimit = String(st.conn_limit || 'unlimited').toLowerCase();
-            const limitChoices = [
-                ['unlimited', 'Unlimited'],
-                ['1', '1 Device'],
-                ['2', '2 Devices'],
-                ['3', '3 Devices'],
-                ['4', '4 Devices'],
-                ['5', '5 Devices'],
-                ['10', '10 Devices']
-            ];
-            if (!limitChoices.some(([v]) => v === curLimit) && /^\d+$/.test(curLimit)) {
-                limitChoices.push([curLimit, `${curLimit} Devices`]);
-            }
-            fieldsHtml = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Protocol</label>
-                        <select id="tm-set-proto" class="w-full px-3 py-2 rounded-xl text-sm">
-                            <option value="udp" ${(st.protocol || 'udp') === 'udp' ? 'selected' : ''}>UDP</option>
-                            <option value="tcp" ${st.protocol === 'tcp' ? 'selected' : ''}>TCP</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Port</label>
-                        <div class="bf-port-wrap">
-                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 1194}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                            <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-                        </div>
-                    </div>
-                </div>
-                ${dnsSelectHtml}
-                <div>
-                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Connection Limit</label>
-                    <select id="tm-set-conn-limit" class="w-full px-3 py-2 rounded-xl text-sm">
-                        ${limitChoices.map(([v, lbl]) => `<option value="${v}" ${curLimit === v ? 'selected' : ''}>${lbl}</option>`).join('')}
-                    </select>
-                </div>`;
-        } else if (proto === 'wireguard') {
-            fieldsHtml = `
-                <div>
-                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
-                    <div class="bf-port-wrap">
-                        <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51820}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                        <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-                    </div>
-                </div>
-                ${dnsSelectHtml}`;
-        } else if (proto === 'amneziawg') {
-            const awgModeRaw = String(st.stealth_mode || 'awg31').toLowerCase();
-            const awgMode = awgModeRaw.includes('20') || awgModeRaw === '2.0' ? 'awg20' : (awgModeRaw.includes('15') || awgModeRaw === '1.5' ? 'awg15' : 'awg31');
-            const i1Mode = String(st.i1_mode || 'off').toLowerCase();
-            const i1Sni = st.i1_sni || 'www.microsoft.com';
-            fieldsHtml = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Stealth Mode</label>
-                        <select id="tm-set-mode" class="w-full px-3 py-2 rounded-xl text-sm">
-                            <option value="awg31" ${awgMode === 'awg31' ? 'selected' : ''}>AWG 3.1 (Max Stealth)</option>
-                            <option value="awg20" ${awgMode === 'awg20' ? 'selected' : ''}>AWG 2.0 (Strong Stealth)</option>
-                            <option value="awg15" ${awgMode === 'awg15' ? 'selected' : ''}>AWG 1.5 (Universal)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
-                        <div class="bf-port-wrap">
-                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51821}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                            <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-                        </div>
-                    </div>
-                </div>
-                ${dnsSelectHtml}
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">I1 Decoy Packet</label>
-                        <select id="tm-set-i1" onchange="document.getElementById('tm-set-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
-                            <option value="off" ${i1Mode === 'off' ? 'selected' : ''}>Off</option>
-                            <option value="quic" ${i1Mode === 'quic' ? 'selected' : ''}>QUIC Initial + SNI</option>
-                            <option value="stun" ${i1Mode === 'stun' ? 'selected' : ''}>STUN Decoy</option>
-                        </select>
-                    </div>
-                    <div id="tm-set-i1-sni-wrap" class="${i1Mode === 'quic' ? '' : 'hidden'}">
-                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">QUIC Decoy SNI</label>
-                        <input id="tm-set-i1-sni" type="text" value="${i1Sni}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
-                    </div>
-                </div>
-                <div class="pt-1 flex justify-end">
-                    <a href="/amneziawg/" class="text-xs font-semibold hover:underline" style="color: var(--bf-accent);">Advanced Stealth Editor →</a>
-                </div>`;
-        }
-
-        document.getElementById('tm-vpn-settings-fields').innerHTML = fieldsHtml;
-        const modal = document.getElementById('tm-vpn-settings-modal');
-        modal?.classList.remove('hidden');
-        modal?.classList.add('flex');
-    }
-
-    function closeTmVpnSettings() {
-        const modal = document.getElementById('tm-vpn-settings-modal');
-        modal?.classList.add('hidden');
-        modal?.classList.remove('flex');
-        tmActiveSettingsProto = null;
-    }
-
-    function uninstallFromTmSettings() {
-        const proto = tmActiveSettingsProto;
-        if (!proto) return;
-        const card = document.querySelector(`.bf-tool-card[data-mod-id="${proto}"]`);
-        const fullName = card?.dataset.fullName || proto;
-        closeTmVpnSettings();
-        runModuleAction(proto, 'uninstall', fullName);
-    }
-
-    async function submitTmVpnSettings(e) {
-        e.preventDefault();
-        const proto = tmActiveSettingsProto;
-        if (!proto) return;
-        const dnsPreset = document.getElementById('tm-set-dns-preset')?.value || '1.1.1.1|1.0.0.1';
-        let dns1 = '1.1.1.1', dns2 = '1.0.0.1';
-        if (dnsPreset === 'custom') {
-            const parts = (document.getElementById('tm-set-dns-custom')?.value || '1.1.1.1').split(',').map(s => s.trim()).filter(Boolean);
-            dns1 = parts[0] || '1.1.1.1';
-            dns2 = parts[1] || 'None';
-        } else {
-            const parts = dnsPreset.split('|');
-            dns1 = parts[0] || '1.1.1.1';
-            dns2 = parts[1] || 'None';
-        }
-        const payload = { port: document.getElementById('tm-set-port')?.value, dns: dns1, dns2 };
-        if (proto === 'openvpn') {
-            payload.protocol = document.getElementById('tm-set-proto')?.value || 'udp';
-            payload.conn_limit = document.getElementById('tm-set-conn-limit')?.value || 'unlimited';
-        } else if (proto === 'amneziawg') {
-            payload.stealth_mode = document.getElementById('tm-set-mode')?.value || 'awg31';
-            payload.i1_mode = document.getElementById('tm-set-i1')?.value || 'off';
-            payload.i1_sni = document.getElementById('tm-set-i1-sni')?.value || 'www.microsoft.com';
-        }
-        try {
-            const res = await fetch(`/${proto}/api/install`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showStoreAlert(data.error || 'Failed to apply settings.', true);
-                return;
-            }
-            closeTmVpnSettings();
-            forceOpenTerminal();
-            showStoreAlert('Applying settings in Deployment Terminal…', false);
-        } catch (err) {
-            showStoreAlert('Failed: ' + err, true);
-        }
-    }
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeUnifiedToolModal();
+    });
 </script>
 {% endblock %}

@@ -549,10 +549,26 @@ def _cli_main(argv: list[str]) -> int:
         force_regen = (len(argv) > 10 and argv[10] == "1")
         mode_changed = (s_mode != cur.get("stealth_mode"))
 
-        if force_regen or mode_changed or not str(cur.get("h1") or "").strip():
-            regenerate_stealth_in_db(s_mode, i1_m, i1_s)
-        else:
-            update_i1_in_db(i1_m, i1_s)
+        custom_json = os.environ.get("BF_AWG_STEALTH_JSON", "").strip()
+        custom_applied = False
+        if custom_json:
+            try:
+                from .stealth import validate_stealth_params
+                raw_custom = json.loads(custom_json)
+                if isinstance(raw_custom, dict):
+                    cleaned_custom, err_custom = validate_stealth_params(raw_custom, s_mode)
+                    if not err_custom and cleaned_custom:
+                        update_settings(**cleaned_custom)
+                        update_i1_in_db(i1_m, i1_s)
+                        custom_applied = True
+            except Exception:
+                custom_applied = False
+
+        if not custom_applied:
+            if force_regen or mode_changed or not str(cur.get("h1") or "").strip():
+                regenerate_stealth_in_db(s_mode, i1_m, i1_s)
+            else:
+                update_i1_in_db(i1_m, i1_s)
 
         update_settings(
             port=port,

@@ -252,10 +252,10 @@ def test_manifest_and_panel_mount(tmp_path: Path):
     assert client.get("/amneziawg/").status_code == 302
     assert client.post("/setup", data={"username": "admin", "password": "a", "confirm_password": "a"}).status_code in (200, 302)
 
-    page = client.get("/amneziawg/")
-    assert page.status_code == 200
-    assert b"AmneziaWG Stealth" in page.data
-    assert b"AWG 3.1 (Max Stealth)" in page.data
+    # Retired /amneziawg/ page redirects cleanly to Tools Management (/store)
+    page = client.get("/amneziawg/", follow_redirects=False)
+    assert page.status_code == 302
+    assert "/store" in page.headers["Location"]
 
     # Port conflict against WireGuard 51820 returns 409
     bad = client.post(

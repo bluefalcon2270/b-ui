@@ -59,6 +59,19 @@ def gb_to_bytes(gb: float | int | str | None) -> int:
     return int(round(val * BYTES_PER_GIB))
 
 
+def _ensure_settings_columns(conn: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+    migrations = [
+        ("cipher", "TEXT NOT NULL DEFAULT 'AES-256-GCM'"),
+        ("ipv6", "INTEGER NOT NULL DEFAULT 1"),
+        ("client_to_client", "INTEGER NOT NULL DEFAULT 0"),
+        ("mssfix", "INTEGER NOT NULL DEFAULT 1240"),
+    ]
+    for col, ddl in migrations:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE settings ADD COLUMN {col} {ddl}")
+
+
 def _ensure_client_columns(conn: sqlite3.Connection) -> None:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(clients)").fetchall()}
     migrations = [
@@ -91,6 +104,7 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             """
         )
         conn.execute("INSERT OR IGNORE INTO settings (id) VALUES (1)")
+        _ensure_settings_columns(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS clients (
@@ -129,7 +143,19 @@ def get_settings(db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
 
 def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str, Any]:
     init_db(db_path)
-    allowed = {"protocol", "port", "dns", "dns2", "conn_limit", "public_ip", "is_installed"}
+    allowed = {
+        "protocol",
+        "port",
+        "dns",
+        "dns2",
+        "conn_limit",
+        "public_ip",
+        "is_installed",
+        "cipher",
+        "ipv6",
+        "client_to_client",
+        "mssfix",
+    }
     updates = {k: v for k, v in kwargs.items() if k in allowed}
     if not updates:
         return get_settings(db_path)
@@ -486,7 +512,19 @@ def _cli_main(argv: list[str]) -> int:
                 print(f"{k}={v}")
         return 0
     if cmd == "set-install":
-        # set-install <protocol> <port> <dns> <dns2> <conn_limit> <public_ip> <is_installed>
+        # set-install <protocol> <port> <dns> <dns2> <conn_limit> <public_ip> <is_installed> [cipher] [ipv6] [c2c] [mssfix]
+        extra: dict[str, Any] = {}
+        if len(argv) > 9 and argv[9]:
+            extra["cipher"] = argv[9]
+        if len(argv) > 10 and argv[10] != "":
+            extra["ipv6"] = 1 if str(argv[10]).lower() in {"1", "on", "true", "yes"} else 0
+        if len(argv) > 11 and argv[11] != "":
+            extra["client_to_client"] = 1 if str(argv[11]).lower() in {"1", "on", "true", "yes"} else 0
+        if len(argv) > 12 and argv[12]:
+            try:
+                extra["mssfix"] = max(1200, min(1450, int(argv[12])))
+            except ValueError:
+                pass
         update_settings(
             protocol=argv[2],
             port=int(argv[3]),
@@ -495,6 +533,7 @@ def _cli_main(argv: list[str]) -> int:
             conn_limit=argv[6],
             public_ip=argv[7],
             is_installed=int(argv[8]),
+            **extra,
         )
         return 0
     if cmd == "add-traffic":

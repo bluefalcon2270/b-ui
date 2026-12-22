@@ -51,12 +51,24 @@ def store():
     tools_layout = settings.get("tools_layout") or "1"
     if tools_layout not in {"1", "2", "3", "4"}:
         tools_layout = "1"
+    awg_defaults: dict = {}
+    try:
+        import importlib.util
+        st_path = Path(__file__).resolve().parents[2] / "engines" / "amneziawg" / "core" / "stealth.py"
+        spec = importlib.util.spec_from_file_location("_bf_awg_stealth_def", str(st_path))
+        if spec and spec.loader:
+            st_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(st_mod)
+            awg_defaults = st_mod.generate_stealth_params("awg31")
+    except Exception:
+        awg_defaults = {}
     return render_template(
         "store.html",
         catalog=catalog,
         random_ports={"openvpn": p_ovpn, "wireguard": p_wg, "amneziawg": p_awg},
         tools_overview=tools_overview,
         tools_layout=tools_layout,
+        awg_defaults=awg_defaults,
     )
 
 
