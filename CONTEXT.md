@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Shortcuts:** `b-ui` (with `bf` and `bf-panel` compatibility symlinks)
-- **Current Version:** `v1.0`
+- **Current Version:** `v1.1`
 
 ### Directory Layout
 ```text
@@ -24,10 +24,9 @@
 │   ├── essentials/          # System updates, packages, SSH hardening, UFW, Fail2Ban, BBR, Swap
 │   ├── warp/                # Cloudflare WARP dual-stack policy routing
 │   ├── openvpn/             # OpenVPN server engine (unified users)
-│   ├── wireguard/           # WireGuard server engine (unified users)
-│   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users)
-│   └── xray/                # Xray / 3X-UI multi-SNI Reality engine + browser SNI Tester
-├── tests/                   # Unified 38-test pytest suite (core + all 6 engines)
+│   ├── wireguard/           # Unified WireGuard engine (Standard wg0 + optional Stealth Mode / AmneziaWG awg0)
+│   └── amneziawg/           # Stealth Mode (AmneziaWG) companion interface engine (AWG 3.1 / 2.0 / 1.5 + I1 decoys)
+├── tests/                   # Unified pytest suite (core + engines)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data)
 ├── cli.sh                   # Interactive CLI (`b-ui`)
@@ -39,7 +38,9 @@
 ```
 
 - Built-in engines are installed locally from `/opt/b-ui/engines/<id>/install.sh` (zero `git clone` per tool) and activated by the git-ignored marker `engines/<id>/data/.installed`.
-- **Related sibling project:** `d:\Dev\Github\BlueFalcon\02- Windows Suite\` (`BlueFalcon Windows Suite`) is developed in its own separate chat.
+- **Related sibling projects:**
+  - `d:\Dev\Github\BlueFalcon\02- Windows Suite\` (`BlueFalcon Windows Suite`) — developed in its own separate chat.
+  - `d:\Dev\Github\BlueFalcon\05- 3X-UI Setup\` (`bluefalcon-3xui-setup`, CLI `bf-3xui`) — standalone CLI-only 3X-UI installer & Reality toolkit.
 
 ---
 
@@ -69,7 +70,7 @@
 - Single **Users** tab manages accounts across **OpenVPN**, **WireGuard**, and **AmneziaWG** (Xray unification planned for a later phase) with **shared total GB quota** and expiry enforcement across all assigned protocols.
 - Zero-shift 9-column desktop table (`[☐] · Config · Edit · User · Enabled · Status · Traffic · Time · Speed`) + compact single-column mobile card view; no `Remaining` column.
 - Config Manager popup uses `App QR` | `Download QR` switcher, centered on screen with large square `.bf-qr-frame`.
-- **User Portal:** Isolated login & home page (default `/user`, Admin default `/admin`, enabled by default via a single toggle in Preferences → **Panel URLs**). 1-per-row centered VPN cards with `00.00 GB` usage on the right, inline `App QR` / `Download QR` tabs, large click-to-copy QR frames (copies config text on `App QR`, download URL on `Download QR`), and a single Download button.
+- **User Portal:** Isolated login & home page (default `/user`, Admin default `/admin`, enabled by default via a single toggle in Preferences → **Panel URLs**). Responsive VPN cards (1/row phone, 2/row tablet, up to 3/row desktop, auto-centered for 1–2 VPNs) with `00.00 GB` usage on the right, inline `App QR` / `Download QR` tabs, large click-to-copy QR frames, and a single Download button.
 
 ### Dashboard, Tools Management & Preferences
 - **Dashboard:** Minimal single-line System Info strip (`Server`, `Distro`, `Arch`, `Uptime`), 4 resource graphs (high-contrast dark/light-aware multi-core colors), Network monitors below, group range dropdowns, full-screen popup expand. No installed-tools strip on Dashboard.

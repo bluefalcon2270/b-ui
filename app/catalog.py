@@ -846,6 +846,13 @@ def get_enriched_catalog(
             (install_dir / "data" / ".installed").is_file()
             or (shortcut_path and shortcut_path.exists())
             or (mod_id in loaded_plugin_ids)
+            or (
+                mod_id == "wireguard"
+                and (
+                    (modules_root / "amneziawg" / "data" / ".installed").is_file()
+                    or ("amneziawg" in loaded_plugin_ids)
+                )
+            )
         )
         version = ""
         ver_file = install_dir / "VERSION"

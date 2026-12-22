@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BlueFalcon UI (b-ui) — WireGuard Engine Installer
-# Version: v1.0
+# BlueFalcon UI (b-ui) — Unified WireGuard + Stealth Mode (AmneziaWG) Installer
+# Version: v1.1
+# Supports Standard WireGuard (wg0), Stealth Mode / AmneziaWG (awg0), or BOTH
+# running simultaneously on independent UDP ports and subnets.
 # ==============================================================================
 
 set -uo pipefail
 
 ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AWG_DIR="$(cd "${ENGINE_DIR}/../amneziawg" 2>/dev/null && pwd || true)"
 readonly ENGINE_DIR
+readonly AWG_DIR
 readonly PANEL_SERVICE="b-ui"
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -15,46 +19,56 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
-chmod +x "${ENGINE_DIR}/install.sh" "${ENGINE_DIR}/uninstall.sh"     "${ENGINE_DIR}/core/setup_server.sh" "${ENGINE_DIR}/core/peer_ops.sh"
+chmod +x "${ENGINE_DIR}/install.sh" "${ENGINE_DIR}/uninstall.sh" \
+    "${ENGINE_DIR}/core/setup_server.sh" "${ENGINE_DIR}/core/peer_ops.sh"
 mkdir -p "${ENGINE_DIR}/data" "${ENGINE_DIR}/configs"
 touch "${ENGINE_DIR}/data/.installed"
 
 (cd "${ENGINE_DIR}" && python3 -c "from core.db import init_db; init_db()" >/dev/null 2>&1) || true
 
-if [[ -f /etc/wireguard/wg0.conf ]] && ! grep -qiE '^\s*FwMark\s*=' /etc/wireguard/wg0.conf; then
-    sed -i '/^\[Interface\]/a FwMark = 51820' /etc/wireguard/wg0.conf 2>/dev/null || true
-    wg set wg0 fwmark 51820 2>/dev/null || true
+wg_enable="${BF_WG_ENABLE:-1}"
+awg_enable="${BF_AWG_ENABLE:-0}"
+awg_disable_if_off="${BF_AWG_DISABLE_IF_OFF:-0}"
+
+# 1. Standard WireGuard (wg0)
+if [[ "${wg_enable}" == "1" ]]; then
+    if [[ -f /etc/wireguard/wg0.conf ]] && ! grep -qiE '^\s*FwMark\s*=' /etc/wireguard/wg0.conf; then
+        sed -i '/^\[Interface\]/a FwMark = 51820' /etc/wireguard/wg0.conf 2>/dev/null || true
+        wg set wg0 fwmark 51820 2>/dev/null || true
+    fi
+    if [[ "${BF_AUTO_SETUP:-1}" == "1" ]]; then
+        bash "${ENGINE_DIR}/core/setup_server.sh" \
+            "${BF_WG_PORT:-51820}" \
+            "${BF_WG_DNS1:-1.1.1.1}" \
+            "${BF_WG_DNS2:-1.0.0.1}" || exit $?
+    fi
+else
+    # Disable Standard WireGuard interface while keeping Stealth Mode (AmneziaWG) intact
+    if systemctl is-active --quiet wg-quick@wg0 2>/dev/null || systemctl is-enabled --quiet wg-quick@wg0 2>/dev/null || [[ -f /etc/wireguard/wg0.conf ]]; then
+        echo "[*] Disabling Standard WireGuard (wg0)..."
+        systemctl disable --now wg-quick@wg0 2>/dev/null || true
+        rm -f /etc/wireguard/wg0.conf
+        (cd "${ENGINE_DIR}" && python3 -c "from core.db import update_settings; update_settings(is_installed=0)" >/dev/null 2>&1) || true
+    fi
 fi
 
-if [[ "${BF_AUTO_SETUP:-1}" == "1" ]]; then
-    bash "${ENGINE_DIR}/core/setup_server.sh"         "${BF_WG_PORT:-51820}"         "${BF_WG_DNS1:-1.1.1.1}"         "${BF_WG_DNS2:-1.0.0.1}" || exit $?
-
-    if [[ "${BF_BULK_USERS:-0}" == "1" ]]; then
-        b_prefix="${BF_BULK_PREFIX:-User}"
-        b_days="${BF_BULK_DAYS:-30}"
-        b_count="${BF_BULK_COUNT:-5}"
-        b_gb="${BF_BULK_DATA_GB:-0}"
-        echo "[*] Creating ${b_count} initial WireGuard user(s) (${b_prefix}1..${b_prefix}${b_count})..."
-        for (( i = 1; i <= b_count; i++ )); do
-            uname="${b_prefix}${i}"
-            peer_out="$(cd "${ENGINE_DIR}" && python3 - "${uname}" "${b_days}" "${b_gb}" <<'PY'
-import sys
-from core.db import add_peer
-try:
-    p = add_peer(sys.argv[1], exp_days=int(sys.argv[2]), data_limit_gb=float(sys.argv[3]))
-    print(f"{p['system_name']}|{p['ip_v4']}|{p['ip_v6']}")
-except Exception:
-    sys.exit(1)
-PY
-            )" || continue
-            IFS='|' read -r sys_name ip4 ip6 <<< "${peer_out}"
-            if out="$(bash "${ENGINE_DIR}/core/peer_ops.sh" add_peer "${sys_name}" "${ip4}" "${ip6}")"; then
-                pub="$(printf '%s
-' "${out}" | sed -n 's/^PUBKEY=//p' | head -n1)"
-                (cd "${ENGINE_DIR}" && python3 -c "import sys; from core.db import set_peer_pub_key; set_peer_pub_key(sys.argv[1], sys.argv[2])" "${sys_name}" "${pub}") || true
-                echo "  [✔] Created ${uname} (${ip4})"
-            fi
-        done
+# 2. Optional Stealth Mode (AmneziaWG / awg0)
+if [[ "${awg_enable}" == "1" && -n "${AWG_DIR}" && -f "${AWG_DIR}/install.sh" ]]; then
+    echo ""
+    echo "[*] Configuring Stealth Mode (AmneziaWG)..."
+    BF_FROM_PANEL=1 \
+    BF_NONINTERACTIVE=1 \
+    BF_AWG_PORT="${BF_AWG_PORT:-random}" \
+    BF_AWG_DNS="${BF_AWG_DNS:-${BF_WG_DNS1:-1.1.1.1}}" \
+    BF_AWG_DNS2="${BF_AWG_DNS2:-${BF_WG_DNS2:-1.0.0.1}}" \
+    BF_AWG_STEALTH="${BF_AWG_STEALTH:-awg31}" \
+    BF_AWG_I1_MODE="${BF_AWG_I1_MODE:-off}" \
+    BF_AWG_I1_SNI="${BF_AWG_I1_SNI:-www.microsoft.com}" \
+        bash "${AWG_DIR}/install.sh" || exit $?
+elif [[ "${awg_enable}" == "0" && "${awg_disable_if_off}" == "1" && -n "${AWG_DIR}" && -f "${AWG_DIR}/uninstall.sh" ]]; then
+    if [[ -f "${AWG_DIR}/data/.installed" || -f /etc/amnezia/amneziawg/awg0.conf ]]; then
+        echo "[*] Disabling Stealth Mode (AmneziaWG)..."
+        BF_FROM_PANEL=1 bash "${AWG_DIR}/uninstall.sh" || true
     fi
 fi
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [v1.1] - 2026-12-22
+### Added
+- **Combined WireGuard + Optional Stealth Mode (AmneziaWG):** Merged WireGuard and AmneziaWG into a single `WireGuard` tool card in Tools Management with independent toggles for **Standard WireGuard** (`wg0`) and **Stealth Mode (AmneziaWG)** (`awg0`, AWG 3.1 / 2.0 / 1.5 + I1 decoys) — run either mode alone or both simultaneously on separate UDP ports, with live mode toggling inside `⚙ Settings` (`/api/tools/wireguard/apply`, `/api/tools/wireguard/service`).
+- **Responsive User Portal Grid:** Upgraded `/user` portal layout to 1 card/row on phones, 2 cards/row on tablets, and up to 3 cards/row on desktop (auto-centering for 1–2 VPNs while preserving large click-to-copy QR codes).
+### Changed
+- Streamlined tool install popups by removing redundant per-tool **Initial / Bulk User Creation** fields (all accounts are now created centrally in the unified **Users** tab).
+### Removed
+- Removed the external 3X-UI wrapper (`engines/xray`) from `b-ui` — moved to its own standalone CLI-only repo (`bluefalcon2270/bluefalcon-3xui-setup`) to clear the way for a future native Xray engine integrated into `b-ui`'s unified Users tab.
+
 ## [v1.0] - 2026-12-22
 ### Added
 - **Unified Monorepo (`BlueFalcon UI` / `b-ui`):** Combined the Web Panel core (`app/`) and all 6 modular server & VPN engines (`engines/essentials`, `engines/warp`, `engines/openvpn`, `engines/wireguard`, `engines/amneziawg`, `engines/xray`) into one clean repository (`bluefalcon2270/b-ui`) with one installer (`/opt/b-ui`), one CLI (`b-ui`), and instant local engine activation.

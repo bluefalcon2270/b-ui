@@ -21,7 +21,7 @@ UNIFIED_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg")
 PROTOCOL_LABELS: dict[str, str] = {
     "openvpn": "OpenVPN",
     "wireguard": "WireGuard",
-    "amneziawg": "AmneziaWG",
+    "amneziawg": "WireGuard Stealth (AmneziaWG)",
 }
 PROTOCOL_SHORT: dict[str, str] = {
     "openvpn": "OVPN",

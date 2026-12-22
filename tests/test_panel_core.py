@@ -231,8 +231,8 @@ def test_store_catalog_and_validation(authed_client):
     assert res.status_code == 200
     data = res.get_json()
     ids = [m["id"] for m in data["modules"]]
-    assert ids == ["essentials", "warp", "openvpn", "wireguard", "amneziawg", "xray"]
-    assert b"BlueFalcon Xray Server" in page.data
+    assert ids == ["essentials", "warp", "openvpn", "wireguard"]
+    assert b"BlueFalcon Xray Server" not in page.data
 
     # Reject invalid action & unknown module
     bad_action = authed_client.post(
@@ -259,63 +259,36 @@ def test_store_catalog_and_validation(authed_client):
     )
     assert bad_dns.status_code == 400
 
-    # Bulk initial-user validation rejects bad prefix, count, and OpenVPN password
-    bad_prefix = authed_client.post(
+    # Combined WireGuard + Stealth Mode (AmneziaWG) validation:
+    # 1. Both Standard and Stealth OFF -> 400
+    wg_both_off = authed_client.post(
         "/api/store/action",
-        json={
-            "module_id": "openvpn",
-            "action": "install",
-            "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "bulk_enabled": "1", "bulk_prefix": "bad user!"},
-        },
+        json={"module_id": "wireguard", "action": "install", "config": {"wg_enabled": False, "stealth_enabled": False, "dns": "1.1.1.1"}},
     )
-    assert bad_prefix.status_code == 400
+    assert wg_both_off.status_code == 400
 
-    bad_count = authed_client.post(
+    # 2. Same UDP port for Standard & Stealth -> 400
+    wg_same_port = authed_client.post(
         "/api/store/action",
-        json={
-            "module_id": "wireguard",
-            "action": "install",
-            "config": {"port": 51820, "dns": "1.1.1.1", "bulk_enabled": "1", "bulk_prefix": "jon", "bulk_count": "500"},
-        },
+        json={"module_id": "wireguard", "action": "install", "config": {"wg_enabled": True, "port": 51820, "stealth_enabled": True, "stealth_port": 51820, "dns": "1.1.1.1"}},
     )
-    assert bad_count.status_code == 400
+    assert wg_same_port.status_code == 400
 
-    # Xray Server store config validation (conflict with Panel port 2020 -> 409, bad base_path -> 400)
-    xray_conflict = authed_client.post(
+    # 3. Invalid stealth mode -> 400
+    wg_bad_stealth = authed_client.post(
         "/api/store/action",
-        json={"module_id": "xray", "action": "install", "config": {"port": 2020, "base_path": "bluefalcon"}},
+        json={"module_id": "wireguard", "action": "install", "config": {"wg_enabled": True, "port": 51820, "stealth_enabled": True, "stealth_port": 51821, "stealth_mode": "invalid", "dns": "1.1.1.1"}},
     )
-    assert xray_conflict.status_code == 409
+    assert wg_bad_stealth.status_code == 400
 
-    xray_bad_path = authed_client.post(
-        "/api/store/action",
-        json={"module_id": "xray", "action": "install", "config": {"port": 2053, "base_path": "bad path!"}},
-    )
-    assert xray_bad_path.status_code == 400
-
-    xray_bad_rcount = authed_client.post(
-        "/api/store/action",
-        json={"module_id": "xray", "action": "install", "config": {"port": 2053, "base_path": "bluefalcon", "create_inbounds": "1", "reality_count": "25"}},
-    )
-    assert xray_bad_rcount.status_code == 400
-    assert b"Test SNI" in page.data
-    assert b"bf-in-input-btn" in page.data
-    assert b"57 Verified SNIs" in page.data
-    assert b"store-sni-region" in page.data
-    assert b"store-sni-rounds" in page.data
-    assert b"BlueFalcon AmneziaWG Server" in page.data
+    # Store UI shows combined WireGuard + Stealth Mode (AmneziaWG) toggles & no Initial Users clutter
+    assert b"Stealth Mode (AmneziaWG)" in page.data
     assert b"AWG 3.1 (Max Stealth)" in page.data
+    assert b"Create Initial Users" not in page.data
     assert b'value="random"' not in page.data
     assert b"rollStorePort('inline-awg-port', this)" in page.data
     assert b"rollStorePort('inline-wg-port', this)" in page.data
     assert b"rollStorePort('inline-ovpn-port', this)" in page.data
-    assert b"rollStorePort('inline-xray-port', this)" in page.data
-
-    awg_bad_stealth = authed_client.post(
-        "/api/store/action",
-        json={"module_id": "amneziawg", "action": "install", "config": {"port": "random", "stealth_mode": "invalid"}},
-    )
-    assert awg_bad_stealth.status_code == 400
 
     # Panel Domain & HTTPS SSL rejects invalid domain cleanly
     bad_ssl = authed_client.post("/api/preferences/ssl", json={"domain": "not a domain!"})
@@ -1172,12 +1145,13 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert res_plog.status_code == 200
     assert res_plog.get_json()["redirect"] == "/portal/home"
 
-    # User Portal renders Ali's shared quota & 1-per-row VPN cards with 00.00 GB usage + click-to-copy QR
+    # User Portal renders Ali's shared quota & responsive desktop/phone VPN cards with 00.00 GB usage + click-to-copy QR
     phome = portal_client.get("/portal/home")
     assert phome.status_code == 200
     assert b"Ali" in phome.data
     assert b"WireGuard" in phome.data
-    assert b"AmneziaWG" in phome.data
+    assert b"WireGuard Stealth (AmneziaWG)" in phome.data
+    assert b"portal-cards-grid" in phome.data
     assert b"00.00 GB" in phome.data
     assert b"copyPortalCardQr" in phome.data
     assert b"adminsec" not in phome.data

@@ -118,7 +118,6 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         "openvpn": PANEL_REPO / "engines" / "openvpn",
         "wireguard": REPO_ROOT,
         "amneziawg": PANEL_REPO / "engines" / "amneziawg",
-        "xray": PANEL_REPO / "engines" / "xray",
     }
     expected_ids = []
     for mod_id, src in sibling_repos.items():
@@ -160,11 +159,11 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     # Dashboard sidebar shows all installed tabs + Tools Management
     dash = client.get("/dashboard")
     assert dash.status_code == 200
-    for label in (b"Essentials", b"WARP", b"Xray", b"Tools Management", b"Users"):
+    for label in (b"Essentials", b"WARP", b"Tools Management", b"Users"):
         assert label in dash.data
 
     # Every module page responds 200 cleanly side-by-side
-    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/xray/"):
+    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
         assert client.get(prefix).status_code == 200
 
     # WireGuard install validation, UDP conflict guard, & user CRUD

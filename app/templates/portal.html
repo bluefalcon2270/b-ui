@@ -56,111 +56,145 @@
         .portal-qr-btn:active {
             transform: scale(0.99);
         }
+        .portal-cards-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.25rem;
+            width: 100%;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .portal-cards-grid[data-count="1"] {
+            max-width: 28rem;
+        }
+        @media (min-width: 640px) {
+            .portal-cards-grid[data-count="2"] {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                max-width: 48rem;
+            }
+            .portal-cards-grid[data-count="many"] {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (min-width: 1024px) {
+            .portal-cards-grid[data-count="many"] {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            .portal-cards-grid[data-count="many"] .bf-qr-frame-lg {
+                width: min(244px, 100%);
+                height: min(244px, 100%);
+            }
+        }
     </style>
 </head>
 <body class="bf-theme-{{ active_theme.id }} min-h-screen" style="background: var(--bf-bg); color: var(--bf-text);">
-    <div class="max-w-lg mx-auto px-4 py-6 sm:py-8 space-y-5">
-        <!-- Top Portal Header -->
-        <header class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <span class="bf-brand-emblem w-9 h-9 flex items-center justify-center shrink-0">
-                    {{ brand_logo('w-6 h-6') }}
-                </span>
-                <div class="min-w-0">
-                    <div class="text-sm font-extrabold truncate">{{ settings.server_name }}</div>
-                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Signed in as <strong>{{ user.display_name }}</strong></div>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button type="button" onclick="togglePortalMode()" class="bf-mode-btn" title="Toggle Light / Dark Mode" aria-label="Toggle Light / Dark Mode">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364-.707.707M6.343 17.657l-.707.707m12.728 0-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
-                </button>
-                <a href="{{ portal_prefix }}/logout" class="bf-btn-danger h-[36px] px-3.5 text-xs">Sign Out</a>
-            </div>
-        </header>
-
-        <!-- Account Summary Card -->
-        <section class="material-card p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-lg font-extrabold tracking-tight">{{ user.display_name }}</h1>
-                    <p class="text-xs mt-0.5" style="color: var(--bf-text-muted);">Shared quota across all your VPNs</p>
-                </div>
-                {% if user.status == 'active' and not user.is_expired %}
-                <span class="bf-badge-ok">Active</span>
-                {% elif user.is_expired %}
-                <span class="bf-badge-danger">Expired</span>
-                {% else %}
-                <span class="bf-badge-warn">Paused</span>
-                {% endif %}
-            </div>
-
-            <!-- Traffic Progress -->
-            <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-xs font-mono">
-                    <span><strong>{{ user.total_fmt }}</strong> used</span>
-                    <span style="color: var(--bf-text-muted);">{{ user.limit_fmt }}</span>
-                </div>
-                <div class="h-2.5 rounded-full overflow-hidden" style="background: var(--bf-surface-3);">
-                    <div class="h-full rounded-full transition-all" style="width: {{ user.pct if user.data_limit_bytes > 0 else 0 }}%; background: {{ '#EF4444' if user.pct >= 90 else ('#F59E0B' if user.pct >= 75 else '#22C55E') }};"></div>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2.5 text-xs">
-                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Time Left</div>
-                    <div class="font-bold mt-0.5 font-mono">
-                        {% if user.expires_at > 0 %}{{ user.rem_days }}/{{ user.total_days or user.rem_days }}d{% else %}∞{% endif %}
+    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+        <!-- Top Portal Header & Account Summary (Centered Focused Width) -->
+        <div class="max-w-2xl mx-auto w-full space-y-5">
+            <header class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="bf-brand-emblem w-9 h-9 flex items-center justify-center shrink-0">
+                        {{ brand_logo('w-6 h-6') }}
+                    </span>
+                    <div class="min-w-0">
+                        <div class="text-sm font-extrabold truncate">{{ settings.server_name }}</div>
+                        <div class="text-[11px]" style="color: var(--bf-text-muted);">Signed in as <strong>{{ user.display_name }}</strong></div>
                     </div>
                 </div>
-                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">VPNs</div>
-                    <div class="font-bold mt-0.5">{{ cards | length }}</div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="togglePortalMode()" class="bf-mode-btn" title="Toggle Light / Dark Mode" aria-label="Toggle Light / Dark Mode">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364-.707.707M6.343 17.657l-.707.707m12.728 0-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                    </button>
+                    <a href="{{ portal_prefix }}/logout" class="bf-btn-danger h-[36px] px-3.5 text-xs">Sign Out</a>
                 </div>
-                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Status</div>
-                    <div class="font-bold mt-0.5">{{ 'Online' if user.online else 'Offline' }}</div>
-                </div>
-            </div>
-        </section>
+            </header>
 
-        <!-- Assigned VPN Protocol Cards (1 per row — Large Click-to-Copy QR + Tabs + Download) -->
+            <!-- Account Summary Card -->
+            <section class="material-card p-5 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <h1 class="text-lg font-extrabold tracking-tight">{{ user.display_name }}</h1>
+                        <p class="text-xs mt-0.5" style="color: var(--bf-text-muted);">Shared quota across all your VPNs</p>
+                    </div>
+                    {% if user.status == 'active' and not user.is_expired %}
+                    <span class="bf-badge-ok">Active</span>
+                    {% elif user.is_expired %}
+                    <span class="bf-badge-danger">Expired</span>
+                    {% else %}
+                    <span class="bf-badge-warn">Paused</span>
+                    {% endif %}
+                </div>
+
+                <!-- Traffic Progress -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs font-mono">
+                        <span><strong>{{ user.total_fmt }}</strong> used</span>
+                        <span style="color: var(--bf-text-muted);">{{ user.limit_fmt }}</span>
+                    </div>
+                    <div class="h-2.5 rounded-full overflow-hidden" style="background: var(--bf-surface-3);">
+                        <div class="h-full rounded-full transition-all" style="width: {{ user.pct if user.data_limit_bytes > 0 else 0 }}%; background: {{ '#EF4444' if user.pct >= 90 else ('#F59E0B' if user.pct >= 75 else '#22C55E') }};"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5 text-xs">
+                    <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                        <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Time Left</div>
+                        <div class="font-bold mt-0.5 font-mono">
+                            {% if user.expires_at > 0 %}{{ user.rem_days }}/{{ user.total_days or user.rem_days }}d{% else %}∞{% endif %}
+                        </div>
+                    </div>
+                    <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                        <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">VPNs</div>
+                        <div class="font-bold mt-0.5">{{ cards | length }}</div>
+                    </div>
+                    <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                        <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Status</div>
+                        <div class="font-bold mt-0.5">{{ 'Online' if user.online else 'Offline' }}</div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Assigned VPN Protocol Cards (Phone: 1/row · Tablet: 2/row · Desktop: up to 3/row) -->
         {% if cards %}
-        <div class="space-y-4">
+        {% set card_count = cards | length %}
+        <div class="portal-cards-grid" data-count="{{ '1' if card_count == 1 else ('2' if card_count == 2 else 'many') }}">
             {% for c in cards %}
             {% set has_both = (c.app_qr_svg and c.dl_qr_svg) %}
             {% set default_mode = 'app' if c.app_qr_svg else 'dl' %}
-            <section class="material-card p-5 sm:p-6 space-y-4 text-center" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
-                <!-- Card Header: Protocol Name Left | 00.00 GB Right -->
-                <div class="flex items-center justify-between gap-2 text-left">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ 'bg-emerald-400' if c.online else 'bg-zinc-500' }}"></span>
-                        <h2 class="text-base font-extrabold truncate">{{ c.label }}</h2>
-                    </div>
-                    <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
-                </div>
-
-                <!-- Segmented Tab (App QR | Download QR) -->
-                {% if has_both %}
-                <div class="bf-seg-switch">
-                    <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">App QR</button>
-                    <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">Download QR</button>
-                </div>
-                {% endif %}
-
-                <!-- Large Click-to-Copy QR Code -->
-                {% if c.app_qr_svg or c.dl_qr_svg %}
-                <div class="space-y-2">
-                    <button type="button" onclick="copyPortalCardQr({{ loop.index0 }})" class="portal-qr-btn" title="Click QR to copy">
-                        <div id="pcard-qr-{{ loop.index0 }}" class="bf-qr-frame bf-qr-frame-lg">
-                            {{ (c.app_qr_svg if default_mode == 'app' else c.dl_qr_svg) | safe }}
+            <section class="material-card p-5 sm:p-6 flex flex-col justify-between gap-4 text-center" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
+                <div class="space-y-4">
+                    <!-- Card Header: Protocol Name Left | 00.00 GB Right -->
+                    <div class="flex items-center justify-between gap-2 text-left">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ 'bg-emerald-400' if c.online else 'bg-zinc-500' }}"></span>
+                            <h2 class="text-base font-extrabold truncate">{{ c.label }}</h2>
                         </div>
-                    </button>
-                    <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium" style="color: var(--bf-text-muted);">
-                        {% if default_mode == 'app' %}Scan in {{ c.label }} app · Click QR to copy config{% else %}Scan to download · Click QR to copy link{% endif %}
-                    </p>
+                        <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
+                    </div>
+
+                    <!-- Segmented Tab (App QR | Download QR) -->
+                    {% if has_both %}
+                    <div class="bf-seg-switch">
+                        <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">App QR</button>
+                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">Download QR</button>
+                    </div>
+                    {% endif %}
+
+                    <!-- Large Click-to-Copy QR Code -->
+                    {% if c.app_qr_svg or c.dl_qr_svg %}
+                    <div class="space-y-2">
+                        <button type="button" onclick="copyPortalCardQr({{ loop.index0 }})" class="portal-qr-btn" title="Click QR to copy">
+                            <div id="pcard-qr-{{ loop.index0 }}" class="bf-qr-frame bf-qr-frame-lg">
+                                {{ (c.app_qr_svg if default_mode == 'app' else c.dl_qr_svg) | safe }}
+                            </div>
+                        </button>
+                        <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium" style="color: var(--bf-text-muted);">
+                            {% if default_mode == 'app' %}Scan in {{ c.label }} app · Click QR to copy config{% else %}Scan to download · Click QR to copy link{% endif %}
+                        </p>
+                    </div>
+                    {% endif %}
                 </div>
-                {% endif %}
 
                 <!-- Single Download Button -->
                 {% if c.conf_exists %}
@@ -172,7 +206,7 @@
             {% endfor %}
         </div>
         {% else %}
-        <div class="material-card p-8 text-center text-sm" style="color: var(--bf-text-muted);">
+        <div class="max-w-2xl mx-auto material-card p-8 text-center text-sm" style="color: var(--bf-text-muted);">
             No VPN protocols are assigned to your account yet. Contact your admin.
         </div>
         {% endif %}

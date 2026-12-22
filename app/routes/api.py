@@ -252,19 +252,6 @@ def api_dashboard_tools():
                 entry["meta"] = f"{online or 0} online · {total} user{'s' if total != 1 else ''}"
             else:
                 entry["meta"] = "Running" if active else "Stopped"
-        elif pid == "xray":
-            active = _is_systemd_active("x-ui")
-            xui_db = Path(current_app.config.get("BF_XUI_DB_PATH") or "/etc/x-ui/x-ui.db")
-            total = _count_sqlite_rows(xui_db, "SELECT COUNT(*) FROM client_traffics")
-            inb = _count_sqlite_rows(xui_db, "SELECT COUNT(*) FROM inbounds WHERE enable = 1")
-            entry["running"] = bool(active)
-            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
-            entry["total"] = total
-            if total is not None:
-                inb_part = f"{inb} inbound{'s' if inb != 1 else ''} · " if inb is not None else ""
-                entry["meta"] = f"{inb_part}{total} user{'s' if total != 1 else ''}"
-            else:
-                entry["meta"] = "Running" if active else "Stopped"
         items.append(entry)
 
     return jsonify({"ok": True, "tools": items})
@@ -312,58 +299,15 @@ def _is_valid_ipv4(val: str) -> bool:
         return False
 
 
-BULK_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,24}$")
 DOMAIN_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$")
-XRAY_PATH_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-def _extract_bulk_env(config: dict, require_password: bool) -> tuple[dict[str, str] | None, str | None]:
-    raw_enabled = config.get("bulk_enabled")
-    enabled = str(raw_enabled).strip().lower() in {"1", "true", "yes", "on"}
-    if not enabled:
-        return {}, None
-
-    prefix = str(config.get("bulk_prefix") or "User").strip()
-    if not BULK_PREFIX_RE.match(prefix):
-        return None, "Bulk username prefix must start with a letter or digit (only letters, numbers, '-' or '_')."
-
-    try:
-        days = int(str(config.get("bulk_days") if config.get("bulk_days") is not None else "30").strip())
-        if not (0 <= days <= 3650):
-            raise ValueError
-    except ValueError:
-        return None, "Expiry days must be between 0 and 3650."
-
-    try:
-        count = int(str(config.get("bulk_count") or "5").strip())
-        if not (1 <= count <= 100):
-            raise ValueError
-    except ValueError:
-        return None, "Bulk user count must be between 1 and 100."
-
-    try:
-        raw_gb = config.get("bulk_data_limit_gb")
-        data_gb = float(str(raw_gb if raw_gb not in (None, "") else "0").strip())
-        if not (0 <= data_gb <= 1_000_000):
-            raise ValueError
-    except ValueError:
-        return None, "Data limit (GB) must be between 0 and 1000000."
-    data_gb_str = str(int(data_gb)) if data_gb.is_integer() else f"{data_gb:g}"
-
-    env_out = {
-        "BF_BULK_USERS": "1",
-        "BF_BULK_PREFIX": prefix,
-        "BF_BULK_DAYS": str(days),
-        "BF_BULK_COUNT": str(count),
-        "BF_BULK_DATA_GB": data_gb_str,
-    }
-    if require_password:
-        pw = str(config.get("bulk_password") or "123456").strip()
-        if not pw or ":" in pw or re.search(r"\s", pw):
-            return None, "Bulk user password cannot be empty or contain spaces or ':'."
-        env_out["BF_BULK_PASS"] = pw
-
-    return env_out, None
+def _parse_bool_flag(val, default: bool = False) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _validate_store_install_config(
@@ -413,27 +357,21 @@ def _validate_store_install_config(
         )
         if conflict:
             return None, conflict, 409
-        bulk_env, bulk_err = _extract_bulk_env(config, require_password=True)
-        if bulk_err:
-            return None, bulk_err, 400
-        env = {
+        return {
             "BF_AUTO_SETUP": "1",
             "BF_OVPN_PROTO": proto,
             "BF_OVPN_PORT": str(port),
             "BF_OVPN_DNS1": dns1,
             "BF_OVPN_DNS2": dns2,
             "BF_OVPN_LIMIT": conn_limit,
-        }
-        env.update(bulk_env or {})
-        return env, None, 200
+        }, None, 200
 
     if module_id == "wireguard":
-        try:
-            port = int(str(config.get("port") or "51820").strip())
-            if not (1 <= port <= 65535):
-                raise ValueError
-        except ValueError:
-            return None, "WireGuard port must be between 1 and 65535.", 400
+        wg_enabled = _parse_bool_flag(config.get("wg_enabled"), default=True)
+        stealth_enabled = _parse_bool_flag(config.get("stealth_enabled"), default=False)
+        if not wg_enabled and not stealth_enabled:
+            return None, "Enable Standard WireGuard, Stealth Mode (AmneziaWG), or both.", 400
+
         dns1 = str(config.get("dns") or "1.1.1.1").strip()
         dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
         dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
@@ -441,164 +379,69 @@ def _validate_store_install_config(
             return None, "Primary DNS must be a valid IPv4 address.", 400
         if dns2 != "None" and not _is_valid_ipv4(dns2):
             return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
-        conflict = check_module_port_conflict(
-            "wireguard", "udp", port, modules_root=modules_root, panel_port=panel_port
-        )
-        if conflict:
-            return None, conflict, 409
-        bulk_env, bulk_err = _extract_bulk_env(config, require_password=False)
-        if bulk_err:
-            return None, bulk_err, 400
-        env = {
+
+        env: dict[str, str] = {
             "BF_AUTO_SETUP": "1",
-            "BF_WG_PORT": str(port),
+            "BF_WG_ENABLE": "1" if wg_enabled else "0",
+            "BF_AWG_ENABLE": "1" if stealth_enabled else "0",
             "BF_WG_DNS1": dns1,
             "BF_WG_DNS2": dns2,
+            "BF_AWG_DNS": dns1,
+            "BF_AWG_DNS2": dns2,
         }
-        env.update(bulk_env or {})
-        return env, None, 200
 
-    if module_id == "amneziawg":
-        port_raw = str(config.get("port") or "random").strip()
-        if port_raw.lower() == "random" or not port_raw:
-            port_val = "random"
-        else:
+        wg_port_int: int | None = None
+        if wg_enabled:
             try:
-                p_int = int(port_raw)
-                if not (1 <= p_int <= 65535):
+                wg_port_int = int(str(config.get("port") or "51820").strip())
+                if not (1 <= wg_port_int <= 65535):
                     raise ValueError
             except ValueError:
-                return None, "AmneziaWG port must be between 1 and 65535 (or 'random').", 400
+                return None, "WireGuard port must be between 1 and 65535.", 400
             conflict = check_module_port_conflict(
-                "amneziawg", "udp", p_int, modules_root=modules_root, panel_port=panel_port
+                "wireguard", "udp", wg_port_int, modules_root=modules_root, panel_port=panel_port
             )
             if conflict:
                 return None, conflict, 409
-            port_val = str(p_int)
+            env["BF_WG_PORT"] = str(wg_port_int)
 
-        dns1 = str(config.get("dns") or "1.1.1.1").strip()
-        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
-        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
-        if not _is_valid_ipv4(dns1):
-            return None, "Primary DNS must be a valid IPv4 address.", 400
-        if dns2 != "None" and not _is_valid_ipv4(dns2):
-            return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
-
-        stealth = str(config.get("stealth_mode") or "awg31").strip().lower()
-        if stealth not in {"awg31", "awg20", "awg15"}:
-            return None, "Stealth mode must be awg31, awg20, or awg15.", 400
-
-        i1_mode = str(config.get("i1_mode") or "off").strip().lower()
-        if i1_mode not in {"off", "quic", "stun"}:
-            return None, "I1 decoy mode must be off, quic, or stun.", 400
-        i1_sni = str(config.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
-        if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
-            return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
-
-        bulk_env, bulk_err = _extract_bulk_env(config, require_password=False)
-        if bulk_err:
-            return None, bulk_err, 400
-        env = {
-            "BF_NONINTERACTIVE": "1",
-            "BF_AWG_PORT": port_val,
-            "BF_AWG_DNS": dns1,
-            "BF_AWG_DNS2": dns2,
-            "BF_AWG_STEALTH": stealth,
-            "BF_AWG_I1_MODE": i1_mode,
-            "BF_AWG_I1_SNI": i1_sni,
-        }
-        env.update(bulk_env or {})
-        return env, None, 200
-
-    if module_id == "xray":
-        try:
-            port = int(str(config.get("port") or "2053").strip())
-            if not (1024 <= port <= 65535):
-                raise ValueError
-        except ValueError:
-            return None, "3X-UI panel port must be between 1024 and 65535.", 400
-        user = str(config.get("username") or "admin").strip() or "admin"
-        password = str(config.get("password") or "admin").strip() or "admin"
-        base_path = str(config.get("base_path") or "bluefalcon").strip().strip("/")
-        if not XRAY_PATH_RE.match(base_path):
-            return None, "Web Base Path may only contain letters, numbers, '-' and '_'.", 400
-        domain = str(config.get("domain") or "").strip()
-        if domain and not DOMAIN_RE.match(domain):
-            return None, "Invalid domain name.", 400
-        conflict = check_module_port_conflict(
-            "xray", "tcp", port, modules_root=modules_root, panel_port=panel_port
-        )
-        if conflict:
-            return None, conflict, 409
-
-        create_inb = "1" if str(config.get("create_inbounds") or "").strip().lower() in {"1", "true", "yes", "on"} else "0"
-        env = {
-            "BF_AUTO_SETUP": "1",
-            "BF_XRAY_PORT": str(port),
-            "BF_XRAY_USER": user,
-            "BF_XRAY_PASS": password,
-            "BF_XRAY_PATH": base_path,
-            "BF_XRAY_DOMAIN": domain,
-            "BF_XRAY_INBOUNDS": create_inb,
-        }
-        if create_inb == "1":
-            try:
-                r_count = int(str(config.get("reality_count") or "5").strip())
-                if not (1 <= r_count <= 10):
-                    raise ValueError
-            except ValueError:
-                return None, "Reality inbound count must be between 1 and 10.", 400
-            r_port_raw = str(config.get("reality_port") or "443").strip()
-            if r_port_raw.lower() in {"", "auto", "random"}:
-                r_port = "auto"
+        if stealth_enabled:
+            sp_raw = str(config.get("stealth_port") or "random").strip()
+            if sp_raw.lower() == "random" or not sp_raw:
+                sp_val = "random"
             else:
-                parsed_ports: list[str] = []
-                seen_ports: set[int] = set()
-                for tok in re.split(r"[\s,;|]+", r_port_raw):
-                    tok = tok.strip()
-                    if not tok or tok.lower() in {"auto", "random"}:
-                        continue
-                    if not tok.isdigit() or not (1 <= int(tok) <= 65535):
-                        return None, f"Invalid Reality TCP port '{tok}'. Use numbers between 1 and 65535 separated by commas or spaces.", 400
-                    pv = int(tok)
-                    if pv not in seen_ports:
-                        seen_ports.add(pv)
-                        parsed_ports.append(str(pv))
-                r_port = ",".join(parsed_ports) if parsed_ports else "auto"
-            r_snis_raw = str(config.get("reality_snis") or "auto").strip()
-            if r_snis_raw.lower() in {"", "auto"}:
-                r_snis = "auto"
-            else:
-                parsed_snis: list[str] = []
-                seen_snis: set[str] = set()
-                for tok in re.split(r"[\s,;|]+", r_snis_raw):
-                    tok = re.sub(r"^https?://", "", tok.strip(), flags=re.IGNORECASE).split("/", 1)[0].strip()
-                    if not tok or tok.lower() == "auto":
-                        continue
-                    if tok.lower() not in seen_snis:
-                        seen_snis.add(tok.lower())
-                        parsed_snis.append(tok)
-                r_snis = ",".join(parsed_snis) if parsed_snis else "auto"
-            prefix = str(config.get("bulk_prefix") or "User").strip() or "User"
-            if not BULK_PREFIX_RE.match(prefix):
-                return None, "User prefix must start with a letter or digit (only letters, numbers, '-' or '_').", 400
-            try:
-                count = int(str(config.get("bulk_count") or "5").strip())
-                gb = int(str(config.get("bulk_gb") if config.get("bulk_gb") not in (None, "") else "100").strip())
-                days = int(str(config.get("bulk_days") if config.get("bulk_days") not in (None, "") else "30").strip())
-                if not (1 <= count <= 100) or gb < 0 or not (0 <= days <= 3650):
-                    raise ValueError
-            except ValueError:
-                return None, "Invalid bulk user count, traffic GB, or expiry days.", 400
+                try:
+                    sp_int = int(sp_raw)
+                    if not (1 <= sp_int <= 65535):
+                        raise ValueError
+                except ValueError:
+                    return None, "Stealth Mode UDP port must be between 1 and 65535.", 400
+                if wg_port_int is not None and sp_int == wg_port_int:
+                    return None, "Standard WireGuard and Stealth Mode (AmneziaWG) must use different UDP ports.", 400
+                conflict = check_module_port_conflict(
+                    "amneziawg", "udp", sp_int, modules_root=modules_root, panel_port=panel_port
+                )
+                if conflict:
+                    return None, conflict, 409
+                sp_val = str(sp_int)
+
+            stealth = str(config.get("stealth_mode") or "awg31").strip().lower()
+            if stealth not in {"awg31", "awg20", "awg15"}:
+                return None, "Stealth mode must be awg31, awg20, or awg15.", 400
+
+            i1_mode = str(config.get("i1_mode") or "off").strip().lower()
+            if i1_mode not in {"off", "quic", "stun"}:
+                return None, "I1 decoy mode must be off, quic, or stun.", 400
+            i1_sni = str(config.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
+            if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
+                return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
+
             env.update(
                 {
-                    "BF_XRAY_REALITY_COUNT": str(r_count),
-                    "BF_XRAY_REALITY_PORT": str(r_port),
-                    "BF_XRAY_REALITY_SNIS": r_snis,
-                    "BF_XRAY_PREFIX": prefix,
-                    "BF_XRAY_COUNT": str(count),
-                    "BF_XRAY_GB": str(gb),
-                    "BF_XRAY_DAYS": str(days),
+                    "BF_AWG_PORT": sp_val,
+                    "BF_AWG_STEALTH": stealth,
+                    "BF_AWG_I1_MODE": i1_mode,
+                    "BF_AWG_I1_SNI": i1_sni,
                 }
             )
         return env, None, 200
@@ -718,6 +561,94 @@ def api_store_action():
             actor=session.get("username") or "",
             ip=get_client_ip(),
             level="warn",
+        )
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@api_bp.route("/tools/wireguard/service", methods=["POST"])
+@login_required
+def api_wireguard_combined_service():
+    """Start or stop all installed WireGuard modes (Standard wg0 and/or Stealth awg0)."""
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action") or "").strip().lower()
+    if action not in {"start", "stop", "restart"}:
+        return jsonify({"ok": False, "error": "Invalid service action."}), 400
+
+    bf_ext = current_app.extensions["bluefalcon"]
+    adapter = bf_ext["unified_adapter"]
+    wg_installed = adapter.is_protocol_installed("wireguard")
+    awg_installed = adapter.is_protocol_installed("amneziawg")
+    if not wg_installed and not awg_installed:
+        return jsonify({"ok": False, "error": "WireGuard is not installed."}), 404
+
+    services: list[str] = []
+    if wg_installed:
+        services.append("wg-quick@wg0")
+    if awg_installed:
+        services.append("bluefalcon-amneziawg")
+
+    if shutil.which("systemctl"):
+        for svc in services:
+            subprocess.run(
+                ["systemctl", action, svc],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+    log_audit(
+        Path(current_app.config["BF_DB_PATH"]),
+        f"wireguard_{action}",
+        f"{action.title()}ed WireGuard service(s): {', '.join(services)}",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+    return jsonify({"ok": True, "action": action, "services": services})
+
+
+@api_bp.route("/tools/wireguard/apply", methods=["POST"])
+@login_required
+def api_wireguard_combined_apply():
+    """Apply unified WireGuard + Stealth Mode (AmneziaWG) settings from Tools Management."""
+    payload = request.get_json(silent=True) or {}
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    cur_settings = get_settings(db_path)
+    active_panel_port = int(cur_settings.get("panel_port", current_app.config["BF_DEFAULT_PORT"]))
+
+    env_extra, err_msg, err_code = _validate_store_install_config(
+        "wireguard",
+        payload,
+        modules_root=modules_root,
+        panel_port=active_panel_port,
+    )
+    if err_msg:
+        return jsonify({"ok": False, "error": err_msg}), err_code
+
+    env_extra = dict(env_extra or {})
+    env_extra["BF_AWG_DISABLE_IF_OFF"] = "1"
+
+    wg_installer = modules_root / "wireguard" / "install.sh"
+    if not wg_installer.is_file():
+        return jsonify({"ok": False, "error": "WireGuard engine installer not found."}), 404
+
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    ok, msg = runner.start_command(
+        title="Applying WireGuard Settings",
+        cmd=["bash", str(wg_installer)],
+        env_extra=env_extra,
+        reload_panel_on_success=True,
+        module_id="wireguard",
+        action="update",
+    )
+    if ok:
+        log_audit(
+            db_path,
+            "wireguard_settings",
+            f"Applied WireGuard settings (standard={env_extra.get('BF_WG_ENABLE')}, stealth={env_extra.get('BF_AWG_ENABLE')})",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="info",
         )
     return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 
