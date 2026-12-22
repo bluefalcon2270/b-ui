@@ -43,18 +43,14 @@ def test_isolated_db_and_expiry_and_status_parser(tmp_path: Path):
     assert c1["system_name"] == "Alice"
     assert "Alice:secret1:" in users_db.read_text(encoding="utf-8")
 
-    # Passwordless client creation succeeds cleanly for 1-tap certificate auth
-    c_nopw = add_client("user02", "", exp_days=0, db_path=db_path, users_db_path=users_db)
-    assert c_nopw["system_name"] == "user02"
-    assert "user02::0:active\n" in users_db.read_text(encoding="utf-8")
-    assert delete_client("user02", db_path=db_path, users_db_path=users_db) is True
-
-    # Generated .ovpn template & server setup use passwordless cert + client-connect auth
+    # Generated .ovpn template & server setup use shared bui-client cert + embedded <auth-user-pass> + username-as-common-name
     client_ops_src = (REPO_ROOT / "core" / "client_ops.sh").read_text(encoding="utf-8")
-    assert "auth-user-pass" not in client_ops_src
+    assert 'shared_cn="bui-client"' in client_ops_src
+    assert "<auth-user-pass>" in client_ops_src
     setup_src = (REPO_ROOT / "core" / "setup_server.sh").read_text(encoding="utf-8")
-    assert "client-connect /etc/openvpn/server/auth/connect.sh" in setup_src
-    assert "auth-user-pass-verify" not in setup_src
+    assert "auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file" in setup_src
+    assert "username-as-common-name" in setup_src
+    assert "build-client-full bui-client nopass" in setup_src
 
     # Toggle pause & resume
     assert toggle_client_status("Alice", db_path=db_path, users_db_path=users_db) == "paused"

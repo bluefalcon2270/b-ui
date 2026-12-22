@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Dual-Stack Server Engine Installer
-# Version: v1.11
+# Version: v1.12
 # Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50] [cipher] [ipv6] [client_to_client] [mssfix]
 # ==============================================================================
 
@@ -114,6 +114,9 @@ if [[ ! -f "${EASYRSA_DIR}/pki/ca.crt" ]]; then
     ./easyrsa --batch build-server-full server nopass
     ./easyrsa --batch gen-crl
 fi
+if [[ ! -f "${EASYRSA_DIR}/pki/issued/bui-client.crt" ]]; then
+    ./easyrsa --batch build-client-full bui-client nopass
+fi
 
 echo -e "${CYAN}[*]${NC} Preparing DH parameters & TLS-Crypt key..."
 if [[ ! -f /etc/openvpn/server/dh.pem ]]; then
@@ -125,12 +128,13 @@ if [[ ! -f /etc/openvpn/server/tc.key ]]; then
 fi
 chmod 644 /etc/openvpn/server/crl.pem
 
-echo -e "${CYAN}[*]${NC} Deploying certificate connect & disconnect traffic hooks..."
-cat > /etc/openvpn/server/auth/connect.sh <<'EOF_V'
+echo -e "${CYAN}[*]${NC} Deploying username+password auth & disconnect traffic hooks..."
+cat > /etc/openvpn/server/auth/verify.sh <<'EOF_V'
 #!/usr/bin/env bash
-user="${common_name:-}"
-[[ -z "${user}" ]] && exit 1
-line="$(awk -F':' -v u="${user}" 'tolower($1)==tolower(u) {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
+user="$(head -n 1 "$1")"
+pass="$(tail -n 1 "$1")"
+[[ -z "${user}" || -z "${pass}" ]] && exit 1
+line="$(awk -F':' -v u="${user}" -v p="${pass}" 'tolower($1)==tolower(u) && $2==p {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
 if [[ -n "${line}" ]]; then
     db_user="$(printf '%s' "${line}" | cut -d':' -f1)"
     status="$(printf '%s' "${line}" | cut -d':' -f4)"
@@ -151,8 +155,8 @@ if [[ -n "${line}" ]]; then
 fi
 exit 1
 EOF_V
-chmod +x /etc/openvpn/server/auth/connect.sh
-rm -f /etc/openvpn/server/auth/verify.sh
+chmod +x /etc/openvpn/server/auth/verify.sh
+rm -f /etc/openvpn/server/auth/connect.sh
 echo "${MAX_CONN_VAL}" > /etc/openvpn/server/auth/max_conn
 chmod 644 /etc/openvpn/server/auth/max_conn
 touch /etc/openvpn/server/auth/users.db
@@ -218,7 +222,8 @@ data-ciphers ${CIPHER}:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
 persist-key
 persist-tun
 script-security 2
-client-connect /etc/openvpn/server/auth/connect.sh
+auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file
+username-as-common-name
 client-disconnect /etc/openvpn/server/disconnect.sh
 management 127.0.0.1 7505
 status /var/log/openvpn/status.log 5
@@ -267,9 +272,9 @@ fi
 
 # Regenerate any existing user .ovpn files so Protocol/Port updates stay in sync
 REBUILT=0
-while IFS=$'\t' read -r existing_user _existing_pass; do
-    [[ -z "${existing_user}" ]] && continue
-    bash "${SCRIPT_DIR}/client_ops.sh" build_client "${existing_user}" >/dev/null 2>&1 || true
+while IFS=$'\t' read -r existing_user existing_pass; do
+    [[ -z "${existing_user}" || -z "${existing_pass}" ]] && continue
+    bash "${SCRIPT_DIR}/client_ops.sh" build_client "${existing_user}" "${existing_pass}" >/dev/null 2>&1 || true
     ((REBUILT++))
 done < <(cd "${MODULE_DIR}" && python3 -m core.db list-rebuild 2>/dev/null || true)
 

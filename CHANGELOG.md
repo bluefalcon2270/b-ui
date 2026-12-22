@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.12 (2026.12.22)
+
+- ADD - Smart Username & Password Checks:
+Made User Password required (even 1 character works) and added per-protocol validation that tells you the exact VPN and invalid character if a username or password is rejected.
+
+- UPDATE - OpenVPN Shared Cert + Embedded Credentials:
+Switched OpenVPN to 1 shared client cert with per-user <auth-user-pass> embedded inside .ovpn files plus username-as-common-name, so downloading connects in 1 tap and swapping username/password inside a shared .ovpn works for any active user.
+
+- UPDATE - Auto-Rebuild OpenVPN Config on Password Change:
+Editing a user's password now updates /etc/openvpn/server/auth/users.db and rebuilds their .ovpn file automatically, and the updater migrates existing OpenVPN servers cleanly.
+
 ## v1.11 (2026.12.22)
 
 - FIX - OpenVPN Authentication Failed:

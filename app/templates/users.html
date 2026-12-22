@@ -196,7 +196,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label id="uni-add-name-lbl" class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Username</label>
-                    <input id="uni-add-name" type="text" value="{{ default_username }}" data-default-single="{{ default_username }}" data-default-bulk="user" autocapitalize="none" autocorrect="off" spellcheck="false" required pattern="[A-Za-z0-9_\-]{1,32}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <input id="uni-add-name" type="text" value="{{ default_username }}" data-default-single="{{ default_username }}" data-default-bulk="user" autocapitalize="none" autocorrect="off" spellcheck="false" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div id="uni-add-count-wrap" class="hidden">
                     <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Count (1–100)</label>
@@ -205,10 +205,10 @@
                 <div id="uni-add-pw-wrap">
                     <div class="flex items-center gap-1.5 mb-1">
                         <label class="block text-[11px] uppercase font-semibold text-gray-400">Password</label>
-                        <button type="button" class="bf-info-tip" data-tip-title="User Password" data-tip="Used only for User Portal login. Optional — VPN configs connect without a password." aria-label="Info about Password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        <button type="button" class="bf-info-tip" data-tip-title="User Password" data-tip="Required for User Portal login and password-based VPNs like OpenVPN. Even 1 character works." aria-label="Info about Password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>
                     <div class="bf-pw-wrap">
-                        <input id="uni-add-pw" type="password" placeholder="Optional" autocomplete="new-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        <input id="uni-add-pw" type="password" required placeholder="Required" autocomplete="new-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
                         <button type="button" onclick="toggleUniPwEye('uni-add-pw', this)" class="bf-pw-eye" aria-label="Toggle password">
                             <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
                             <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>

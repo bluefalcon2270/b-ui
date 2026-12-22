@@ -28,8 +28,95 @@ PROTOCOL_SHORT: dict[str, str] = {
     "wireguard": "WG",
     "amneziawg": "AWG",
 }
-VALID_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+VALID_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 BYTES_PER_GB = 1024 * 1024 * 1024
+
+# Extensible per-protocol credential rules (future protocols like AnyConnect / L2TP plug in here)
+PROTOCOL_USERNAME_RULES: dict[str, dict[str, Any]] = {
+    "openvpn": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
+    "wireguard": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
+    "amneziawg": {"max_len": 32, "start_alnum": True, "allowed_re": re.compile(r"^[A-Za-z0-9_-]+$")},
+}
+PROTOCOL_PASSWORD_RULES: dict[str, dict[str, Any]] = {
+    "openvpn": {
+        "no_spaces": True,
+        "forbidden_chars": (":",),
+    },
+}
+
+
+def _proto_names_text(protocols: list[str] | set[str] | tuple[str, ...]) -> str:
+    ordered = [PROTOCOL_LABELS.get(p, p) for p in UNIFIED_PROTOCOLS if p in protocols]
+    extra = [PROTOCOL_LABELS.get(p, p) for p in protocols if p not in UNIFIED_PROTOCOLS]
+    names = ordered + extra
+    return ", ".join(names) if names else "selected VPN protocols"
+
+
+def validate_username_for_protocols(
+    username: str,
+    protocols: list[str] | set[str] | tuple[str, ...] | None = None,
+) -> str | None:
+    """Validate username against every selected VPN protocol and return a clear protocol-specific error."""
+    clean = (username or "").strip()
+    if not clean:
+        return "Username is required."
+
+    chosen = [p for p in (protocols or ()) if p in PROTOCOL_USERNAME_RULES]
+    targets = chosen or list(PROTOCOL_USERNAME_RULES.keys())
+
+    if re.search(r"\s", clean):
+        who = _proto_names_text(targets)
+        return f"This username is not acceptable in {who}: spaces are not allowed."
+
+    over_len = [p for p in targets if len(clean) > int(PROTOCOL_USERNAME_RULES[p]["max_len"])]
+    if over_len:
+        limit = min(int(PROTOCOL_USERNAME_RULES[p]["max_len"]) for p in over_len)
+        return f"This username is not acceptable in {_proto_names_text(over_len)}: maximum length is {limit} characters."
+
+    bad_start = [
+        p for p in targets
+        if PROTOCOL_USERNAME_RULES[p].get("start_alnum") and not clean[0].isalnum()
+    ]
+    if bad_start:
+        return f"This username is not acceptable in {_proto_names_text(bad_start)}: must start with a letter or number."
+
+    bad_chars = [
+        p for p in targets
+        if not PROTOCOL_USERNAME_RULES[p]["allowed_re"].match(clean)
+    ]
+    if bad_chars:
+        offending = next((ch for ch in clean if not re.match(r"[A-Za-z0-9_-]", ch)), "")
+        ch_hint = f"character '{offending}'" if offending else "special characters"
+        return (
+            f"This username is not acceptable in {_proto_names_text(bad_chars)}: "
+            f"{ch_hint} is not allowed. Use only letters, numbers, '-' or '_'."
+        )
+    return None
+
+
+def validate_password_for_protocols(
+    password: str,
+    protocols: list[str] | set[str] | tuple[str, ...] | None = None,
+    *,
+    required: bool = True,
+) -> str | None:
+    """Validate password (1+ char minimum) against every selected password-based VPN protocol."""
+    pw = password if password is not None else ""
+    if not pw:
+        return "Password is required." if required else None
+    if any(ch in pw for ch in ("\x00", "\r", "\n")):
+        return "Password cannot contain line breaks or control characters."
+
+    chosen = [p for p in (protocols or ()) if p in PROTOCOL_PASSWORD_RULES]
+    for proto in chosen:
+        rule = PROTOCOL_PASSWORD_RULES[proto]
+        label = PROTOCOL_LABELS.get(proto, proto)
+        if rule.get("no_spaces") and re.search(r"\s", pw):
+            return f"This password is not acceptable in {label}: spaces are not allowed."
+        for bad_ch in rule.get("forbidden_chars", ()):
+            if bad_ch in pw:
+                return f"This password is not acceptable in {label}: character '{bad_ch}' is not allowed."
+    return None
 
 
 def format_bytes(num: int | float) -> str:
@@ -246,7 +333,7 @@ class ProtocolAdapter:
                 client_ops = mod_dir / "core" / "client_ops.sh"
                 if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
                     subprocess.run(
-                        ["bash", str(client_ops), "build_client", client["system_name"]],
+                        ["bash", str(client_ops), "build_client", client["system_name"], client["password"]],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         check=False,
@@ -360,12 +447,20 @@ class ProtocolAdapter:
         users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
         try:
             if db_mod.get_client(system_name, db_path=db_path):
-                db_mod.update_client_limits(
+                updated = db_mod.update_client_limits(
                     system_name,
                     password=new_password,
                     db_path=db_path,
                     users_db_path=users_db_path,
                 )
+                client_ops = mod_dir / "core" / "client_ops.sh"
+                if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file() and updated.get("password"):
+                    subprocess.run(
+                        ["bash", str(client_ops), "build_client", updated["system_name"], updated["password"]],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
         except Exception:
             pass
 
@@ -712,13 +807,15 @@ def create_unified_user(
     exp_days: int = 0,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     clean = (username or "").strip()
-    if not VALID_USERNAME_RE.match(clean):
-        return False, None, "Invalid username. Use letters, numbers, '-' or '_' (max 32 chars)."
-    if password and (":" in password or re.search(r"\s", password)):
-        return False, None, "Password cannot contain spaces or ':'."
-
     installed = set(adapter.installed_protocols())
     chosen = [p for p in (protocols or []) if p in installed]
+
+    u_err = validate_username_for_protocols(clean, chosen)
+    if u_err:
+        return False, None, u_err
+    p_err = validate_password_for_protocols(password, chosen, required=True)
+    if p_err:
+        return False, None, p_err
 
     now = int(time.time())
     limit_bytes = gb_to_bytes(data_limit_gb)
@@ -809,9 +906,15 @@ def update_unified_user(
     finally:
         conn.close()
 
+    target_protos = (
+        {p for p in protocols if p in set(adapter.installed_protocols())}
+        if protocols is not None
+        else set(links.keys())
+    )
     if password is not None and password != "":
-        if ":" in password or re.search(r"\s", password):
-            return False, None, "Password cannot contain spaces or ':'."
+        p_err = validate_password_for_protocols(password, target_protos, required=False)
+        if p_err:
+            return False, None, p_err
 
     now = int(time.time())
     new_pw = u["vpn_password"]
@@ -819,6 +922,15 @@ def update_unified_user(
     if password is not None and password != "":
         new_pw = password
         new_pw_hash = generate_password_hash(password)
+
+    # If OpenVPN (or another password-based protocol) is being added, ensure the effective password is valid for it
+    if protocols is not None:
+        newly_added = target_protos - set(links.keys())
+        pw_added = [p for p in newly_added if p in PROTOCOL_PASSWORD_RULES]
+        if pw_added:
+            add_err = validate_password_for_protocols(new_pw, pw_added, required=True)
+            if add_err:
+                return False, None, add_err
 
     new_limit = int(u["data_limit_bytes"])
     if data_limit_gb is not None:

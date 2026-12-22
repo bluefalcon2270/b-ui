@@ -36,6 +36,8 @@ from ..unified_users import (
     reset_unified_user_traffic,
     set_unified_user_status,
     update_unified_user,
+    validate_password_for_protocols,
+    validate_username_for_protocols,
 )
 from .auth import login_required
 
@@ -167,6 +169,14 @@ def api_bulk_create_users():
     protocols = payload.get("protocols") or []
     if not isinstance(protocols, list):
         protocols = []
+    installed = set(adapter.installed_protocols())
+    chosen_protos = [str(p) for p in protocols if str(p) in installed]
+    u_err = validate_username_for_protocols(prefix, chosen_protos)
+    if u_err:
+        return jsonify({"ok": False, "error": u_err}), 400
+    p_err = validate_password_for_protocols(password, chosen_protos, required=True)
+    if p_err:
+        return jsonify({"ok": False, "error": p_err}), 400
     try:
         count = int(payload.get("count") or 1)
     except (TypeError, ValueError):

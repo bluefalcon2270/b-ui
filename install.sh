@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.11
+# Version: v1.12
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.11"
+readonly FALLBACK_VERSION="v1.12"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -277,17 +277,18 @@ configure_shortcuts() {
     rm -f /usr/local/bin/bf /usr/local/bin/bf-panel
 }
 
-migrate_openvpn_cert_auth() {
+migrate_openvpn_userpass_auth() {
     local ovpn_conf="/etc/openvpn/server/server.conf"
     local ovpn_dir="${INSTALL_DIR}/engines/openvpn"
     [[ -f "${ovpn_conf}" ]] || return 0
 
     mkdir -p /etc/openvpn/server/auth
-    cat > /etc/openvpn/server/auth/connect.sh <<'EOF_OVPN_C'
+    cat > /etc/openvpn/server/auth/verify.sh <<'EOF_OVPN_V'
 #!/usr/bin/env bash
-user="${common_name:-}"
-[[ -z "${user}" ]] && exit 1
-line="$(awk -F':' -v u="${user}" 'tolower($1)==tolower(u) {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
+user="$(head -n 1 "$1")"
+pass="$(tail -n 1 "$1")"
+[[ -z "${user}" || -z "${pass}" ]] && exit 1
+line="$(awk -F':' -v u="${user}" -v p="${pass}" 'tolower($1)==tolower(u) && $2==p {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
 if [[ -n "${line}" ]]; then
     db_user="$(printf '%s' "${line}" | cut -d':' -f1)"
     status="$(printf '%s' "${line}" | cut -d':' -f4)"
@@ -307,32 +308,37 @@ if [[ -n "${line}" ]]; then
     fi
 fi
 exit 1
-EOF_OVPN_C
-    chmod +x /etc/openvpn/server/auth/connect.sh
-    rm -f /etc/openvpn/server/auth/verify.sh
+EOF_OVPN_V
+    chmod +x /etc/openvpn/server/auth/verify.sh
+    rm -f /etc/openvpn/server/auth/connect.sh
 
     local need_restart=0
-    if grep -qE '^\s*auth-user-pass-verify\b' "${ovpn_conf}" 2>/dev/null; then
-        sed -i -E 's|^\s*auth-user-pass-verify\b.*|client-connect /etc/openvpn/server/auth/connect.sh|' "${ovpn_conf}"
+    if grep -qE '^\s*client-connect\s+/etc/openvpn/server/auth/connect\.sh' "${ovpn_conf}" 2>/dev/null; then
+        sed -i -E 's|^\s*client-connect\s+/etc/openvpn/server/auth/connect\.sh.*|auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file|' "${ovpn_conf}"
         need_restart=1
-    elif ! grep -qE '^\s*client-connect\s+/etc/openvpn/server/auth/connect\.sh' "${ovpn_conf}" 2>/dev/null; then
-        echo "client-connect /etc/openvpn/server/auth/connect.sh" >> "${ovpn_conf}"
+    elif ! grep -qE '^\s*auth-user-pass-verify\s+/etc/openvpn/server/auth/verify\.sh' "${ovpn_conf}" 2>/dev/null; then
+        echo "auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file" >> "${ovpn_conf}"
         need_restart=1
+    fi
+
+    if ! grep -qE '^\s*username-as-common-name\b' "${ovpn_conf}" 2>/dev/null; then
+        echo "username-as-common-name" >> "${ovpn_conf}"
+        need_restart=1
+    fi
+
+    if [[ -x "${ovpn_dir}/easy-rsa/easyrsa" && ! -f "${ovpn_dir}/easy-rsa/pki/issued/bui-client.crt" ]]; then
+        (cd "${ovpn_dir}/easy-rsa" && ./easyrsa --batch build-client-full bui-client nopass >/dev/null 2>&1) || true
     fi
 
     if [[ -d "${ovpn_dir}" && -f "${ovpn_dir}/data/openvpn.db" ]]; then
         (cd "${ovpn_dir}" && python3 -m core.db sync-auth >/dev/null 2>&1) || true
-    fi
-
-    if [[ -d "${ovpn_dir}/configs" ]]; then
-        local f
-        for f in "${ovpn_dir}/configs"/*.ovpn; do
-            [[ -f "${f}" ]] || continue
-            if grep -qE '^\s*auth-user-pass\b|^\s*<auth-user-pass>' "${f}" 2>/dev/null; then
-                sed -i -E '/^\s*<auth-user-pass>/,/^\s*<\/auth-user-pass>/d; /^\s*auth-user-pass\b/d' "${f}"
-                chmod 600 "${f}" 2>/dev/null || true
-            fi
-        done
+        if [[ -x "${ovpn_dir}/core/client_ops.sh" && -x "${ovpn_dir}/easy-rsa/easyrsa" ]]; then
+            local existing_user existing_pass
+            while IFS=$'\t' read -r existing_user existing_pass; do
+                [[ -z "${existing_user}" || -z "${existing_pass}" ]] && continue
+                bash "${ovpn_dir}/core/client_ops.sh" build_client "${existing_user}" "${existing_pass}" >/dev/null 2>&1 || true
+            done < <(cd "${ovpn_dir}" && python3 -m core.db list-rebuild 2>/dev/null || true)
+        fi
     fi
 
     if [[ "${need_restart}" -eq 1 ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet openvpn-server@server 2>/dev/null; then
@@ -381,7 +387,7 @@ main() {
     install_system_deps
     sync_repo
     migrate_legacy_suite
-    migrate_openvpn_cert_auth
+    migrate_openvpn_userpass_auth
     setup_venv
     configure_port
     configure_systemd

@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.11`
+- **Current Version:** `v1.12`
 
 ### Directory Layout
 ```text
@@ -31,7 +31,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.11`)
+├── VERSION                  # Single version source of truth (`v1.12`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -76,7 +76,7 @@
 - Single **Users** tab manages accounts across **OpenVPN**, **WireGuard**, and **AmneziaWG** with **shared total GB quota** and expiry enforcement across all assigned protocols.
 - Zero-shift 9-column desktop table (`[☐] · Config · Edit · User · Enabled · Status · Traffic · Time · Speed`) + compact single-column mobile card view; no `Remaining` column.
 - Config Manager popup uses `App QR` | `Download QR` switcher, centered on screen with large square `.bf-qr-frame`.
-- **Default Usernames (`v1.10`):** All-lowercase zero-padded `user01`, `user02`, ... for single and bulk creation (bulk prefix defaults to `user`, auto-switching cleanly in the Add User modal), case-insensitive usernames in both User Portal and OpenVPN `verify.sh`, and `autocapitalize="none"` on all login & user inputs.
+- **Default Usernames & Smart Credential Validation (`v1.10`–`v1.12`):** All-lowercase zero-padded `user01`, `user02`, ... for single and bulk creation (bulk prefix defaults to `user`, auto-switching cleanly in the Add User modal), required User Password (1+ char minimum), extensible per-protocol username & password validation (`validate_username_for_protocols` / `validate_password_for_protocols`) naming the exact rejecting VPN and offending character, case-insensitive usernames in User Portal & OpenVPN `verify.sh`, and `autocapitalize="none"` on all login & user inputs.
 - **Strict 15-Char `.conf` Filenames (`v1.7`):** `_safe_filename()` in `app/routes/users.py` enforces a strict **≤ 15-character** safe stem (`[a-z0-9_-]`) for WireGuard and AmneziaWG downloads (e.g., `paris_user1_awg.conf`, `paris_user1_wg.conf`) so mobile/desktop apps import directly without renaming.
 - **User Portal (`/user`):** Isolated login & home page (Admin default `/admin`, User default `/user`, enabled by default via a single toggle in Preferences → **Panel URLs**). Responsive equal-height VPN cards (1/row phone, 2/row tablet, up to 3/row desktop, auto-centered for 1–2 VPNs) with `00.00 GB` usage on the right, uniform tab bar (including single-tab `Download QR` on OpenVPN cards), equal-size click-to-copy QR frames, and a single Download button.
 
@@ -96,7 +96,7 @@
 ### Engine-Specific Highlights
 - **Essentials:** Combined **System & Packages** tab with inline `Installed`/`Missing` chips aligned right on mobile, Swap slider, and 3-card SSH Settings writing to `/etc/ssh/sshd_config.d/00-bluefalcon.conf` with `sshd -t` rollback.
 - **WARP:** IP Overview on top (with centered `Routing` & `Plan` chips), Cloudflare WARP toggle + unified single-form `⚙ Settings` modal (`Routing Mode` + `WARP+ Key (Optional)` + Danger Zone) matching Tools Management Install.
-- **OpenVPN (`v1.7`–`v1.11`):** 1-tap certificate-only auth (`client-connect /etc/openvpn/server/auth/connect.sh`, no `auth-user-pass` prompt in `.ovpn`; User Password is strictly optional for User Portal login only), `Connection Limit` (`Unlimited` or `Custom` `1–50`, enforced live via `connect.sh` + `max_conn`), plus collapsed-by-default **Advanced Options** (`Cipher`: `AES-256-GCM` / `AES-128-GCM` / `CHACHA20-POLY1305`, `MTU / MSSFix`: `1200–1450`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
+- **OpenVPN (`v1.7`–`v1.12`):** 1 shared client cert (`bui-client`) + per-user embedded `<auth-user-pass>` + `username-as-common-name` (`auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file`, syncing to `/etc/openvpn/server/auth/users.db` and rebuilding `.ovpn` on password edits), `Connection Limit` (`Unlimited` or `Custom` `1–50`, enforced live via `verify.sh` + `max_conn`), plus collapsed-by-default **Advanced Options** (`Cipher`: `AES-256-GCM` / `AES-128-GCM` / `CHACHA20-POLY1305`, `MTU / MSSFix`: `1200–1450`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
 - **AmneziaWG (`v1.8`):** `AWG 3.1` (default) / `AWG 2.0` / `AWG 1.5`, with collapsed-by-default **Advanced Options** directly inside both Install and Settings popups (`I1 Decoy Packet` + full editable Stealth Parameters `Jc`, `Jmin`, `Jmax`, `S1–S4`, `H1–H4`, `HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`, per-field `↻` randomize, and `Randomize All` via `/api/tools/amneziawg/stealth-random`).
 
 ---

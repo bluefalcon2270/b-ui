@@ -139,9 +139,9 @@ def create_blueprint(app: Flask) -> Blueprint:
                         db_path=db_path,
                         users_db_path=users_db_path,
                     )
-                    if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file():
+                    if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file() and client.get("password"):
                         subprocess.run(
-                            ["bash", str(CLIENT_OPS), "build_client", client["system_name"]],
+                            ["bash", str(CLIENT_OPS), "build_client", client["system_name"], client["password"]],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                             check=False,
@@ -290,9 +290,9 @@ def create_blueprint(app: Flask) -> Blueprint:
             except ValueError:
                 continue
             existing.add(client["system_name"].lower())
-            if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file():
+            if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file() and client.get("password"):
                 subprocess.run(
-                    ["bash", str(CLIENT_OPS), "build_client", client["system_name"]],
+                    ["bash", str(CLIENT_OPS), "build_client", client["system_name"], client["password"]],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,

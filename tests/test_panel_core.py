@@ -1316,8 +1316,8 @@ def test_panel_changelogs_api_and_preferences_popup(authed_client):
     assert any(it["tag"] in {"ADD", "FIX", "UPDATE", "REMOVE"} and it["title"] and it["details"] for it in top["items"])
 
 
-def test_unified_user_optional_password_with_openvpn(isolated_env, tmp_path):
-    """Regression: empty password must work with OpenVPN + sync to users.db without error."""
+def test_unified_user_smart_validation_and_openvpn_password_sync(isolated_env, tmp_path):
+    """Smart username/password validation names exact rejecting VPN & character; 1+ char password syncs to OpenVPN users.db."""
     import shutil
     from engines.openvpn.core.db import update_settings as ovpn_update_settings
 
@@ -1340,18 +1340,52 @@ def test_unified_user_optional_password_with_openvpn(isolated_env, tmp_path):
     c = app.test_client()
     c.post("/setup", data={"username": "admin", "password": "pw", "confirm_password": "pw"})
 
-    res = c.post("/api/users", json={"username": "user02", "password": "", "protocols": ["openvpn"]})
-    assert res.status_code == 200, res.get_json()
-    assert res.get_json()["ok"] is True
-    assert "user02::0:active\n" in users_db.read_text(encoding="utf-8")
+    # Users page marks password required
+    pg = c.get("/users")
+    assert pg.status_code == 200
+    assert b'placeholder="Required"' in pg.data
 
-    # Bulk create with empty password & OpenVPN also succeeds cleanly
-    bres = c.post("/api/users/bulk", json={"prefix": "user", "count": 2, "password": "", "protocols": ["openvpn"]})
+    # Empty password is rejected clearly
+    empty_pw = c.post("/api/users", json={"username": "user02", "password": "", "protocols": ["openvpn"]})
+    assert empty_pw.status_code == 400
+    assert "required" in empty_pw.get_json()["error"].lower()
+
+    # Invalid password character names exact protocol & character
+    bad_colon = c.post("/api/users", json={"username": "user02", "password": "a:b", "protocols": ["openvpn"]})
+    assert bad_colon.status_code == 400
+    err_colon = bad_colon.get_json()["error"]
+    assert "OpenVPN" in err_colon and "':'" in err_colon
+
+    bad_space = c.post("/api/users", json={"username": "user02", "password": "a b", "protocols": ["openvpn"]})
+    assert bad_space.status_code == 400
+    err_space = bad_space.get_json()["error"]
+    assert "OpenVPN" in err_space and "spaces" in err_space.lower()
+
+    # Invalid username character names exact protocol & offending character
+    bad_user = c.post("/api/users", json={"username": "ali@1", "password": "1", "protocols": ["openvpn"]})
+    assert bad_user.status_code == 400
+    err_user = bad_user.get_json()["error"]
+    assert "OpenVPN" in err_user and "'@'" in err_user
+
+    # 1-character password + special '@' in password succeed cleanly and sync to OpenVPN users.db
+    res = c.post("/api/users", json={"username": "user02", "password": "1", "protocols": ["openvpn"]})
+    assert res.status_code == 200, res.get_json()
+    uid = res.get_json()["user"]["id"]
+    assert "user02:1:0:active\n" in users_db.read_text(encoding="utf-8")
+
+    # Editing password updates OpenVPN users.db cleanly (and allows '@' in OpenVPN password)
+    upd = c.post(f"/api/users/{uid}", json={"password": "p@ss"})
+    assert upd.status_code == 200, upd.get_json()
+    assert "user02:p@ss:0:active\n" in users_db.read_text(encoding="utf-8")
+
+    # Bulk create with 1-char password & OpenVPN succeeds cleanly
+    bres = c.post("/api/users/bulk", json={"prefix": "user", "count": 2, "password": "9", "protocols": ["openvpn"]})
     assert bres.status_code == 200, bres.get_json()
     assert bres.get_json()["created"] == 2
     txt = users_db.read_text(encoding="utf-8")
-    assert "user01::0:active\n" in txt
-    assert "user03::0:active\n" in txt
+    assert "user01:9:0:active\n" in txt
+    assert "user03:9:0:active\n" in txt
+
 
 
 

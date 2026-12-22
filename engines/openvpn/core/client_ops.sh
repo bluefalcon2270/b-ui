@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Client Certificate & Engine Operations
-# Version: v1.11
-# Usage: client_ops.sh <build_client <user> | revoke_cert <user> | purge_engine>
+# Version: v1.12
+# Usage: client_ops.sh <build_client <user> <pass> | revoke_cert <user> | purge_engine>
 # ==============================================================================
 
 set -uo pipefail
@@ -25,8 +25,9 @@ fi
 
 build_client() {
     local user="${1:-}"
-    if [[ -z "${user}" ]]; then
-        echo -e "${RED}[✖] Username is required.${NC}"
+    local pass="${2:-}"
+    if [[ -z "${user}" || -z "${pass}" ]]; then
+        echo -e "${RED}[✖] Username and password are required.${NC}"
         exit 1
     fi
 
@@ -49,8 +50,9 @@ build_client() {
     fi
 
     cd "${EASYRSA_DIR}" || exit 1
-    if [[ ! -f "pki/issued/${user}.crt" ]]; then
-        ./easyrsa --batch build-client-full "${user}" nopass >/dev/null 2>&1
+    local shared_cn="bui-client"
+    if [[ ! -f "pki/issued/${shared_cn}.crt" ]]; then
+        ./easyrsa --batch build-client-full "${shared_cn}" nopass >/dev/null 2>&1
     fi
 
     mkdir -p "${CONFIGS_DIR}"
@@ -68,14 +70,19 @@ remote-cert-tls server
 cipher ${cipher}
 ignore-unknown-option block-outside-dns
 block-outside-dns
+auth-user-pass
+<auth-user-pass>
+${user}
+${pass}
+</auth-user-pass>
 <ca>
 $(cat /etc/openvpn/server/ca.crt)
 </ca>
 <cert>
-$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "pki/issued/${user}.crt")
+$(sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "pki/issued/${shared_cn}.crt")
 </cert>
 <key>
-$(sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' "pki/private/${user}.key")
+$(sed -n '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/p' "pki/private/${shared_cn}.key")
 </key>
 <tls-crypt>
 $(cat /etc/openvpn/server/tc.key)
@@ -89,7 +96,7 @@ revoke_cert() {
     local user="${1:-}"
     [[ -z "${user}" ]] && exit 1
 
-    if [[ -x "${EASYRSA_DIR}/easyrsa" && -f "${EASYRSA_DIR}/pki/issued/${user}.crt" ]]; then
+    if [[ "${user}" != "bui-client" && -x "${EASYRSA_DIR}/easyrsa" && -f "${EASYRSA_DIR}/pki/issued/${user}.crt" ]]; then
         cd "${EASYRSA_DIR}" || exit 1
         ./easyrsa --batch revoke "${user}" >/dev/null 2>&1 || true
         ./easyrsa --batch gen-crl >/dev/null 2>&1 || true
@@ -97,7 +104,7 @@ revoke_cert() {
         chmod 644 /etc/openvpn/server/crl.pem 2>/dev/null || true
     fi
     rm -f "${CONFIGS_DIR}/${user}.ovpn"
-    echo -e "${GREEN}[✔]${NC} Revoked certificate and cleaned config for '${user}'."
+    echo -e "${GREEN}[✔]${NC} Removed config for '${user}'."
 }
 
 purge_engine() {
@@ -118,7 +125,7 @@ purge_engine() {
 cmd="${1:-}"
 shift || true
 case "${cmd}" in
-    build_client) build_client "${1:-}" ;;
+    build_client) build_client "${1:-}" "${2:-}" ;;
     revoke_cert)  revoke_cert "${1:-}" ;;
     purge_engine) purge_engine ;;
     *)
