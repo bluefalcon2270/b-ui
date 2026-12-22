@@ -105,26 +105,19 @@ def build_xray_config(
 
     warp_on = bool(int(settings.get("warp_outbound") or 0))
     warp_iface_up = Path("/sys/class/net/wgcf").exists()
-    outbounds: list[dict[str, Any]] = []
+    sockopt: dict[str, Any] = {"domainStrategy": "UseIP"}
     if not warp_on and warp_iface_up:
         # Bypass active WARP interface when WARP outbound is OFF
-        outbounds.append(
-            {
-                "tag": "direct",
-                "protocol": "freedom",
-                "settings": {"domainStrategy": "UseIP"},
-                "streamSettings": {"sockopt": {"mark": 51820}},
-            }
-        )
-    else:
-        outbounds.append(
-            {
-                "tag": "direct",
-                "protocol": "freedom",
-                "settings": {"domainStrategy": "UseIP"},
-            }
-        )
-    outbounds.append({"tag": "block", "protocol": "blackhole", "settings": {}})
+        sockopt["mark"] = 51820
+    outbounds: list[dict[str, Any]] = [
+        {
+            "tag": "direct",
+            "protocol": "freedom",
+            "settings": {},
+            "streamSettings": {"sockopt": sockopt},
+        },
+        {"tag": "block", "protocol": "blackhole", "settings": {}},
+    ]
 
     rules: list[dict[str, Any]] = [
         {"type": "field", "inboundTag": ["api"], "outboundTag": "api"}

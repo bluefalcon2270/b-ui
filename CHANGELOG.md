@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.15 (2026.12.22)
+
+- FIX - Xray 26 REALITY Public Key Mismatch:
+Updated the x25519 and ML-DSA-65 parsers to support Xray 26's "Password (PublicKey):" label so REALITY client links always carry the exact public key matching the server private key, and auto-healed existing mismatched inbounds on update or config apply.
+
+- FIX - Xray 26 Outbound Deprecation Warning:
+Moved freedom outbound domainStrategy into streamSettings.sockopt.domainStrategy so Xray 26 starts cleanly with zero config warnings.
+
 ## v1.14 (2026.12.22)
 
 - FIX - Xray Client Connectivity & Config Sync:

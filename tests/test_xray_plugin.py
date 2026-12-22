@@ -32,7 +32,13 @@ from engines.xray.core.db import (  # noqa: E402
     update_inbound,
     update_settings,
 )
-from engines.xray.core.service import generate_mldsa65, generate_vless_encryption, generate_x25519  # noqa: E402
+from engines.xray.core.service import (  # noqa: E402
+    _parse_x25519_output,
+    generate_mldsa65,
+    generate_vless_encryption,
+    generate_x25519,
+    repair_reality_public_keys,
+)
 from engines.xray.core.sni_catalog import SNI_CATALOG, sanitize_target, sni_short_name  # noqa: E402
 
 
@@ -262,3 +268,51 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     assert phome.status_code == 200
     assert b"Xray" in phome.data
     assert b"Copy Subscription Link" in phome.data
+
+
+def test_xray26_key_parser_and_auto_repair(tmp_path: Path, monkeypatch):
+    # Xray 26+ format (`Password (PublicKey):`)
+    out26 = (
+        "PrivateKey: OJhRXmyl-zUZM1sfIePq1fM_aFc951U28z5lYjeEIE0\n"
+        "Password (PublicKey): -gh08YTGlGEItE5djiE5TTRGutdE8QkFKB02_0pm_xM\n"
+        "Hash32: 50iNgHGhcLLqZ6Zcq9FpeSFD1mGfU-m2XmEX_AzKyXY\n"
+    )
+    assert _parse_x25519_output(out26) == (
+        "OJhRXmyl-zUZM1sfIePq1fM_aFc951U28z5lYjeEIE0",
+        "-gh08YTGlGEItE5djiE5TTRGutdE8QkFKB02_0pm_xM",
+    )
+
+    # Xray 25 format (`Password:`) and legacy format (`Public key:`)
+    assert _parse_x25519_output("PrivateKey: priv25\nPassword: pub25\n") == ("priv25", "pub25")
+    assert _parse_x25519_output("Private key: priv18\nPublic key: pub18\n") == ("priv18", "pub18")
+
+    # Auto-heal mismatched public_key in xray.db
+    import engines.xray.core.service as svc
+
+    db = tmp_path / "xray_repair.db"
+    init_db(db)
+    create_inbound(
+        {
+            "remark": "Broken Reality",
+            "port": 443,
+            "dest": "www.renault.fr:443",
+            "private_key": "OJhRXmyl-zUZM1sfIePq1fM_aFc951U28z5lYjeEIE0",
+            "public_key": "WRONG_RANDOM_PUBKEY",
+        },
+        db_path=db,
+    )
+    monkeypatch.setattr(svc, "_find_xray_bin", lambda: "/usr/local/bin/xray")
+    monkeypatch.setattr(
+        svc,
+        "derive_x25519_public",
+        lambda pk: "-gh08YTGlGEItE5djiE5TTRGutdE8QkFKB02_0pm_xM" if pk.startswith("OJhR") else "",
+    )
+    assert repair_reality_public_keys(db) == 1
+    assert list_inbounds(db)[0]["public_key"] == "-gh08YTGlGEItE5djiE5TTRGutdE8QkFKB02_0pm_xM"
+    assert repair_reality_public_keys(db) == 0
+
+    # Verify Xray 26 sockopt.domainStrategy (no deprecated freedom.settings.domainStrategy)
+    cfg = build_xray_config(get_settings(db), list_inbounds(db), [])
+    direct = cfg["outbounds"][0]
+    assert direct["streamSettings"]["sockopt"]["domainStrategy"] == "UseIP"
+    assert "domainStrategy" not in direct["settings"]

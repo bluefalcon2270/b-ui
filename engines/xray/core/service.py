@@ -22,6 +22,7 @@ from .db import (
     get_settings,
     list_inbounds,
     list_peers,
+    update_inbound,
 )
 
 XRAY_SERVICE = "b-ui-xray"
@@ -49,31 +50,82 @@ def _b64url_nopad(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
+def _parse_x25519_output(text: str) -> tuple[str, str]:
+    """Parse Xray `x25519` stdout across all Xray-core versions.
+
+    Handles legacy (`Private key:` / `Public key:`), Xray 25 (`PrivateKey:` / `Password:`),
+    and Xray 26+ (`PrivateKey:` / `Password (PublicKey):` / `Hash32:`).
+    """
+    priv = ""
+    pub = ""
+    for line in (text or "").splitlines():
+        if ":" not in line:
+            continue
+        label, val = line.split(":", 1)
+        low = label.strip().lower()
+        v = val.strip()
+        if not v:
+            continue
+        if "private" in low:
+            priv = v
+        elif "public" in low or "password" in low:
+            pub = v
+    return priv, pub
+
+
+def derive_x25519_public(private_key: str) -> str:
+    """Derive the exact X25519 public key from a private key via `xray x25519 -i`."""
+    pk = (private_key or "").strip()
+    if not pk:
+        return ""
+    xbin = _find_xray_bin()
+    if not xbin:
+        return ""
+    try:
+        res = subprocess.run([xbin, "x25519", "-i", pk], capture_output=True, text=True, timeout=5, check=False)
+        if res.returncode == 0:
+            _, pub = _parse_x25519_output(res.stdout or "")
+            return pub
+    except Exception:
+        pass
+    return ""
+
+
+def repair_reality_public_keys(db_path: Path = DEFAULT_DB_PATH) -> int:
+    """Verify every REALITY inbound's stored public_key matches its private_key; auto-heal mismatches."""
+    if not _find_xray_bin():
+        return 0
+    repaired = 0
+    for inb in list_inbounds(db_path):
+        if str(inb.get("security") or "reality").lower() != "reality":
+            continue
+        priv = str(inb.get("private_key") or "").strip()
+        if not priv:
+            continue
+        real_pub = derive_x25519_public(priv)
+        if real_pub and real_pub != str(inb.get("public_key") or "").strip():
+            update_inbound(int(inb["id"]), {"public_key": real_pub}, db_path=db_path)
+            repaired += 1
+    return repaired
+
+
 def generate_x25519() -> tuple[str, str]:
-    """Generate an X25519 (private_key, public_key) pair via `xray x25519` or safe fallback."""
+    """Generate an X25519 (private_key, public_key) pair via `xray x25519` or test-only fallback."""
     xbin = _find_xray_bin()
     if xbin:
-        try:
-            res = subprocess.run([xbin, "x25519"], capture_output=True, text=True, timeout=5, check=False)
-            if res.returncode == 0:
-                priv = ""
-                pub = ""
-                for line in (res.stdout or "").splitlines():
-                    low = line.strip().lower()
-                    if low.startswith("privatekey:") or low.startswith("private key:"):
-                        priv = line.split(":", 1)[1].strip()
-                    elif low.startswith("password:") or low.startswith("public key:") or low.startswith("publickey:"):
-                        pub = line.split(":", 1)[1].strip()
-                if priv and pub:
-                    return priv, pub
-        except Exception:
-            pass
-    # Safe cryptographic fallback when xray binary is absent (e.g. unit tests)
+        res = subprocess.run([xbin, "x25519"], capture_output=True, text=True, timeout=5, check=False)
+        if res.returncode == 0:
+            priv, pub = _parse_x25519_output(res.stdout or "")
+            if priv and pub:
+                return priv, pub
+        err_out = (res.stderr or res.stdout or "").strip()
+        raise RuntimeError(f"Failed to parse `xray x25519` output: {err_out[:200]}")
+    # Safe cryptographic fallback ONLY when xray binary is absent (e.g. non-Linux unit tests)
     return _b64url_nopad(secrets.token_bytes(32)), _b64url_nopad(secrets.token_bytes(32))
 
 
 def generate_mldsa65() -> tuple[str, str]:
-    """Generate Post-Quantum ML-DSA-65 (seed, verify) via `xray mldsa65` or safe fallback."""
+    """Generate Post-Quantum ML-DSA-65 (seed, verify) via `xray mldsa65` or test-only fallback."""
     xbin = _find_xray_bin()
     if xbin:
         try:
@@ -82,11 +134,15 @@ def generate_mldsa65() -> tuple[str, str]:
                 seed = ""
                 verify = ""
                 for line in (res.stdout or "").splitlines():
-                    low = line.strip().lower()
-                    if low.startswith("seed:"):
-                        seed = line.split(":", 1)[1].strip()
-                    elif low.startswith("verify:"):
-                        verify = line.split(":", 1)[1].strip()
+                    if ":" not in line:
+                        continue
+                    label, val = line.split(":", 1)
+                    low = label.strip().lower()
+                    v = val.strip()
+                    if "seed" in low and v:
+                        seed = v
+                    elif "verify" in low and v:
+                        verify = v
                 if seed and verify:
                     return seed, verify
         except Exception:
@@ -192,6 +248,7 @@ def apply_config(
     restart_if_active: bool = True,
 ) -> tuple[bool, str]:
     """Render Xray config.json, validate with `xray run -test`, atomically write, and reload service."""
+    repair_reality_public_keys(db_path)
     settings = get_settings(db_path)
     inbounds = list_inbounds(db_path)
     active_users = [u for u in list_peers(db_path) if u["status"] == "active"]

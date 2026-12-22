@@ -736,9 +736,17 @@ def _cli_main(argv: list[str]) -> int:
                 }
             )
         return 0
+    if cmd == "repair-keys":
+        from .service import repair_reality_public_keys
+
+        fixed = repair_reality_public_keys()
+        print(f"repaired={fixed}")
+        return 0
     if cmd == "render-config":
         from .config_gen import build_xray_config
+        from .service import repair_reality_public_keys
 
+        repair_reality_public_keys()
         out_path = Path(argv[2]) if len(argv) > 2 else Path("/etc/xray/config.json")
         cfg = build_xray_config(get_settings(), list_inbounds(), [u for u in list_peers() if u["status"] == "active"])
         out_path.parent.mkdir(parents=True, exist_ok=True)
