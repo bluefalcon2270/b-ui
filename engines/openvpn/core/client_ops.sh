@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Client Certificate & Engine Operations
-# Version: v1.1
-# Usage: client_ops.sh <build_client <user> <pass> | revoke_cert <user> | purge_engine>
+# Version: v1.11
+# Usage: client_ops.sh <build_client <user> | revoke_cert <user> | purge_engine>
 # ==============================================================================
 
 set -uo pipefail
@@ -25,9 +25,8 @@ fi
 
 build_client() {
     local user="${1:-}"
-    local pass="${2:-}"
-    if [[ -z "${user}" || -z "${pass}" ]]; then
-        echo -e "${RED}[✖] Username and password are required.${NC}"
+    if [[ -z "${user}" ]]; then
+        echo -e "${RED}[✖] Username is required.${NC}"
         exit 1
     fi
 
@@ -69,11 +68,6 @@ remote-cert-tls server
 cipher ${cipher}
 ignore-unknown-option block-outside-dns
 block-outside-dns
-auth-user-pass
-<auth-user-pass>
-${user}
-${pass}
-</auth-user-pass>
 <ca>
 $(cat /etc/openvpn/server/ca.crt)
 </ca>
@@ -124,7 +118,7 @@ purge_engine() {
 cmd="${1:-}"
 shift || true
 case "${cmd}" in
-    build_client) build_client "${1:-}" "${2:-}" ;;
+    build_client) build_client "${1:-}" ;;
     revoke_cert)  revoke_cert "${1:-}" ;;
     purge_engine) purge_engine ;;
     *)

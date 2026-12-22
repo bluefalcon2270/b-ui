@@ -115,7 +115,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         error = None
         if request.method == "POST":
             new_user = (request.form.get("new_user") or "").strip() or db_mod.next_default_username(db_path)
-            new_pass = (request.form.get("new_pass") or "").strip() or "1234"
+            new_pass = (request.form.get("new_pass") or "").strip()
             try:
                 exp_days = max(0, int(request.form.get("exp_days") or 0))
             except ValueError:
@@ -141,7 +141,7 @@ def create_blueprint(app: Flask) -> Blueprint:
                     )
                     if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file():
                         subprocess.run(
-                            ["bash", str(CLIENT_OPS), "build_client", client["system_name"], client["password"]],
+                            ["bash", str(CLIENT_OPS), "build_client", client["system_name"]],
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                             check=False,
@@ -249,10 +249,10 @@ def create_blueprint(app: Flask) -> Blueprint:
     def api_clients_bulk():
         payload = request.get_json(silent=True) or request.form
         prefix = str(payload.get("prefix") or "user").strip()
-        password = str(payload.get("password") or "123456").strip()
+        password = str(payload.get("password") or "").strip()
         if not db_mod.VALID_NAME_RE.match(prefix):
             return jsonify({"ok": False, "error": "Invalid prefix. Use only letters, numbers, '-' or '_'."}), 400
-        if not password or ":" in password or re.search(r"\s", password):
+        if password and (":" in password or re.search(r"\s", password)):
             return jsonify({"ok": False, "error": "Invalid password. Spaces and ':' are not allowed."}), 400
         try:
             count = int(payload.get("count") or 5)
@@ -292,7 +292,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             existing.add(client["system_name"].lower())
             if CLIENT_OPS.is_file() and (MODULE_DIR / "easy-rsa" / "easyrsa").is_file():
                 subprocess.run(
-                    ["bash", str(CLIENT_OPS), "build_client", client["system_name"], client["password"]],
+                    ["bash", str(CLIENT_OPS), "build_client", client["system_name"]],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,

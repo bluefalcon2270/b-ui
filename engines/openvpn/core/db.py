@@ -195,7 +195,7 @@ def get_client(system_name: str, db_path: Path = DEFAULT_DB_PATH) -> dict[str, A
 
 def add_client(
     display_name: str,
-    password: str,
+    password: str = "",
     exp_days: int = 0,
     data_limit_gb: float | int = 0,
     db_path: Path = DEFAULT_DB_PATH,
@@ -205,9 +205,7 @@ def add_client(
     clean_display = display_name.strip()
     if not clean_display:
         raise ValueError("Username is required.")
-    clean_pw = password.strip().replace(":", "").replace("\n", "").replace("\r", "")
-    if not clean_pw:
-        raise ValueError("Password is required (colons are not permitted).")
+    clean_pw = (password or "").strip().replace(":", "").replace("\n", "").replace("\r", "")
 
     sys_name = sanitize_system_name(clean_display)
     now = int(time.time())

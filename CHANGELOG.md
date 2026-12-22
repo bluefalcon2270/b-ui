@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.11 (2026.12.22)
+
+- FIX - OpenVPN Authentication Failed:
+Fixed unified user sync writing to the wrong users.db path and switched OpenVPN to 1-tap certificate auth (client-connect hook) so OpenVPN Connect imports and connects without login prompts or auth failures.
+
+- FIX - Optional User Password:
+Made user password truly optional for User Portal login only, so leaving Password empty or changing it never blocks or breaks OpenVPN, WireGuard, or AmneziaWG.
+
+- UPDATE - Automatic OpenVPN Upgrade:
+Updated the installer to automatically migrate existing OpenVPN servers and .ovpn configs to passwordless certificate auth on update.
+
 ## v1.10 (2026.12.22)
 
 - UPDATE - Default Usernames:

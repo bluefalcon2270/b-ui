@@ -1316,3 +1316,42 @@ def test_panel_changelogs_api_and_preferences_popup(authed_client):
     assert any(it["tag"] in {"ADD", "FIX", "UPDATE", "REMOVE"} and it["title"] and it["details"] for it in top["items"])
 
 
+def test_unified_user_optional_password_with_openvpn(isolated_env, tmp_path):
+    """Regression: empty password must work with OpenVPN + sync to users.db without error."""
+    import shutil
+    from engines.openvpn.core.db import update_settings as ovpn_update_settings
+
+    mods_root = tmp_path / "ovpn_mods"
+    ovpn_src = Path(__file__).resolve().parent.parent / "engines" / "openvpn"
+    shutil.copytree(ovpn_src / "core", mods_root / "openvpn" / "core")
+    shutil.copytree(ovpn_src / "panel_plugin", mods_root / "openvpn" / "panel_plugin")
+    ovpn_db = mods_root / "openvpn" / "data" / "openvpn.db"
+    ovpn_update_settings(ovpn_db, protocol="udp", port=1194, is_installed=1)
+    users_db = tmp_path / "ovpn_etc_users.db"
+
+    env = dict(
+        isolated_env,
+        BF_DATA_DIR=tmp_path / "panel_ovpn_data",
+        BF_MODULES_ROOT=mods_root,
+        BF_OVPN_USERS_DB=users_db,
+    )
+    env.pop("BF_DB_PATH", None)
+    app = create_app(env)
+    c = app.test_client()
+    c.post("/setup", data={"username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    res = c.post("/api/users", json={"username": "user02", "password": "", "protocols": ["openvpn"]})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json()["ok"] is True
+    assert "user02::0:active\n" in users_db.read_text(encoding="utf-8")
+
+    # Bulk create with empty password & OpenVPN also succeeds cleanly
+    bres = c.post("/api/users/bulk", json={"prefix": "user", "count": 2, "password": "", "protocols": ["openvpn"]})
+    assert bres.status_code == 200, bres.get_json()
+    assert bres.get_json()["created"] == 2
+    txt = users_db.read_text(encoding="utf-8")
+    assert "user01::0:active\n" in txt
+    assert "user03::0:active\n" in txt
+
+
+

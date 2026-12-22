@@ -221,7 +221,7 @@ class ProtocolAdapter:
             if proto == "openvpn":
                 sys_name = db_mod.sanitize_system_name(display_name)
                 existing = db_mod.get_client(sys_name, db_path=db_path)
-                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
                 if existing:
                     # Link existing peer and clear its local limits so shared quota controls it
                     db_mod.update_client_limits(
@@ -246,7 +246,7 @@ class ProtocolAdapter:
                 client_ops = mod_dir / "core" / "client_ops.sh"
                 if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
                     subprocess.run(
-                        ["bash", str(client_ops), "build_client", client["system_name"], client["password"]],
+                        ["bash", str(client_ops), "build_client", client["system_name"]],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         check=False,
@@ -308,7 +308,7 @@ class ProtocolAdapter:
                 client = db_mod.get_client(system_name, db_path=db_path)
                 if not client:
                     return False
-                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
                 if client.get("status") != target:
                     db_mod.set_client_status(system_name, target, db_path=db_path, users_db_path=users_db_path)
                 if paused:
@@ -357,7 +357,7 @@ class ProtocolAdapter:
         if not db_path.is_file():
             return
         mod_dir = self._module_dir("openvpn")
-        users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+        users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
         try:
             if db_mod.get_client(system_name, db_path=db_path):
                 db_mod.update_client_limits(
@@ -413,7 +413,7 @@ class ProtocolAdapter:
                         stderr=subprocess.DEVNULL,
                         check=False,
                     )
-                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
                 db_mod.delete_client(system_name, db_path=db_path, users_db_path=users_db_path)
             else:
                 peer = db_mod.get_peer(system_name, db_path=db_path)

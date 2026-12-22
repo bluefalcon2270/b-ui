@@ -43,6 +43,19 @@ def test_isolated_db_and_expiry_and_status_parser(tmp_path: Path):
     assert c1["system_name"] == "Alice"
     assert "Alice:secret1:" in users_db.read_text(encoding="utf-8")
 
+    # Passwordless client creation succeeds cleanly for 1-tap certificate auth
+    c_nopw = add_client("user02", "", exp_days=0, db_path=db_path, users_db_path=users_db)
+    assert c_nopw["system_name"] == "user02"
+    assert "user02::0:active\n" in users_db.read_text(encoding="utf-8")
+    assert delete_client("user02", db_path=db_path, users_db_path=users_db) is True
+
+    # Generated .ovpn template & server setup use passwordless cert + client-connect auth
+    client_ops_src = (REPO_ROOT / "core" / "client_ops.sh").read_text(encoding="utf-8")
+    assert "auth-user-pass" not in client_ops_src
+    setup_src = (REPO_ROOT / "core" / "setup_server.sh").read_text(encoding="utf-8")
+    assert "client-connect /etc/openvpn/server/auth/connect.sh" in setup_src
+    assert "auth-user-pass-verify" not in setup_src
+
     # Toggle pause & resume
     assert toggle_client_status("Alice", db_path=db_path, users_db_path=users_db) == "paused"
     assert ":paused\n" in users_db.read_text(encoding="utf-8")

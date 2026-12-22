@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.10
+# Version: v1.11
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.10"
+readonly FALLBACK_VERSION="v1.11"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -277,6 +277,69 @@ configure_shortcuts() {
     rm -f /usr/local/bin/bf /usr/local/bin/bf-panel
 }
 
+migrate_openvpn_cert_auth() {
+    local ovpn_conf="/etc/openvpn/server/server.conf"
+    local ovpn_dir="${INSTALL_DIR}/engines/openvpn"
+    [[ -f "${ovpn_conf}" ]] || return 0
+
+    mkdir -p /etc/openvpn/server/auth
+    cat > /etc/openvpn/server/auth/connect.sh <<'EOF_OVPN_C'
+#!/usr/bin/env bash
+user="${common_name:-}"
+[[ -z "${user}" ]] && exit 1
+line="$(awk -F':' -v u="${user}" 'tolower($1)==tolower(u) {print; exit}' /etc/openvpn/server/auth/users.db 2>/dev/null)"
+if [[ -n "${line}" ]]; then
+    db_user="$(printf '%s' "${line}" | cut -d':' -f1)"
+    status="$(printf '%s' "${line}" | cut -d':' -f4)"
+    if [[ "${status}" == "active" ]]; then
+        max_conn=0
+        if [[ -f /etc/openvpn/server/auth/max_conn ]]; then
+            max_conn="$(tr -cd '0-9' < /etc/openvpn/server/auth/max_conn)"
+            max_conn="${max_conn:-0}"
+        fi
+        if (( max_conn >= 2 )) && [[ -f /var/log/openvpn/status.log ]]; then
+            active_cnt="$(awk -F',' -v u="${db_user}" '$1=="CLIENT_LIST" && tolower($2)==tolower(u) {c++} END {print c+0}' /var/log/openvpn/status.log 2>/dev/null || echo 0)"
+            if (( active_cnt >= max_conn )); then
+                exit 1
+            fi
+        fi
+        exit 0
+    fi
+fi
+exit 1
+EOF_OVPN_C
+    chmod +x /etc/openvpn/server/auth/connect.sh
+    rm -f /etc/openvpn/server/auth/verify.sh
+
+    local need_restart=0
+    if grep -qE '^\s*auth-user-pass-verify\b' "${ovpn_conf}" 2>/dev/null; then
+        sed -i -E 's|^\s*auth-user-pass-verify\b.*|client-connect /etc/openvpn/server/auth/connect.sh|' "${ovpn_conf}"
+        need_restart=1
+    elif ! grep -qE '^\s*client-connect\s+/etc/openvpn/server/auth/connect\.sh' "${ovpn_conf}" 2>/dev/null; then
+        echo "client-connect /etc/openvpn/server/auth/connect.sh" >> "${ovpn_conf}"
+        need_restart=1
+    fi
+
+    if [[ -d "${ovpn_dir}" && -f "${ovpn_dir}/data/openvpn.db" ]]; then
+        (cd "${ovpn_dir}" && python3 -m core.db sync-auth >/dev/null 2>&1) || true
+    fi
+
+    if [[ -d "${ovpn_dir}/configs" ]]; then
+        local f
+        for f in "${ovpn_dir}/configs"/*.ovpn; do
+            [[ -f "${f}" ]] || continue
+            if grep -qE '^\s*auth-user-pass\b|^\s*<auth-user-pass>' "${f}" 2>/dev/null; then
+                sed -i -E '/^\s*<auth-user-pass>/,/^\s*<\/auth-user-pass>/d; /^\s*auth-user-pass\b/d' "${f}"
+                chmod 600 "${f}" 2>/dev/null || true
+            fi
+        done
+    fi
+
+    if [[ "${need_restart}" -eq 1 ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet openvpn-server@server 2>/dev/null; then
+        systemctl restart openvpn-server@server >/dev/null 2>&1 || true
+    fi
+}
+
 main() {
     local local_ver latest_ver
     local_ver="$(get_local_version)"
@@ -318,6 +381,7 @@ main() {
     install_system_deps
     sync_repo
     migrate_legacy_suite
+    migrate_openvpn_cert_auth
     setup_venv
     configure_port
     configure_systemd
