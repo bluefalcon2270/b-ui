@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applying New Port | BlueFalcon UI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #050507; color: #F5F5F7; }
+        .material-card { background: #141418; border: 1px solid #2C2C2E; border-radius: 22px; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6">
+    <div class="max-w-md w-full material-card p-10 text-center space-y-5">
+        <div class="w-12 h-12 mx-auto rounded-full bg-[#1A2B4C] flex items-center justify-center">
+            <svg class="animate-spin h-6 w-6 text-[#A8C7FA]" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+        </div>
+        <h1 class="text-2xl font-bold text-[#A8C7FA]">Applying Port {{ new_port }}</h1>
+        <p class="text-sm text-gray-400">Restarting BlueFalcon UI on port <span class="font-mono text-gray-200">{{ new_port }}</span>. Redirecting in <span id="countdown" class="font-bold text-white">5</span>s...</p>
+        <a href="{{ target_url }}" class="inline-block text-xs text-[#A8C7FA] underline">Click here if not redirected</a>
+    </div>
+    <script>
+        let sec = 5;
+        const el = document.getElementById('countdown');
+        const timer = setInterval(() => {
+            sec -= 1;
+            el.textContent = Math.max(0, sec);
+            if (sec <= 0) {
+                clearInterval(timer);
+                window.location.href = {{ target_url|tojson }};
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

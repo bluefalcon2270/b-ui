@@ -1,0 +1,1021 @@
+"""Unified multi-protocol user management & shared-quota engine (OpenVPN, WireGuard, AmneziaWG)."""
+
+from __future__ import annotations
+
+import importlib
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import types
+from pathlib import Path
+from typing import Any
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from .db import get_connection
+
+UNIFIED_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg")
+PROTOCOL_LABELS: dict[str, str] = {
+    "openvpn": "OpenVPN",
+    "wireguard": "WireGuard",
+    "amneziawg": "AmneziaWG",
+}
+PROTOCOL_SHORT: dict[str, str] = {
+    "openvpn": "OVPN",
+    "wireguard": "WG",
+    "amneziawg": "AWG",
+}
+VALID_USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+BYTES_PER_GB = 1024 * 1024 * 1024
+
+
+def format_bytes(num: int | float) -> str:
+    val = float(num or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if val < 1024 or unit == "TB":
+            return f"{val:.0f} {unit}" if unit == "B" else f"{val:.2f} {unit}"
+        val /= 1024
+    return "0 B"
+
+
+def gb_to_bytes(gb: float | int | str | None) -> int:
+    if gb is None or gb == "":
+        return 0
+    try:
+        val = float(gb)
+    except (TypeError, ValueError):
+        return 0
+    if val <= 0:
+        return 0
+    return int(round(val * BYTES_PER_GB))
+
+
+def sanitize_username(raw: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", (raw or "").strip())
+    return cleaned[:32]
+
+
+def generate_qr_svg(content: str) -> str | None:
+    if not content or not shutil.which("qrencode"):
+        return None
+    try:
+        res = subprocess.run(
+            ["qrencode", "-t", "SVG", "-m", "2", "--inline", "-o", "-"],
+            input=content,
+            text=True,
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode == 0 and "<svg" in (res.stdout or ""):
+            return res.stdout
+    except Exception:
+        pass
+    return None
+
+
+class ProtocolAdapter:
+    """Fault-isolated bridge between Unified Users and installed VPN tool plugins."""
+
+    _CORE_PKG = {
+        "openvpn": "bf_ovpn_core",
+        "wireguard": "bf_wg_core",
+        "amneziawg": "bf_awg_core",
+    }
+    _DB_FILENAME = {
+        "openvpn": "openvpn.db",
+        "wireguard": "wireguard.db",
+        "amneziawg": "amneziawg.db",
+    }
+    _CFG_OVERRIDE = {
+        "openvpn": "BF_OVPN_DB_PATH",
+        "wireguard": "BF_WG_DB_PATH",
+        "amneziawg": "BF_AWG_DB_PATH",
+    }
+    _CONF_DIR_OVERRIDE = {
+        "openvpn": "BF_OVPN_CONFIGS_DIR",
+        "wireguard": "BF_WG_CONFIGS_DIR",
+        "amneziawg": "BF_AWG_CONFIGS_DIR",
+    }
+
+    def __init__(self, modules_root: Path, app_config: dict[str, Any] | None = None):
+        self.modules_root = Path(modules_root)
+        self.app_config = app_config or {}
+        self._lock = threading.Lock()
+
+    def _module_dir(self, proto: str) -> Path:
+        return self.modules_root / proto
+
+    def _db_path(self, proto: str) -> Path:
+        override = self.app_config.get(self._CFG_OVERRIDE[proto])
+        if override:
+            return Path(override)
+        return self._module_dir(proto) / "data" / self._DB_FILENAME[proto]
+
+    def _configs_dir(self, proto: str) -> Path:
+        override = self.app_config.get(self._CONF_DIR_OVERRIDE[proto])
+        if override:
+            return Path(override)
+        return self._module_dir(proto) / "configs"
+
+    def _load_core(self, proto: str) -> tuple[Any, Any] | None:
+        mod_dir = self._module_dir(proto)
+        core_dir = mod_dir / "core"
+        if not core_dir.is_dir():
+            return None
+        pkg_name = self._CORE_PKG[proto]
+        try:
+            with self._lock:
+                # If loaded from a different directory (e.g. test tmp_path vs real), rebind cleanly
+                existing = sys.modules.get(pkg_name)
+                if existing is None or list(getattr(existing, "__path__", [])) != [str(core_dir)]:
+                    for k in list(sys.modules.keys()):
+                        if k == pkg_name or k.startswith(pkg_name + "."):
+                            sys.modules.pop(k, None)
+                    pkg = types.ModuleType(pkg_name)
+                    pkg.__path__ = [str(core_dir)]  # type: ignore[attr-defined]
+                    sys.modules[pkg_name] = pkg
+                db_mod = importlib.import_module(f"{pkg_name}.db")
+                svc_mod = importlib.import_module(f"{pkg_name}.service")
+                return db_mod, svc_mod
+        except Exception:
+            return None
+
+    def is_protocol_installed(self, proto: str) -> bool:
+        if proto not in UNIFIED_PROTOCOLS:
+            return False
+        mods = self._load_core(proto)
+        if not mods:
+            return False
+        db_mod, _ = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return False
+        try:
+            db_mod.init_db(db_path)
+            st = db_mod.get_settings(db_path)
+            return int(st.get("is_installed") or 0) == 1
+        except Exception:
+            return False
+
+    def installed_protocols(self) -> list[str]:
+        return [p for p in UNIFIED_PROTOCOLS if self.is_protocol_installed(p)]
+
+    def list_protocol_peers(self, proto: str) -> list[dict[str, Any]]:
+        mods = self._load_core(proto)
+        if not mods:
+            return []
+        db_mod, _ = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return []
+        try:
+            db_mod.init_db(db_path)
+            if proto == "openvpn":
+                return db_mod.list_clients(db_path)
+            return db_mod.list_peers(db_path)
+        except Exception:
+            return []
+
+    def get_protocol_traffic(self, proto: str) -> dict[str, dict[str, Any]]:
+        mods = self._load_core(proto)
+        if not mods:
+            return {}
+        _, svc_mod = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return {}
+        try:
+            if proto == "openvpn":
+                status_log = self.app_config.get("BF_OVPN_STATUS_LOG")
+                if status_log:
+                    return svc_mod.collect_client_traffic(db_path=db_path, status_log=Path(status_log))
+                return svc_mod.collect_client_traffic(db_path=db_path)
+            return svc_mod.collect_peer_traffic(db_path=db_path)
+        except Exception:
+            return {}
+
+    def provision_peer(
+        self,
+        proto: str,
+        display_name: str,
+        vpn_password: str = "",
+        paused: bool = False,
+    ) -> tuple[bool, str, str]:
+        """Create a peer/client inside `proto` with unlimited per-tool quota (managed centrally).
+
+        Returns (ok, system_name, error_message).
+        """
+        mods = self._load_core(proto)
+        if not mods:
+            return False, "", f"{PROTOCOL_LABELS.get(proto, proto)} is not installed."
+        db_mod, _ = mods
+        db_path = self._db_path(proto)
+        db_mod.init_db(db_path)
+        mod_dir = self._module_dir(proto)
+
+        try:
+            if proto == "openvpn":
+                sys_name = db_mod.sanitize_system_name(display_name)
+                existing = db_mod.get_client(sys_name, db_path=db_path)
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                if existing:
+                    # Link existing peer and clear its local limits so shared quota controls it
+                    db_mod.update_client_limits(
+                        sys_name,
+                        exp_days=0,
+                        data_limit_gb=0,
+                        password=(vpn_password if vpn_password else None),
+                        db_path=db_path,
+                        users_db_path=users_db_path,
+                    )
+                    if paused:
+                        self.set_peer_paused(proto, sys_name, True)
+                    return True, sys_name, ""
+                client = db_mod.add_client(
+                    display_name,
+                    vpn_password,
+                    exp_days=0,
+                    data_limit_gb=0,
+                    db_path=db_path,
+                    users_db_path=users_db_path,
+                )
+                client_ops = mod_dir / "core" / "client_ops.sh"
+                if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
+                    subprocess.run(
+                        ["bash", str(client_ops), "build_client", client["system_name"], client["password"]],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                if paused:
+                    self.set_peer_paused(proto, client["system_name"], True)
+                return True, client["system_name"], ""
+
+            # WireGuard or AmneziaWG
+            sys_name = db_mod.sanitize_peer_name(display_name)
+            existing = db_mod.get_peer(sys_name, db_path=db_path)
+            if existing:
+                db_mod.update_peer_limits(sys_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+                if paused:
+                    self.set_peer_paused(proto, sys_name, True)
+                return True, sys_name, ""
+
+            peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+            peer_ops = mod_dir / "core" / "peer_ops.sh"
+            conf_check = (
+                Path("/etc/wireguard/wg0.conf")
+                if proto == "wireguard"
+                else Path("/etc/amnezia/amneziawg/awg0.conf")
+            )
+            if peer_ops.is_file() and conf_check.is_file():
+                res = subprocess.run(
+                    ["bash", str(peer_ops), "add_peer", peer["system_name"], peer["ip_v4"], peer["ip_v6"]],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if res.returncode != 0:
+                    db_mod.delete_peer(peer["system_name"], db_path=db_path)
+                    return False, "", (res.stderr or f"Failed to create {proto} peer.").strip()
+                for line in (res.stdout or "").splitlines():
+                    if line.startswith("PUBKEY="):
+                        db_mod.set_peer_pub_key(
+                            peer["system_name"], line.split("=", 1)[1].strip(), db_path=db_path
+                        )
+                        break
+            if paused:
+                self.set_peer_paused(proto, peer["system_name"], True)
+            return True, peer["system_name"], ""
+        except Exception as exc:
+            return False, "", str(exc)
+
+    def set_peer_paused(self, proto: str, system_name: str, paused: bool) -> bool:
+        mods = self._load_core(proto)
+        if not mods:
+            return False
+        db_mod, svc_mod = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return False
+        mod_dir = self._module_dir(proto)
+        target = "paused" if paused else "active"
+        try:
+            if proto == "openvpn":
+                client = db_mod.get_client(system_name, db_path=db_path)
+                if not client:
+                    return False
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                if client.get("status") != target:
+                    db_mod.set_client_status(system_name, target, db_path=db_path, users_db_path=users_db_path)
+                if paused:
+                    svc_mod.kill_live_client(system_name)
+                return True
+
+            peer = db_mod.get_peer(system_name, db_path=db_path)
+            if not peer:
+                return False
+            if peer.get("status") != target:
+                db_mod.set_peer_status(system_name, target, db_path=db_path)
+            peer_ops = mod_dir / "core" / "peer_ops.sh"
+            if peer_ops.is_file() and peer.get("pub_key"):
+                if paused:
+                    subprocess.run(
+                        ["bash", str(peer_ops), "pause_peer", peer["pub_key"]],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                else:
+                    subprocess.run(
+                        [
+                            "bash",
+                            str(peer_ops),
+                            "resume_peer",
+                            system_name,
+                            peer["pub_key"],
+                            peer["ip_v4"],
+                            peer["ip_v6"],
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+            return True
+        except Exception:
+            return False
+
+    def update_openvpn_password(self, system_name: str, new_password: str) -> None:
+        mods = self._load_core("openvpn")
+        if not mods:
+            return
+        db_mod, _ = mods
+        db_path = self._db_path("openvpn")
+        if not db_path.is_file():
+            return
+        mod_dir = self._module_dir("openvpn")
+        users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+        try:
+            if db_mod.get_client(system_name, db_path=db_path):
+                db_mod.update_client_limits(
+                    system_name,
+                    password=new_password,
+                    db_path=db_path,
+                    users_db_path=users_db_path,
+                )
+        except Exception:
+            pass
+
+    def reset_peer_traffic(self, proto: str, system_name: str) -> None:
+        mods = self._load_core(proto)
+        if not mods:
+            return
+        db_mod, _ = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return
+        try:
+            if proto == "openvpn":
+                db_mod.reset_client_traffic(system_name, db_path=db_path)
+            else:
+                db_mod.reset_peer_traffic(system_name, db_path=db_path)
+        except Exception:
+            pass
+
+    def delete_peer(self, proto: str, system_name: str) -> int:
+        """Revoke & delete a peer from `proto`. Returns bytes used prior to deletion."""
+        mods = self._load_core(proto)
+        if not mods:
+            return 0
+        db_mod, svc_mod = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return 0
+        mod_dir = self._module_dir(proto)
+        used_bytes = 0
+        try:
+            tmap = self.get_protocol_traffic(proto)
+            if system_name in tmap:
+                used_bytes = int(tmap[system_name].get("total") or tmap[system_name].get("total_bytes") or 0)
+            if proto == "openvpn":
+                client = db_mod.get_client(system_name, db_path=db_path)
+                if not client:
+                    return used_bytes
+                svc_mod.kill_live_client(system_name)
+                client_ops = mod_dir / "core" / "client_ops.sh"
+                if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
+                    subprocess.run(
+                        ["bash", str(client_ops), "revoke_cert", system_name],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or (mod_dir / "data" / "auth_users.db"))
+                db_mod.delete_client(system_name, db_path=db_path, users_db_path=users_db_path)
+            else:
+                peer = db_mod.get_peer(system_name, db_path=db_path)
+                if not peer:
+                    return used_bytes
+                peer_ops = mod_dir / "core" / "peer_ops.sh"
+                if peer_ops.is_file():
+                    subprocess.run(
+                        ["bash", str(peer_ops), "delete_peer", system_name, peer.get("pub_key") or ""],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                db_mod.delete_peer(system_name, db_path=db_path)
+        except Exception:
+            pass
+        return used_bytes
+
+    def get_config_file(self, proto: str, system_name: str) -> Path | None:
+        ext = "ovpn" if proto == "openvpn" else "conf"
+        p = self._configs_dir(proto) / f"{system_name}.{ext}"
+        return p if p.is_file() else None
+
+    def get_tool_overview(self, proto: str) -> dict[str, Any]:
+        """Return live status, settings, and counts for a VPN tool (for Tools Management)."""
+        info: dict[str, Any] = {
+            "id": proto,
+            "installed": False,
+            "running": False,
+            "settings": {},
+            "online": 0,
+            "users": 0,
+        }
+        mods = self._load_core(proto)
+        if not mods:
+            return info
+        db_mod, svc_mod = mods
+        db_path = self._db_path(proto)
+        if not db_path.is_file():
+            return info
+        try:
+            db_mod.init_db(db_path)
+            st = db_mod.get_settings(db_path)
+            if int(st.get("is_installed") or 0) != 1:
+                return info
+            info["installed"] = True
+            info["settings"] = dict(st)
+            info["running"] = bool(svc_mod.is_service_running())
+            peers = db_mod.list_clients(db_path) if proto == "openvpn" else db_mod.list_peers(db_path)
+            tmap = self.get_protocol_traffic(proto)
+            info["users"] = len(peers)
+            info["online"] = sum(1 for v in tmap.values() if v.get("online"))
+        except Exception:
+            pass
+        return info
+
+
+# ---------------------------------------------------------------------------
+# Unified Users CRUD & Shared-Quota Sync Engine
+# ---------------------------------------------------------------------------
+
+def sync_existing_protocol_users(db_path: Path, adapter: ProtocolAdapter) -> int:
+    """Import any existing peers/clients from installed OpenVPN/WireGuard/AmneziaWG DBs."""
+    imported = 0
+    now = int(time.time())
+    conn = get_connection(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        for proto in adapter.installed_protocols():
+            peers = adapter.list_protocol_peers(proto)
+            for p in peers:
+                sys_name = str(p.get("system_name") or "").strip()
+                if not sys_name:
+                    continue
+                disp = str(p.get("display_name") or sys_name).strip()
+                key = sanitize_username(sys_name).lower() or sys_name.lower()
+
+                # Already linked?
+                linked = conn.execute(
+                    "SELECT user_id FROM unified_user_protocols WHERE protocol = ? AND system_name = ?",
+                    (proto, sys_name),
+                ).fetchone()
+                if linked:
+                    continue
+
+                # Match existing unified user by case-insensitive username
+                urow = conn.execute(
+                    "SELECT * FROM unified_users WHERE LOWER(username) = ?",
+                    (key,),
+                ).fetchone()
+                if urow:
+                    user_id = int(urow["id"])
+                    # Merge limits if unified user had none yet
+                    p_lim = int(p.get("data_limit_bytes") or 0)
+                    p_exp = int(p.get("exp_ts") or p.get("expires_at") or 0)
+                    p_days = int(p.get("total_days") or 0)
+                    if p_lim > 0 and int(urow["data_limit_bytes"] or 0) == 0:
+                        conn.execute(
+                            "UPDATE unified_users SET data_limit_bytes = ? WHERE id = ?",
+                            (p_lim, user_id),
+                        )
+                    if p_exp > 0 and int(urow["expires_at"] or 0) == 0:
+                        conn.execute(
+                            "UPDATE unified_users SET expires_at = ?, total_days = ? WHERE id = ?",
+                            (p_exp, p_days, user_id),
+                        )
+                    if proto == "openvpn" and p.get("password") and not urow["vpn_password"]:
+                        pw = str(p["password"])
+                        conn.execute(
+                            "UPDATE unified_users SET vpn_password = ?, password_hash = ? WHERE id = ?",
+                            (pw, generate_password_hash(pw), user_id),
+                        )
+                else:
+                    pw = str(p.get("password") or "") if proto == "openvpn" else ""
+                    pw_hash = generate_password_hash(pw) if pw else ""
+                    status = "paused" if p.get("status") == "paused" else "active"
+                    cur = conn.execute(
+                        """
+                        INSERT INTO unified_users (
+                            username, display_name, password_hash, vpn_password,
+                            status, pause_reason, data_limit_bytes, archived_bytes,
+                            expires_at, total_days, created_at
+                        ) VALUES (?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?)
+                        """,
+                        (
+                            disp,
+                            disp,
+                            pw_hash,
+                            pw,
+                            status,
+                            int(p.get("data_limit_bytes") or 0),
+                            int(p.get("exp_ts") or p.get("expires_at") or 0),
+                            int(p.get("total_days") or 0),
+                            now,
+                        ),
+                    )
+                    user_id = int(cur.lastrowid)
+                    imported += 1
+
+                conn.execute(
+                    "INSERT OR IGNORE INTO unified_user_protocols (user_id, protocol, system_name) VALUES (?, ?, ?)",
+                    (user_id, proto, sys_name),
+                )
+        conn.commit()
+        return imported
+    finally:
+        conn.close()
+
+
+def next_default_username(db_path: Path) -> str:
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute("SELECT username FROM unified_users").fetchall()
+        existing = {str(r["username"]).lower() for r in rows}
+        idx = 1
+        while f"user{idx}" in existing:
+            idx += 1
+        return f"User{idx}"
+    finally:
+        conn.close()
+
+
+def list_unified_users(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    include_traffic: bool = True,
+) -> list[dict[str, Any]]:
+    """Return all unified users enriched with their linked protocols & aggregated live traffic."""
+    sync_existing_protocol_users(db_path, adapter)
+    conn = get_connection(db_path)
+    try:
+        users = [dict(r) for r in conn.execute("SELECT * FROM unified_users ORDER BY id DESC").fetchall()]
+        links = conn.execute("SELECT user_id, protocol, system_name FROM unified_user_protocols").fetchall()
+    finally:
+        conn.close()
+
+    by_uid: dict[int, dict[str, str]] = {}
+    for ln in links:
+        by_uid.setdefault(int(ln["user_id"]), {})[str(ln["protocol"])] = str(ln["system_name"])
+
+    proto_traffic: dict[str, dict[str, Any]] = {}
+    if include_traffic:
+        for proto in adapter.installed_protocols():
+            proto_traffic[proto] = adapter.get_protocol_traffic(proto)
+
+    now = int(time.time())
+    out: list[dict[str, Any]] = []
+    for u in users:
+        uid = int(u["id"])
+        u_protos = by_uid.get(uid, {})
+        total_used = int(u.get("archived_bytes") or 0)
+        rx_bps = 0.0
+        tx_bps = 0.0
+        online = False
+        per_proto: dict[str, dict[str, Any]] = {}
+
+        for proto in UNIFIED_PROTOCOLS:
+            if proto not in u_protos:
+                continue
+            sname = u_protos[proto]
+            t = (proto_traffic.get(proto) or {}).get(sname) or {}
+            p_bytes = int(t.get("total") or t.get("total_bytes") or 0)
+            p_online = bool(t.get("online", False))
+            p_rx = float(t.get("speed_down") or t.get("rx_bps") or 0.0)
+            p_tx = float(t.get("speed_up") or t.get("tx_bps") or 0.0)
+            total_used += p_bytes
+            rx_bps += p_rx
+            tx_bps += p_tx
+            if p_online:
+                online = True
+            per_proto[proto] = {
+                "protocol": proto,
+                "label": PROTOCOL_LABELS[proto],
+                "short": PROTOCOL_SHORT[proto],
+                "system_name": sname,
+                "total_bytes": p_bytes,
+                "total_fmt": format_bytes(p_bytes),
+                "online": p_online,
+            }
+
+        limit_bytes = int(u.get("data_limit_bytes") or 0)
+        pct = min(100.0, round((total_used / limit_bytes) * 100.0, 1)) if limit_bytes > 0 else 0.0
+        exp = int(u.get("expires_at") or 0)
+        rem_days = max(0, int((exp - now + 86399) // 86400)) if exp > 0 else 0
+        is_expired = exp > 0 and now >= exp
+
+        u_out = {
+            "id": uid,
+            "username": u["username"],
+            "display_name": u["display_name"],
+            "has_password": bool(u.get("password_hash")),
+            "status": u["status"],
+            "pause_reason": u.get("pause_reason") or "",
+            "data_limit_bytes": limit_bytes,
+            "data_limit_gb": round(limit_bytes / BYTES_PER_GB, 2) if limit_bytes > 0 else 0,
+            "total_bytes": total_used,
+            "total_fmt": format_bytes(total_used),
+            "limit_fmt": format_bytes(limit_bytes) if limit_bytes > 0 else "∞",
+            "pct": pct,
+            "expires_at": exp,
+            "total_days": int(u.get("total_days") or 0),
+            "rem_days": rem_days,
+            "is_expired": is_expired,
+            "online": online,
+            "rx_bps": rx_bps,
+            "tx_bps": tx_bps,
+            "speed_bps": rx_bps + tx_bps,
+            "protocols": [p for p in UNIFIED_PROTOCOLS if p in u_protos],
+            "protocol_map": u_protos,
+            "by_protocol": per_proto,
+        }
+        out.append(u_out)
+    return out
+
+
+def get_unified_user(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    user_id: int,
+    include_traffic: bool = True,
+) -> dict[str, Any] | None:
+    for u in list_unified_users(db_path, adapter, include_traffic=include_traffic):
+        if u["id"] == user_id:
+            return u
+    return None
+
+
+def verify_portal_user(db_path: Path, username: str, password: str) -> dict[str, Any] | None:
+    """Authenticate a normal VPN user for the User Portal."""
+    clean = (username or "").strip()
+    if not clean or not password:
+        return None
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM unified_users WHERE LOWER(username) = ?",
+            (clean.lower(),),
+        ).fetchone()
+        if not row or not row["password_hash"]:
+            return None
+        if check_password_hash(row["password_hash"], password):
+            return dict(row)
+        return None
+    finally:
+        conn.close()
+
+
+def create_unified_user(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    *,
+    username: str,
+    password: str = "",
+    protocols: list[str] | None = None,
+    data_limit_gb: float = 0.0,
+    exp_days: int = 0,
+) -> tuple[bool, dict[str, Any] | None, str]:
+    clean = (username or "").strip()
+    if not VALID_USERNAME_RE.match(clean):
+        return False, None, "Invalid username. Use letters, numbers, '-' or '_' (max 32 chars)."
+    if password and (":" in password or re.search(r"\s", password)):
+        return False, None, "Password cannot contain spaces or ':'."
+
+    installed = set(adapter.installed_protocols())
+    chosen = [p for p in (protocols or []) if p in installed]
+
+    now = int(time.time())
+    limit_bytes = gb_to_bytes(data_limit_gb)
+    days = max(0, int(exp_days or 0))
+    expires_at = (now + days * 86400) if days > 0 else 0
+    pw_hash = generate_password_hash(password) if password else ""
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        dup = conn.execute(
+            "SELECT id FROM unified_users WHERE LOWER(username) = ?",
+            (clean.lower(),),
+        ).fetchone()
+        if dup:
+            return False, None, f"User '{clean}' already exists."
+        cur = conn.execute(
+            """
+            INSERT INTO unified_users (
+                username, display_name, password_hash, vpn_password,
+                status, pause_reason, data_limit_bytes, archived_bytes,
+                expires_at, total_days, created_at
+            ) VALUES (?, ?, ?, ?, 'active', '', ?, 0, ?, ?, ?)
+            """,
+            (clean, clean, pw_hash, password, limit_bytes, expires_at, days, now),
+        )
+        user_id = int(cur.lastrowid)
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Provision selected protocols
+    provisioned: list[tuple[str, str]] = []
+    for proto in chosen:
+        ok, sys_name, err = adapter.provision_peer(proto, clean, vpn_password=password, paused=False)
+        if not ok:
+            # Roll back partially provisioned protocols
+            for p_done, s_done in provisioned:
+                adapter.delete_peer(p_done, s_done)
+            conn = get_connection(db_path)
+            try:
+                conn.execute("DELETE FROM unified_users WHERE id = ?", (user_id,))
+                conn.commit()
+            finally:
+                conn.close()
+            return False, None, err or f"Failed to provision {proto}."
+        provisioned.append((proto, sys_name))
+
+    if provisioned:
+        conn = get_connection(db_path)
+        try:
+            for proto, sys_name in provisioned:
+                conn.execute(
+                    "INSERT OR REPLACE INTO unified_user_protocols (user_id, protocol, system_name) VALUES (?, ?, ?)",
+                    (user_id, proto, sys_name),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+    return True, get_unified_user(db_path, adapter, user_id), ""
+
+
+def update_unified_user(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    user_id: int,
+    *,
+    password: str | None = None,
+    protocols: list[str] | None = None,
+    data_limit_gb: float | None = None,
+    exp_days: int | None = None,
+) -> tuple[bool, dict[str, Any] | None, str]:
+    conn = get_connection(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        row = conn.execute("SELECT * FROM unified_users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return False, None, "User not found."
+        u = dict(row)
+        links = {
+            str(r["protocol"]): str(r["system_name"])
+            for r in conn.execute(
+                "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+
+    if password is not None and password != "":
+        if ":" in password or re.search(r"\s", password):
+            return False, None, "Password cannot contain spaces or ':'."
+
+    now = int(time.time())
+    new_pw = u["vpn_password"]
+    new_pw_hash = u["password_hash"]
+    if password is not None and password != "":
+        new_pw = password
+        new_pw_hash = generate_password_hash(password)
+
+    new_limit = int(u["data_limit_bytes"])
+    if data_limit_gb is not None:
+        new_limit = gb_to_bytes(data_limit_gb)
+
+    new_exp = int(u["expires_at"])
+    new_total_days = int(u["total_days"])
+    if exp_days is not None:
+        d = max(0, int(exp_days))
+        new_total_days = d
+        new_exp = (now + d * 86400) if d > 0 else 0
+
+    archived_delta = 0
+    is_paused = u["status"] == "paused"
+    updated_links = dict(links)
+
+    if protocols is not None:
+        installed = set(adapter.installed_protocols())
+        desired = {p for p in protocols if p in installed}
+        current = set(links.keys())
+
+        # Remove unselected protocols (archiving consumed bytes)
+        for proto in current - desired:
+            archived_delta += adapter.delete_peer(proto, links[proto])
+            updated_links.pop(proto, None)
+
+        # Provision newly added protocols
+        for proto in desired - current:
+            ok, sys_name, err = adapter.provision_peer(
+                proto, u["display_name"], vpn_password=new_pw, paused=is_paused
+            )
+            if not ok:
+                return False, None, err or f"Failed to add {proto}."
+            updated_links[proto] = sys_name
+
+    # Sync updated OpenVPN password if linked
+    if password is not None and password != "" and "openvpn" in updated_links:
+        adapter.update_openvpn_password(updated_links["openvpn"], new_pw)
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute(
+            """
+            UPDATE unified_users
+            SET password_hash = ?, vpn_password = ?, data_limit_bytes = ?,
+                archived_bytes = archived_bytes + ?, expires_at = ?, total_days = ?
+            WHERE id = ?
+            """,
+            (new_pw_hash, new_pw, new_limit, archived_delta, new_exp, new_total_days, user_id),
+        )
+        conn.execute("DELETE FROM unified_user_protocols WHERE user_id = ?", (user_id,))
+        for proto, sname in updated_links.items():
+            conn.execute(
+                "INSERT INTO unified_user_protocols (user_id, protocol, system_name) VALUES (?, ?, ?)",
+                (user_id, proto, sname),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Auto-unpause if user was auto-paused for quota/expiry and now qualifies
+    if u.get("status") == "paused" and u.get("pause_reason") in ("quota", "expired"):
+        refreshed = get_unified_user(db_path, adapter, user_id)
+        if refreshed:
+            within_quota = refreshed["data_limit_bytes"] == 0 or refreshed["total_bytes"] < refreshed["data_limit_bytes"]
+            within_time = refreshed["expires_at"] == 0 or now < refreshed["expires_at"]
+            if within_quota and within_time:
+                set_unified_user_status(db_path, adapter, user_id, active=True)
+
+    return True, get_unified_user(db_path, adapter, user_id), ""
+
+
+def set_unified_user_status(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    user_id: int,
+    *,
+    active: bool,
+    reason: str = "",
+) -> bool:
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT id FROM unified_users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return False
+        links = conn.execute(
+            "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        conn.execute(
+            "UPDATE unified_users SET status = ?, pause_reason = ? WHERE id = ?",
+            ("active" if active else "paused", "" if active else reason, user_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    for ln in links:
+        adapter.set_peer_paused(str(ln["protocol"]), str(ln["system_name"]), paused=not active)
+    return True
+
+
+def reset_unified_user_traffic(db_path: Path, adapter: ProtocolAdapter, user_id: int) -> bool:
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM unified_users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return False
+        links = conn.execute(
+            "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        conn.execute("UPDATE unified_users SET archived_bytes = 0 WHERE id = ?", (user_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    for ln in links:
+        adapter.reset_peer_traffic(str(ln["protocol"]), str(ln["system_name"]))
+
+    # If paused due to quota and not expired, automatically resume across all protocols
+    now = int(time.time())
+    if row["status"] == "paused" and row["pause_reason"] == "quota":
+        if int(row["expires_at"] or 0) == 0 or now < int(row["expires_at"]):
+            set_unified_user_status(db_path, adapter, user_id, active=True)
+    return True
+
+
+def delete_unified_user(db_path: Path, adapter: ProtocolAdapter, user_id: int) -> bool:
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT id FROM unified_users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return False
+        links = conn.execute(
+            "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    for ln in links:
+        adapter.delete_peer(str(ln["protocol"]), str(ln["system_name"]))
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("DELETE FROM unified_users WHERE id = ?", (user_id,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def enforce_unified_quotas(db_path: Path, adapter: ProtocolAdapter) -> list[int]:
+    """Sum live usage across all protocols per user and auto-pause users who hit shared quota or expiry."""
+    paused_ids: list[int] = []
+    now = int(time.time())
+    users = list_unified_users(db_path, adapter, include_traffic=True)
+    for u in users:
+        if u["status"] != "active":
+            continue
+        reason = ""
+        if u["data_limit_bytes"] > 0 and u["total_bytes"] >= u["data_limit_bytes"]:
+            reason = "quota"
+        elif u["expires_at"] > 0 and now >= u["expires_at"]:
+            reason = "expired"
+        if reason:
+            set_unified_user_status(db_path, adapter, u["id"], active=False, reason=reason)
+            paused_ids.append(u["id"])
+    return paused_ids
+
+
+class UnifiedQuotaDaemon:
+    """Background daemon enforcing shared multi-protocol quotas & expirations every 20 seconds."""
+
+    def __init__(self, db_path: Path, adapter: ProtocolAdapter, interval: float = 20.0):
+        self.db_path = db_path
+        self.adapter = adapter
+        self.interval = interval
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._run, name="bf-unified-quota", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                enforce_unified_quotas(self.db_path, self.adapter)
+            except Exception:
+                pass
+            self._stop.wait(self.interval)

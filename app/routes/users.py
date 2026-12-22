@@ -1,0 +1,447 @@
+"""Unified multi-protocol Users routes & APIs (OpenVPN, WireGuard, AmneziaWG)."""
+
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+)
+
+from ..db import get_settings
+from ..security import log_audit
+from ..unified_users import (
+    BYTES_PER_GB,
+    PROTOCOL_LABELS,
+    PROTOCOL_SHORT,
+    UNIFIED_PROTOCOLS,
+    create_unified_user,
+    delete_unified_user,
+    enforce_unified_quotas,
+    format_bytes,
+    generate_qr_svg,
+    get_unified_user,
+    list_unified_users,
+    next_default_username,
+    reset_unified_user_traffic,
+    set_unified_user_status,
+    update_unified_user,
+)
+from .auth import login_required
+
+users_bp = Blueprint("users", __name__)
+
+_dl_tokens_lock = threading.Lock()
+_dl_tokens: dict[str, tuple[str, str, str, float]] = {}  # token -> (proto, system_name, display_name, expiry)
+
+
+def _issue_dl_token(proto: str, system_name: str, display_name: str, ttl: float = 86400.0) -> str:
+    now = time.time()
+    tok = secrets.token_urlsafe(18)
+    with _dl_tokens_lock:
+        expired = [k for k, v in _dl_tokens.items() if v[3] < now]
+        for k in expired:
+            _dl_tokens.pop(k, None)
+        _dl_tokens[tok] = (proto, system_name, display_name, now + ttl)
+    return tok
+
+
+def _adapter():
+    return current_app.extensions["bluefalcon"]["unified_adapter"]
+
+
+def _db_path() -> Path:
+    return Path(current_app.config["BF_DB_PATH"])
+
+
+def _safe_filename(server_name: str, display_name: str, proto: str) -> str:
+    import re
+
+    ext = "ovpn" if proto == "openvpn" else "conf"
+    s = re.sub(r"[^a-z0-9]+", "", (server_name or "vpn").lower())[:14] or "vpn"
+    u = re.sub(r"[^a-z0-9]+", "", (display_name or "user").lower())[:16] or "user"
+    tag = PROTOCOL_SHORT.get(proto, proto).lower()
+    return f"{s}_{u}_{tag}.{ext}"
+
+
+@users_bp.route("/users")
+@login_required
+def users_page():
+    db_path = _db_path()
+    adapter = _adapter()
+    installed = adapter.installed_protocols()
+    users = list_unified_users(db_path, adapter, include_traffic=True)
+    settings = get_settings(db_path)
+    return render_template(
+        "users.html",
+        users=users,
+        installed_protocols=installed,
+        protocol_labels=PROTOCOL_LABELS,
+        protocol_short=PROTOCOL_SHORT,
+        default_username=next_default_username(db_path),
+        portal_enabled=(settings.get("portal_enabled") == "1"),
+        portal_path=(settings.get("portal_path") or "portal").strip("/"),
+    )
+
+
+@users_bp.route("/api/users/traffic")
+@login_required
+def api_users_traffic():
+    db_path = _db_path()
+    adapter = _adapter()
+    enforce_unified_quotas(db_path, adapter)
+    users = list_unified_users(db_path, adapter, include_traffic=True)
+    return jsonify({"ok": True, "users": users})
+
+
+@users_bp.route("/api/users", methods=["POST"])
+@login_required
+def api_create_user():
+    payload = request.get_json(silent=True) or {}
+    db_path = _db_path()
+    adapter = _adapter()
+    username = str(payload.get("username") or "").strip() or next_default_username(db_path)
+    password = str(payload.get("password") or "")
+    protocols = payload.get("protocols") or []
+    if not isinstance(protocols, list):
+        protocols = []
+    try:
+        data_limit_gb = max(0.0, min(1_000_000.0, float(payload.get("data_limit_gb") or 0)))
+    except (TypeError, ValueError):
+        data_limit_gb = 0.0
+    try:
+        exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
+    except (TypeError, ValueError):
+        exp_days = 0
+
+    ok, user, err = create_unified_user(
+        db_path,
+        adapter,
+        username=username,
+        password=password,
+        protocols=[str(p) for p in protocols],
+        data_limit_gb=data_limit_gb,
+        exp_days=exp_days,
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": err}), 400
+    log_audit(db_path, "user_created", f"Created unified user '{username}' ({', '.join(protocols) or 'no VPN'}).")
+    return jsonify({"ok": True, "user": user})
+
+
+@users_bp.route("/api/users/bulk", methods=["POST"])
+@login_required
+def api_bulk_create_users():
+    payload = request.get_json(silent=True) or {}
+    db_path = _db_path()
+    adapter = _adapter()
+    prefix = str(payload.get("prefix") or "User").strip()
+    password = str(payload.get("password") or "")
+    protocols = payload.get("protocols") or []
+    if not isinstance(protocols, list):
+        protocols = []
+    try:
+        count = int(payload.get("count") or 1)
+    except (TypeError, ValueError):
+        count = 1
+    if count < 1 or count > 100:
+        return jsonify({"ok": False, "error": "Count must be between 1 and 100."}), 400
+    try:
+        data_limit_gb = max(0.0, min(1_000_000.0, float(payload.get("data_limit_gb") or 0)))
+    except (TypeError, ValueError):
+        data_limit_gb = 0.0
+    try:
+        exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
+    except (TypeError, ValueError):
+        exp_days = 0
+
+    created: list[dict[str, Any]] = []
+    errors: list[str] = []
+    existing = {u["username"].lower() for u in list_unified_users(db_path, adapter, include_traffic=False)}
+    idx = 1
+    for _ in range(count):
+        while f"{prefix}{idx}".lower() in existing:
+            idx += 1
+        uname = f"{prefix}{idx}"
+        idx += 1
+        existing.add(uname.lower())
+        ok, user, err = create_unified_user(
+            db_path,
+            adapter,
+            username=uname,
+            password=password,
+            protocols=[str(p) for p in protocols],
+            data_limit_gb=data_limit_gb,
+            exp_days=exp_days,
+        )
+        if ok and user:
+            created.append(user)
+        else:
+            errors.append(f"{uname}: {err}")
+    if not created and errors:
+        return jsonify({"ok": False, "error": errors[0]}), 400
+    log_audit(db_path, "users_bulk_created", f"Bulk created {len(created)} unified users ({prefix}...).")
+    return jsonify({"ok": True, "created": len(created), "errors": errors})
+
+
+@users_bp.route("/api/users/<int:user_id>", methods=["POST"])
+@login_required
+def api_update_user(user_id: int):
+    payload = request.get_json(silent=True) or {}
+    db_path = _db_path()
+    adapter = _adapter()
+
+    password = payload.get("password") if "password" in payload else None
+    protocols = payload.get("protocols") if "protocols" in payload else None
+    if protocols is not None and not isinstance(protocols, list):
+        return jsonify({"ok": False, "error": "Invalid protocols list."}), 400
+
+    data_limit_gb = None
+    if "data_limit_gb" in payload:
+        try:
+            data_limit_gb = max(0.0, min(1_000_000.0, float(payload.get("data_limit_gb") or 0)))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid data limit."}), 400
+
+    exp_days = None
+    if "exp_days" in payload:
+        try:
+            exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid expiry days."}), 400
+
+    ok, user, err = update_unified_user(
+        db_path,
+        adapter,
+        user_id,
+        password=(str(password) if password is not None else None),
+        protocols=([str(p) for p in protocols] if protocols is not None else None),
+        data_limit_gb=data_limit_gb,
+        exp_days=exp_days,
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": err}), 400
+    return jsonify({"ok": True, "user": user})
+
+
+@users_bp.route("/api/users/<int:user_id>/toggle", methods=["POST"])
+@login_required
+def api_toggle_user(user_id: int):
+    db_path = _db_path()
+    adapter = _adapter()
+    user = get_unified_user(db_path, adapter, user_id, include_traffic=False)
+    if not user:
+        return jsonify({"ok": False, "error": "User not found."}), 404
+    next_active = user["status"] == "paused"
+    set_unified_user_status(db_path, adapter, user_id, active=next_active)
+    return jsonify({"ok": True, "status": "active" if next_active else "paused"})
+
+
+@users_bp.route("/api/users/<int:user_id>/reset-traffic", methods=["POST"])
+@login_required
+def api_reset_user_traffic(user_id: int):
+    db_path = _db_path()
+    adapter = _adapter()
+    if not reset_unified_user_traffic(db_path, adapter, user_id):
+        return jsonify({"ok": False, "error": "User not found."}), 404
+    return jsonify({"ok": True})
+
+
+@users_bp.route("/api/users/<int:user_id>/delete", methods=["POST"])
+@login_required
+def api_delete_user(user_id: int):
+    db_path = _db_path()
+    adapter = _adapter()
+    if not delete_unified_user(db_path, adapter, user_id):
+        return jsonify({"ok": False, "error": "User not found."}), 404
+    return jsonify({"ok": True})
+
+
+@users_bp.route("/api/users/batch", methods=["POST"])
+@login_required
+def api_batch_users():
+    payload = request.get_json(silent=True) or {}
+    ids = payload.get("ids") or []
+    action = str(payload.get("action") or "").strip().lower()
+    if not isinstance(ids, list) or not ids:
+        return jsonify({"ok": False, "error": "No users selected."}), 400
+
+    db_path = _db_path()
+    adapter = _adapter()
+    affected = 0
+    for raw_id in ids:
+        try:
+            uid = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if action == "enable":
+            if set_unified_user_status(db_path, adapter, uid, active=True):
+                affected += 1
+        elif action == "disable":
+            if set_unified_user_status(db_path, adapter, uid, active=False):
+                affected += 1
+        elif action == "reset_traffic":
+            if reset_unified_user_traffic(db_path, adapter, uid):
+                affected += 1
+        elif action == "delete":
+            if delete_unified_user(db_path, adapter, uid):
+                affected += 1
+        elif action == "add_gb":
+            u = get_unified_user(db_path, adapter, uid, include_traffic=False)
+            if u:
+                try:
+                    add_val = max(0.0, float(payload.get("value") or 0))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "Invalid GB value."}), 400
+                cur_gb = (u["data_limit_bytes"] / BYTES_PER_GB) if u["data_limit_bytes"] > 0 else 0.0
+                ok, _, _ = update_unified_user(db_path, adapter, uid, data_limit_gb=round(cur_gb + add_val, 2))
+                if ok:
+                    affected += 1
+        elif action == "set_gb":
+            try:
+                val = max(0.0, float(payload.get("value") or 0))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "Invalid GB value."}), 400
+            ok, _, _ = update_unified_user(db_path, adapter, uid, data_limit_gb=val)
+            if ok:
+                affected += 1
+        elif action == "set_days":
+            try:
+                val = max(0, int(payload.get("value") or 0))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "Invalid days value."}), 400
+            ok, _, _ = update_unified_user(db_path, adapter, uid, exp_days=val)
+            if ok:
+                affected += 1
+        elif action == "set_protocols":
+            protos = payload.get("protocols") or []
+            if not isinstance(protos, list):
+                return jsonify({"ok": False, "error": "Invalid protocols list."}), 400
+            ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=[str(p) for p in protos])
+            if ok:
+                affected += 1
+        else:
+            return jsonify({"ok": False, "error": f"Unknown action '{action}'."}), 400
+
+    return jsonify({"ok": True, "affected": affected})
+
+
+@users_bp.route("/api/users/<int:user_id>/config")
+@login_required
+def api_user_config(user_id: int):
+    db_path = _db_path()
+    adapter = _adapter()
+    user = get_unified_user(db_path, adapter, user_id, include_traffic=True)
+    if not user:
+        return jsonify({"ok": False, "error": "User not found."}), 404
+
+    origin = request.host_url.rstrip("/")
+    settings = get_settings(db_path)
+    portal_url = ""
+    if settings.get("portal_enabled") == "1":
+        pp = (settings.get("portal_path") or "portal").strip("/")
+        if pp:
+            portal_url = f"{origin}/{pp}"
+
+    configs: list[dict[str, Any]] = []
+    for proto in user["protocols"]:
+        sname = user["protocol_map"][proto]
+        conf_file = adapter.get_config_file(proto, sname)
+        conf_exists = conf_file is not None
+        app_qr = None
+        if conf_exists and proto in ("wireguard", "amneziawg"):
+            try:
+                app_qr = generate_qr_svg(conf_file.read_text(encoding="utf-8", errors="ignore"))
+            except Exception:
+                app_qr = None
+        tok = _issue_dl_token(proto, sname, user["display_name"])
+        dl_url = f"{origin}/users/qr-dl/{tok}"
+        dl_qr = generate_qr_svg(dl_url)
+        configs.append(
+            {
+                "protocol": proto,
+                "label": PROTOCOL_LABELS[proto],
+                "short": PROTOCOL_SHORT[proto],
+                "system_name": sname,
+                "conf_exists": conf_exists,
+                "app_qr_svg": app_qr,
+                "dl_qr_svg": dl_qr,
+                "dl_url": dl_url,
+                "direct_dl_url": f"/api/users/{user_id}/download/{proto}",
+                "ext": ".ovpn" if proto == "openvpn" else ".conf",
+                "used_fmt": user["by_protocol"].get(proto, {}).get("total_fmt", "0 B"),
+            }
+        )
+
+    return jsonify(
+        {
+            "ok": True,
+            "user": {
+                "id": user["id"],
+                "username": user["username"],
+                "display_name": user["display_name"],
+                "total_fmt": user["total_fmt"],
+                "limit_fmt": user["limit_fmt"],
+                "has_password": user["has_password"],
+            },
+            "portal_url": portal_url,
+            "configs": configs,
+        }
+    )
+
+
+@users_bp.route("/api/users/<int:user_id>/download/<proto>")
+@login_required
+def api_user_download(user_id: int, proto: str):
+    if proto not in UNIFIED_PROTOCOLS:
+        abort(404)
+    db_path = _db_path()
+    adapter = _adapter()
+    user = get_unified_user(db_path, adapter, user_id, include_traffic=False)
+    if not user or proto not in user["protocol_map"]:
+        abort(404)
+    conf = adapter.get_config_file(proto, user["protocol_map"][proto])
+    if not conf:
+        abort(404)
+    settings = get_settings(db_path)
+    dl_name = _safe_filename(settings.get("server_name", "BlueFalcon"), user["display_name"], proto)
+    return send_file(str(conf), as_attachment=True, download_name=dl_name)
+
+
+@users_bp.route("/users/qr-dl/<token>")
+def public_user_qr_download(token: str):
+    """Public 24h config download link (works even when Admin Secret Path is enabled)."""
+    now = time.time()
+    with _dl_tokens_lock:
+        entry = _dl_tokens.get(token)
+    if not entry or entry[3] < now:
+        abort(404)
+    proto, sname, disp, _ = entry
+    adapter = _adapter()
+    conf = adapter.get_config_file(proto, sname)
+    if not conf:
+        abort(404)
+    settings = get_settings(_db_path())
+    dl_name = _safe_filename(settings.get("server_name", "BlueFalcon"), disp, proto)
+    return send_file(str(conf), as_attachment=True, download_name=dl_name)
+
+
+@users_bp.route("/api/tools/overview")
+@login_required
+def api_tools_overview():
+    """Live status, metadata, and user counts for Tools Management cards & settings modals."""
+    adapter = _adapter()
+    overview: dict[str, Any] = {}
+    for proto in UNIFIED_PROTOCOLS:
+        overview[proto] = adapter.get_tool_overview(proto)
+    return jsonify({"ok": True, "tools": overview})

@@ -1,0 +1,9 @@
+{
+  "id": "amneziawg",
+  "name": "AmneziaWG",
+  "icon": "lock",
+  "order": 45,
+  "url_prefix": "/amneziawg",
+  "shortcut": "bf-awg",
+  "description": "Stealth AmneziaWG VPN (AWG 3.1/2.0/1.5) with anti-DPI obfuscation, optional I1 decoy & QR codes"
+}

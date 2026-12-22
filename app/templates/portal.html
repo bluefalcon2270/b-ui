@@ -1,0 +1,239 @@
+{% from 'partials/brand_icons.html' import brand_logo %}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ active_theme.id }}" data-mode="{{ color_mode }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ user.display_name }} | {{ settings.server_name }}</title>
+    <script>
+        (function() {
+            try {
+                var saved = localStorage.getItem('bf_mode');
+                if (saved === 'light' || saved === 'dark') {
+                    document.documentElement.setAttribute('data-mode', saved);
+                }
+            } catch (_) {}
+            window.bfCopyText = async function(text) {
+                var val = String(text == null ? '' : text);
+                if (!val) return false;
+                if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+                    try { await navigator.clipboard.writeText(val); return true; } catch (_) {}
+                }
+                try {
+                    var ta = document.createElement('textarea');
+                    ta.value = val; ta.setAttribute('readonly', '');
+                    ta.style.position = 'fixed'; ta.style.top = '-9999px'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, val.length);
+                    var ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    return !!ok;
+                } catch (_) { return false; }
+            };
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
+    <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
+    <style>
+        .portal-qr-btn {
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            padding: 0;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            border-radius: 20px;
+            transition: transform 0.14s ease, box-shadow 0.16s ease;
+        }
+        .portal-qr-btn:hover {
+            transform: scale(1.012);
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+        }
+        .portal-qr-btn:active {
+            transform: scale(0.99);
+        }
+    </style>
+</head>
+<body class="bf-theme-{{ active_theme.id }} min-h-screen" style="background: var(--bf-bg); color: var(--bf-text);">
+    <div class="max-w-lg mx-auto px-4 py-6 sm:py-8 space-y-5">
+        <!-- Top Portal Header -->
+        <header class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-brand-emblem w-9 h-9 flex items-center justify-center shrink-0">
+                    {{ brand_logo('w-6 h-6') }}
+                </span>
+                <div class="min-w-0">
+                    <div class="text-sm font-extrabold truncate">{{ settings.server_name }}</div>
+                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Signed in as <strong>{{ user.display_name }}</strong></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="togglePortalMode()" class="bf-mode-btn" title="Toggle Light / Dark Mode" aria-label="Toggle Light / Dark Mode">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364-.707.707M6.343 17.657l-.707.707m12.728 0-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                </button>
+                <a href="{{ portal_prefix }}/logout" class="bf-btn-danger h-[36px] px-3.5 text-xs">Sign Out</a>
+            </div>
+        </header>
+
+        <!-- Account Summary Card -->
+        <section class="material-card p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight">{{ user.display_name }}</h1>
+                    <p class="text-xs mt-0.5" style="color: var(--bf-text-muted);">Shared quota across all your VPNs</p>
+                </div>
+                {% if user.status == 'active' and not user.is_expired %}
+                <span class="bf-badge-ok">Active</span>
+                {% elif user.is_expired %}
+                <span class="bf-badge-danger">Expired</span>
+                {% else %}
+                <span class="bf-badge-warn">Paused</span>
+                {% endif %}
+            </div>
+
+            <!-- Traffic Progress -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-mono">
+                    <span><strong>{{ user.total_fmt }}</strong> used</span>
+                    <span style="color: var(--bf-text-muted);">{{ user.limit_fmt }}</span>
+                </div>
+                <div class="h-2.5 rounded-full overflow-hidden" style="background: var(--bf-surface-3);">
+                    <div class="h-full rounded-full transition-all" style="width: {{ user.pct if user.data_limit_bytes > 0 else 0 }}%; background: {{ '#EF4444' if user.pct >= 90 else ('#F59E0B' if user.pct >= 75 else '#22C55E') }};"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 text-xs">
+                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Time Left</div>
+                    <div class="font-bold mt-0.5 font-mono">
+                        {% if user.expires_at > 0 %}{{ user.rem_days }}/{{ user.total_days or user.rem_days }}d{% else %}∞{% endif %}
+                    </div>
+                </div>
+                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">VPNs</div>
+                    <div class="font-bold mt-0.5">{{ cards | length }}</div>
+                </div>
+                <div class="rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="text-[10px] uppercase font-semibold" style="color: var(--bf-text-muted);">Status</div>
+                    <div class="font-bold mt-0.5">{{ 'Online' if user.online else 'Offline' }}</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Assigned VPN Protocol Cards (1 per row — Large Click-to-Copy QR + Tabs + Download) -->
+        {% if cards %}
+        <div class="space-y-4">
+            {% for c in cards %}
+            {% set has_both = (c.app_qr_svg and c.dl_qr_svg) %}
+            {% set default_mode = 'app' if c.app_qr_svg else 'dl' %}
+            <section class="material-card p-5 sm:p-6 space-y-4 text-center" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
+                <!-- Card Header: Protocol Name Left | 00.00 GB Right -->
+                <div class="flex items-center justify-between gap-2 text-left">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ 'bg-emerald-400' if c.online else 'bg-zinc-500' }}"></span>
+                        <h2 class="text-base font-extrabold truncate">{{ c.label }}</h2>
+                    </div>
+                    <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
+                </div>
+
+                <!-- Segmented Tab (App QR | Download QR) -->
+                {% if has_both %}
+                <div class="bf-seg-switch">
+                    <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">App QR</button>
+                    <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">Download QR</button>
+                </div>
+                {% endif %}
+
+                <!-- Large Click-to-Copy QR Code -->
+                {% if c.app_qr_svg or c.dl_qr_svg %}
+                <div class="space-y-2">
+                    <button type="button" onclick="copyPortalCardQr({{ loop.index0 }})" class="portal-qr-btn" title="Click QR to copy">
+                        <div id="pcard-qr-{{ loop.index0 }}" class="bf-qr-frame bf-qr-frame-lg">
+                            {{ (c.app_qr_svg if default_mode == 'app' else c.dl_qr_svg) | safe }}
+                        </div>
+                    </button>
+                    <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium" style="color: var(--bf-text-muted);">
+                        {% if default_mode == 'app' %}Scan in {{ c.label }} app · Click QR to copy config{% else %}Scan to download · Click QR to copy link{% endif %}
+                    </p>
+                </div>
+                {% endif %}
+
+                <!-- Single Download Button -->
+                {% if c.conf_exists %}
+                <a href="{{ c.download_href }}" class="bf-btn-primary w-full h-[42px]">Download {{ c.ext }}</a>
+                {% else %}
+                <div class="text-xs text-center py-2.5 rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Config file not generated yet.</div>
+                {% endif %}
+            </section>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="material-card p-8 text-center text-sm" style="color: var(--bf-text-muted);">
+            No VPN protocols are assigned to your account yet. Contact your admin.
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        const PORTAL_CARDS = {{ cards | tojson }};
+        const PORTAL_MODES = {};
+        PORTAL_CARDS.forEach((c, idx) => { PORTAL_MODES[idx] = c.app_qr_svg ? 'app' : 'dl'; });
+
+        function togglePortalMode() {
+            const cur = document.documentElement.getAttribute('data-mode') || 'dark';
+            const next = cur === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-mode', next);
+            try { localStorage.setItem('bf_mode', next); } catch (_) {}
+        }
+
+        function _defaultHint(idx, mode) {
+            const c = PORTAL_CARDS[idx];
+            if (!c) return '';
+            return mode === 'app'
+                ? `Scan in ${c.label} app · Click QR to copy config`
+                : `Scan to download · Click QR to copy link`;
+        }
+
+        function switchPortalCardQr(idx, mode) {
+            const c = PORTAL_CARDS[idx];
+            if (!c) return;
+            const useApp = (mode === 'app' && !!c.app_qr_svg);
+            const finalMode = useApp ? 'app' : 'dl';
+            PORTAL_MODES[idx] = finalMode;
+            document.getElementById(`pcard-tab-app-${idx}`)?.classList.toggle('active', useApp);
+            document.getElementById(`pcard-tab-dl-${idx}`)?.classList.toggle('active', !useApp);
+            const frame = document.getElementById(`pcard-qr-${idx}`);
+            if (frame) frame.innerHTML = useApp ? c.app_qr_svg : (c.dl_qr_svg || '');
+            const hint = document.getElementById(`pcard-hint-${idx}`);
+            if (hint) {
+                hint.textContent = _defaultHint(idx, finalMode);
+                hint.style.color = 'var(--bf-text-muted)';
+            }
+        }
+
+        async function copyPortalCardQr(idx) {
+            const c = PORTAL_CARDS[idx];
+            if (!c) return;
+            const mode = PORTAL_MODES[idx] || (c.app_qr_svg ? 'app' : 'dl');
+            const toCopy = (mode === 'app' && c.conf_text) ? c.conf_text : c.dl_url;
+            const ok = await window.bfCopyText(toCopy);
+            const hint = document.getElementById(`pcard-hint-${idx}`);
+            if (hint) {
+                hint.textContent = ok
+                    ? (mode === 'app' ? 'Config copied to clipboard!' : 'Download link copied to clipboard!')
+                    : 'Could not copy to clipboard.';
+                hint.style.color = ok ? 'var(--bf-success, #22C55E)' : 'var(--bf-danger, #EF4444)';
+                clearTimeout(hint._t);
+                hint._t = setTimeout(() => {
+                    hint.textContent = _defaultHint(idx, mode);
+                    hint.style.color = 'var(--bf-text-muted)';
+                }, 1800);
+            }
+        }
+    </script>
+</body>
+</html>

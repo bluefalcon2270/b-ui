@@ -1,0 +1,9 @@
+{
+  "id": "wireguard",
+  "name": "WireGuard",
+  "icon": "zap",
+  "order": 40,
+  "url_prefix": "/wireguard",
+  "shortcut": "bf-wg",
+  "description": "Dedicated dual-stack WireGuard server with instant QR codes, pause/resume, expiry & WARP-safe NAT"
+}

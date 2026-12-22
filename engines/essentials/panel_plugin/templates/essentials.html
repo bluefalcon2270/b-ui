@@ -1,0 +1,925 @@
+{% extends 'base.html' %}
+{% block title %}Essentials | BlueFalcon Server Panel{% endblock %}
+{% block header_title %}Essentials{% endblock %}
+
+{% block content %}
+{% macro info_tip(title, tip) %}
+<button type="button" class="bf-info-tip" data-tip-title="{{ title }}" data-tip="{{ tip }}" aria-label="Info about {{ title }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+</button>
+{% endmacro %}
+
+<style>
+    .ess-check {
+        width: 17px;
+        height: 17px;
+        border-radius: 6px;
+        border: 1.5px solid var(--bf-border-strong, rgba(255, 255, 255, 0.26));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .ess-pkg-row.is-selected .ess-check {
+        background: var(--bf-accent, #38BDF8);
+        border-color: var(--bf-accent, #38BDF8);
+        color: #04131E;
+    }
+    .ess-check svg { width: 11px; height: 11px; opacity: 0; transition: opacity 0.12s ease; }
+    .ess-pkg-row.is-selected .ess-check svg { opacity: 1; }
+    .ess-pkg-row {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.14s ease;
+    }
+    .ess-pkg-row.is-selected {
+        background: rgba(56, 189, 248, 0.08);
+    }
+    html[data-mode="light"] .ess-pkg-row.is-selected {
+        background: rgba(0, 122, 255, 0.07);
+    }
+
+    /* Custom Swap Size Slider (1–8 GB — Pixel-Exact 7-Interval Tick Alignment) */
+    .ess-swap-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: var(--bf-surface-3, rgba(255, 255, 255, 0.14));
+        outline: none !important;
+        cursor: pointer;
+    }
+    .ess-swap-slider:focus {
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    .ess-swap-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--bf-accent, #38BDF8);
+        border: 2.5px solid var(--bf-bg, #0B0B0D);
+        box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+        cursor: pointer;
+        transition: transform 0.14s ease;
+    }
+    .ess-swap-slider::-webkit-slider-thumb:hover { transform: scale(1.14); }
+    .ess-swap-slider::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--bf-accent, #38BDF8);
+        border: 2.5px solid var(--bf-bg, #0B0B0D);
+        box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+        cursor: pointer;
+    }
+    .ess-swap-ticks {
+        position: relative;
+        height: 24px;
+        margin: 8px 9px 0 9px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--bf-text-dim, #71717A);
+    }
+    .ess-swap-tick {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        cursor: pointer;
+        user-select: none;
+        transition: color 0.14s ease;
+    }
+    .ess-swap-tick:hover { color: var(--bf-text, #F5F5F7); }
+    .ess-swap-tick.is-picked { color: var(--bf-accent, #38BDF8); font-weight: 700; }
+    .ess-swap-cur-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: #81C995;
+    }
+    /* Static Non-Clickable Inline Stat Badges (Installed & Missing) */
+    .ess-stat-pair {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .ess-stat-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: default;
+        user-select: none;
+        pointer-events: none;
+    }
+    .ess-stat-pill.is-inst {
+        background: rgba(20, 83, 45, 0.36);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        color: #A7F3D0;
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+    }
+    .ess-stat-pill.is-miss {
+        background: rgba(127, 29, 29, 0.34);
+        border: 1px solid rgba(248, 113, 113, 0.38);
+        color: #FECACA;
+        box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+    }
+    .ess-stat-pill.is-miss-zero {
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.04));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.12));
+        color: var(--bf-text-muted, #A1A1AA);
+        box-shadow: none;
+    }
+    html[data-mode="light"] .ess-stat-pill.is-inst {
+        background: #DCFCE7;
+        border-color: #86EFAC;
+        color: #166534;
+    }
+    html[data-mode="light"] .ess-stat-pill.is-miss {
+        background: #FEE2E2;
+        border-color: #FCA5A5;
+        color: #991B1B;
+    }
+    .ess-stat-num {
+        font-size: 13px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+    .ess-stat-lbl {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        opacity: 0.85;
+    }
+    @media (max-width: 479px) {
+        .ess-stat-pair { gap: 5px; flex-wrap: nowrap; }
+        .ess-stat-pill { height: 26px; padding: 0 7px; gap: 4px; font-size: 10px; }
+        .ess-stat-lbl { font-size: 9.5px; letter-spacing: 0.02em; }
+        .ess-stat-num { font-size: 11.5px; }
+    }
+    @media (max-width: 639px) {
+        .ess-pkg-table { table-layout: fixed; width: 100%; }
+        .ess-pkg-table th,
+        .ess-pkg-table td {
+            padding: 0.6rem 0.45rem !important;
+        }
+        .ess-pkg-table th:first-child,
+        .ess-pkg-table td:first-child {
+            width: 34px;
+            padding-left: 0.65rem !important;
+            padding-right: 0.25rem !important;
+        }
+        .ess-pkg-table th:last-child,
+        .ess-pkg-table td:last-child {
+            width: 82px;
+            padding-right: 0.65rem !important;
+        }
+        .ess-pkg-table td.ess-pkg-name-cell {
+            white-space: normal !important;
+            overflow: hidden;
+        }
+    }
+</style>
+
+<div class="w-full space-y-5">
+    <!-- Sub-Navigation Tabs (Always Single-Row on Mobile & Desktop) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            {% set tabs = [
+                ('system', 'System & Packages'),
+                ('ssh', 'SSH Settings'),
+                ('hardening', 'Hardening & Tuning')
+            ] %}
+            {% for key, label in tabs %}
+            <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 1: SYSTEM & PACKAGES (Locked-In Clean Table + Smart Auto-Update)   -->
+    <!-- ====================================================================== -->
+    {% if active_tab == 'system' %}
+    {% set installed_cnt = packages | selectattr('installed') | list | length %}
+    {% set missing_cnt = (packages | length) - installed_cnt %}
+    <div class="material-card p-5 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold text-gray-100 truncate">System &amp; Packages</h2>
+                {{ info_tip('System & Packages', 'Choose packages to install. Update Package Lists is checked automatically.') }}
+            </div>
+
+            <!-- Static Status Counters (Right on same row on phone; centered on desktop) -->
+            <div class="ess-stat-pair justify-self-end md:justify-self-center shrink-0" aria-label="Package summary">
+                <span class="ess-stat-pill is-inst">
+                    <span class="bf-pulse-dot is-live"></span>
+                    <span class="ess-stat-lbl">Installed</span>
+                    <span class="ess-stat-num">{{ installed_cnt }}</span>
+                </span>
+                <span class="ess-stat-pill {{ 'is-miss' if missing_cnt > 0 else 'is-miss-zero' }}">
+                    <span class="bf-pulse-dot {{ 'is-off' if missing_cnt > 0 else '' }}" {% if missing_cnt == 0 %}style="background:#71717A;"{% endif %}></span>
+                    <span class="ess-stat-lbl">Missing</span>
+                    <span class="ess-stat-num">{{ missing_cnt }}</span>
+                </span>
+            </div>
+
+            <div class="bf-action-bar is-compact col-span-2 md:col-span-1 md:justify-self-end">
+                <div class="bf-bar-sec-wrap">
+                    <button type="button" class="bf-bar-more-btn" aria-expanded="false" aria-label="Selection actions" title="Selection actions">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                    </button>
+                    <div class="bf-bar-sec-group">
+                        <button type="button" onclick="essSelectMode('missing')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Missing</button>
+                        <button type="button" onclick="essSelectMode('all')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select All</button>
+                        <button type="button" onclick="essSelectMode('none')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
+                    </div>
+                </div>
+                <div data-ess-act="install_selected,update_system" class="bf-bar-primary-wrap">
+                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn bf-bar-primary px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
+                        Apply Selected (<span class="ess-sel-count">0</span>)
+                    </button>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy bf-bar-primary hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                        <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Unified Clean Table List (System Update + Upgrade + Selectable Packages) -->
+        <div class="overflow-x-auto border border-[#2C2C2E] rounded-xl">
+            <table class="ess-pkg-table w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                    <tr class="text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-[#2C2C2E]">
+                        <th class="py-2.5 px-3.5 w-10"></th>
+                        <th class="py-2.5 px-3">Item</th>
+                        <th class="py-2.5 px-3 hidden sm:table-cell">Description</th>
+                        <th class="py-2.5 px-3.5 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#2C2C2E]">
+                    <!-- System Update (Auto-checked when any item is selected) -->
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="sys_update" data-sys-row="1" onclick="toggleEssPkg('sys_update')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">Update Package Lists</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Update Package Lists', 'Refreshes the list of available software updates.') }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Refreshes the list of latest software versions from Linux repositories (recommended before installs).</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
+                        </td>
+                    </tr>
+
+                    <!-- System Upgrade -->
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="sys_upgrade" data-sys-row="1" onclick="toggleEssPkg('sys_upgrade')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">Upgrade System Packages</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Updates all installed system packages to their latest versions.') }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Linux security patches and updates without overwriting your configs.</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
+                        </td>
+                    </tr>
+
+                    <!-- Packages & Containers -->
+                    {% for pkg in packages %}
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">{{ pkg.name }}</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">{{ pkg.desc }}</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            {% if pkg.installed %}
+                            <span class="px-2 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[10.5px] sm:text-[11px] font-semibold">Installed</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[10.5px] sm:text-[11px] font-semibold">Missing</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- TAB 2: SSH SETTINGS (Clean 3-Card Layout: Access, Password, SSH Keys)  -->
+    <!-- ====================================================================== -->
+    {% if active_tab == 'ssh' %}
+    <div class="max-w-4xl mx-auto space-y-4">
+        <!-- Card 1: SSH Access (Port + Username + Unified Apply on Far Right) -->
+        <div class="material-card p-5 space-y-3.5">
+            <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold text-gray-100">SSH Access</h2>
+                {{ info_tip('SSH Access', 'SSH port and username used for server login.') }}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+                <div>
+                    <label for="ssh-port-input" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Port</label>
+                    <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label for="ssh-global-username" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Username</label>
+                    <input id="ssh-global-username" type="text" value="{{ ssh_username or 'root' }}" placeholder="root" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <div data-ess-act="ssh_set_access,ssh_set_port" class="shrink-0">
+                    <button type="button" onclick="applySshAccess()" class="ess-normal-btn w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
+                        Apply
+                    </button>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span></span>
+                        <span class="bf-busy-hover"><span>Cancel</span></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 2: Password Login (Toggle + Password Change) -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">Password Login</h2>
+                    {{ info_tip('Password Login', 'Allow or block SSH password login, or change the SSH password.') }}
+                </div>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating Password Login')"
+                    class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}" aria-label="Toggle Password Login">
+                    <span class="thumb"></span>
+                </button>
+            </div>
+            <form id="ssh-pw-form" onsubmit="submitSshPassword(event)" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+                <div>
+                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">New Password</label>
+                    <input type="password" name="password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Confirm Password</label>
+                    <input type="password" name="confirm_password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <button type="submit" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
+                    Update Password
+                </button>
+            </form>
+        </div>
+
+        <!-- Card 3: SSH Key Login (Toggle + Authorized SSH Keys) -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">SSH Key Login</h2>
+                    {{ info_tip('SSH Key Login', 'Allow passwordless SSH login and manage public keys.') }}
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }}</span>
+                </div>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
+                    class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}" aria-label="Toggle SSH Key Login">
+                    <span class="thumb"></span>
+                </button>
+            </div>
+
+            <div class="space-y-2">
+                {% for k in ssh_keys %}
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#151517] border border-[#2C2C2E] rounded-xl px-4 py-2.5">
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs text-gray-500">#{{ k.index }}</span>
+                            <span class="px-2 py-0.5 rounded-md bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">{{ k.type }}</span>
+                            <span class="text-sm font-semibold text-gray-100 truncate">{{ k.comment }}</span>
+                        </div>
+                        <div class="bf-code-mono text-xs text-gray-500 truncate">{{ k.preview }}</div>
+                    </div>
+                    <button type="button" onclick="deleteSshKey({{ k.index }})" class="px-3.5 py-1.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition shrink-0">Delete</button>
+                </div>
+                {% else %}
+                <div class="bg-[#151517] border border-dashed border-[#2C2C2E] rounded-xl px-4 py-5 text-center text-xs text-gray-500">
+                    No authorized SSH keys added yet.
+                </div>
+                {% endfor %}
+            </div>
+
+            <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-2.5 pt-2 border-t border-[#2C2C2E]">
+                <textarea id="ssh-key-input" rows="2" required placeholder="Paste SSH public key (ssh-ed25519 AAAA... user@device)" class="w-full px-3.5 py-2 rounded-xl bf-code-mono text-xs bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
+                <div class="flex sm:justify-end">
+                    <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition h-[38px] text-center">+ Add SSH Key</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- TAB 3: HARDENING & TUNING (Equal 3-Up Row + Full-Width Swap Bar)       -->
+    <!-- ====================================================================== -->
+    {% if active_tab == 'hardening' %}
+    <div class="w-full space-y-4">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        <!-- 1. Kernel BBR -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Kernel BBR</h3>
+                    {{ info_tip('Kernel BBR', 'Improves network speed and VPN stability.') }}
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {% if hardening.bbr == 'enabled' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">
+                    {{ 'Enabled' if hardening.bbr == 'enabled' else hardening.bbr | title }}
+                </span>
+            </div>
+            <div data-ess-act="enable_bbr,disable_bbr">
+                <div class="ess-normal-btn flex items-center gap-2">
+                    {% if hardening.bbr == 'enabled' %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'disable_bbr' }, 'Disabling BBR')" class="flex-1 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Disable BBR</button>
+                    {% else %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling BBR')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Enable BBR</button>
+                    {% endif %}
+                </div>
+                <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
+                    <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                    <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. Fail2Ban -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Fail2Ban</h3>
+                    {{ info_tip('Fail2Ban', 'Blocks IPs after too many failed SSH logins.') }}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    {% if hardening.fail2ban == 'active' %}
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-gray-300">Banned: {{ hardening.f2b_banned }}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#14331C] text-[#81C995]">Active</span>
+                    {% elif hardening.fail2ban == 'inactive' %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#3B1A1A] text-[#F28B82]">Stopped</span>
+                    {% else %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#2C2C2E] text-gray-400">Not Installed</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div data-ess-act="install_fail2ban,config_fail2ban,f2b_start,f2b_stop,f2b_restart,uninstall_fail2ban">
+                <div class="ess-normal-btn flex flex-wrap items-center gap-2">
+                    {% if hardening.fail2ban == 'not_installed' %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Installing Fail2Ban')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Install Fail2Ban</button>
+                    {% else %}
+                    {% if hardening.fail2ban == 'active' %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'stop' }, 'Stopping Fail2Ban')" class="flex-1 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-100 font-bold text-xs transition">Stop</button>
+                    {% else %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'start' }, 'Starting Fail2Ban')" class="flex-1 py-2 rounded-xl bg-[#14331C] hover:bg-[#1B4526] text-[#81C995] font-bold text-xs transition">Start</button>
+                    {% endif %}
+                    <button type="button" onclick="document.getElementById('f2b-settings-box').classList.toggle('hidden')" class="px-3.5 py-2 rounded-xl bg-[#243B6B] hover:bg-[#2F4C87] text-white font-bold text-xs border border-[#3B5998] transition">Settings</button>
+                    <button type="button" onclick="if(confirm('Remove Fail2Ban?')) triggerEssentialsAction({ action: 'uninstall_fail2ban' }, 'Removing Fail2Ban')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Remove</button>
+                    {% endif %}
+                </div>
+                <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
+                    <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Working…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                    <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                </button>
+            </div>
+
+            {% if hardening.fail2ban != 'not_installed' %}
+            <div id="f2b-settings-box" class="hidden pt-3 border-t border-[#2C2C2E] grid grid-cols-3 gap-2 items-end">
+                <div>
+                    <label class="block text-[10px] uppercase text-gray-400 font-semibold mb-1">Max Retries</label>
+                    <input id="f2b-maxretry" type="number" min="1" max="20" value="{{ hardening.f2b_maxretry }}" class="w-full px-3 py-1.5 rounded-xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase text-gray-400 font-semibold mb-1">Ban Time</label>
+                    <select id="f2b-bantime" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
+                        {% for bt in ['10m', '30m', '1h', '6h', '24h', '7d'] %}
+                        <option value="{{ bt }}" {% if hardening.f2b_bantime == bt %}selected{% endif %}>{{ bt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'config_fail2ban', maxretry: document.getElementById('f2b-maxretry').value, bantime: document.getElementById('f2b-bantime').value }, 'Updating Fail2Ban')" class="py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition h-[32px]">Save</button>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 3. UFW Firewall -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">UFW Firewall</h3>
+                    {{ info_tip('UFW Firewall', 'Blocks unwanted traffic while keeping SSH, Panel, and VPN ports open.') }}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    {% if hardening.ufw == 'active' %}
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-gray-300">{{ hardening.ufw_rules | length }} Rules</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#14331C] text-[#81C995]">Active</span>
+                    {% else %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#2C2C2E] text-gray-400">{{ 'Inactive' if hardening.ufw == 'inactive' else 'Not Installed' }}</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div data-ess-act="enable_ufw,disable_ufw,reload_ufw,ufw_allow,ufw_delete">
+                <div class="ess-normal-btn flex flex-wrap items-center gap-2">
+                    {% if hardening.ufw == 'active' %}
+                    <button type="button" onclick="if(confirm('Disable UFW firewall?')) triggerEssentialsAction({ action: 'disable_ufw' }, 'Disabling UFW')" class="flex-1 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Disable</button>
+                    <button type="button" onclick="document.getElementById('ufw-rules-box').classList.toggle('hidden')" class="px-3.5 py-2 rounded-xl bg-[#243B6B] hover:bg-[#2F4C87] text-white font-bold text-xs border border-[#3B5998] transition">Rules</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'reload_ufw' }, 'Reloading UFW')" class="px-3.5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 font-bold text-xs transition">Reload</button>
+                    {% else %}
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Enabling UFW')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Enable Firewall</button>
+                    {% endif %}
+                </div>
+                <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
+                    <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                    <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                </button>
+            </div>
+
+            {% if hardening.ufw == 'active' %}
+            <div id="ufw-rules-box" class="hidden pt-3 border-t border-[#2C2C2E] space-y-3">
+                <div class="flex items-center gap-2">
+                    <input id="ufw-add-port" type="number" min="1" max="65535" placeholder="Port (e.g. 443)" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs">
+                    <select id="ufw-add-proto" class="px-2.5 py-1.5 rounded-xl text-xs">
+                        <option value="tcp">TCP</option>
+                        <option value="udp">UDP</option>
+                        <option value="any">Both</option>
+                    </select>
+                    <button type="button" onclick="allowUfwPort()" class="px-3.5 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition shrink-0">+ Allow</button>
+                </div>
+                <div class="max-h-44 overflow-y-auto divide-y divide-[#2C2C2E] border border-[#2C2C2E] rounded-xl bg-[#151517] text-xs">
+                    {% for r in hardening.ufw_rules %}
+                    <div class="px-3 py-2 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-gray-500">#{{ r.num }}</span>
+                            <span class="font-semibold text-gray-100 truncate">{{ r.to }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-[#14331C] text-[#81C995] text-[10px] font-semibold">{{ r.action }}</span>
+                        </div>
+                        <button type="button" onclick="if(confirm('Delete UFW rule #{{ r.num }} ({{ r.to }})?')) triggerEssentialsAction({ action: 'ufw_delete', rule_num: '{{ r.num }}' }, 'Deleting rule #{{ r.num }}')" class="text-[#F28B82] hover:underline font-semibold text-[11px] shrink-0">Delete</button>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-center text-gray-500">No rules found.</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 4. Swap File (Full-Width Horizontal Card — Matches Equal 3-Up Row Above) -->
+        {% set initial_swap = hardening.swap_gb if hardening.swap_active and hardening.swap_gb > 0 else 2 %}
+    </div>
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Swap File</h3>
+                    {{ info_tip('Swap Memory', 'Adds backup disk memory so the server stays stable when RAM fills up.') }}
+                    {% if hardening.swap_active %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#81C995]">
+                        <span class="ess-swap-cur-dot"></span>
+                        Current: {{ hardening.swap }}
+                    </span>
+                    {% endif %}
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {{ 'bg-[#14331C] text-[#81C995]' if hardening.swap_active else 'bg-[#2C2C2E] text-gray-400' }}">
+                    {{ 'Active' if hardening.swap_active else 'Not Active' }}
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-center">
+                <!-- Interactive 1–8 GB Slider with Current Indicator -->
+                <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl px-4 py-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="text-gray-400 font-medium">Selected Size: <strong id="swap-slider-val" class="text-gray-100">{{ initial_swap }} GB</strong></span>
+                        <span class="text-[11px] text-gray-500">1 GB – 8 GB</span>
+                    </div>
+                    <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
+                    <div class="ess-swap-ticks">
+                        {% for gb in range(1, 9) %}
+                        <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" style="left: {{ '%.4f' % (((gb - 1) / 7) * 100) }}%;" onclick="setSwapSlider({{ gb }})">
+                            <span>{{ gb }}G</span>
+                            {% if hardening.swap_active and gb == hardening.swap_gb %}
+                            <span class="ess-swap-cur-dot" title="Current swap size"></span>
+                            {% endif %}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div data-ess-act="create_swap,remove_swap" class="shrink-0">
+                    <div class="ess-normal-btn flex items-center gap-2">
+                        <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="flex-1 lg:flex-none px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition whitespace-nowrap">
+                            {{ 'Resize to ' ~ initial_swap ~ ' GB' if hardening.swap_active else 'Create ' ~ initial_swap ~ ' GB Swap' }}
+                        </button>
+                        {% if hardening.swap_active %}
+                        <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="px-4 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition whitespace-nowrap">Remove</button>
+                        {% endif %}
+                    </div>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                        <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    const essSelectedPkgs = new Set();
+    let userManuallyUncheckedUpdate = false;
+    const essSwapActive = {{ 'true' if hardening.swap_active else 'false' }};
+
+    function syncEssSelectionUI() {
+        document.querySelectorAll('[data-pkg-id]').forEach(el => {
+            const id = el.dataset.pkgId;
+            el.classList.toggle('is-selected', essSelectedPkgs.has(id));
+        });
+        document.querySelectorAll('.ess-sel-count').forEach(sp => {
+            sp.textContent = String(essSelectedPkgs.size);
+        });
+    }
+
+    function toggleEssPkg(id) {
+        if (id === 'sys_update') {
+            if (essSelectedPkgs.has('sys_update')) {
+                essSelectedPkgs.delete('sys_update');
+                userManuallyUncheckedUpdate = true;
+            } else {
+                essSelectedPkgs.add('sys_update');
+                userManuallyUncheckedUpdate = false;
+            }
+            syncEssSelectionUI();
+            return;
+        }
+
+        if (essSelectedPkgs.has(id)) {
+            essSelectedPkgs.delete(id);
+        } else {
+            essSelectedPkgs.add(id);
+            // Smart Snappy-Driver auto-check: automatically enable Update Package Lists
+            if (!userManuallyUncheckedUpdate) {
+                essSelectedPkgs.add('sys_update');
+            }
+        }
+        syncEssSelectionUI();
+    }
+
+    function essSelectMode(mode) {
+        essSelectedPkgs.clear();
+        userManuallyUncheckedUpdate = false;
+        let pickedAny = false;
+        document.querySelectorAll('[data-pkg-id]').forEach(el => {
+            const id = el.dataset.pkgId;
+            if (el.dataset.sysRow === '1') return;
+            if (mode === 'all') {
+                essSelectedPkgs.add(id);
+                pickedAny = true;
+            } else if (mode === 'missing' && el.dataset.pkgInstalled !== '1') {
+                essSelectedPkgs.add(id);
+                pickedAny = true;
+            }
+        });
+        if (pickedAny) {
+            essSelectedPkgs.add('sys_update');
+        }
+        syncEssSelectionUI();
+    }
+
+    function onSwapSliderChange(val) {
+        const gb = Math.max(1, Math.min(8, parseInt(val, 10) || 2));
+        const pct = ((gb - 1) / 7) * 100;
+        const sl = document.getElementById('swap-size-slider');
+        if (sl) {
+            sl.style.background = `linear-gradient(to right, var(--bf-accent, #38BDF8) 0%, var(--bf-accent, #38BDF8) ${pct}%, var(--bf-surface-3, rgba(255,255,255,0.14)) ${pct}%, var(--bf-surface-3, rgba(255,255,255,0.14)) 100%)`;
+        }
+        const valEl = document.getElementById('swap-slider-val');
+        const btn = document.getElementById('swap-apply-btn');
+        if (valEl) valEl.textContent = `${gb} GB`;
+        if (btn) btn.textContent = essSwapActive ? `Resize to ${gb} GB` : `Create ${gb} GB Swap`;
+        document.querySelectorAll('.ess-swap-tick').forEach(t => {
+            t.classList.toggle('is-picked', parseInt(t.dataset.gb, 10) === gb);
+        });
+    }
+
+    function setSwapSlider(gb) {
+        const sl = document.getElementById('swap-size-slider');
+        if (sl) {
+            sl.value = String(gb);
+            onSwapSliderChange(gb);
+        }
+    }
+
+    function installSelectedPackages() {
+        const list = Array.from(essSelectedPkgs);
+        if (list.length === 0) {
+            showEssAlert('Select at least one item first.', true);
+            return;
+        }
+        triggerEssentialsAction({ action: 'install_selected', packages: list }, `Applying ${list.length} item(s)`);
+    }
+
+    function allowUfwPort() {
+        const p = (document.getElementById('ufw-add-port')?.value || '').trim();
+        const proto = document.getElementById('ufw-add-proto')?.value || 'tcp';
+        if (!p || Number(p) < 1 || Number(p) > 65535) {
+            showEssAlert('Enter a valid port (1–65535).', true);
+            return;
+        }
+        triggerEssentialsAction({ action: 'ufw_allow', port: p, proto }, `Allowing ${p}/${proto}`);
+    }
+
+    function showEssAlert(msg, isError) {
+        if (typeof window.bfToast === 'function') {
+            window.bfToast(msg, isError ? 'error' : 'success');
+            return;
+        }
+        const el = document.getElementById('ess-alert');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = isError
+            ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
+            : 'px-4 py-3 rounded-xl text-sm font-medium bg-[#14331C] border border-[#81C995]/40 text-[#81C995]';
+        el.classList.remove('hidden');
+    }
+
+    function syncEssBusyState(termData) {
+        const running = Boolean(termData && termData.running);
+        const isEss = running && termData.module_id === 'essentials';
+        const act = isEss ? (termData.action || '') : '';
+        const cancelling = Boolean(isEss && termData.cancelling);
+
+        document.querySelectorAll('[data-ess-act]').forEach(wrap => {
+            const keys = (wrap.dataset.essAct || '').split(',');
+            const match = Boolean(isEss && act && keys.includes(act));
+            const normal = wrap.querySelector('.ess-normal-btn');
+            const busy = wrap.querySelector('.ess-busy-btn');
+            if (normal) {
+                normal.classList.toggle('hidden', match);
+                normal.querySelectorAll('button').forEach(b => { b.disabled = running; });
+                if (normal.tagName === 'BUTTON') normal.disabled = running;
+            }
+            if (busy) {
+                busy.classList.toggle('hidden', !match);
+                busy.classList.toggle('is-cancelling', cancelling);
+                busy.disabled = cancelling;
+                const lbl = busy.querySelector('.bf-busy-label');
+                if (lbl && cancelling) lbl.textContent = 'Cancelling…';
+            }
+        });
+    }
+
+    window.addEventListener('bf:terminal-status', (ev) => syncEssBusyState(ev.detail));
+    if (window.__bfLastTerminalStatus) syncEssBusyState(window.__bfLastTerminalStatus);
+
+    async function triggerEssentialsAction(body, okMsg) {
+        try {
+            const res = await fetch('/essentials/api/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showEssAlert(data.error || data.message || 'Unable to start task.', true);
+                return;
+            }
+            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+            showEssAlert(okMsg + '…', false);
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+        }
+    }
+
+    function applySshAccess() {
+        const portVal = (document.getElementById('ssh-port-input')?.value || '').trim();
+        const userVal = (document.getElementById('ssh-global-username')?.value || '').trim() || 'root';
+        if (!portVal || Number(portVal) < 1 || Number(portVal) > 65535) {
+            showEssAlert('Enter a valid SSH port between 1 and 65535.', true);
+            return;
+        }
+        if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(userVal)) {
+            showEssAlert('Username must use lowercase letters, digits, "-" or "_".', true);
+            return;
+        }
+        triggerEssentialsAction({ action: 'ssh_set_access', ssh_port: portVal, ssh_username: userVal }, `Updating SSH access (${userVal} :${portVal})`);
+    }
+
+    async function submitSshPassword(event) {
+        event.preventDefault();
+        const fd = new FormData(event.target);
+        const body = Object.fromEntries(fd.entries());
+        const userInp = document.getElementById('ssh-global-username');
+        body.username = (userInp && userInp.value.trim()) ? userInp.value.trim() : 'root';
+        if (body.password !== body.confirm_password) {
+            showEssAlert('Passwords do not match.', true);
+            return;
+        }
+        try {
+            const res = await fetch('/essentials/api/ssh-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showEssAlert(data.error || 'Failed to update password.', true);
+                return;
+            }
+            event.target.reset();
+            showEssAlert(data.message || 'SSH password updated.', false);
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+        }
+    }
+
+    async function addSshKey(event) {
+        event.preventDefault();
+        const input = document.getElementById('ssh-key-input');
+        const key = input.value.trim();
+        if (!key) return;
+        try {
+            const res = await fetch('/essentials/api/ssh-keys/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showEssAlert(data.error || data.message || 'Failed to add SSH key.', true);
+                return;
+            }
+            showEssAlert('SSH key added.', false);
+            setTimeout(() => window.location.reload(), 550);
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+        }
+    }
+
+    async function deleteSshKey(index) {
+        if (!confirm(`Remove SSH key #${index}?`)) return;
+        try {
+            const res = await fetch('/essentials/api/ssh-keys/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ index })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showEssAlert(data.error || data.message || 'Unable to delete SSH key.', true);
+                return;
+            }
+            showEssAlert(`SSH key #${index} removed.`, false);
+            setTimeout(() => window.location.reload(), 550);
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+        }
+    }
+
+    // Default missing packages (+ auto Update Package Lists) on load
+    if (document.getElementById('ess-install-sel-btn')) {
+        essSelectMode('missing');
+    }
+    const initSwapSlider = document.getElementById('swap-size-slider');
+    if (initSwapSlider) {
+        onSwapSliderChange(initSwapSlider.value);
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "id": "apple_glass",
+  "name": "Apple Liquid Glass",
+  "tagline": "Frosted obsidian & light glassmorphism with floating desktop dock",
+  "category": "modern",
+  "order": 30,
+  "nav_style": "drawer",
+  "accent_dark": "#38BDF8",
+  "accent_light": "#007AFF"
+}

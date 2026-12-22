@@ -1,0 +1,745 @@
+{% extends 'base.html' %}
+{% from 'partials/vpn_macros.html' import vpn_user_filter_bar, vpn_users_table_head, vpn_batch_prompt_modal %}
+{% block title %}Users | BlueFalcon UI{% endblock %}
+{% block header_title %}Users{% endblock %}
+
+{% block content %}
+<style>
+    .bf-proto-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        color: var(--bf-text-muted);
+    }
+    .bf-proto-pill.is-openvpn { color: #FB923C; border-color: rgba(251, 146, 60, 0.35); background: rgba(251, 146, 60, 0.12); }
+    .bf-proto-pill.is-wireguard { color: #FACC15; border-color: rgba(250, 204, 21, 0.35); background: rgba(250, 204, 21, 0.12); }
+    .bf-proto-pill.is-amneziawg { color: #38BDF8; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12); }
+    html[data-mode="light"] .bf-proto-pill.is-openvpn { color: #C2410C; background: rgba(234, 88, 12, 0.1); border-color: rgba(234, 88, 12, 0.3); }
+    html[data-mode="light"] .bf-proto-pill.is-wireguard { color: #A16207; background: rgba(202, 138, 4, 0.1); border-color: rgba(202, 138, 4, 0.3); }
+    html[data-mode="light"] .bf-proto-pill.is-amneziawg { color: #0369A1; background: rgba(2, 132, 199, 0.1); border-color: rgba(2, 132, 199, 0.3); }
+    .bf-proto-check-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.55rem 0.75rem;
+        border-radius: 12px;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .bf-proto-check-card:has(input:checked) {
+        border-color: var(--bf-accent);
+        background: var(--bf-accent-soft);
+    }
+    .bf-cfg-tab-btn {
+        padding: 0.45rem 0.85rem;
+        border-radius: 10px;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        color: var(--bf-text-muted);
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .bf-cfg-tab-btn.is-active {
+        background: var(--bf-accent);
+        color: #0B1220;
+        border-color: var(--bf-accent);
+    }
+</style>
+
+<div class="w-full space-y-5">
+    <div id="uni-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    <!-- Unified Users Card (Desktop 9-Column Table + Compact Mobile Cards) -->
+    <div class="material-card overflow-visible" id="unified-users-card">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-2.5 flex-wrap">
+            <div class="flex items-center gap-2 min-w-0">
+                <h2 class="text-sm font-bold" style="color: var(--bf-text);">Users (<span id="uni-user-count">{{ users | length }}</span>)</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="Unified Users" data-tip="One user can access multiple VPNs with a shared data limit and expiry." aria-label="Info about Unified Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <!-- Actions Dropdown (includes Assign Protocols) -->
+                <div class="bf-bulk-menu-wrap" id="uni-bulk-wrap">
+                    <button type="button" id="uni-bulk-btn" onclick="toggleUniBulkMenu(event)" class="bf-btn-secondary !py-1.5 !px-3 !text-xs">
+                        <span id="uni-bulk-label">Actions</span>
+                        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div id="uni-bulk-menu" class="bf-bulk-menu hidden">
+                        <button type="button" onclick="uniSelectAll(true)" class="bf-bulk-item">Select All</button>
+                        <button type="button" onclick="uniSelectAll(false)" class="bf-bulk-item">Deselect All</button>
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="runUniBatch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
+                        <button type="button" data-need-sel onclick="runUniBatch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
+                        {% if installed_protocols %}
+                        <button type="button" data-need-sel onclick="openUniBatchProtosModal()" class="bf-bulk-item" disabled>Assign Protocols…</button>
+                        {% endif %}
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="openUniBatchPrompt('add_gb', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
+                        <button type="button" data-need-sel onclick="openUniBatchPrompt('set_gb', 'Set Traffic Limit', 'New limit in GB (0 = ∞)', '100')" class="bf-bulk-item" disabled>Set Traffic Limit</button>
+                        <button type="button" data-need-sel onclick="openUniBatchPrompt('set_days', 'Set Expiry (Days)', 'Days from now (0 = ∞)', '30')" class="bf-bulk-item" disabled>Set Expiry (Days)</button>
+                        <button type="button" data-need-sel onclick="runUniBatch('reset_traffic')" class="bf-bulk-item" disabled>Reset Traffic</button>
+                        <div class="bf-bulk-sep"></div>
+                        <button type="button" data-need-sel onclick="runUniBatch('delete')" class="bf-bulk-item danger" disabled>Delete Selected</button>
+                    </div>
+                </div>
+                <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs whitespace-nowrap">+ Add User</button>
+            </div>
+        </div>
+
+        {{ vpn_user_filter_bar('uni', 'Uni', 'Search users or protocol...', 'Search unified users') }}
+
+        <!-- Unified 9-Column Table (auto-transforms to compact cards on phone via common.css) -->
+        <div class="overflow-x-auto">
+            <table class="bf-users-table text-left text-xs">
+                {{ vpn_users_table_head('uni') }}
+                <tbody class="divide-y divide-[#2C2C2E]" id="uni-users-tbody">
+                    {% for u in users %}
+                    {% set vis_pct = (2.0 if (u.data_limit_bytes > 0 and u.total_bytes > 0 and u.pct < 2.0) else u.pct) %}
+                    <tr class="hover:bg-[#1F1F22]/70 transition-colors" data-user-id="{{ u.id }}" data-name="{{ u.display_name | lower }}" data-protos="{{ u.protocols | join(',') }}" data-status="{{ u.status }}" data-online="{{ '1' if u.online else '0' }}">
+                        <td class="py-3 px-2 text-center">
+                            <input type="checkbox" class="bf-row-chk uni-row-chk" value="{{ u.id }}" onchange="syncUniSelection()" aria-label="Select {{ u.display_name }}">
+                        </td>
+                        <td class="py-3 px-1.5 text-center">
+                            <button type="button" onclick="openUniConfigModal({{ u.id }})" class="bf-act-icon-btn mx-auto" title="Config Manager" aria-label="Config Manager for {{ u.display_name }}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h7"/></svg>
+                            </button>
+                        </td>
+                        <td class="py-3 px-1.5 text-center">
+                            <button type="button" onclick="openUniEditModal({{ u.id }})" class="bf-act-icon-btn mx-auto" title="Edit User" aria-label="Edit {{ u.display_name }}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                            </button>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap overflow-hidden">
+                            <div class="font-bold text-gray-100 leading-tight truncate">{{ u.display_name }}</div>
+                            <div class="flex items-center gap-1 flex-wrap mt-0.5">
+                                {% if u.protocols %}
+                                    {% for p in u.protocols %}
+                                    <span class="bf-proto-pill is-{{ p }}">{{ protocol_short[p] }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="bf-proto-pill">No VPN</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
+                            <button type="button" id="uni-toggle-{{ u.id }}" onclick="toggleUniUser({{ u.id }})" class="scroll-toggle {{ 'on' if u.status == 'active' else 'off' }}" aria-label="Enable or pause {{ u.display_name }}">
+                                <span class="thumb"></span>
+                            </button>
+                        </td>
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
+                            <span id="uni-status-{{ u.id }}" class="bf-online-pill {% if u.status == 'paused' and u.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif u.online %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 {% if u.status == 'paused' and u.pause_reason == 'quota' %}bg-[#F28B82]{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bg-[#FDE293]{% elif u.online %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
+                                {% if u.status == 'paused' and u.pause_reason == 'quota' %}Quota Reached{% elif u.status == 'paused' and u.pause_reason == 'expired' %}Expired{% elif u.online %}Online{% else %}Offline{% endif %}
+                            </span>
+                        </td>
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
+                            <div class="bf-traffic-pill">
+                                <span id="uni-used-{{ u.id }}" class="bf-traffic-used">{{ u.total_fmt }}</span>
+                                <div class="bf-traffic-track"><div id="uni-bar-{{ u.id }}" class="bf-traffic-fill {% if u.data_limit_bytes > 0 and u.pct >= 95 %}over{% elif u.data_limit_bytes > 0 and u.pct >= 75 %}warn{% endif %}" style="width: {{ '%.1f'|format(vis_pct if u.data_limit_bytes > 0 else 0) }}%"></div></div>
+                                <span id="uni-lim-{{ u.id }}" class="bf-traffic-limit">{{ u.limit_fmt }}</span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-2 text-center whitespace-nowrap">
+                            {% if u.expires_at == 0 %}
+                                <span class="bf-dur-pill" title="Unlimited">∞</span>
+                            {% elif u.is_expired %}
+                                <span class="bf-dur-pill expired">Expired</span>
+                            {% else %}
+                                <span class="bf-dur-pill" title="{{ u.rem_days }} of {{ u.total_days or u.rem_days }} days left">{{ u.rem_days }}/{{ u.total_days or u.rem_days }}d</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-1.5 text-center whitespace-nowrap">
+                            <span id="uni-speed-{{ u.id }}" class="bf-speed-pill {% if not u.speed_bps %}idle{% endif %}">—</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="py-10 text-center text-sm text-gray-500">
+                            No users yet. Click <strong class="text-gray-300">+ Add User</strong> above.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add / Bulk Create Unified User Modal -->
+<div id="uni-add-modal" class="bf-modal-overlay hidden" onclick="closeUniAddModal()">
+    <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add User</h3>
+            <button type="button" onclick="closeUniAddModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+
+        <form id="uni-add-form" onsubmit="submitUniAddUser(event)" class="space-y-3.5">
+            <div class="bf-bulk-toggle-row">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold" style="color: var(--bf-text);">Bulk Create</span>
+                    <button type="button" class="bf-info-tip" data-tip-title="Bulk Create" data-tip="Create multiple numbered users at once with the same protocols and limits." aria-label="Info about Bulk Create"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <button type="button" id="uni-bulk-create-toggle" onclick="toggleUniBulkMode()" class="scroll-toggle off" aria-label="Toggle Bulk Create"><span class="thumb"></span></button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label id="uni-add-name-lbl" class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Username</label>
+                    <input id="uni-add-name" type="text" value="{{ default_username }}" required pattern="[A-Za-z0-9_\-]{1,32}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <div id="uni-add-count-wrap" class="hidden">
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Count (1–100)</label>
+                    <input id="uni-add-count" type="number" value="5" min="1" max="100" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+                <div id="uni-add-pw-wrap">
+                    <div class="flex items-center gap-1.5 mb-1">
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400">Password</label>
+                        <button type="button" class="bf-info-tip" data-tip-title="User Password" data-tip="Used for User Portal login and OpenVPN. Optional if not using them." aria-label="Info about Password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <div class="bf-pw-wrap">
+                        <input id="uni-add-pw" type="password" placeholder="Optional" autocomplete="new-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        <button type="button" onclick="toggleUniPwEye('uni-add-pw', this)" class="bf-pw-eye" aria-label="Toggle password">
+                            <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VPN Protocol Selection -->
+            <div>
+                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1.5">VPN Protocols</label>
+                {% if installed_protocols %}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {% for p in installed_protocols %}
+                    <label class="bf-proto-check-card">
+                        <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
+                        <input type="checkbox" name="add_proto" value="{{ p }}" checked class="bf-row-chk">
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-xs rounded-xl px-3.5 py-2.5" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">
+                    No VPN tools installed yet. You can still create the user now and assign protocols later.
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Total Limit (GB, 0 = ∞)</label>
+                    <input id="uni-add-gb" type="number" min="0" step="any" value="0" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Expiry (Days, 0 = ∞)</label>
+                    <input id="uni-add-days" type="number" min="0" max="3650" value="0" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+            </div>
+
+            <div class="flex justify-center pt-1">
+                <button type="submit" id="uni-add-submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Create User</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Unified User Modal (Limits, Password, Add/Remove Protocols, Reset, Delete) -->
+<div id="uni-edit-modal" class="bf-modal-overlay hidden" onclick="closeUniEditModal()">
+    <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 id="uni-edit-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Edit User</h3>
+            <button type="button" onclick="closeUniEditModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+
+        <form id="uni-edit-form" onsubmit="submitUniEditUser(event)" class="space-y-3.5">
+            <input type="hidden" id="uni-edit-id">
+            <div>
+                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">New Password (leave blank to keep)</label>
+                <div class="bf-pw-wrap">
+                    <input id="uni-edit-pw" type="password" placeholder="Leave blank to keep unchanged" autocomplete="new-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <button type="button" onclick="toggleUniPwEye('uni-edit-pw', this)" class="bf-pw-eye" aria-label="Toggle password">
+                        <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1.5">VPN Protocols</label>
+                {% if installed_protocols %}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {% for p in installed_protocols %}
+                    <label class="bf-proto-check-card">
+                        <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
+                        <input type="checkbox" name="edit_proto" value="{{ p }}" class="bf-row-chk">
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-xs rounded-xl px-3.5 py-2" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No VPN protocols installed yet.</div>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Total Limit (GB, 0 = ∞)</label>
+                    <input id="uni-edit-gb" type="number" min="0" step="any" value="0" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Expiry (Days, 0 = ∞)</label>
+                    <input id="uni-edit-days" type="number" min="0" max="3650" value="0" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:flex sm:justify-center gap-2.5 pt-1">
+                <button type="submit" id="uni-edit-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[150px] h-[38px]">Save Changes</button>
+                <button type="button" onclick="resetUniTraffic()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[140px] h-[38px]">Reset Traffic</button>
+            </div>
+        </form>
+
+        <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+                <div class="text-xs font-bold text-red-400 uppercase tracking-wider">Delete User</div>
+                <div class="text-[11px]" style="color: var(--bf-text-muted);">Removes this user from the panel and all assigned VPNs.</div>
+            </div>
+            <button type="button" onclick="deleteUniUser()" class="bf-btn-danger h-[36px] shrink-0">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Multi-Protocol Config Manager Modal -->
+<div id="uni-cfg-modal" class="bf-modal-overlay hidden" onclick="closeUniConfigModal()">
+    <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 id="uni-cfg-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">User Configs</h3>
+            <button type="button" onclick="closeUniConfigModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+
+        <div id="uni-cfg-portal-wrap" class="hidden">
+            <button type="button" onclick="copyUniPortalUrl()" class="bf-copy-hint" title="Copy User Portal URL">
+                <span id="uni-cfg-portal-url" class="truncate"></span>
+                <span id="uni-cfg-portal-lbl" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Portal Link</span>
+            </button>
+        </div>
+
+        <div id="uni-cfg-tabs" class="flex items-center gap-2 flex-wrap"></div>
+        <div id="uni-cfg-body" class="space-y-3 text-center"></div>
+    </div>
+</div>
+
+<!-- Bulk Assign Protocols Modal -->
+<div id="uni-batch-protos-modal" class="bf-modal-overlay hidden" onclick="closeUniBatchProtosModal()">
+    <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Assign Protocols</h3>
+            <button type="button" onclick="closeUniBatchProtosModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div class="space-y-2">
+            {% for p in installed_protocols %}
+            <label class="bf-proto-check-card">
+                <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
+                <input type="checkbox" name="batch_proto" value="{{ p }}" class="bf-row-chk">
+            </label>
+            {% endfor %}
+        </div>
+        <button type="button" onclick="submitUniBatchProtos()" class="bf-btn-primary w-full h-[38px]">Apply to Selected</button>
+    </div>
+</div>
+
+{{ vpn_batch_prompt_modal('uni', 'Uni') }}
+
+<script>
+    const UNI_USERS_INIT = {{ users | tojson }};
+    let uniUsersMap = {};
+    UNI_USERS_INIT.forEach(u => { uniUsersMap[u.id] = u; });
+
+    let uniActiveFilter = 'all';
+    let uniBulkCreate = false;
+    let uniPendingBatchAction = '';
+    let uniCfgPayload = null;
+
+    function showUniAlert(msg, isErr) {
+        if (window.bfToast) window.bfToast(msg, isErr ? 'error' : 'success');
+    }
+
+    function toggleUniPwEye(id, btn) {
+        const inp = document.getElementById(id);
+        if (!inp || !btn) return;
+        const reveal = inp.type === 'password';
+        inp.type = reveal ? 'text' : 'password';
+        btn.querySelector('.eye-open')?.classList.toggle('hidden', reveal);
+        btn.querySelector('.eye-closed')?.classList.toggle('hidden', !reveal);
+    }
+
+    function fmtSpeed(bps) {
+        if (!bps || bps < 10) return '—';
+        if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + ' MB/s';
+        if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+        return Math.round(bps) + ' B/s';
+    }
+
+    /* ---------- Filter & Selection ---------- */
+    function setUniFilter(mode) {
+        uniActiveFilter = mode;
+        document.querySelectorAll('[data-uni-filter]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-uni-filter') === mode);
+        });
+        filterUniUsers();
+    }
+
+    function filterUniUsers() {
+        const q = (document.getElementById('uni-user-search')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('[data-user-id]').forEach(el => {
+            const name = el.getAttribute('data-name') || '';
+            const protos = el.getAttribute('data-protos') || '';
+            const st = el.getAttribute('data-status') || 'active';
+            const on = el.getAttribute('data-online') === '1';
+            let ok = !q || name.includes(q) || protos.includes(q);
+            if (ok && uniActiveFilter === 'online') ok = on;
+            if (ok && uniActiveFilter === 'paused') ok = (st === 'paused');
+            el.classList.toggle('hidden', !ok);
+        });
+    }
+
+    function getUniSelectedIds() {
+        return Array.from(document.querySelectorAll('.uni-row-chk:checked')).map(cb => Number(cb.value));
+    }
+
+    function syncUniSelection() {
+        const ids = getUniSelectedIds();
+        const lbl = document.getElementById('uni-bulk-label');
+        if (lbl) lbl.textContent = ids.length ? `Actions (${ids.length})` : 'Actions';
+        document.querySelectorAll('#uni-bulk-menu [data-need-sel]').forEach(b => { b.disabled = ids.length === 0; });
+    }
+
+    function uniSelectAll(checked) {
+        document.querySelectorAll('.uni-row-chk').forEach(cb => { cb.checked = !!checked; });
+        const all = document.getElementById('uni-chk-all');
+        if (all) all.checked = !!checked;
+        syncUniSelection();
+        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+    }
+
+    function toggleUniBulkMenu(ev) {
+        ev?.stopPropagation();
+        document.getElementById('uni-bulk-menu')?.classList.toggle('hidden');
+    }
+    document.addEventListener('click', () => document.getElementById('uni-bulk-menu')?.classList.add('hidden'));
+
+    /* ---------- Add / Bulk Create ---------- */
+    function openUniAddModal() {
+        document.getElementById('uni-add-modal')?.classList.remove('hidden');
+        document.getElementById('uni-add-name')?.focus();
+    }
+    function closeUniAddModal() { document.getElementById('uni-add-modal')?.classList.add('hidden'); }
+    function toggleUniBulkMode() {
+        uniBulkCreate = !uniBulkCreate;
+        const sw = document.getElementById('uni-bulk-create-toggle');
+        sw?.classList.toggle('on', uniBulkCreate);
+        sw?.classList.toggle('off', !uniBulkCreate);
+        document.getElementById('uni-add-count-wrap')?.classList.toggle('hidden', !uniBulkCreate);
+        const lbl = document.getElementById('uni-add-name-lbl');
+        if (lbl) lbl.textContent = uniBulkCreate ? 'Username Prefix' : 'Username';
+        const btn = document.getElementById('uni-add-submit');
+        if (btn) btn.textContent = uniBulkCreate ? 'Create Users' : 'Create User';
+    }
+
+    async function submitUniAddUser(e) {
+        e.preventDefault();
+        const btn = document.getElementById('uni-add-submit');
+        const name = (document.getElementById('uni-add-name').value || '').trim();
+        const pw = document.getElementById('uni-add-pw').value || '';
+        const gb = parseFloat(document.getElementById('uni-add-gb').value || '0') || 0;
+        const days = parseInt(document.getElementById('uni-add-days').value || '0', 10) || 0;
+        const protos = Array.from(document.querySelectorAll('input[name="add_proto"]:checked')).map(c => c.value);
+        if (btn) btn.disabled = true;
+        try {
+            const url = uniBulkCreate ? '/api/users/bulk' : '/api/users';
+            const body = uniBulkCreate
+                ? { prefix: name, count: parseInt(document.getElementById('uni-add-count').value || '5', 10), password: pw, protocols: protos, data_limit_gb: gb, exp_days: days }
+                : { username: name, password: pw, protocols: protos, data_limit_gb: gb, exp_days: days };
+            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (!res.ok || !data.ok) { showUniAlert(data.error || 'Could not create user.', true); return; }
+            window.location.reload();
+        } catch (err) {
+            showUniAlert('Failed: ' + err, true);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    /* ---------- Edit / Toggle / Reset / Delete ---------- */
+    function openUniEditModal(uid) {
+        const u = uniUsersMap[uid];
+        if (!u) return;
+        document.getElementById('uni-edit-id').value = uid;
+        document.getElementById('uni-edit-title').textContent = `Edit ${u.display_name}`;
+        document.getElementById('uni-edit-pw').value = '';
+        document.getElementById('uni-edit-gb').value = u.data_limit_gb || 0;
+        document.getElementById('uni-edit-days').value = u.expires_at > 0 ? u.rem_days : 0;
+        const set = new Set(u.protocols || []);
+        document.querySelectorAll('input[name="edit_proto"]').forEach(cb => { cb.checked = set.has(cb.value); });
+        document.getElementById('uni-edit-modal')?.classList.remove('hidden');
+    }
+    function closeUniEditModal() { document.getElementById('uni-edit-modal')?.classList.add('hidden'); }
+
+    async function submitUniEditUser(e) {
+        e.preventDefault();
+        const uid = Number(document.getElementById('uni-edit-id').value);
+        const btn = document.getElementById('uni-edit-save-btn');
+        const pw = document.getElementById('uni-edit-pw').value || '';
+        const gb = parseFloat(document.getElementById('uni-edit-gb').value || '0') || 0;
+        const days = parseInt(document.getElementById('uni-edit-days').value || '0', 10) || 0;
+        const protos = Array.from(document.querySelectorAll('input[name="edit_proto"]:checked')).map(c => c.value);
+        if (btn) btn.disabled = true;
+        try {
+            const payload = { protocols: protos, data_limit_gb: gb, exp_days: days };
+            if (pw) payload.password = pw;
+            const res = await fetch(`/api/users/${uid}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const data = await res.json();
+            if (!res.ok || !data.ok) { showUniAlert(data.error || 'Update failed.', true); return; }
+            window.location.reload();
+        } catch (err) {
+            showUniAlert('Failed: ' + err, true);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function toggleUniUser(uid) {
+        try {
+            const res = await fetch(`/api/users/${uid}/toggle`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || !data.ok) { showUniAlert(data.error || 'Toggle failed.', true); return; }
+            const isActive = data.status === 'active';
+            const el = document.getElementById(`uni-toggle-${uid}`);
+            if (el) {
+                el.classList.toggle('on', isActive);
+                el.classList.toggle('off', !isActive);
+            }
+            if (uniUsersMap[uid]) uniUsersMap[uid].status = data.status;
+            pollUniTraffic();
+        } catch (err) { showUniAlert('Failed: ' + err, true); }
+    }
+
+    async function resetUniTraffic() {
+        const uid = Number(document.getElementById('uni-edit-id').value);
+        if (!confirm('Reset total traffic counter for this user?')) return;
+        const res = await fetch(`/api/users/${uid}/reset-traffic`, { method: 'POST' });
+        if (res.ok) window.location.reload();
+        else showUniAlert('Could not reset traffic.', true);
+    }
+
+    async function deleteUniUser() {
+        const uid = Number(document.getElementById('uni-edit-id').value);
+        if (!confirm('Permanently delete this user and revoke all their VPN configs?')) return;
+        const res = await fetch(`/api/users/${uid}/delete`, { method: 'POST' });
+        if (res.ok) window.location.reload();
+        else showUniAlert('Could not delete user.', true);
+    }
+
+    /* ---------- Batch Actions ---------- */
+    async function runUniBatch(action, extra) {
+        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+        const ids = getUniSelectedIds();
+        if (!ids.length) return;
+        if (action === 'delete' && !confirm(`Delete ${ids.length} selected user(s) and revoke all their VPN configs?`)) return;
+        const res = await fetch('/api/users/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ ids, action }, extra || {}))
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { showUniAlert(data.error || 'Bulk action failed.', true); return; }
+        window.location.reload();
+    }
+
+    function openUniBatchPrompt(action, title, label, defVal) {
+        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+        uniPendingBatchAction = action;
+        document.getElementById('uni-batch-title').textContent = title;
+        document.getElementById('uni-batch-input-label').textContent = label;
+        document.getElementById('uni-batch-input').value = defVal || '0';
+        document.getElementById('uni-batch-modal')?.classList.remove('hidden');
+    }
+    function closeUniBatchModal() { document.getElementById('uni-batch-modal')?.classList.add('hidden'); }
+    async function submitUniBatchPrompt(e) {
+        e.preventDefault();
+        const val = document.getElementById('uni-batch-input').value;
+        closeUniBatchModal();
+        await runUniBatch(uniPendingBatchAction, { value: val });
+    }
+
+    function openUniBatchProtosModal() {
+        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+        document.getElementById('uni-batch-protos-modal')?.classList.remove('hidden');
+    }
+    function closeUniBatchProtosModal() { document.getElementById('uni-batch-protos-modal')?.classList.add('hidden'); }
+    async function submitUniBatchProtos() {
+        const protos = Array.from(document.querySelectorAll('input[name="batch_proto"]:checked')).map(c => c.value);
+        closeUniBatchProtosModal();
+        await runUniBatch('set_protocols', { protocols: protos });
+    }
+
+    /* ---------- Multi-Protocol Config Manager ---------- */
+    async function openUniConfigModal(uid) {
+        const modal = document.getElementById('uni-cfg-modal');
+        const body = document.getElementById('uni-cfg-body');
+        const tabs = document.getElementById('uni-cfg-tabs');
+        const pWrap = document.getElementById('uni-cfg-portal-wrap');
+        if (body) body.innerHTML = '<div class="py-6 text-xs text-gray-400">Loading configs…</div>';
+        if (tabs) tabs.innerHTML = '';
+        pWrap?.classList.add('hidden');
+        modal?.classList.remove('hidden');
+
+        try {
+            const res = await fetch(`/api/users/${uid}/config`);
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                body.innerHTML = `<div class="py-4 text-xs text-red-400">${data.error || 'Could not load configs.'}</div>`;
+                return;
+            }
+            uniCfgPayload = data;
+            document.getElementById('uni-cfg-title').textContent = `${data.user.display_name} — Configs`;
+            if (data.portal_url) {
+                document.getElementById('uni-cfg-portal-url').textContent = data.portal_url;
+                pWrap?.classList.remove('hidden');
+            }
+            if (!data.configs || !data.configs.length) {
+                body.innerHTML = '<div class="py-6 text-xs" style="color: var(--bf-text-muted);">No VPN protocols assigned yet. Click Edit to add one.</div>';
+                return;
+            }
+            tabs.innerHTML = data.configs.map((c, idx) =>
+                `<button type="button" onclick="renderUniCfgTab(${idx})" id="uni-cfg-tab-${idx}" class="bf-cfg-tab-btn ${idx === 0 ? 'is-active' : ''}">${c.label}</button>`
+            ).join('');
+            renderUniCfgTab(0);
+        } catch (err) {
+            body.innerHTML = `<div class="py-4 text-xs text-red-400">Failed: ${err}</div>`;
+        }
+    }
+
+    let uniCfgActiveIdx = 0;
+    let uniCfgQrMode = 'app';
+
+    function renderUniCfgTab(idx, modeOverride) {
+        if (!uniCfgPayload || !uniCfgPayload.configs[idx]) return;
+        uniCfgActiveIdx = idx;
+        const c = uniCfgPayload.configs[idx];
+        document.querySelectorAll('[id^="uni-cfg-tab-"]').forEach((el, i) => el.classList.toggle('is-active', i === idx));
+        const hasApp = !!c.app_qr_svg;
+        const hasDl = !!c.dl_qr_svg;
+        let mode = modeOverride || (hasApp ? 'app' : 'dl');
+        if (mode === 'app' && !hasApp) mode = 'dl';
+        if (mode === 'dl' && !hasDl) mode = 'app';
+        uniCfgQrMode = mode;
+
+        const body = document.getElementById('uni-cfg-body');
+        let segHtml = '';
+        if (hasApp && hasDl) {
+            segHtml = `<div class="bf-seg-switch max-w-xs mx-auto">
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'app')" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">App QR</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl')" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">Download QR</button>
+            </div>`;
+        }
+        const activeSvg = (mode === 'app' ? c.app_qr_svg : c.dl_qr_svg) || '';
+        const hint = (mode === 'app')
+            ? `Scan directly inside the ${c.label} app.`
+            : `Scan with your phone camera to download ${c.ext}.`;
+        const qrHtml = activeSvg
+            ? `<div class="space-y-2 pt-1">${segHtml}<div class="bf-qr-frame">${activeSvg}</div><p class="text-[11px]" style="color: var(--bf-text-muted);">${hint}</p></div>`
+            : '';
+
+        body.innerHTML = `
+            ${qrHtml}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                <a href="${c.direct_dl_url}" class="bf-btn-primary h-[38px]">Download ${c.ext}</a>
+                <button type="button" onclick="copyUniDlLink('${c.dl_url.replace(/'/g, "\\'")}')" class="bf-btn-secondary h-[38px]">Copy Download Link</button>
+            </div>
+        `;
+    }
+
+    async function copyUniDlLink(url) {
+        const ok = await window.bfCopyText(url);
+        showUniAlert(ok ? 'Download link copied.' : 'Could not copy link.', !ok);
+    }
+
+    async function copyUniPortalUrl() {
+        const el = document.getElementById('uni-cfg-portal-url');
+        const lbl = document.getElementById('uni-cfg-portal-lbl');
+        if (!el || !el.textContent) return;
+        const ok = await window.bfCopyText(el.textContent.trim());
+        if (ok && lbl) {
+            lbl.textContent = 'Copied!';
+            setTimeout(() => { lbl.textContent = 'Copy Portal Link'; }, 1600);
+        }
+        showUniAlert(ok ? 'User Portal URL copied.' : 'Could not copy URL.', !ok);
+    }
+
+    function closeUniConfigModal() { document.getElementById('uni-cfg-modal')?.classList.add('hidden'); }
+
+    /* ---------- Live Traffic Polling ---------- */
+    async function pollUniTraffic() {
+        try {
+            const res = await fetch('/api/users/traffic', { cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.ok || !Array.isArray(data.users)) return;
+            data.users.forEach(u => {
+                uniUsersMap[u.id] = u;
+                const used = document.getElementById(`uni-used-${u.id}`);
+                if (used) used.textContent = u.total_fmt;
+                const bar = document.getElementById(`uni-bar-${u.id}`);
+                if (bar) {
+                    const visPct = (u.data_limit_bytes > 0 && u.total_bytes > 0 && u.pct < 2.0) ? 2.0 : (u.data_limit_bytes > 0 ? u.pct : 0);
+                    bar.style.width = `${visPct.toFixed(1)}%`;
+                    bar.className = 'bf-traffic-fill' + (u.data_limit_bytes > 0 && u.pct >= 95 ? ' over' : (u.data_limit_bytes > 0 && u.pct >= 75 ? ' warn' : ''));
+                }
+                const spEl = document.getElementById(`uni-speed-${u.id}`);
+                if (spEl) {
+                    const hasSpd = (u.rx_bps > 10 || u.tx_bps > 10);
+                    spEl.className = 'bf-speed-pill' + (hasSpd ? '' : ' idle');
+                    spEl.textContent = hasSpd ? `↑ ${fmtSpeed(u.tx_bps)} / ↓ ${fmtSpeed(u.rx_bps)}` : '—';
+                }
+                const st = document.getElementById(`uni-status-${u.id}`);
+                if (st) {
+                    let bgCls = 'bg-[#2C2C2E] text-gray-400', dotCls = 'bg-gray-500', txt = 'Offline';
+                    if (u.status === 'paused' && u.pause_reason === 'quota') { bgCls = 'bg-[#3B1A1A] text-[#F28B82]'; dotCls = 'bg-[#F28B82]'; txt = 'Quota Reached'; }
+                    else if (u.status === 'paused' && u.pause_reason === 'expired') { bgCls = 'bg-[#332700] text-[#FDE293]'; dotCls = 'bg-[#FDE293]'; txt = 'Expired'; }
+                    else if (u.online) { bgCls = 'bg-[#14331C] text-[#81C995]'; dotCls = 'bg-[#81C995]'; txt = 'Online'; }
+                    st.className = `bf-online-pill ${bgCls}`;
+                    st.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}"></span>${txt}`;
+                }
+                const row = document.querySelector(`tr[data-user-id="${u.id}"]`);
+                if (row) {
+                    row.setAttribute('data-status', u.status);
+                    row.setAttribute('data-online', u.online ? '1' : '0');
+                }
+            });
+            filterUniUsers();
+        } catch (_) {}
+    }
+
+    setInterval(pollUniTraffic, 4000);
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            closeUniAddModal();
+            closeUniEditModal();
+            closeUniConfigModal();
+            closeUniBatchModal();
+            closeUniBatchProtosModal();
+        }
+    });
+</script>
+{% endblock %}

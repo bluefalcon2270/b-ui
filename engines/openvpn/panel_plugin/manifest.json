@@ -1,0 +1,9 @@
+{
+  "id": "openvpn",
+  "name": "OpenVPN",
+  "icon": "shield",
+  "order": 30,
+  "url_prefix": "/openvpn",
+  "shortcut": "bf-ovpn",
+  "description": "Dedicated dual-stack OpenVPN server with Easy-RSA PKI, live traffic, pause/resume & expiry"
+}

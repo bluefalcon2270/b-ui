@@ -1,0 +1,129 @@
+{% from 'partials/controls.html' import ui_controls %}
+{% from 'partials/brand_icons.html' import brand_logo, module_icon, action_icon %}
+
+<div class="bf-shell">
+    <div id="bf-mobile-backdrop" class="bf-mobile-backdrop" onclick="bfToggleMobileNav(false)"></div>
+
+    <!-- Locked-In Edge 5: Bigger Divider-Aligned Accent Ring Handle (Desktop) -->
+    <button type="button" id="bf-rail-toggle" onclick="bfToggleSidebarRail()" class="bf-edge-rail-btn" title="Collapse / Expand Sidebar" aria-label="Collapse or Expand Sidebar">
+        <svg class="bf-edge-chev w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+
+    <aside id="bf-sidebar" class="bf-sidebar bf-glass-sidebar">
+        <!-- GROUP 1 (Top): Static Non-Clickable Brand Wordmark -->
+        <div class="bf-sidebar-brand-row flex items-center justify-between gap-2 pb-3.5 mb-3" style="border-bottom: 1px solid var(--bf-border);">
+            <div class="bf-brand-static flex items-center gap-2.5 min-w-0">
+                <span class="bf-brand-emblem" aria-hidden="true">
+                    {{ brand_logo('w-7 h-7') }}
+                </span>
+                <div class="bf-sidebar-label bf-brand-text-stack min-w-0">
+                    <div class="bf-brand-title truncate">BlueFalcon UI</div>
+                    <div class="bf-brand-ver">{{ panel_version }}</div>
+                </div>
+            </div>
+            <button type="button" onclick="bfToggleMobileNav(false)" class="bf-mobile-menu-btn shrink-0" aria-label="Close menu">
+                {{ action_icon('close', 'w-4 h-4') }}
+            </button>
+        </div>
+
+        <!-- Nav Area: GROUP 2 (Dashboard & Users) + GROUP 3 (Tools -> Tools Management) -->
+        <nav class="flex-1 flex flex-col overflow-y-auto pr-0.5">
+            <!-- GROUP 2: Dashboard & Unified Users -->
+            <div class="space-y-1 pb-3" style="border-bottom: 1px solid var(--bf-border);">
+                <a href="/dashboard" title="Dashboard" class="bf-glass-nav {% if request.path == '/dashboard' %}active{% endif %}">
+                    <span class="bf-icon-pill">{{ action_icon('dashboard') }}</span>
+                    <span class="bf-sidebar-label">Dashboard</span>
+                </a>
+                <a href="/users" id="nav-unified-users" title="Users" class="bf-glass-nav {% if request.path == '/users' %}active{% endif %}">
+                    <span class="bf-icon-pill">{{ action_icon('users') }}</span>
+                    <span class="bf-sidebar-label">Users</span>
+                </a>
+            </div>
+
+            <!-- GROUP 3: Standalone Tools (Essentials, WARP, Xray...) + Tools Management -->
+            <div class="space-y-1.5 pt-3 flex-1">
+                {% for plugin in loaded_plugins if plugin.id not in ['openvpn', 'wireguard', 'amneziawg'] %}
+                <a href="{{ plugin.url_prefix }}" title="{{ plugin.name }}" class="bf-glass-nav {% if request.path.startswith(plugin.url_prefix) %}active{% endif %}">
+                    <span class="bf-icon-pill">{{ module_icon(plugin.id, plugin.icon) }}</span>
+                    <span class="bf-sidebar-label truncate">{{ plugin.name }}</span>
+                </a>
+                {% endfor %}
+
+                {% for bad in failed_plugins %}
+                <a href="{{ bad.url_prefix }}" title="{{ bad.name }} (Error)" class="bf-glass-nav justify-between text-red-400 {% if request.path == bad.url_prefix %}active{% endif %}">
+                    <span class="flex items-center gap-3 truncate">
+                        <span class="w-2 h-2 rounded-full bg-red-400 shrink-0"></span>
+                        <span class="bf-sidebar-label truncate">{{ bad.name }}</span>
+                    </span>
+                    <span class="bf-sidebar-label text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-400">Err</span>
+                </a>
+                {% endfor %}
+
+                <a href="/store" id="nav-add-module" title="Tools Management" class="bf-glass-nav {% if request.path == '/store' %}active{% endif %}">
+                    <span class="bf-icon-pill">{{ action_icon('tools', 'w-[18px] h-[18px]') }}</span>
+                    <span class="bf-sidebar-label">Tools Management</span>
+                </a>
+
+                <!-- Temporary Tools Management Layout Preview Picker (pick winner to lock in) -->
+                <div class="bf-sidebar-label px-2 pt-2">
+                    <label for="bf-tools-layout-select" class="block text-[10px] font-bold uppercase tracking-wider mb-1" style="color: var(--bf-text-dim);">Tools Layout Preview</label>
+                    <select id="bf-tools-layout-select" onchange="bfChangeToolsLayout(this.value)" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">
+                        <option value="1" {{ 'selected' if settings.get('tools_layout', '1') == '1' else '' }}>1 · Compact Cards</option>
+                        <option value="2" {{ 'selected' if settings.get('tools_layout', '1') == '2' else '' }}>2 · 2-Col Control Cards</option>
+                        <option value="3" {{ 'selected' if settings.get('tools_layout', '1') == '3' else '' }}>3 · Split Rows + Catalog</option>
+                        <option value="4" {{ 'selected' if settings.get('tools_layout', '1') == '4' else '' }}>4 · Expandable Cards</option>
+                    </select>
+                </div>
+            </div>
+        </nav>
+        <script>
+            async function bfChangeToolsLayout(val) {
+                try { localStorage.setItem('bf_tools_layout', val); } catch (_) {}
+                try {
+                    await fetch('/api/preferences/tools-layout', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ layout: val })
+                    });
+                } catch (_) {}
+                if (typeof window.applyToolsManagementLayout === 'function') {
+                    window.applyToolsManagementLayout(val);
+                } else {
+                    const bp = (document.querySelector('meta[name="bf-base"]') || {}).content || '';
+                    window.location.href = (bp || '') + '/store';
+                }
+            }
+        </script>
+
+        <!-- GROUP 4: Preferences & Logout -->
+        <div class="pt-3 mt-3 space-y-1.5" style="border-top: 1px solid var(--bf-border);">
+            <a href="/preferences" title="Preferences" class="bf-glass-nav {% if request.path == '/preferences' %}active{% endif %}">
+                <span class="bf-icon-pill">{{ action_icon('preferences') }}</span>
+                <span class="bf-sidebar-label">Preferences</span>
+            </a>
+            <a href="/logout" title="Logout" class="bf-glass-nav bf-glass-nav-danger">
+                <span class="bf-icon-pill" style="color: #F87171;">{{ action_icon('logout') }}</span>
+                <span class="bf-sidebar-label">Logout</span>
+            </a>
+        </div>
+    </aside>
+
+    <main class="bf-main">
+        <!-- Slim Minimal Top Header: Tab Title on Left, Animated Day/Night Toggle on Top Right -->
+        <header class="bf-header bf-slim-header">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" onclick="bfToggleMobileNav(true)" class="bf-mobile-menu-btn" aria-label="Open menu">
+                    {{ action_icon('menu', 'w-5 h-5') }}
+                </button>
+                <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
+            </div>
+            <div class="flex items-center shrink-0">
+                {{ ui_controls(available_themes, active_theme, uid='side') }}
+            </div>
+        </header>
+
+        <div class="bf-content">
+            {{ page_content }}
+        </div>
+    </main>
+</div>

@@ -1,0 +1,9 @@
+{
+  "id": "essentials",
+  "name": "Essentials",
+  "icon": "wrench",
+  "order": 10,
+  "url_prefix": "/essentials",
+  "shortcut": "bf-essentials",
+  "description": "System updates, essential packages & Docker, SSH hardening, BBR, Fail2Ban, UFW & Swap"
+}

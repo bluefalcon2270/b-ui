@@ -1,0 +1,1932 @@
+"""Core JSON API endpoints for telemetry, + Module Store, terminal, logs & preferences."""
+
+from __future__ import annotations
+
+import concurrent.futures
+import ipaddress
+import re
+import shlex
+import shutil
+import sqlite3
+import subprocess
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+from flask import (
+    Blueprint,
+    Response,
+    current_app,
+    jsonify,
+    render_template,
+    request,
+    session,
+)
+
+from ..backup import create_backup_bytes, list_backup_summary, restore_backup_bytes
+from ..catalog import fetch_url_bytes, get_enriched_catalog
+from ..config import read_panel_version
+from ..db import (
+    create_or_update_admin,
+    get_raw_setting,
+    get_settings,
+    set_setting,
+    update_admin_username,
+    verify_user,
+)
+from ..ports import check_module_port_conflict, check_tcp_port_conflict
+from ..security import (
+    build_totp_uri,
+    clear_audit_logs,
+    generate_qr_svg,
+    generate_secret_path,
+    generate_totp_secret,
+    get_client_ip,
+    list_audit_logs,
+    log_audit,
+    validate_secret_path,
+    verify_totp,
+)
+from ..telegram_bot import (
+    detect_telegram_chat_id,
+    get_telegram_config,
+    send_backup_to_telegram,
+    send_telegram_message,
+)
+from ..telemetry import collect_sysinfo
+from ..ui.registry import discover_themes
+from .auth import login_required
+
+api_bp = Blueprint("api", __name__, url_prefix="/api")
+
+
+@api_bp.route("/ui/themes")
+@login_required
+def api_ui_themes():
+    return jsonify({"ok": True, "themes": [t.to_dict() for t in discover_themes()]})
+
+
+@api_bp.route("/ui/preferences", methods=["POST"])
+@login_required
+def api_ui_preferences():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+
+    valid_ids = {t.id for t in discover_themes()}
+    if "ui_theme" in payload and payload.get("ui_theme") is not None:
+        theme_id = str(payload.get("ui_theme")).strip().lower()
+        if theme_id not in valid_ids:
+            return jsonify({"ok": False, "error": f"Unknown UI theme: {theme_id}"}), 400
+        set_setting(db_path, "ui_theme", theme_id)
+
+    if "ui_color_mode" in payload and payload.get("ui_color_mode") is not None:
+        mode = str(payload.get("ui_color_mode")).strip().lower()
+        if mode not in {"dark", "light"}:
+            return jsonify({"ok": False, "error": "Color mode must be 'dark' or 'light'."}), 400
+        set_setting(db_path, "ui_color_mode", mode)
+
+    cur = get_settings(db_path)
+    return jsonify(
+        {
+            "ok": True,
+            "ui_theme": cur.get("ui_theme", "classic"),
+            "ui_color_mode": cur.get("ui_color_mode", "dark"),
+        }
+    )
+
+
+@api_bp.route("/sysinfo")
+@login_required
+def api_sysinfo():
+    recorder = current_app.extensions["bluefalcon"].get("metrics")
+    if recorder is not None:
+        return jsonify(recorder.latest())
+    return jsonify(collect_sysinfo())
+
+
+@api_bp.route("/sysinfo/history")
+@login_required
+def api_sysinfo_history():
+    rng = (request.args.get("range") or "1m").strip().lower()
+    recorder = current_app.extensions["bluefalcon"].get("metrics")
+    if recorder is None:
+        return jsonify({"ok": True, "range": rng, "current": collect_sysinfo(), "points": []})
+    return jsonify(recorder.query_history(range_key=rng))
+
+
+def _is_systemd_active(service: str) -> bool | None:
+    if not shutil.which("systemctl"):
+        return None
+    try:
+        res = subprocess.run(
+            ["systemctl", "is-active", service],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        return (res.stdout or "").strip() == "active"
+    except Exception:
+        return None
+
+
+def _count_sqlite_rows(db_file: Path, sql: str) -> int | None:
+    if not db_file.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
+        try:
+            row = conn.execute(sql).fetchone()
+            return int(row[0]) if row and row[0] is not None else 0
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
+def _count_wg_online(binary: str, iface: str) -> int | None:
+    if not shutil.which(binary):
+        return None
+    try:
+        res = subprocess.run(
+            [binary, "show", iface, "latest-handshakes"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if res.returncode != 0:
+            return None
+        now = int(time.time())
+        online = 0
+        for line in (res.stdout or "").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                hs = int(parts[1])
+                if hs > 0 and (now - hs) <= 180:
+                    online += 1
+        return online
+    except Exception:
+        return None
+
+
+def _count_openvpn_online() -> int | None:
+    for p in (
+        Path("/run/openvpn-server/status-server.log"),
+        Path("/etc/openvpn/server/openvpn-status.log"),
+    ):
+        if p.is_file():
+            try:
+                cnt = 0
+                for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.startswith("CLIENT_LIST,"):
+                        cnt += 1
+                return cnt
+            except OSError:
+                pass
+    return None
+
+
+@api_bp.route("/dashboard/tools")
+@login_required
+def api_dashboard_tools():
+    """Return live status & user counts for all installed plugins shown on Dashboard."""
+    bf_ext = current_app.extensions["bluefalcon"]
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    loaded = bf_ext.get("loaded_plugins") or []
+    items: list[dict] = []
+
+    for plugin in loaded:
+        pid = str(plugin.id).lower()
+        entry: dict = {
+            "id": pid,
+            "name": plugin.name,
+            "url": f"{plugin.url_prefix.rstrip('/')}/",
+            "status": "ready",
+            "running": True,
+            "online": None,
+            "total": None,
+            "meta": "Ready",
+        }
+        if pid == "essentials":
+            entry["meta"] = "Ready"
+        elif pid == "warp":
+            active = _is_systemd_active("wg-quick@wgcf")
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["meta"] = "Connected" if active else ("Off" if active is False else "Ready")
+        elif pid == "openvpn":
+            active = _is_systemd_active("openvpn-server@server")
+            total = _count_sqlite_rows(modules_root / "openvpn" / "data" / "openvpn.db", "SELECT COUNT(*) FROM users")
+            online = _count_openvpn_online()
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["total"] = total
+            entry["online"] = online if active else 0
+            if total is not None:
+                entry["meta"] = f"{entry['online'] or 0} online · {total} user{'s' if total != 1 else ''}"
+            else:
+                entry["meta"] = "Running" if active else "Stopped"
+        elif pid == "wireguard":
+            active = _is_systemd_active("wg-quick@wg0")
+            total = _count_sqlite_rows(modules_root / "wireguard" / "data" / "wireguard.db", "SELECT COUNT(*) FROM users")
+            online = _count_wg_online("wg", "wg0") if active else 0
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["total"] = total
+            entry["online"] = online
+            if total is not None:
+                entry["meta"] = f"{online or 0} online · {total} user{'s' if total != 1 else ''}"
+            else:
+                entry["meta"] = "Running" if active else "Stopped"
+        elif pid == "amneziawg":
+            active = _is_systemd_active("bluefalcon-amneziawg")
+            total = _count_sqlite_rows(modules_root / "amneziawg" / "data" / "amneziawg.db", "SELECT COUNT(*) FROM users")
+            online = _count_wg_online("awg", "awg0") if active else 0
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["total"] = total
+            entry["online"] = online
+            if total is not None:
+                entry["meta"] = f"{online or 0} online · {total} user{'s' if total != 1 else ''}"
+            else:
+                entry["meta"] = "Running" if active else "Stopped"
+        elif pid == "xray":
+            active = _is_systemd_active("x-ui")
+            xui_db = Path(current_app.config.get("BF_XUI_DB_PATH") or "/etc/x-ui/x-ui.db")
+            total = _count_sqlite_rows(xui_db, "SELECT COUNT(*) FROM client_traffics")
+            inb = _count_sqlite_rows(xui_db, "SELECT COUNT(*) FROM inbounds WHERE enable = 1")
+            entry["running"] = bool(active)
+            entry["status"] = "running" if active else ("stopped" if active is False else "ready")
+            entry["total"] = total
+            if total is not None:
+                inb_part = f"{inb} inbound{'s' if inb != 1 else ''} · " if inb is not None else ""
+                entry["meta"] = f"{inb_part}{total} user{'s' if total != 1 else ''}"
+            else:
+                entry["meta"] = "Running" if active else "Stopped"
+        items.append(entry)
+
+    return jsonify({"ok": True, "tools": items})
+
+
+@api_bp.route("/terminal")
+@login_required
+def api_terminal():
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    return jsonify(runner.status())
+
+
+@api_bp.route("/terminal/cancel", methods=["POST"])
+@login_required
+def api_terminal_cancel():
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    ok, msg = runner.cancel()
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@api_bp.route("/store/catalog")
+@login_required
+def api_store_catalog():
+    bf_ext = current_app.extensions["bluefalcon"]
+    force = request.args.get("refresh") == "1"
+    loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+    failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+    data = get_enriched_catalog(
+        catalog_url=current_app.config["BF_CATALOG_URL"],
+        modules_root=Path(current_app.config["BF_MODULES_ROOT"]),
+        bin_dir=Path(current_app.config["BF_BIN_DIR"]),
+        loaded_plugin_ids=loaded_ids,
+        failed_plugin_ids=failed_ids,
+        fetch_enabled=bool(current_app.config["BF_CATALOG_FETCH_ENABLED"]),
+        force_refresh=force,
+    )
+    return jsonify(data)
+
+
+def _is_valid_ipv4(val: str) -> bool:
+    try:
+        ipaddress.IPv4Address(val)
+        return True
+    except ValueError:
+        return False
+
+
+BULK_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,24}$")
+DOMAIN_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$")
+XRAY_PATH_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _extract_bulk_env(config: dict, require_password: bool) -> tuple[dict[str, str] | None, str | None]:
+    raw_enabled = config.get("bulk_enabled")
+    enabled = str(raw_enabled).strip().lower() in {"1", "true", "yes", "on"}
+    if not enabled:
+        return {}, None
+
+    prefix = str(config.get("bulk_prefix") or "User").strip()
+    if not BULK_PREFIX_RE.match(prefix):
+        return None, "Bulk username prefix must start with a letter or digit (only letters, numbers, '-' or '_')."
+
+    try:
+        days = int(str(config.get("bulk_days") if config.get("bulk_days") is not None else "30").strip())
+        if not (0 <= days <= 3650):
+            raise ValueError
+    except ValueError:
+        return None, "Expiry days must be between 0 and 3650."
+
+    try:
+        count = int(str(config.get("bulk_count") or "5").strip())
+        if not (1 <= count <= 100):
+            raise ValueError
+    except ValueError:
+        return None, "Bulk user count must be between 1 and 100."
+
+    try:
+        raw_gb = config.get("bulk_data_limit_gb")
+        data_gb = float(str(raw_gb if raw_gb not in (None, "") else "0").strip())
+        if not (0 <= data_gb <= 1_000_000):
+            raise ValueError
+    except ValueError:
+        return None, "Data limit (GB) must be between 0 and 1000000."
+    data_gb_str = str(int(data_gb)) if data_gb.is_integer() else f"{data_gb:g}"
+
+    env_out = {
+        "BF_BULK_USERS": "1",
+        "BF_BULK_PREFIX": prefix,
+        "BF_BULK_DAYS": str(days),
+        "BF_BULK_COUNT": str(count),
+        "BF_BULK_DATA_GB": data_gb_str,
+    }
+    if require_password:
+        pw = str(config.get("bulk_password") or "123456").strip()
+        if not pw or ":" in pw or re.search(r"\s", pw):
+            return None, "Bulk user password cannot be empty or contain spaces or ':'."
+        env_out["BF_BULK_PASS"] = pw
+
+    return env_out, None
+
+
+def _validate_store_install_config(
+    module_id: str,
+    config: dict,
+    modules_root: Path,
+    panel_port: int,
+) -> tuple[dict[str, str] | None, str | None, int]:
+    """Validate optional 1-step module install parameters and build env vars for install.sh."""
+    if not isinstance(config, dict) or not config:
+        return {}, None, 200
+
+    if module_id == "warp":
+        target = str(config.get("target") or "3").strip()
+        if target not in {"1", "2", "3"}:
+            return None, "WARP target must be 1 (IPv4), 2 (IPv6), or 3 (Dual-Stack).", 400
+        raw_lic = str(config.get("license") or "").strip()
+        clean_lic = re.sub(r"[^A-Za-z0-9\-]", "", raw_lic) or "free"
+        return {
+            "BF_AUTO_SETUP": "1",
+            "BF_WARP_TARGET": target,
+            "BF_WARP_LICENSE": clean_lic,
+        }, None, 200
+
+    if module_id == "openvpn":
+        proto = str(config.get("protocol") or "udp").strip().lower()
+        if proto not in {"udp", "tcp"}:
+            return None, "OpenVPN protocol must be udp or tcp.", 400
+        try:
+            port = int(str(config.get("port") or "1194").strip())
+            if not (1 <= port <= 65535):
+                raise ValueError
+        except ValueError:
+            return None, "OpenVPN port must be between 1 and 65535.", 400
+        dns1 = str(config.get("dns") or "1.1.1.1").strip()
+        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
+        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+        if not _is_valid_ipv4(dns1):
+            return None, "Primary DNS must be a valid IPv4 address.", 400
+        if dns2 != "None" and not _is_valid_ipv4(dns2):
+            return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
+        conn_limit = str(config.get("conn_limit") or "unlimited").strip().lower()
+        if conn_limit not in {"unlimited", "1"}:
+            conn_limit = "unlimited"
+        conflict = check_module_port_conflict(
+            "openvpn", proto, port, modules_root=modules_root, panel_port=panel_port
+        )
+        if conflict:
+            return None, conflict, 409
+        bulk_env, bulk_err = _extract_bulk_env(config, require_password=True)
+        if bulk_err:
+            return None, bulk_err, 400
+        env = {
+            "BF_AUTO_SETUP": "1",
+            "BF_OVPN_PROTO": proto,
+            "BF_OVPN_PORT": str(port),
+            "BF_OVPN_DNS1": dns1,
+            "BF_OVPN_DNS2": dns2,
+            "BF_OVPN_LIMIT": conn_limit,
+        }
+        env.update(bulk_env or {})
+        return env, None, 200
+
+    if module_id == "wireguard":
+        try:
+            port = int(str(config.get("port") or "51820").strip())
+            if not (1 <= port <= 65535):
+                raise ValueError
+        except ValueError:
+            return None, "WireGuard port must be between 1 and 65535.", 400
+        dns1 = str(config.get("dns") or "1.1.1.1").strip()
+        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
+        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+        if not _is_valid_ipv4(dns1):
+            return None, "Primary DNS must be a valid IPv4 address.", 400
+        if dns2 != "None" and not _is_valid_ipv4(dns2):
+            return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
+        conflict = check_module_port_conflict(
+            "wireguard", "udp", port, modules_root=modules_root, panel_port=panel_port
+        )
+        if conflict:
+            return None, conflict, 409
+        bulk_env, bulk_err = _extract_bulk_env(config, require_password=False)
+        if bulk_err:
+            return None, bulk_err, 400
+        env = {
+            "BF_AUTO_SETUP": "1",
+            "BF_WG_PORT": str(port),
+            "BF_WG_DNS1": dns1,
+            "BF_WG_DNS2": dns2,
+        }
+        env.update(bulk_env or {})
+        return env, None, 200
+
+    if module_id == "amneziawg":
+        port_raw = str(config.get("port") or "random").strip()
+        if port_raw.lower() == "random" or not port_raw:
+            port_val = "random"
+        else:
+            try:
+                p_int = int(port_raw)
+                if not (1 <= p_int <= 65535):
+                    raise ValueError
+            except ValueError:
+                return None, "AmneziaWG port must be between 1 and 65535 (or 'random').", 400
+            conflict = check_module_port_conflict(
+                "amneziawg", "udp", p_int, modules_root=modules_root, panel_port=panel_port
+            )
+            if conflict:
+                return None, conflict, 409
+            port_val = str(p_int)
+
+        dns1 = str(config.get("dns") or "1.1.1.1").strip()
+        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
+        dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+        if not _is_valid_ipv4(dns1):
+            return None, "Primary DNS must be a valid IPv4 address.", 400
+        if dns2 != "None" and not _is_valid_ipv4(dns2):
+            return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
+
+        stealth = str(config.get("stealth_mode") or "awg31").strip().lower()
+        if stealth not in {"awg31", "awg20", "awg15"}:
+            return None, "Stealth mode must be awg31, awg20, or awg15.", 400
+
+        i1_mode = str(config.get("i1_mode") or "off").strip().lower()
+        if i1_mode not in {"off", "quic", "stun"}:
+            return None, "I1 decoy mode must be off, quic, or stun.", 400
+        i1_sni = str(config.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
+        if i1_mode == "quic" and not DOMAIN_RE.match(i1_sni):
+            return None, "QUIC decoy SNI must be a valid domain name (e.g. www.microsoft.com).", 400
+
+        bulk_env, bulk_err = _extract_bulk_env(config, require_password=False)
+        if bulk_err:
+            return None, bulk_err, 400
+        env = {
+            "BF_NONINTERACTIVE": "1",
+            "BF_AWG_PORT": port_val,
+            "BF_AWG_DNS": dns1,
+            "BF_AWG_DNS2": dns2,
+            "BF_AWG_STEALTH": stealth,
+            "BF_AWG_I1_MODE": i1_mode,
+            "BF_AWG_I1_SNI": i1_sni,
+        }
+        env.update(bulk_env or {})
+        return env, None, 200
+
+    if module_id == "xray":
+        try:
+            port = int(str(config.get("port") or "2053").strip())
+            if not (1024 <= port <= 65535):
+                raise ValueError
+        except ValueError:
+            return None, "3X-UI panel port must be between 1024 and 65535.", 400
+        user = str(config.get("username") or "admin").strip() or "admin"
+        password = str(config.get("password") or "admin").strip() or "admin"
+        base_path = str(config.get("base_path") or "bluefalcon").strip().strip("/")
+        if not XRAY_PATH_RE.match(base_path):
+            return None, "Web Base Path may only contain letters, numbers, '-' and '_'.", 400
+        domain = str(config.get("domain") or "").strip()
+        if domain and not DOMAIN_RE.match(domain):
+            return None, "Invalid domain name.", 400
+        conflict = check_module_port_conflict(
+            "xray", "tcp", port, modules_root=modules_root, panel_port=panel_port
+        )
+        if conflict:
+            return None, conflict, 409
+
+        create_inb = "1" if str(config.get("create_inbounds") or "").strip().lower() in {"1", "true", "yes", "on"} else "0"
+        env = {
+            "BF_AUTO_SETUP": "1",
+            "BF_XRAY_PORT": str(port),
+            "BF_XRAY_USER": user,
+            "BF_XRAY_PASS": password,
+            "BF_XRAY_PATH": base_path,
+            "BF_XRAY_DOMAIN": domain,
+            "BF_XRAY_INBOUNDS": create_inb,
+        }
+        if create_inb == "1":
+            try:
+                r_count = int(str(config.get("reality_count") or "5").strip())
+                if not (1 <= r_count <= 10):
+                    raise ValueError
+            except ValueError:
+                return None, "Reality inbound count must be between 1 and 10.", 400
+            r_port_raw = str(config.get("reality_port") or "443").strip()
+            if r_port_raw.lower() in {"", "auto", "random"}:
+                r_port = "auto"
+            else:
+                parsed_ports: list[str] = []
+                seen_ports: set[int] = set()
+                for tok in re.split(r"[\s,;|]+", r_port_raw):
+                    tok = tok.strip()
+                    if not tok or tok.lower() in {"auto", "random"}:
+                        continue
+                    if not tok.isdigit() or not (1 <= int(tok) <= 65535):
+                        return None, f"Invalid Reality TCP port '{tok}'. Use numbers between 1 and 65535 separated by commas or spaces.", 400
+                    pv = int(tok)
+                    if pv not in seen_ports:
+                        seen_ports.add(pv)
+                        parsed_ports.append(str(pv))
+                r_port = ",".join(parsed_ports) if parsed_ports else "auto"
+            r_snis_raw = str(config.get("reality_snis") or "auto").strip()
+            if r_snis_raw.lower() in {"", "auto"}:
+                r_snis = "auto"
+            else:
+                parsed_snis: list[str] = []
+                seen_snis: set[str] = set()
+                for tok in re.split(r"[\s,;|]+", r_snis_raw):
+                    tok = re.sub(r"^https?://", "", tok.strip(), flags=re.IGNORECASE).split("/", 1)[0].strip()
+                    if not tok or tok.lower() == "auto":
+                        continue
+                    if tok.lower() not in seen_snis:
+                        seen_snis.add(tok.lower())
+                        parsed_snis.append(tok)
+                r_snis = ",".join(parsed_snis) if parsed_snis else "auto"
+            prefix = str(config.get("bulk_prefix") or "User").strip() or "User"
+            if not BULK_PREFIX_RE.match(prefix):
+                return None, "User prefix must start with a letter or digit (only letters, numbers, '-' or '_').", 400
+            try:
+                count = int(str(config.get("bulk_count") or "5").strip())
+                gb = int(str(config.get("bulk_gb") if config.get("bulk_gb") not in (None, "") else "100").strip())
+                days = int(str(config.get("bulk_days") if config.get("bulk_days") not in (None, "") else "30").strip())
+                if not (1 <= count <= 100) or gb < 0 or not (0 <= days <= 3650):
+                    raise ValueError
+            except ValueError:
+                return None, "Invalid bulk user count, traffic GB, or expiry days.", 400
+            env.update(
+                {
+                    "BF_XRAY_REALITY_COUNT": str(r_count),
+                    "BF_XRAY_REALITY_PORT": str(r_port),
+                    "BF_XRAY_REALITY_SNIS": r_snis,
+                    "BF_XRAY_PREFIX": prefix,
+                    "BF_XRAY_COUNT": str(count),
+                    "BF_XRAY_GB": str(gb),
+                    "BF_XRAY_DAYS": str(days),
+                }
+            )
+        return env, None, 200
+
+    return {}, None, 200
+
+
+@api_bp.route("/store/action", methods=["POST"])
+@login_required
+def api_store_action():
+    payload = request.get_json(silent=True) or {}
+    module_id = str(payload.get("module_id") or "").strip().lower()
+    action = str(payload.get("action") or "").strip().lower()
+
+    if action not in {"install", "update", "uninstall"}:
+        return jsonify({"ok": False, "error": "Invalid action."}), 400
+
+    bf_ext = current_app.extensions["bluefalcon"]
+    loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+    failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    bin_dir = Path(current_app.config["BF_BIN_DIR"])
+
+    catalog = get_enriched_catalog(
+        catalog_url=current_app.config["BF_CATALOG_URL"],
+        modules_root=modules_root,
+        bin_dir=bin_dir,
+        loaded_plugin_ids=loaded_ids,
+        failed_plugin_ids=failed_ids,
+        fetch_enabled=bool(current_app.config["BF_CATALOG_FETCH_ENABLED"]),
+    )
+    target = next((m for m in catalog["modules"] if m["id"] == module_id), None)
+    if target is None:
+        return jsonify({"ok": False, "error": f"Unknown module: {module_id}"}), 404
+
+    runner = bf_ext["runner"]
+    mod_name = target["name"]
+    mod_dir = modules_root / module_id
+    shortcut = target.get("shortcut", f"bf-{module_id}")
+
+    if action in {"install", "update"}:
+        env_extra: dict[str, str] = {}
+        if action == "install":
+            db_path = Path(current_app.config["BF_DB_PATH"])
+            cur_settings = get_settings(db_path)
+            active_panel_port = int(
+                cur_settings.get("panel_port", current_app.config["BF_DEFAULT_PORT"])
+            )
+            env_extra, err_msg, err_code = _validate_store_install_config(
+                module_id,
+                payload.get("config") or {},
+                modules_root=modules_root,
+                panel_port=active_panel_port,
+            )
+            if err_msg:
+                return jsonify({"ok": False, "error": err_msg}), err_code
+        label = "Installing" if action == "install" else "Updating"
+        display_title = mod_name if mod_name.lower().startswith("bluefalcon ") else f"BlueFalcon {mod_name}"
+        local_installer = mod_dir / "install.sh"
+        if local_installer.is_file():
+            ok, msg = runner.start_command(
+                title=f"{label} {display_title}",
+                cmd=["bash", str(local_installer)],
+                env_extra=env_extra or None,
+                reload_panel_on_success=True,
+                module_id=module_id,
+                action=action,
+            )
+        else:
+            ok, msg = runner.start_remote_script(
+                title=f"{label} {display_title}",
+                script_url=target["installer_url"],
+                env_extra=env_extra or None,
+                reload_panel_on_success=True,
+                module_id=module_id,
+                action=action,
+            )
+        if ok:
+            log_audit(
+                Path(current_app.config["BF_DB_PATH"]),
+                f"module_{action}",
+                f"Started {action} for {display_title}",
+                actor=session.get("username") or "",
+                ip=get_client_ip(),
+                level="info",
+            )
+        return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+    # Uninstall flow
+    uninstall_script = mod_dir / "uninstall.sh"
+    if uninstall_script.is_file():
+        ok, msg = runner.start_command(
+            title=f"Uninstalling BlueFalcon {mod_name}",
+            cmd=["bash", str(uninstall_script)],
+            reload_panel_on_success=True,
+            module_id=module_id,
+            action="uninstall",
+        )
+    else:
+        shortcut_path = bin_dir / shortcut
+        ok, msg = runner.start_command(
+            title=f"Removing BlueFalcon {mod_name}",
+            cmd=[
+                "bash",
+                "-c",
+                f'rm -f "{shortcut_path}" && rm -rf "{mod_dir}" && echo "Removed {mod_name}."',
+            ],
+            reload_panel_on_success=True,
+            module_id=module_id,
+            action="uninstall",
+        )
+    if ok:
+        log_audit(
+            Path(current_app.config["BF_DB_PATH"]),
+            "module_uninstall",
+            f"Started uninstall for {mod_name}",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="warn",
+        )
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@api_bp.route("/preferences/general", methods=["POST"])
+@login_required
+def api_update_general():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    current_settings = get_settings(db_path)
+    old_port = int(current_settings.get("panel_port", current_app.config["BF_DEFAULT_PORT"]))
+    data = request.get_json(silent=True)
+    src = data if isinstance(data, dict) else request.form
+
+    has_name = "server_name" in src
+    has_port = "panel_port" in src
+
+    server_name = (
+        (str(src.get("server_name") or "")).strip()
+        if has_name
+        else str(current_settings.get("server_name") or "BlueFalcon VPS").strip()
+    )
+    port_raw = (
+        (str(src.get("panel_port") or "")).strip()
+        if has_port
+        else str(old_port)
+    )
+
+    if not server_name or len(server_name) > 64:
+        return jsonify({"ok": False, "error": "Server name must be 1-64 characters."}), 400
+
+    try:
+        new_port = int(port_raw)
+        if not (1024 <= new_port <= 65535):
+            raise ValueError
+    except ValueError:
+        return jsonify({"ok": False, "error": "Port must be between 1024 and 65535."}), 400
+
+    if new_port != old_port:
+        conflict = check_tcp_port_conflict(
+            new_port,
+            modules_root=Path(current_app.config["BF_MODULES_ROOT"]),
+            ignore_current_port=old_port,
+        )
+        if conflict:
+            return jsonify({"ok": False, "error": conflict}), 409
+
+    # Optional Admin Account update inside the combined Panel Settings card
+    active_user = (session.get("username") or "").strip()
+    has_user = "username" in src
+    new_user = (str(src.get("username") or "")).strip() if has_user else active_user
+    current_pw = str(src.get("current_password") or "")
+    new_pw = str(src.get("new_password") or "")
+    wants_user_change = bool(has_user and new_user != active_user)
+    wants_pw_change = bool(new_pw)
+    wants_cred_change = wants_user_change or wants_pw_change
+
+    if wants_cred_change:
+        if not new_user:
+            return jsonify({"ok": False, "error": "Username cannot be empty."}), 400
+        if not current_pw:
+            return jsonify({"ok": False, "error": "Enter your current password to update admin credentials."}), 400
+        if not verify_user(db_path, active_user, current_pw):
+            return jsonify({"ok": False, "error": "Current password is incorrect."}), 400
+
+    if has_name or not has_port:
+        set_setting(db_path, "server_name", server_name)
+    if has_port or not has_name:
+        set_setting(db_path, "panel_port", str(new_port))
+
+    if wants_pw_change:
+        create_or_update_admin(db_path, new_user, new_pw)
+        session["username"] = new_user
+    elif wants_user_change:
+        update_admin_username(db_path, new_user)
+        session["username"] = new_user
+
+    changes: list[str] = []
+    if has_name and server_name != str(current_settings.get("server_name") or "").strip():
+        changes.append(f"server name -> '{server_name}'")
+    if new_port != old_port:
+        changes.append(f"port {old_port} -> {new_port}")
+    if wants_user_change:
+        changes.append(f"username -> '{new_user}'")
+    if wants_pw_change:
+        changes.append("password updated")
+    if changes:
+        log_audit(
+            db_path,
+            "settings_updated",
+            "Updated panel settings: " + ", ".join(changes),
+            actor=session.get("username") or active_user,
+            ip=get_client_ip(),
+            level="info",
+        )
+
+    if new_port != old_port:
+        _apply_systemd_port(new_port, str(current_app.config["BF_SYSTEMD_SERVICE"]))
+        host = request.host.split(":")[0]
+        scheme = request.scheme
+        sec_slug = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+        prefix = f"/{sec_slug}" if sec_slug else ""
+        target_url = f"{scheme}://{host}:{new_port}{prefix}/preferences"
+        return render_template(
+            "port_transition.html", new_port=new_port, target_url=target_url
+        )
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Settings saved.",
+            "port_changed": False,
+            "username": session.get("username", active_user),
+        }
+    )
+
+
+@api_bp.route("/preferences/ssl", methods=["POST"])
+@login_required
+def api_enable_ssl():
+    payload = request.get_json(silent=True) or request.form
+    domain = str(payload.get("domain") or "").strip()
+    if not domain or not DOMAIN_RE.match(domain):
+        return jsonify({"ok": False, "error": "Enter a valid domain name (e.g. panel.example.com)."}), 400
+
+    ssl_script = Path(__file__).resolve().parent.parent / "ssl_setup.sh"
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    ok, msg = runner.start_command(
+        title=f"Enable HTTPS SSL for Panel ({domain})",
+        cmd=["bash", str(ssl_script), "enable", domain],
+        reload_panel_on_success=True,
+    )
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    if ok:
+        log_audit(
+            db_path,
+            "ssl_enable",
+            f"Requested HTTPS SSL certificate for '{domain}'",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="info",
+        )
+    port = get_settings(db_path).get("panel_port", current_app.config["BF_DEFAULT_PORT"])
+    sec_slug = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+    prefix = f"/{sec_slug}" if sec_slug else ""
+    return jsonify(
+        {
+            "ok": ok,
+            "message": msg,
+            "https_url": f"https://{domain}:{port}{prefix}/preferences",
+        }
+    ), (200 if ok else 409)
+
+
+@api_bp.route("/preferences/ssl/remove", methods=["POST"])
+@login_required
+def api_remove_ssl():
+    ssl_script = Path(__file__).resolve().parent.parent / "ssl_setup.sh"
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    ok, msg = runner.start_command(
+        title="Disable Panel HTTPS SSL (Revert to HTTP)",
+        cmd=["bash", str(ssl_script), "remove"],
+        reload_panel_on_success=True,
+    )
+    if ok:
+        log_audit(
+            Path(current_app.config["BF_DB_PATH"]),
+            "ssl_remove",
+            "Disabled Panel HTTPS SSL (reverted to HTTP)",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="warn",
+        )
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@api_bp.route("/preferences/password", methods=["POST"])
+@login_required
+def api_update_password():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    current_pw = payload.get("current_password") or ""
+    new_user = (payload.get("username") or session.get("username") or "").strip()
+    new_pw = payload.get("new_password") or ""
+
+    active_user = session.get("username") or ""
+    if not verify_user(db_path, active_user, current_pw):
+        return jsonify({"ok": False, "error": "Current password is incorrect."}), 400
+    if not new_user:
+        return jsonify({"ok": False, "error": "Username cannot be empty."}), 400
+    if not new_pw:
+        return jsonify({"ok": False, "error": "New password cannot be empty."}), 400
+
+    create_or_update_admin(db_path, new_user, new_pw)
+    session["username"] = new_user
+    log_audit(
+        db_path,
+        "password_changed",
+        f"Updated admin credentials for '{new_user}'",
+        actor=new_user,
+        ip=get_client_ip(),
+        level="info",
+    )
+    return jsonify({"ok": True, "message": "Credentials updated successfully."})
+
+
+@api_bp.route("/preferences/secret-path", methods=["POST"])
+@login_required
+def api_update_secret_path():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    raw_enabled = payload.get("enabled")
+    enabled = str(raw_enabled).strip().lower() in {"1", "true", "yes", "on"}
+    raw_path = str(payload.get("path") or "").strip()
+
+    host_base = f"{request.scheme}://{request.host}"
+    if not enabled:
+        set_setting(db_path, "panel_secret_path", "")
+        log_audit(
+            db_path,
+            "security_secret_url",
+            "Disabled Secret Panel URL (root login restored)",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="warn",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "enabled": False,
+                "path": "",
+                "panel_url": f"{host_base}/",
+                "redirect_url": "/preferences",
+                "message": "Secret Panel URL disabled.",
+            }
+        )
+
+    if not raw_path:
+        raw_path = "bluefalcon"
+    valid, clean, err = validate_secret_path(raw_path)
+    if not valid:
+        return jsonify({"ok": False, "error": err}), 400
+
+    set_setting(db_path, "panel_secret_path", clean)
+    log_audit(
+        db_path,
+        "security_secret_url",
+        "Enabled Secret Panel URL (custom access path active)",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="success",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "enabled": True,
+            "path": clean,
+            "panel_url": f"{host_base}/{clean}",
+            "redirect_url": f"/{clean}/preferences",
+            "message": "Secret Panel URL saved.",
+        }
+    )
+
+
+@api_bp.route("/preferences/panel-urls", methods=["POST"])
+@login_required
+def api_update_panel_urls():
+    """Save both Admin Path and User Portal Path under one unified toggle."""
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    host_base = f"{request.scheme}://{request.host}"
+
+    def _as_bool(v: Any) -> bool:
+        return str(v).strip().lower() in {"1", "true", "yes", "on"}
+
+    if "enabled" in payload:
+        both_on = _as_bool(payload.get("enabled"))
+        admin_enabled = both_on
+        portal_enabled = both_on
+    else:
+        admin_enabled = _as_bool(payload.get("admin_enabled"))
+        portal_enabled = _as_bool(payload.get("portal_enabled"))
+    raw_admin = str(payload.get("admin_path") or "").strip()
+    raw_portal = str(payload.get("portal_path") or "").strip()
+
+    old_admin = (get_settings(db_path).get("panel_secret_path") or "").strip().strip("/")
+    clean_admin = ""
+    if admin_enabled:
+        if not raw_admin:
+            raw_admin = "admin"
+        ok, clean_admin, err = validate_secret_path(raw_admin)
+        if not ok:
+            return jsonify({"ok": False, "error": f"Admin Path: {err}"}), 400
+
+    clean_portal = raw_portal.strip("/") or "user"
+    if portal_enabled:
+        ok, clean_portal, err = validate_secret_path(clean_portal)
+        if not ok:
+            return jsonify({"ok": False, "error": f"User Path: {err}"}), 400
+    else:
+        ok, validated, _ = validate_secret_path(clean_portal)
+        clean_portal = validated if ok else "user"
+
+    if admin_enabled and portal_enabled and clean_admin.lower() == clean_portal.lower():
+        return jsonify({"ok": False, "error": "Admin Path and User Path must be different."}), 400
+
+    set_setting(db_path, "panel_secret_path", clean_admin if admin_enabled else "")
+    set_setting(db_path, "portal_enabled", "1" if portal_enabled else "0")
+    set_setting(db_path, "portal_path", clean_portal)
+
+    log_audit(
+        db_path,
+        "security_secret_url",
+        f"Updated Panel URLs (Admin={'/' + clean_admin if admin_enabled else 'root'}, User={'/' + clean_portal if portal_enabled else 'off'})",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+
+    new_admin = clean_admin if admin_enabled else ""
+    redirect_url = ""
+    if new_admin != old_admin:
+        redirect_url = f"/{new_admin}/preferences" if new_admin else "/preferences"
+
+    return jsonify(
+        {
+            "ok": True,
+            "enabled": bool(admin_enabled or portal_enabled),
+            "admin_enabled": admin_enabled,
+            "admin_path": clean_admin or "admin",
+            "portal_enabled": portal_enabled,
+            "portal_path": clean_portal,
+            "admin_url": f"{host_base}/{clean_admin}" if admin_enabled else f"{host_base}/",
+            "portal_url": f"{host_base}/{clean_portal}" if portal_enabled else "",
+            "redirect_url": redirect_url,
+            "message": "Panel URLs saved.",
+        }
+    )
+
+
+@api_bp.route("/preferences/tools-layout", methods=["POST"])
+@login_required
+def api_set_tools_layout():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    layout = str(payload.get("layout") or "1").strip()
+    if layout not in {"1", "2", "3", "4"}:
+        return jsonify({"ok": False, "error": "Invalid layout option."}), 400
+    set_setting(db_path, "tools_layout", layout)
+    return jsonify({"ok": True, "layout": layout})
+
+
+@api_bp.route("/preferences/2fa/setup", methods=["POST"])
+@login_required
+def api_2fa_setup():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    settings = get_settings(db_path)
+    secret = generate_totp_secret()
+    session["pending_totp_secret"] = secret
+    account = (session.get("username") or "admin").strip()
+    server_label = (settings.get("server_name") or "BlueFalcon Panel").strip()
+    issuer = f"BlueFalcon ({server_label})" if server_label != "BlueFalcon Panel" else "BlueFalcon Panel"
+    uri = build_totp_uri(secret, account=account, issuer=issuer)
+    qr_svg = generate_qr_svg(uri)
+    return jsonify(
+        {
+            "ok": True,
+            "secret": secret,
+            "uri": uri,
+            "qr_svg": qr_svg,
+        }
+    )
+
+
+@api_bp.route("/preferences/2fa/verify", methods=["POST"])
+@login_required
+def api_2fa_verify():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    code = str(payload.get("code") or "").strip()
+    pending = session.get("pending_totp_secret") or ""
+    if not pending:
+        return jsonify({"ok": False, "error": "Start 2-Step Login setup first to generate a key."}), 400
+    if not verify_totp(pending, code):
+        return jsonify({"ok": False, "error": "Invalid 6-digit code. Check your authenticator app and try again."}), 400
+
+    set_setting(db_path, "totp_secret", pending)
+    set_setting(db_path, "totp_enabled", "1")
+    session.pop("pending_totp_secret", None)
+    log_audit(
+        db_path,
+        "security_2fa",
+        "Enabled 2-Step Login (TOTP authenticator)",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="success",
+    )
+    return jsonify({"ok": True, "enabled": True, "message": "2-Step Login is now active."})
+
+
+@api_bp.route("/preferences/2fa/disable", methods=["POST"])
+@login_required
+def api_2fa_disable():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    current_pw = str(payload.get("current_password") or "")
+    code = str(payload.get("code") or "").strip()
+    active_user = (session.get("username") or "").strip()
+    stored_secret = get_raw_setting(db_path, "totp_secret", "").strip()
+
+    verified = False
+    if current_pw and verify_user(db_path, active_user, current_pw):
+        verified = True
+    elif code and stored_secret and verify_totp(stored_secret, code):
+        verified = True
+
+    if not verified:
+        return jsonify({"ok": False, "error": "Enter your current password or a valid 6-digit authenticator code to disable 2FA."}), 400
+
+    set_setting(db_path, "totp_enabled", "0")
+    set_setting(db_path, "totp_secret", "")
+    session.pop("pending_totp_secret", None)
+    log_audit(
+        db_path,
+        "security_2fa",
+        "Disabled 2-Step Login (TOTP authenticator)",
+        actor=active_user,
+        ip=get_client_ip(),
+        level="warn",
+    )
+    return jsonify({"ok": True, "enabled": False, "message": "2-Step Login disabled."})
+
+
+def _parse_version_tuple(ver: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", ver or "")
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+@api_bp.route("/panel/update-check")
+@login_required
+def api_panel_update_check():
+    current_ver = read_panel_version() or str(current_app.config.get("BF_VERSION", "v1.0"))
+    latest_ver = current_ver
+    checked_remote = False
+
+    if current_app.config.get("BF_CATALOG_FETCH_ENABLED", True):
+        ver_url = str(current_app.config.get("BF_PANEL_VERSION_URL") or "").strip()
+        if ver_url:
+            try:
+                remote = fetch_url_bytes(ver_url, timeout=8.0).decode("utf-8", errors="ignore").strip()
+                if remote:
+                    latest_ver = remote
+                    checked_remote = True
+            except Exception:  # noqa: BLE001
+                pass
+
+    update_available = _parse_version_tuple(latest_ver) > _parse_version_tuple(current_ver)
+    return jsonify(
+        {
+            "ok": True,
+            "current_version": current_ver,
+            "latest_version": latest_ver,
+            "update_available": update_available,
+            "checked_remote": checked_remote,
+        }
+    )
+
+
+@api_bp.route("/panel/update", methods=["POST"])
+@login_required
+def api_panel_update():
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    installer_url = str(current_app.config.get("BF_PANEL_INSTALLER_URL") or "").strip()
+    if not installer_url:
+        return jsonify({"ok": False, "error": "Panel installer URL is not configured."}), 400
+    ok, msg = runner.start_remote_script(
+        title="Updating BlueFalcon UI",
+        script_url=installer_url,
+        reload_panel_on_success=True,
+        module_id="panel",
+        action="update",
+    )
+    if ok:
+        log_audit(
+            Path(current_app.config["BF_DB_PATH"]),
+            "panel_update",
+            "Started BlueFalcon UI update",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="info",
+        )
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@api_bp.route("/panel/restart", methods=["POST"])
+@login_required
+def api_panel_restart():
+    service = str(current_app.config.get("BF_SYSTEMD_SERVICE") or "b-ui").strip()
+    log_audit(
+        Path(current_app.config["BF_DB_PATH"]),
+        "panel_restart",
+        "Triggered BlueFalcon UI restart",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+    if shutil.which("systemctl"):
+        def _delayed_restart() -> None:
+            time.sleep(0.8)
+            subprocess.run(["systemctl", "restart", service], check=False)
+
+        threading.Thread(target=_delayed_restart, daemon=True).start()
+    return jsonify({"ok": True, "message": "Restarting BlueFalcon UI..."})
+
+
+_MODULE_UPDATES_LOCK = threading.Lock()
+_MODULE_UPDATES_CACHE: dict[str, dict] = {}
+_MODULE_UPDATES_TTL = 300.0
+
+
+def _raw_base_url_for_module(mod: dict, github_org: str = "bluefalcon2270") -> str:
+    installer = str(mod.get("installer_url") or "").strip()
+    if installer.endswith("/install.sh"):
+        return installer[: -len("/install.sh")]
+    repo = str(mod.get("repo") or "").strip()
+    if repo:
+        return f"https://raw.githubusercontent.com/{github_org}/{repo}/main"
+    return ""
+
+
+def _fetch_text_url(url: str, timeout: float = 8.0) -> str | None:
+    if not url:
+        return None
+    try:
+        return fetch_url_bytes(url, timeout=timeout).decode("utf-8", errors="ignore")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _extract_changelog_notes(raw_md: str, installed_ver: str) -> str:
+    """Return markdown changelog sections newer than installed_ver, or the top release section."""
+    if not raw_md:
+        return ""
+    sections = re.split(r"(?m)^(?=## \[?v?\d)", raw_md.strip())
+    releases = [s.strip() for s in sections if s.strip().startswith("## ")]
+    if not releases:
+        return raw_md.strip()[:1600]
+
+    inst_tuple = _parse_version_tuple(installed_ver)
+    newer: list[str] = []
+    for sec in releases:
+        first_line = sec.splitlines()[0]
+        m = re.search(r"v\d+(?:\.\d+)*", first_line, re.IGNORECASE)
+        sec_ver = m.group(0) if m else ""
+        if sec_ver and _parse_version_tuple(sec_ver) > inst_tuple:
+            newer.append(sec)
+        else:
+            break
+
+    picked = newer[:4] if newer else [releases[0]]
+    return "\n\n".join(picked)[:3000]
+
+
+def _check_single_module_update(
+    mod: dict,
+    modules_root: Path,
+    fetch_enabled: bool,
+    force_refresh: bool,
+) -> dict:
+    mod_id = str(mod.get("id") or "")
+    installed_ver = str(mod.get("installed_version") or "").strip()
+    if installed_ver.lower() == "installed":
+        installed_ver = ""
+    now = time.time()
+
+    if not force_refresh and fetch_enabled:
+        with _MODULE_UPDATES_LOCK:
+            cached = _MODULE_UPDATES_CACHE.get(mod_id)
+            if (
+                cached
+                and (now - cached["ts"]) < _MODULE_UPDATES_TTL
+                and cached["installed_version"] == installed_ver
+            ):
+                return dict(cached["payload"])
+
+    latest_ver = installed_ver
+    checked_remote = False
+    raw_changelog = ""
+
+    if fetch_enabled:
+        base_url = _raw_base_url_for_module(mod)
+        if base_url:
+            remote_ver = _fetch_text_url(f"{base_url}/VERSION", timeout=4.0)
+            if remote_ver and remote_ver.strip():
+                latest_ver = remote_ver.strip().splitlines()[0].strip()
+                checked_remote = True
+            remote_cl = _fetch_text_url(f"{base_url}/CHANGELOG.md", timeout=4.0)
+            if remote_cl:
+                raw_changelog = remote_cl
+
+    if not raw_changelog:
+        local_cl = modules_root / mod_id / "CHANGELOG.md"
+        if local_cl.is_file():
+            try:
+                raw_changelog = local_cl.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                raw_changelog = ""
+
+    update_available = bool(
+        checked_remote
+        and latest_ver
+        and _parse_version_tuple(latest_ver) > _parse_version_tuple(installed_ver)
+    )
+    changelog_excerpt = _extract_changelog_notes(raw_changelog, installed_ver)
+    payload = {
+        "id": mod_id,
+        "name": str(mod.get("name") or mod_id),
+        "installed_version": installed_ver or "unknown",
+        "latest_version": latest_ver or installed_ver or "unknown",
+        "update_available": update_available,
+        "checked_remote": checked_remote,
+        "changelog": changelog_excerpt or "No changelog details available yet.",
+    }
+    if fetch_enabled and checked_remote:
+        with _MODULE_UPDATES_LOCK:
+            _MODULE_UPDATES_CACHE[mod_id] = {
+                "ts": now,
+                "installed_version": installed_ver,
+                "payload": dict(payload),
+            }
+    return payload
+
+
+@api_bp.route("/store/updates")
+@login_required
+def api_store_updates():
+    bf_ext = current_app.extensions["bluefalcon"]
+    force = request.args.get("refresh") == "1"
+    only_mod = (request.args.get("module") or "").strip().lower()
+    loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+    failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    fetch_enabled = bool(current_app.config.get("BF_CATALOG_FETCH_ENABLED", True))
+
+    catalog = get_enriched_catalog(
+        catalog_url=current_app.config["BF_CATALOG_URL"],
+        modules_root=modules_root,
+        bin_dir=Path(current_app.config["BF_BIN_DIR"]),
+        loaded_plugin_ids=loaded_ids,
+        failed_plugin_ids=failed_ids,
+        fetch_enabled=fetch_enabled,
+        force_refresh=force,
+    )
+    targets = [
+        m
+        for m in catalog.get("modules", [])
+        if m.get("installed") and (not only_mod or str(m.get("id", "")).lower() == only_mod)
+    ]
+
+    results: dict[str, dict] = {}
+    if targets:
+        max_workers = min(6, len(targets))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = {
+                pool.submit(
+                    _check_single_module_update, m, modules_root, fetch_enabled, force
+                ): m["id"]
+                for m in targets
+            }
+            for fut in concurrent.futures.as_completed(futs):
+                mod_id = futs[fut]
+                try:
+                    results[mod_id] = fut.result()
+                except Exception:  # noqa: BLE001
+                    results[mod_id] = {
+                        "id": mod_id,
+                        "installed_version": "unknown",
+                        "latest_version": "unknown",
+                        "update_available": False,
+                        "checked_remote": False,
+                        "changelog": "Could not retrieve changelog.",
+                    }
+
+    return jsonify({"ok": True, "updates": results})
+
+
+@api_bp.route("/store/update-all", methods=["POST"])
+@login_required
+def api_store_update_all():
+    """Update multiple outdated installed tools sequentially in the Deployment Terminal."""
+    payload = request.get_json(silent=True) or {}
+    req_ids = payload.get("module_ids")
+    bf_ext = current_app.extensions["bluefalcon"]
+    loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+    failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    bin_dir = Path(current_app.config["BF_BIN_DIR"])
+    fetch_enabled = bool(current_app.config.get("BF_CATALOG_FETCH_ENABLED", True))
+
+    catalog = get_enriched_catalog(
+        catalog_url=current_app.config["BF_CATALOG_URL"],
+        modules_root=modules_root,
+        bin_dir=bin_dir,
+        loaded_plugin_ids=loaded_ids,
+        failed_plugin_ids=failed_ids,
+        fetch_enabled=fetch_enabled,
+    )
+    installed_map = {
+        str(m.get("id") or "").lower(): m
+        for m in catalog.get("modules", [])
+        if m.get("installed")
+    }
+    if not installed_map:
+        return jsonify({"ok": False, "error": "No installed tools found to update."}), 400
+
+    targets: list[dict] = []
+    if isinstance(req_ids, list) and req_ids:
+        seen: set[str] = set()
+        for raw_id in req_ids:
+            mid = str(raw_id or "").strip().lower()
+            if mid in installed_map and mid not in seen:
+                seen.add(mid)
+                targets.append(installed_map[mid])
+    else:
+        for mid, mod in installed_map.items():
+            info = _check_single_module_update(mod, modules_root, fetch_enabled, False)
+            if info.get("update_available"):
+                targets.append(mod)
+
+    if not targets:
+        return jsonify({"ok": False, "error": "All installed tools are already up to date."}), 400
+
+    script_lines = [
+        "set -e",
+        f'echo "=== Updating {len(targets)} BlueFalcon tool(s) ==="',
+    ]
+    for idx, mod in enumerate(targets, 1):
+        mod_name = str(mod.get("name") or mod.get("id"))
+        inst_url = str(mod.get("installer_url") or "").strip()
+        if not inst_url:
+            continue
+        q_url = shlex.quote(inst_url)
+        q_name = shlex.quote(mod_name)
+        script_lines.extend(
+            [
+                f'echo ""',
+                f'echo ">>> [{idx}/{len(targets)}] Updating {mod_name}..."',
+                f'_tmp="$(mktemp /tmp/bf-upd-{mod["id"]}-XXXXXX.sh)"',
+                f'curl -fsSL --max-time 25 {q_url} -o "$_tmp" || curl -4 -fsSL --max-time 25 {q_url} -o "$_tmp"',
+                f'bash "$_tmp"',
+                f'rm -f "$_tmp"',
+                f'echo ">>> Completed {q_name}"',
+            ]
+        )
+    script_lines.append('echo "" && echo "=== All selected tool updates finished! ==="')
+    combined_script = "\n".join(script_lines)
+
+    runner = bf_ext["runner"]
+    names_str = ", ".join(str(m.get("short_name") or m.get("name") or m["id"]) for m in targets)
+    ok, msg = runner.start_command(
+        title=f"Updating {len(targets)} Tool(s): {names_str}",
+        cmd=["bash", "-c", combined_script],
+        reload_panel_on_success=True,
+        module_id="all",
+        action="update",
+    )
+    if ok:
+        log_audit(
+            Path(current_app.config["BF_DB_PATH"]),
+            "module_update_all",
+            f"Started batch update for {len(targets)} tool(s): {names_str}",
+            actor=session.get("username") or "",
+            ip=get_client_ip(),
+            level="info",
+        )
+    return jsonify(
+        {
+            "ok": ok,
+            "message": msg,
+            "count": len(targets),
+            "modules": [m["id"] for m in targets],
+        }
+    ), (200 if ok else 409)
+
+
+@api_bp.route("/backup/summary")
+@login_required
+def api_backup_summary():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    etc_root = current_app.config.get("BF_BACKUP_ETC_ROOT")
+    items = list_backup_summary(
+        db_path=db_path,
+        modules_root=modules_root,
+        etc_root=Path(etc_root) if etc_root else None,
+    )
+    return jsonify({"ok": True, "items": items})
+
+
+@api_bp.route("/backup/download")
+@login_required
+def api_backup_download():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    etc_root = current_app.config.get("BF_BACKUP_ETC_ROOT")
+    settings = get_settings(db_path)
+    data, filename, included = create_backup_bytes(
+        db_path=db_path,
+        modules_root=modules_root,
+        server_name=settings.get("server_name", "BlueFalcon"),
+        panel_version=str(current_app.config.get("BF_VERSION", "")),
+        etc_root=Path(etc_root) if etc_root else None,
+    )
+    log_audit(
+        db_path,
+        "backup_download",
+        f"Downloaded backup archive ({len(included)} item(s), {max(1, len(data)//1024)} KB)",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+    return Response(
+        data,
+        mimetype="application/gzip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@api_bp.route("/backup/restore", methods=["POST"])
+@login_required
+def api_backup_restore():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    etc_root = current_app.config.get("BF_BACKUP_ETC_ROOT")
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"ok": False, "error": "Please select a .tar.gz backup file to restore."}), 400
+    raw = uploaded.read(64 * 1024 * 1024 + 1)
+    if len(raw) > 64 * 1024 * 1024:
+        return jsonify({"ok": False, "error": "Backup file exceeds 64 MB limit."}), 400
+
+    ok, msg, restored = restore_backup_bytes(
+        raw,
+        db_path=db_path,
+        modules_root=modules_root,
+        etc_root=Path(etc_root) if etc_root else None,
+        restart_services=not bool(current_app.config.get("TESTING", False)),
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": msg}), 400
+
+    log_audit(
+        db_path,
+        "backup_restore",
+        f"Restored backup ({len(restored)} item(s): {', '.join(restored)})",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="warn",
+    )
+    return jsonify({"ok": True, "message": msg, "restored": restored})
+
+
+@api_bp.route("/preferences/telegram", methods=["GET", "POST"])
+@login_required
+def api_preferences_telegram():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    if request.method == "GET":
+        cfg = get_telegram_config(db_path)
+        tok = cfg["bot_token"]
+        masked = f"{tok[:6]}…{tok[-4:]}" if len(tok) > 12 else ("••••" if tok else "")
+        return jsonify(
+            {
+                "ok": True,
+                "enabled": cfg["enabled"],
+                "has_token": bool(tok),
+                "token_hint": masked,
+                "chat_id": cfg["chat_id"],
+                "alert_security": cfg["alert_security"],
+                "alert_service": cfg["alert_service"],
+                "alert_resources": cfg["alert_resources"],
+                "auto_backup": cfg["auto_backup"],
+                "last_backup_ts": cfg["last_backup_ts"],
+            }
+        )
+
+    payload = request.get_json(silent=True) or request.form
+    enabled = str(payload.get("enabled") or "").strip().lower() in {"1", "true", "yes", "on"}
+    new_token = str(payload.get("bot_token") or "").strip()
+    chat_id = str(payload.get("chat_id") or "").strip()
+    alert_sec = str(payload.get("alert_security", "1")).strip().lower() in {"1", "true", "yes", "on"}
+    alert_svc = str(payload.get("alert_service", "1")).strip().lower() in {"1", "true", "yes", "on"}
+    alert_res = str(payload.get("alert_resources", "1")).strip().lower() in {"1", "true", "yes", "on"}
+    auto_bkp = str(payload.get("auto_backup") or "off").strip().lower()
+    if auto_bkp not in {"off", "daily", "weekly"}:
+        auto_bkp = "off"
+
+    existing_token = get_raw_setting(db_path, "tg_bot_token", "").strip()
+    effective_token = new_token if new_token else existing_token
+
+    if enabled and (not effective_token or not chat_id):
+        return jsonify(
+            {"ok": False, "error": "Enter both Bot Token and Chat ID before enabling Telegram."}
+        ), 400
+
+    set_setting(db_path, "tg_enabled", "1" if enabled else "0")
+    if new_token:
+        set_setting(db_path, "tg_bot_token", new_token)
+    set_setting(db_path, "tg_chat_id", chat_id)
+    set_setting(db_path, "tg_alert_security", "1" if alert_sec else "0")
+    set_setting(db_path, "tg_alert_service", "1" if alert_svc else "0")
+    set_setting(db_path, "tg_alert_resources", "1" if alert_res else "0")
+    set_setting(db_path, "tg_auto_backup", auto_bkp)
+
+    log_audit(
+        db_path,
+        "telegram_updated",
+        f"Updated Telegram settings ({'enabled' if enabled else 'disabled'}, auto-backup: {auto_bkp})",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+    return jsonify({"ok": True, "message": "Telegram settings saved.", "enabled": enabled})
+
+
+@api_bp.route("/preferences/telegram/detect", methods=["POST"])
+@login_required
+def api_telegram_detect():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    token = str(payload.get("bot_token") or "").strip() or get_raw_setting(db_path, "tg_bot_token", "").strip()
+    ok, info, err = detect_telegram_chat_id(token)
+    if not ok:
+        return jsonify({"ok": False, "error": err}), 400
+    return jsonify({"ok": True, **info})
+
+
+@api_bp.route("/preferences/telegram/test", methods=["POST"])
+@login_required
+def api_telegram_test():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or request.form
+    token = str(payload.get("bot_token") or "").strip() or get_raw_setting(db_path, "tg_bot_token", "").strip()
+    chat_id = str(payload.get("chat_id") or "").strip() or get_settings(db_path).get("tg_chat_id", "").strip()
+    server = get_settings(db_path).get("server_name", "BlueFalcon VPS")
+    ok, err = send_telegram_message(
+        token,
+        chat_id,
+        f"✅ <b>BlueFalcon Panel Connected!</b>\n<b>Server:</b> {server}\nTelegram alerts and backups are ready.",
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": err}), 400
+    return jsonify({"ok": True, "message": "Test message sent! Check your Telegram chat."})
+
+
+@api_bp.route("/preferences/telegram/backup-now", methods=["POST"])
+@login_required
+def api_telegram_backup_now():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    etc_root = current_app.config.get("BF_BACKUP_ETC_ROOT")
+    ok, msg = send_backup_to_telegram(
+        db_path=db_path,
+        modules_root=modules_root,
+        panel_version=str(current_app.config.get("BF_VERSION", "")),
+        etc_root=Path(etc_root) if etc_root else None,
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": msg}), 400
+    return jsonify({"ok": True, "message": msg})
+
+
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+@api_bp.route("/logs")
+@login_required
+def api_logs():
+    feed = (request.args.get("feed") or "deploy").strip().lower()
+    try:
+        lines = max(50, min(1000, int(request.args.get("lines") or 150)))
+    except ValueError:
+        lines = 150
+    service = str(current_app.config["BF_SYSTEMD_SERVICE"])
+    deploy_log = Path(current_app.config["BF_DEPLOY_LOG"])
+
+    if feed == "deploy":
+        text = (
+            deploy_log.read_text(encoding="utf-8", errors="replace")
+            if deploy_log.is_file()
+            else "No deployment logs yet."
+        )
+        return jsonify({"feed": feed, "content": text})
+
+    cmd_map = {
+        "panel": ["journalctl", "-u", service, "-n", str(lines), "--no-pager"],
+        "ssh": ["journalctl", "-u", "ssh", "-n", str(lines), "--no-pager"],
+        "openvpn": ["journalctl", "-u", "openvpn-server@server", "-n", str(lines), "--no-pager"],
+        "wireguard": ["journalctl", "-u", "wg-quick@wg0", "-n", str(lines), "--no-pager"],
+        "amneziawg": ["journalctl", "-u", "bluefalcon-amneziawg", "-n", str(lines), "--no-pager"],
+        "xray": ["journalctl", "-u", "x-ui", "-n", str(lines), "--no-pager"],
+        "system": ["journalctl", "-n", str(lines), "--no-pager"],
+    }
+    if feed not in cmd_map:
+        return jsonify({"feed": feed, "content": f"Unknown log feed: {feed}"}), 400
+
+    if not shutil.which("journalctl"):
+        return jsonify({"feed": feed, "content": "journalctl is unavailable on this host."})
+
+    try:
+        res = subprocess.run(
+            cmd_map[feed], capture_output=True, text=True, timeout=5, check=False
+        )
+        content = (res.stdout or res.stderr or "No log entries found.").strip()
+    except Exception as exc:  # noqa: BLE001
+        content = f"Unable to read log feed: {exc}"
+    return jsonify({"feed": feed, "content": content})
+
+
+@api_bp.route("/logs/history")
+@login_required
+def api_logs_history_list():
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    return jsonify({"ok": True, "items": runner.list_history()})
+
+
+@api_bp.route("/logs/history/<task_id>")
+@login_required
+def api_logs_history_get(task_id: str):
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    meta, content = runner.read_history_log(task_id)
+    if meta is None:
+        return jsonify({"ok": False, "error": "Log entry not found."}), 404
+    return jsonify({"ok": True, "item": meta, "content": content})
+
+
+@api_bp.route("/logs/history/<task_id>/download")
+@login_required
+def api_logs_history_download(task_id: str):
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    meta, content = runner.read_history_log(task_id)
+    if meta is None:
+        return jsonify({"ok": False, "error": "Log entry not found."}), 404
+    clean_text = ANSI_ESCAPE_RE.sub("", content)
+    return Response(
+        clean_text,
+        mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="bluefalcon-{task_id}.log"'},
+    )
+
+
+@api_bp.route("/logs/history/<task_id>/delete", methods=["POST"])
+@api_bp.route("/logs/history/<task_id>", methods=["DELETE"])
+@login_required
+def api_logs_history_delete(task_id: str):
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    ok = runner.delete_history_item(task_id)
+    if not ok:
+        return jsonify({"ok": False, "error": "Unable to delete log entry (not found or currently running)."}), 404
+    return jsonify({"ok": True})
+
+
+@api_bp.route("/logs/history/clear", methods=["POST"])
+@login_required
+def api_logs_history_clear():
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    removed = runner.clear_history()
+    return jsonify({"ok": True, "removed": removed})
+
+
+@api_bp.route("/logs/activity")
+@login_required
+def api_logs_activity():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    try:
+        limit = int(request.args.get("limit") or 200)
+    except ValueError:
+        limit = 200
+    items = list_audit_logs(db_path, limit=limit)
+    return jsonify({"ok": True, "items": items})
+
+
+@api_bp.route("/logs/activity/clear", methods=["POST"])
+@login_required
+def api_logs_activity_clear():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    clear_audit_logs(db_path)
+    log_audit(
+        db_path,
+        "audit_cleared",
+        "Cleared activity history",
+        actor=session.get("username") or "",
+        ip=get_client_ip(),
+        level="info",
+    )
+    return jsonify({"ok": True})
+
+
+def _sanitize_diagnostic_text(text: str) -> str:
+    """Strip ANSI codes and mask sensitive tokens/keys/passwords before sharing diagnostics."""
+    clean = ANSI_ESCAPE_RE.sub("", text or "")
+    clean = re.sub(r"(?i)(password|passwd|license_key|privatekey|secret|token)\s*[:=]\s*\S+", r"\1=***", clean)
+    return clean
+
+
+@api_bp.route("/diagnostics")
+@login_required
+def api_diagnostics():
+    sysinfo = collect_sysinfo()
+    modules_root = Path(current_app.config["BF_MODULES_ROOT"])
+    bf_ext = current_app.extensions["bluefalcon"]
+    runner = bf_ext["runner"]
+
+    # Installed module versions
+    mod_versions: dict[str, str] = {}
+    for mod_id in ("suite", "panel", "essentials", "warp", "openvpn", "wireguard", "amneziawg", "xray"):
+        vfile = modules_root / mod_id / "VERSION"
+        if vfile.is_file():
+            try:
+                mod_versions[mod_id] = vfile.read_text(encoding="utf-8", errors="ignore").strip()
+            except OSError:
+                pass
+    mod_versions["panel"] = read_panel_version() or mod_versions.get("panel", "unknown")
+
+    # Key systemd unit states
+    services: dict[str, str] = {}
+    if shutil.which("systemctl"):
+        for svc in ("b-ui", "openvpn-server@server", "wg-quick@wg0", "bluefalcon-amneziawg", "wg-quick@wgcf", "x-ui", "fail2ban"):
+            res = subprocess.run(
+                ["systemctl", "is-active", svc],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            st = (res.stdout or res.stderr or "unknown").strip()
+            if st and st != "inactive" or svc == "b-ui":
+                services[svc] = st
+
+    # Last 25 lines of latest failed (or most recent) deployment log
+    recent_log = ""
+    history = runner.list_history()
+    if history:
+        target = next((h for h in history if h.get("status") == "failed"), history[0])
+        _, raw_log = runner.read_history_log(str(target.get("id") or ""))
+        lines = _sanitize_diagnostic_text(raw_log).splitlines()[-25:]
+        recent_log = "\n".join(lines)
+
+    md_lines = [
+        "### System & BlueFalcon Diagnostics",
+        f"- **OS / Distro:** {sysinfo.get('os_distro', 'unknown')}",
+        f"- **Kernel / Arch:** {sysinfo.get('kernel', 'unknown')} ({sysinfo.get('arch', 'unknown')})",
+        f"- **Resources:** CPU {sysinfo.get('cpu_cores', '?')} core(s), RAM {sysinfo.get('ram_percent', '?')}%, Disk {sysinfo.get('disk_percent', '?')}%",
+        f"- **Installed Versions:** " + ", ".join(f"`{k}: {v}`" for k, v in mod_versions.items()),
+        f"- **Loaded Plugins:** " + (", ".join(p.id for p in bf_ext["loaded_plugins"]) or "none"),
+    ]
+    if bf_ext["failed_plugins"]:
+        md_lines.append(
+            f"- **Failed Plugins:** " + ", ".join(f"{p.id} ({p.error})" for p in bf_ext["failed_plugins"])
+        )
+    if services:
+        md_lines.append(
+            "- **Services:** " + ", ".join(f"`{k}: {v}`" for k, v in services.items())
+        )
+    if recent_log:
+        md_lines.extend(["", "### Recent Deployment Log (Sanitized)", "```text", recent_log, "```"])
+
+    return jsonify(
+        {
+            "ok": True,
+            "markdown": "\n".join(md_lines),
+            "versions": mod_versions,
+            "services": services,
+            "github_issue_base": "https://github.com/bluefalcon2270/b-ui/issues/new",
+        }
+    )
+
+
+def _apply_systemd_port(new_port: int, service_name: str) -> None:
+    """Update systemd unit bind port, open UFW if active, and schedule restart."""
+    service_file = Path(f"/etc/systemd/system/{service_name}.service")
+    if not service_file.is_file():
+        return
+    try:
+        text = service_file.read_text(encoding="utf-8")
+        updated = re.sub(
+            r"(--bind\s+0\.0\.0\.0:)\d+",
+            rf"\g<1>{new_port}",
+            text,
+        )
+        service_file.write_text(updated, encoding="utf-8")
+        if shutil.which("ufw"):
+            subprocess.run(
+                ["ufw", "allow", f"{new_port}/tcp"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        if shutil.which("systemctl"):
+            subprocess.Popen(
+                [
+                    "bash",
+                    "-c",
+                    f"sleep 1.2 && systemctl daemon-reload && systemctl restart {service_name}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+            )
+    except OSError:
+        pass

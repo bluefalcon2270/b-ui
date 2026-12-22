@@ -1,0 +1,1913 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon %}
+{% block title %}Tools Management | BlueFalcon UI{% endblock %}
+{% block header_title %}Tools Management{% endblock %}
+
+{% block content %}
+<style>
+    /* Locked-In 3-Column App Store Cards + Glass Popup Modal */
+    .bf-store-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+    @media (min-width: 768px) {
+        .bf-store-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: stretch;
+        }
+    }
+    @media (min-width: 1280px) {
+        .bf-store-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    .bf-tool-card {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+    .bf-tool-card > form { display: none !important; }
+    .bf-upd-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #38BDF8;
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+        display: inline-block;
+        flex-shrink: 0;
+    }
+    .bf-cl-body h2 { font-size: 13px; font-weight: 800; color: var(--bf-text); margin-top: 12px; margin-bottom: 4px; }
+    .bf-cl-body h2:first-child { margin-top: 0; }
+    .bf-cl-body h3 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-accent); margin-top: 8px; margin-bottom: 3px; }
+    .bf-cl-body ul { margin: 2px 0 6px 16px; list-style: disc; }
+    .bf-cl-body li { font-size: 12.5px; color: var(--bf-text-muted); line-height: 1.5; margin-bottom: 3px; }
+    .bf-cl-body p { font-size: 12.5px; color: var(--bf-text-muted); line-height: 1.5; }
+
+    /* Windows 11-Style Update Icon for Tool Update Modal */
+    .bf-win11-upd-icon {
+        position: relative;
+        width: 50px;
+        height: 50px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .bf-win11-upd-badge {
+        position: absolute;
+        right: 1px;
+        bottom: 1px;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid var(--bf-bg, #050507);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+    @keyframes bfWinSpin { to { transform: rotate(360deg); } }
+    .bf-win-spinning { animation: bfWinSpin 1s linear infinite; }
+
+    /* Chrome Web Store-style verified developer line */
+    .bf-dev-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--bf-text-muted, #9CA3AF);
+        text-decoration: none;
+        line-height: 1.2;
+        max-width: 100%;
+        transition: color 0.15s ease;
+    }
+    .bf-dev-link:hover {
+        color: var(--bf-accent, #A8C7FA);
+    }
+    .bf-dev-link svg {
+        width: 13px;
+        height: 13px;
+        color: #7DD3FC;
+        flex-shrink: 0;
+    }
+    html[data-mode="light"] .bf-dev-link svg {
+        color: #0284C7;
+    }
+
+    /* Vibrant green Update All button (dark + light crisp contrast) */
+    #store-update-all-btn {
+        background: #16A34A;
+        border: 1px solid #22C55E;
+        color: #FFFFFF;
+        box-shadow: 0 2px 10px rgba(22, 163, 74, 0.28);
+    }
+    #store-update-all-btn:hover {
+        background: #15803D;
+        border-color: #4ADE80;
+    }
+    html[data-mode="light"] #store-update-all-btn {
+        background: #16A34A !important;
+        border-color: #15803D !important;
+        color: #FFFFFF !important;
+    }
+    html[data-mode="light"] #store-update-all-btn:hover {
+        background: #15803D !important;
+    }
+
+    /* Tools Management — 4 Live Preview Layouts */
+    /* Layout 1: Compact 3-Col Cards + Controls (default) */
+    #store-root[data-tools-layout="1"] .tm-live-details { display: none; }
+    #store-root[data-tools-layout="1"] .tm-expand-trigger { display: none; }
+
+    /* Layout 2: Expanded 2-Column Control Cards (always shows live Port/DNS/Online chips) */
+    @media (min-width: 1024px) {
+        #store-root[data-tools-layout="2"] .bf-store-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    #store-root[data-tools-layout="2"] .tm-live-details { display: flex; }
+    #store-root[data-tools-layout="2"] .tm-expand-trigger { display: none; }
+
+    /* Layout 3: Split View (Installed horizontal control rows top, Available cards bottom) */
+    #store-root[data-tools-layout="3"] .bf-store-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] {
+        padding: 1rem 1.25rem;
+        gap: 0.75rem;
+    }
+    @media (min-width: 1024px) {
+        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: nowrap;
+        }
+        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .tm-card-desc,
+        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .bf-store-specs {
+            display: none;
+        }
+        #store-root[data-tools-layout="3"] .bf-tool-card[data-installed="1"] .tm-card-actions {
+            width: auto;
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none !important;
+            justify-content: flex-end;
+            flex-shrink: 0;
+        }
+    }
+    #store-root[data-tools-layout="3"] .tm-live-details { display: flex; }
+    #store-root[data-tools-layout="3"] .tm-expand-trigger { display: none; }
+    #store-root[data-tools-layout="3"] .tm-split-sep { display: flex; }
+    .tm-split-sep { display: none; align-items: center; gap: 0.75rem; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--bf-text-dim); padding-top: 0.5rem; }
+    .tm-split-sep::after { content: ""; flex: 1; height: 1px; background: var(--bf-border); }
+
+    /* Layout 4: Expandable Accordion Cards */
+    #store-root[data-tools-layout="4"] .tm-live-details { display: none; }
+    #store-root[data-tools-layout="4"] .bf-tool-card.is-expanded .tm-live-details { display: flex; }
+    #store-root[data-tools-layout="4"] .tm-expand-trigger { display: inline-flex; }
+
+    .tm-live-details {
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        padding: 0.55rem 0.7rem;
+        border-radius: 12px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        font-size: 11px;
+    }
+    .tm-kv {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.15rem 0.5rem;
+        border-radius: 8px;
+        background: var(--bf-surface-1);
+        border: 1px solid var(--bf-border);
+    }
+    .tm-kv-k { color: var(--bf-text-dim); font-weight: 600; text-transform: uppercase; font-size: 9.5px; }
+    .tm-kv-v { color: var(--bf-text); font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+</style>
+
+<div id="store-root" data-tools-layout="{{ tools_layout or '1' }}" class="w-full space-y-4">
+    <!-- Minimal Header Bar (Dynamic Update All + Manual Update Check & Catalog Refresh) -->
+    <div class="flex flex-wrap items-center justify-end gap-2.5">
+        <button type="button" id="store-update-all-btn" onclick="triggerUpdateAll()" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>
+            <span id="store-update-all-label">Update All</span>
+        </button>
+        <button type="button" id="store-refresh-btn" onclick="refreshCatalog()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1C1C1E] hover:bg-[#2C2C2E] border border-[#2C2C2E] text-xs font-semibold text-gray-200 transition">
+            <svg id="store-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <span id="store-refresh-label">Check for updates</span>
+        </button>
+    </div>
+
+    <div id="store-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    <!-- Tool Cards (Supports all 4 live preview layouts) -->
+    <div id="module-list" class="bf-store-grid">
+        {% for mod in catalog.modules %}
+        {% set is_vpn = (mod.category == 'vpn') %}
+        {% set is_unified_vpn = (mod.id in ['openvpn', 'wireguard', 'amneziawg']) %}
+        {% set tinfo = tools_overview.get(mod.id, {}) if tools_overview else {} %}
+        {% set tst = tinfo.get('settings', {}) %}
+        {% set t_running = tinfo.get('running', False) %}
+        {% set short_title = mod.short_name if mod.short_name else (mod.name | replace('BlueFalcon ', '') | replace('Server ', '') | replace(' Server', '')) %}
+        {% set dev_name = mod.developer if mod.developer else 'BlueFalcon' %}
+        {% set repo_url = ('https://github.com/' ~ (catalog.github_org or 'bluefalcon2270') ~ '/' ~ mod.repo) if mod.repo else (mod.developer_url or 'https://github.com/bluefalcon2270') %}
+        <div data-mod-id="{{ mod.id }}" data-installed="{{ '1' if mod.installed else '0' }}" data-short-name="{{ short_title }}" data-full-name="{{ mod.name }}" data-dev-name="{{ dev_name }}" data-repo-url="{{ repo_url }}" class="bf-tool-card material-card p-5 gap-4 transition-colors hover:border-[#3A3A3C]">
+            <!-- Card Header: Icon + Title on Left, Clean Status Badge on Far Right -->
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <!-- Authentic Module Brand Logo Badge -->
+                    {% if mod.id == 'essentials' %}
+                    <div class="w-10 h-10 rounded-2xl bg-[#1A2B4C]/80 border border-[#2A3B6C] text-[#A8C7FA] flex items-center justify-center shrink-0">
+                        {{ module_icon('essentials', '', 'w-5 h-5') }}
+                    </div>
+                    {% elif mod.id == 'warp' %}
+                    <div class="w-10 h-10 rounded-2xl bg-purple-950/60 border border-purple-500/30 text-purple-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('warp', '', 'w-5 h-5') }}
+                    </div>
+                    {% elif mod.id == 'openvpn' %}
+                    <div class="w-10 h-10 rounded-2xl bg-orange-950/60 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('openvpn', '', 'w-5 h-5') }}
+                    </div>
+                    {% elif mod.id == 'wireguard' %}
+                    <div class="w-10 h-10 rounded-2xl bg-amber-950/60 border border-amber-500/30 text-amber-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('wireguard', '', 'w-5 h-5') }}
+                    </div>
+                    {% elif mod.id == 'amneziawg' %}
+                    <div class="w-10 h-10 rounded-2xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('amneziawg', '', 'w-5 h-5') }}
+                    </div>
+                    {% elif mod.id == 'xray' %}
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('xray', '', 'w-5 h-5') }}
+                    </div>
+                    {% else %}
+                    <div class="w-10 h-10 rounded-2xl bg-[#2C2C2E] border border-[#3A3A3C] text-gray-300 flex items-center justify-center shrink-0">
+                        {{ module_icon(mod.id, '', 'w-5 h-5') }}
+                    </div>
+                    {% endif %}
+
+                    <div class="min-w-0">
+                        <h3 class="text-[15.5px] font-bold text-white tracking-tight truncate leading-snug">{{ short_title }}</h3>
+                        <a href="{{ repo_url }}" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-0.5" title="{{ mod.name }} — View on GitHub">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                            <span class="truncate">{{ dev_name }}</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Right-aligned Clean Status Pill (no version number here) -->
+                <div id="mod-status-slot-{{ mod.id }}" class="shrink-0 pt-0.5">
+                    {% if mod.plugin_error %}
+                        <span class="bf-static-badge px-2.5 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[11px] font-semibold">Error</span>
+                    {% elif mod.installed %}
+                        <span class="bf-static-badge px-2.5 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[11px] font-semibold">Installed</span>
+                    {% endif %}
+                    <span class="bf-live-badge hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#1A2B4C] text-[#7DD3FC] text-[11px] font-semibold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse"></span>
+                        <span class="bf-live-badge-text">Installing…</span>
+                    </span>
+                </div>
+            </div>
+
+            <p class="tm-card-desc text-[12.5px] text-gray-400 leading-relaxed">{{ mod.description }}</p>
+
+            {% if mod.installed and is_unified_vpn %}
+            <div class="tm-live-details" id="tm-details-{{ mod.id }}">
+                {% if mod.id == 'openvpn' %}
+                <span class="tm-kv"><span class="tm-kv-k">Proto</span><span class="tm-kv-v">{{ (tst.get('protocol') or 'UDP') | upper }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
+                {% elif mod.id == 'wireguard' %}
+                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">DNS</span><span class="tm-kv-v">{{ tst.get('dns') or '1.1.1.1' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
+                {% elif mod.id == 'amneziawg' %}
+                <span class="tm-kv"><span class="tm-kv-k">Mode</span><span class="tm-kv-v">AWG {{ tst.get('stealth_mode') or '3.1' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Port</span><span class="tm-kv-v">{{ tst.get('port') or '—' }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">I1</span><span class="tm-kv-v">{{ (tst.get('i1_mode') or 'off') | upper }}</span></span>
+                <span class="tm-kv"><span class="tm-kv-k">Online</span><span class="tm-kv-v">{{ tinfo.get('online', 0) }}/{{ tinfo.get('users', 0) }}</span></span>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if mod.specs and is_vpn %}
+            <div class="bf-store-specs mt-auto">
+                {% for sk, sv in mod.specs.items() if sk != 'devices' %}
+                {% set sl = 'Anti-Block' if sk == 'resistance' else (sk | replace('_', ' ') | title) %}
+                {% if sv is number %}
+                    {% set score = sv | int %}
+                {% elif sk == 'speed' %}
+                    {% set score = 10 if 'Ultra' in (sv|string) else (8 if 'Very' in (sv|string) else (6 if 'Moderate' in (sv|string) else 5)) %}
+                {% elif sk == 'latency' %}
+                    {% set score = 10 if ('Very Low' in (sv|string) and mod.id == 'wireguard') else (9 if 'Very Low' in (sv|string) else (8 if 'Low' in (sv|string) else 5)) %}
+                {% elif sk == 'resistance' %}
+                    {% set score = 10 if 'Extreme' in (sv|string) else (8 if 'Very High' in (sv|string) else (5 if 'Medium' in (sv|string) else (3 if mod.id == 'wireguard' else 2))) %}
+                {% else %}
+                    {% set score = 5 %}
+                {% endif %}
+                {% set score = 0 if score < 0 else (10 if score > 10 else score) %}
+                {% if score <= 2 %}{% set r_lbl = 'So Bad' %}
+                {% elif score <= 4 %}{% set r_lbl = 'Bad' %}
+                {% elif score <= 6 %}{% set r_lbl = 'Good' %}
+                {% elif score <= 8 %}{% set r_lbl = 'So Good' %}
+                {% else %}{% set r_lbl = 'Great' %}{% endif %}
+                <div class="bf-spec-chip r-s{{ score }}" title="{{ sl }}: {{ r_lbl }} ({{ score }}/10 — higher is better)">
+                    <span class="bf-spec-k">{{ sl }}</span>
+                    <span class="bf-spec-v">{{ r_lbl }} <span class="bf-spec-num">({{ score }})</span></span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Centered Bottom Actions Row -->
+            <div id="mod-actions-{{ mod.id }}" class="tm-card-actions flex flex-wrap items-center justify-center gap-2 w-full mt-auto pt-3" style="border-top: 1px solid var(--bf-border);">
+                <div class="bf-normal-actions flex flex-wrap items-center justify-center gap-2">
+                {% if mod.installed %}
+                    {% if is_unified_vpn %}
+                        <button type="button" id="tm-svc-btn-{{ mod.id }}" onclick="toggleUnifiedVpnService('{{ mod.id }}', {{ 'true' if t_running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if t_running else 'is-off' }} !h-[34px] !px-3 !text-xs" title="{{ 'Click to stop' if t_running else 'Click to start' }}">
+                            <span class="bf-st-idle">
+                                <span class="bf-pulse-dot {{ 'is-live' if t_running else 'is-off' }}"></span>
+                                <span>{{ 'Running' if t_running else 'Stopped' }}</span>
+                            </span>
+                            <span class="bf-st-hover">
+                                <span>{{ 'Stop' if t_running else 'Start' }}</span>
+                            </span>
+                        </button>
+                        <button type="button" onclick="openTmVpnSettings('{{ mod.id }}')" class="bf-gear-btn !w-[34px] !h-[34px]" title="{{ short_title }} Settings" aria-label="{{ short_title }} Settings">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        </button>
+                        <button type="button" onclick="toggleTmCardExpand('{{ mod.id }}', this)" class="tm-expand-trigger bf-btn-secondary !py-1.5 !px-2.5 !text-[11px]">Details ▾</button>
+                    {% elif mod.has_plugin %}
+                        <a href="{{ mod.url_prefix }}" class="px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Open</a>
+                    {% endif %}
+                    <button type="button" id="mod-upd-btn-{{ mod.id }}" data-mod-ver="{{ mod.installed_version or '' }}" onclick="openModuleUpdateModal('{{ mod.id }}', '{{ mod.name }}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A32] border border-[#32323A] text-gray-300 text-xs font-semibold transition">
+                        <span class="font-mono">{% if mod.installed_version and mod.installed_version != 'installed' %}{{ mod.installed_version }}{% else %}Updates{% endif %}</span>
+                    </button>
+                    <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
+                {% elif mod.id not in ['warp', 'openvpn', 'wireguard', 'amneziawg', 'xray'] %}
+                    <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Install</button>
+                {% else %}
+                    <button type="button" onclick="openStoreConfigModal('{{ mod.id }}', '{{ mod.name }}')" class="bf-expand-btn px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition">Configure</button>
+                {% endif %}
+                </div>
+                <button type="button" id="mod-busy-btn-{{ mod.id }}" onclick="bfCancelTerminalTask(event)" class="bf-btn-busy hidden" title="Click to cancel">
+                    <span class="bf-busy-idle">
+                        <svg class="w-3.5 h-3.5 animate-spin shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+                        <span class="bf-busy-label">Installing…</span>
+                        <span class="bf-busy-touch-x">· ✕</span>
+                    </span>
+                    <span class="bf-busy-hover">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        <span>Cancel</span>
+                    </span>
+                </button>
+            </div>
+
+            <!-- Inline Error Container per Card -->
+            <div id="card-err-{{ mod.id }}" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-medium bg-red-900/50 border border-red-500 text-red-200"></div>
+
+            <!-- Inline Setup Bar (Only shown when NOT installed for configurable modules) -->
+            {% if not mod.installed %}
+                {% if mod.id == 'warp' %}
+                <form onsubmit="submitInlineInstall(event, 'warp', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Routing Mode</label>
+                            <select name="target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="3" selected>IPv4 + IPv6 (Both)</option>
+                                <option value="1">IPv4 Only</option>
+                                <option value="2">IPv6 Only</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">WARP+ Key (Optional)</label>
+                            <input type="text" name="license" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
+
+                {% elif mod.id == 'openvpn' %}
+                <form onsubmit="submitInlineInstall(event, 'openvpn', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Protocol</label>
+                            <select name="protocol" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="udp" selected>UDP</option>
+                                <option value="tcp">TCP</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="inline-ovpn-port" type="number" name="port" value="{{ random_ports.openvpn }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollStorePort('inline-ovpn-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
+                            <select id="inline-ovpn-dns-preset" onchange="toggleInlineCustomDns('ovpn')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
+                                <option value="8.8.8.8|8.8.4.4">Google</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
+                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
+                                <option value="custom">Custom DNS</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Connection Limit</label>
+                            <select name="conn_limit" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="unlimited" selected>Unlimited</option>
+                                <option value="1">1 Device / User</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="inline-ovpn-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
+                            <input id="inline-ovpn-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
+                            <input id="inline-ovpn-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+
+                    <!-- Optional Bulk Initial Users Toggle -->
+                    <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-semibold text-gray-200">Create Initial Users</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Initial Users" data-tip="Auto-create numbered users (e.g. User1–User5) after install." aria-label="Info about Initial Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="bulk-toggle-ovpn" onclick="toggleBulkUsers('ovpn')" class="scroll-toggle off" aria-label="Toggle Create Initial Users">
+                                <span class="thumb"></span>
+                            </button>
+                            <input type="hidden" id="bulk-enabled-ovpn" name="bulk_enabled" value="0">
+                        </div>
+                        <div id="bulk-fields-ovpn" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-[#2C2C2E]">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Username Prefix</label>
+                                <input id="bulk-prefix-ovpn" type="text" name="bulk_prefix" value="User" oninput="updateBulkPreview('ovpn')" class="w-full px-3 py-2 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Password</label>
+                                <input type="text" name="bulk_password" value="123456" data-pw-toggle="visible" class="w-full px-3 py-2 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Data Limit (GB)</label>
+                                <input type="number" name="bulk_data_limit_gb" value="0" min="0" step="any" placeholder="0 = ∞" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Expiry (Days)</label>
+                                <input type="number" name="bulk_days" value="30" min="0" max="3650" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Count</label>
+                                <input id="bulk-count-ovpn" type="number" name="bulk_count" value="5" min="1" max="100" oninput="updateBulkPreview('ovpn')" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
+
+                {% elif mod.id == 'wireguard' %}
+                <form onsubmit="submitInlineInstall(event, 'wireguard', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="inline-wg-port" type="number" name="port" value="{{ random_ports.wireguard }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollStorePort('inline-wg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
+                            <select id="inline-wg-dns-preset" onchange="toggleInlineCustomDns('wg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
+                                <option value="8.8.8.8|8.8.4.4">Google</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
+                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
+                                <option value="custom">Custom DNS</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="inline-wg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
+                            <input id="inline-wg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
+                            <input id="inline-wg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+
+                    <!-- Optional Bulk Initial Users Toggle -->
+                    <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-semibold text-gray-200">Create Initial Users</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Initial Users" data-tip="Auto-create numbered users (e.g. User1–User5) after install." aria-label="Info about Initial Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="bulk-toggle-wg" onclick="toggleBulkUsers('wg')" class="scroll-toggle off" aria-label="Toggle Create Initial Users">
+                                <span class="thumb"></span>
+                            </button>
+                            <input type="hidden" id="bulk-enabled-wg" name="bulk_enabled" value="0">
+                        </div>
+                        <div id="bulk-fields-wg" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#2C2C2E]">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Username Prefix</label>
+                                <input id="bulk-prefix-wg" type="text" name="bulk_prefix" value="User" oninput="updateBulkPreview('wg')" class="w-full px-3 py-2 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Data Limit (GB)</label>
+                                <input type="number" name="bulk_data_limit_gb" value="0" min="0" step="any" placeholder="0 = ∞" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Expiry (Days)</label>
+                                <input type="number" name="bulk_days" value="30" min="0" max="3650" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Count</label>
+                                <input id="bulk-count-wg" type="number" name="bulk_count" value="5" min="1" max="100" oninput="updateBulkPreview('wg')" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
+
+                {% elif mod.id == 'amneziawg' %}
+                <form onsubmit="submitInlineInstall(event, 'amneziawg', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">UDP Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="inline-awg-port" type="number" name="port" value="{{ random_ports.amneziawg }}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollStorePort('inline-awg-port', this)" title="Pick another random port" aria-label="Random port" class="bf-port-roll">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Stealth Mode</label>
+                            <select name="stealth_mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
+                                <option value="awg20">AWG 2.0 (Strong Stealth)</option>
+                                <option value="awg15">AWG 1.5 (Universal)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">DNS</label>
+                            <select id="inline-awg-dns-preset" onchange="toggleInlineCustomDns('awg')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare</option>
+                                <option value="8.8.8.8|8.8.4.4">Google</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9</option>
+                                <option value="208.67.222.222|208.67.220.220">OpenDNS</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard</option>
+                                <option value="custom">Custom DNS</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Optional I1 Decoy Packet</label>
+                            <select name="i1_mode" onchange="document.getElementById('inline-awg-i1-sni').classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="off" selected>Off (Pure Random Noise)</option>
+                                <option value="quic">QUIC Initial + SNI</option>
+                                <option value="stun">STUN / WebRTC Call</option>
+                            </select>
+                        </div>
+                        <div id="inline-awg-i1-sni" class="hidden">
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">QUIC Decoy SNI Domain</label>
+                            <input type="text" name="i1_sni" value="www.microsoft.com" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+                    <div id="inline-awg-custom-dns" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Primary DNS IP</label>
+                            <input id="inline-awg-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Secondary DNS IP (Optional)</label>
+                            <input id="inline-awg-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+
+                    <!-- Optional Bulk Initial Users Toggle -->
+                    <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-semibold text-gray-200">Create Initial Users</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Initial Users" data-tip="Auto-create numbered users (e.g. User1–User5) after install." aria-label="Info about Initial Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="bulk-toggle-awg" onclick="toggleBulkUsers('awg')" class="scroll-toggle off" aria-label="Toggle Create Initial Users">
+                                <span class="thumb"></span>
+                            </button>
+                            <input type="hidden" id="bulk-enabled-awg" name="bulk_enabled" value="0">
+                        </div>
+                        <div id="bulk-fields-awg" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#2C2C2E]">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Username Prefix</label>
+                                <input id="bulk-prefix-awg" type="text" name="bulk_prefix" value="User" oninput="updateBulkPreview('awg')" class="w-full px-3 py-2 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Data Limit (GB)</label>
+                                <input type="number" name="bulk_data_limit_gb" value="0" min="0" step="any" placeholder="0 = ∞" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Expiry (Days)</label>
+                                <input type="number" name="bulk_days" value="30" min="0" max="3650" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Count</label>
+                                <input id="bulk-count-awg" type="number" name="bulk_count" value="5" min="1" max="100" oninput="updateBulkPreview('awg')" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
+
+                {% elif mod.id == 'xray' %}
+                <form onsubmit="submitInlineInstall(event, 'xray', '{{ mod.name }}')" class="pt-4 border-t border-[#2C2C2E] space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">3X-UI Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="inline-xray-port" type="number" name="port" value="2053" min="1024" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollStorePort('inline-xray-port', this)" title="Pick a random port" aria-label="Random port" class="bf-port-roll">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Username</label>
+                            <input type="text" name="username" value="admin" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Password</label>
+                            <input type="text" name="password" value="admin" data-pw-toggle="visible" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Base Path</label>
+                            <input type="text" name="base_path" value="bluefalcon" pattern="[A-Za-z0-9_\-]{1,64}" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Domain for SSL (Optional)</label>
+                            <button type="button" class="bf-info-tip" data-tip-title="Domain SSL" data-tip="Enable free HTTPS with your domain. Leave blank for HTTP." aria-label="Info about Domain SSL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        </div>
+                        <input type="text" name="domain" placeholder="xray.example.com" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    </div>
+
+                    <!-- Optional Multi-SNI Reality Inbounds & Unified Users Toggle (OFF by default) -->
+                    <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-semibold text-gray-200">Create Reality Inbounds &amp; Users</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Default Reality Inbounds" data-tip="Auto-create Reality inbounds and users right after install." aria-label="Info about Default Inbounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="bulk-toggle-xray" onclick="toggleBulkUsers('xray')" class="scroll-toggle off" aria-label="Toggle Default Inbounds and Users">
+                                <span class="thumb"></span>
+                            </button>
+                            <input type="hidden" id="bulk-enabled-xray" name="create_inbounds" value="0">
+                        </div>
+                        <div id="bulk-fields-xray" class="hidden space-y-3 pt-2 border-t border-[#2C2C2E]">
+                            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Reality Count (1–10)</label>
+                                    <input id="store-xray-rcount" type="number" name="reality_count" value="5" min="1" max="10" oninput="updateBulkPreview('xray')" class="w-full px-3 py-2 rounded-xl text-sm">
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-1 mb-1">
+                                        <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Ports</label>
+                                        <button type="button" class="bf-info-tip" data-tip-title="Reality Inbound Ports" data-tip="Enter ports separated by commas or spaces (e.g. 443, 8443). Extra ports are picked randomly." aria-label="Info about Reality ports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                                    </div>
+                                    <input type="text" name="reality_port" value="443" placeholder="443, 8443 or auto" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <div class="flex items-center gap-1 mb-1">
+                                        <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Reality SNIs</label>
+                                        <button type="button" class="bf-info-tip" data-tip-title="Reality SNIs" data-tip="Leave auto to scan, or enter domains separated by commas or spaces." aria-label="Info about Reality SNIs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                                    </div>
+                                    <div class="bf-in-input-wrap">
+                                        <input id="store-xray-snis" type="text" name="reality_snis" value="auto" placeholder="auto or sni1, sni2 ..." class="w-full px-3 py-2 rounded-xl text-sm">
+                                        <button type="button" onclick="openStoreSniModal()" title="Benchmark SNIs from your local ISP" class="bf-in-input-btn">
+                                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                                            <span>Test SNI</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">User Prefix</label>
+                                    <input id="bulk-prefix-xray" type="text" name="bulk_prefix" value="User" oninput="updateBulkPreview('xray')" class="w-full px-3 py-2 rounded-xl text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Count (Bulk)</label>
+                                    <input id="bulk-count-xray" type="number" name="bulk_count" value="5" min="1" max="100" oninput="updateBulkPreview('xray')" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Traffic (GB, 0=∞)</label>
+                                    <input type="number" name="bulk_gb" value="100" min="0" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Expiry (Days)</label>
+                                    <input type="number" name="bulk_days" value="30" min="0" max="3650" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-sm font-bold transition h-[42px]">Install</button>
+                    </div>
+                </form>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- App Store Popup Configuration Modal -->
+    <div id="store-config-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeStoreConfigModal()">
+        <div class="material-card max-w-4xl w-full p-6 space-y-4 max-h-[88vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h3 id="store-cfg-modal-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Configure Tool</h3>
+                        <button type="button" id="store-cfg-modal-tip" class="bf-info-tip hidden" data-tip-title="" data-tip="" aria-label="Tool description"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <a id="store-cfg-modal-dev" href="#" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-1 hidden" title="View on GitHub">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <span id="store-cfg-modal-dev-text">BlueFalcon</span>
+                    </a>
+                </div>
+                <button type="button" onclick="closeStoreConfigModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close modal">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div id="store-cfg-modal-err-slot"></div>
+            <div id="store-cfg-modal-form-slot"></div>
+        </div>
+    </div>
+
+    <!-- Windows 11-Style Module Update & Changelog Popup Modal -->
+    <div id="store-update-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeModuleUpdateModal()">
+        <div class="material-card max-w-xl w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 id="upd-modal-title" class="text-sm font-bold uppercase tracking-wider truncate" style="color: var(--bf-text-dim);">Module Update</h3>
+                    <a id="upd-modal-dev" href="#" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-1 hidden" title="View on GitHub">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <span id="upd-modal-dev-text">BlueFalcon</span>
+                    </a>
+                </div>
+                <button type="button" onclick="closeModuleUpdateModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close update modal">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+
+            <!-- Windows 11 Update Hero Bar -->
+            <div class="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="bf-win11-upd-icon" aria-hidden="true">
+                        <svg id="mod-win-arrows" class="w-10 h-10 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                            <path d="M16 16h5v5"/>
+                        </svg>
+                        <span id="mod-win-badge" class="bf-win11-upd-badge bg-[#22C55E] text-white">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
+                    </div>
+                    <div class="min-w-0">
+                        <div id="upd-modal-headline" class="text-base font-extrabold tracking-tight" style="color: var(--bf-text);">You're up to date</div>
+                        <div id="upd-modal-ver-line" class="text-xs font-mono mt-0.5" style="color: var(--bf-text-muted);">--</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" id="upd-modal-check-btn" onclick="recheckModalModuleUpdate()" class="px-3.5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white text-xs font-semibold transition whitespace-nowrap">Check for updates</button>
+                    <button type="button" id="upd-modal-action-btn" onclick="triggerModalModuleUpdate()" class="hidden px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition whitespace-nowrap">Install update</button>
+                </div>
+            </div>
+
+            <div class="rounded-2xl p-4 space-y-1.5 max-h-64 overflow-y-auto bf-cl-body" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);" id="upd-modal-changelog">
+                <p>Loading changelog...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Local-ISP Reality SNI Tester Modal (Redesigned Clean Dropdown Bar + Interactive Checkboxes) -->
+    <div id="store-sni-modal" class="bf-modal-overlay hidden" onclick="closeStoreSniModal()">
+        <div class="material-card bf-modal-box max-w-2xl space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-base font-extrabold truncate" style="color: var(--bf-text);">SNI Tester</h3>
+                    <button type="button" class="bf-info-tip" data-tip-title="SNI Tester (57 Verified SNIs)" data-tip="Tests SNI speed from your current internet. Turn off your VPN first, then pick the fastest domains." aria-label="Info about SNI Tester"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <button type="button" onclick="closeStoreSniModal()" class="bf-modal-close" aria-label="Close SNI Tester">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+
+            <!-- Compact Controls Row: Region Dropdown + Accuracy Dropdown + Living Run Button -->
+            <div class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center">
+                <select id="store-sni-region" onchange="storeSniActiveRegion = this.value" class="w-full px-3 py-2 rounded-xl text-xs font-semibold" aria-label="SNI Region"></select>
+                <select id="store-sni-rounds" class="w-full px-3 py-2 rounded-xl text-xs font-semibold" aria-label="Test Accuracy">
+                    <option value="3">Fast (3x)</option>
+                    <option value="5" selected>Accurate (5x)</option>
+                    <option value="7">Deep (7x)</option>
+                </select>
+                <button type="button" id="store-sni-run-btn" onclick="runStoreSniTest()" class="col-span-2 sm:col-span-1 w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition h-[38px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <span>Run Test</span>
+                </button>
+            </div>
+
+            <div id="store-sni-prog-wrap" class="hidden space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] text-gray-400">
+                    <span id="store-sni-status">Ready</span>
+                    <span id="store-sni-pct" class="font-semibold">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-[#141416] rounded-full overflow-hidden">
+                    <div id="store-sni-prog-bar" class="h-full bg-[#38BDF8] transition-all duration-200" style="width:0%"></div>
+                </div>
+            </div>
+
+            <div id="store-sni-results" class="max-h-72 overflow-y-auto divide-y divide-[#2C2C2E] border border-[#2C2C2E] rounded-xl bg-[#141416] text-xs">
+                <div class="p-5 text-center text-gray-500">Pick a region and click <strong class="text-gray-300">Run Test</strong> to scan SNIs from your current network.</div>
+            </div>
+
+            <!-- Interactive Selection Footer -->
+            <div id="store-sni-footer" class="hidden flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                <div class="flex items-center gap-2 justify-center sm:justify-start">
+                    <button type="button" onclick="storeSniPickTop()" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Top</button>
+                    <button type="button" onclick="storeSniClearSelection()" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
+                    <span id="store-sni-summary" class="text-[11px] text-gray-400 ml-1"></span>
+                </div>
+                <button type="button" id="store-sni-apply-btn" onclick="applyStoreLocalSnis()" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-[#81C995] hover:bg-[#6BB880] text-[#0F0F11] text-xs font-bold transition h-[38px] text-center whitespace-nowrap">Apply Selected (0)</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function rollStorePort(id, btn) {
+        let p = 10000 + Math.floor(Math.random() * 50000);
+        if (p >= 51820 && p <= 51830) p += 100;
+        const el = document.getElementById(id);
+        if (el) el.value = p;
+        if (btn) {
+            btn.classList.remove('is-rolling');
+            void btn.offsetWidth;
+            btn.classList.add('is-rolling');
+            setTimeout(() => btn.classList.remove('is-rolling'), 460);
+        }
+    }
+
+    function syncStoreBusyState(termData) {
+        const running = Boolean(termData && termData.running);
+        const activeMod = running ? (termData.module_id || '') : '';
+        const action = (termData && termData.action) || 'install';
+        const cancelling = Boolean(running && termData.cancelling);
+
+        const labelMap = {
+            install: 'Installing…',
+            update: 'Updating…',
+            uninstall: 'Removing…',
+        };
+        const busyText = cancelling ? 'Cancelling…' : (labelMap[action] || 'Working…');
+
+        const updAllBtn = document.getElementById('store-update-all-btn');
+        const updAllLbl = document.getElementById('store-update-all-label');
+        if (updAllBtn) {
+            updAllBtn.disabled = running;
+            updAllBtn.classList.toggle('opacity-60', running);
+            if (running && activeMod === 'all' && updAllLbl) {
+                updAllLbl.textContent = cancelling ? 'Cancelling…' : 'Updating All…';
+            } else if (!running) {
+                syncUpdateAllButton();
+            }
+        }
+
+        document.querySelectorAll('.bf-tool-card').forEach(card => {
+            const mid = card.dataset.modId || '';
+            const isTarget = Boolean(running && activeMod && mid === activeMod);
+            card.classList.toggle('bf-card-busy', isTarget);
+
+            const normalWrap = card.querySelector('.bf-normal-actions');
+            const busyBtn = document.getElementById('mod-busy-btn-' + mid);
+            const staticBadge = card.querySelector('.bf-static-badge');
+            const liveBadge = card.querySelector('.bf-live-badge');
+            const liveBadgeText = card.querySelector('.bf-live-badge-text');
+
+            if (isTarget) {
+                if (normalWrap) normalWrap.classList.add('hidden');
+                if (busyBtn) {
+                    busyBtn.classList.remove('hidden');
+                    busyBtn.classList.toggle('is-cancelling', cancelling);
+                    busyBtn.disabled = cancelling;
+                    const lbl = busyBtn.querySelector('.bf-busy-label');
+                    if (lbl) lbl.textContent = busyText;
+                }
+                if (staticBadge) staticBadge.classList.add('hidden');
+                if (liveBadge) liveBadge.classList.remove('hidden');
+                if (liveBadgeText) liveBadgeText.textContent = busyText;
+            } else {
+                if (normalWrap) {
+                    normalWrap.classList.remove('hidden');
+                    normalWrap.querySelectorAll('button, a').forEach(el => {
+                        el.classList.toggle('opacity-50', running);
+                        el.classList.toggle('pointer-events-none', running);
+                    });
+                }
+                if (busyBtn) {
+                    busyBtn.classList.add('hidden');
+                    busyBtn.classList.remove('is-cancelling');
+                    busyBtn.disabled = false;
+                }
+                if (staticBadge) staticBadge.classList.remove('hidden');
+                if (liveBadge) liveBadge.classList.add('hidden');
+            }
+        });
+    }
+
+    window.addEventListener('bf:terminal-status', (ev) => syncStoreBusyState(ev.detail));
+    if (window.__bfLastTerminalStatus) syncStoreBusyState(window.__bfLastTerminalStatus);
+
+    function showStoreAlert(msg, isError) {
+        if (typeof window.bfToast === 'function') {
+            window.bfToast(msg, isError ? 'error' : 'success');
+            return;
+        }
+        const el = document.getElementById('store-alert');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = isError
+            ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
+            : 'px-4 py-3 rounded-xl text-sm font-medium bg-[#14331C] border border-[#81C995]/40 text-[#81C995]';
+        el.classList.remove('hidden');
+    }
+
+    function showCardErr(moduleId, msg) {
+        const el = document.getElementById('card-err-' + moduleId);
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); return; }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    }
+
+    function toggleInlineCustomDns(key) {
+        const sel = document.getElementById(`inline-${key}-dns-preset`);
+        const box = document.getElementById(`inline-${key}-custom-dns`);
+        if (sel && box) box.classList.toggle('hidden', sel.value !== 'custom');
+    }
+
+    function toggleBulkUsers(key) {
+        const btn = document.getElementById(`bulk-toggle-${key}`);
+        const hidden = document.getElementById(`bulk-enabled-${key}`);
+        const box = document.getElementById(`bulk-fields-${key}`);
+        if (!btn || !hidden || !box) return;
+        const nextOn = hidden.value !== '1';
+        hidden.value = nextOn ? '1' : '0';
+        btn.classList.toggle('on', nextOn);
+        btn.classList.toggle('off', !nextOn);
+        box.classList.toggle('hidden', !nextOn);
+        updateBulkPreview(key);
+    }
+
+    function updateBulkPreview() {}
+
+    async function submitInlineInstall(e, moduleId, name) {
+        e.preventDefault();
+        showCardErr(moduleId, '');
+        const fd = new FormData(e.target);
+        const cfg = Object.fromEntries(fd.entries());
+
+        if (moduleId === 'openvpn' || moduleId === 'wireguard' || moduleId === 'amneziawg') {
+            const key = moduleId === 'openvpn' ? 'ovpn' : (moduleId === 'wireguard' ? 'wg' : 'awg');
+            const preset = document.getElementById(`inline-${key}-dns-preset`).value;
+            if (preset === 'custom') {
+                cfg.dns = (document.getElementById(`inline-${key}-dns1`).value || '').trim();
+                const d2 = (document.getElementById(`inline-${key}-dns2`).value || '').trim();
+                cfg.dns2 = d2 || 'None';
+            } else {
+                const parts = preset.split('|');
+                cfg.dns = parts[0];
+                cfg.dns2 = parts[1] || 'None';
+            }
+        }
+
+        try {
+            const res = await fetch('/api/store/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ module_id: moduleId, action: 'install', config: cfg })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showCardErr(moduleId, data.error || data.message || 'Unable to start installation.');
+                return;
+            }
+            closeStoreConfigModal();
+            syncStoreBusyState({ running: true, module_id: moduleId, action: 'install', cancelling: false });
+            forceOpenTerminal();
+            const shortName = String(name || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
+            showStoreAlert(`Installing ${shortName}…`, false);
+        } catch (err) {
+            showCardErr(moduleId, 'Request failed: ' + err);
+        }
+    }
+
+    async function refreshCatalog() {
+        const btn = document.getElementById('store-refresh-btn');
+        const icon = document.getElementById('store-refresh-icon');
+        const lbl = document.getElementById('store-refresh-label');
+        if (btn) btn.disabled = true;
+        if (icon) icon.classList.add('bf-win-spinning');
+        if (lbl) lbl.textContent = 'Checking...';
+        try {
+            const [catRes, updRes] = await Promise.all([
+                fetch('/api/store/catalog?refresh=1', { cache: 'no-store' }),
+                fetch('/api/store/updates?refresh=1', { cache: 'no-store' }),
+            ]);
+            if (updRes.ok) {
+                const udata = await updRes.json();
+                if (udata && udata.ok) {
+                    storeUpdateMap = udata.updates || {};
+                    storeUpdatesCheckedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                    try {
+                        localStorage.setItem('bf_store_upd_cache', JSON.stringify({ updates: storeUpdateMap, checkedAt: storeUpdatesCheckedAt }));
+                    } catch (_) {}
+                    Object.entries(storeUpdateMap).forEach(([id, info]) => paintModuleUpdateButton(id, info));
+                    const availCount = Object.values(storeUpdateMap).filter(x => x && x.update_available).length;
+                    syncUpdateAllButton();
+                    showStoreAlert(
+                        availCount > 0
+                            ? `${availCount} tool update${availCount > 1 ? 's' : ''} available.`
+                            : 'All installed tools are up to date.',
+                        false
+                    );
+                }
+            }
+            if (catRes.ok) {
+                const cdata = await catRes.json();
+                const curCards = document.querySelectorAll('.bf-tool-card').length;
+                if (cdata && Array.isArray(cdata.modules) && cdata.modules.length !== curCards) {
+                    window.location.reload();
+                    return;
+                }
+            }
+        } catch (err) {
+            showStoreAlert('Could not check GitHub for updates: ' + err, true);
+        } finally {
+            if (btn) btn.disabled = false;
+            if (icon) icon.classList.remove('bf-win-spinning');
+            if (lbl) lbl.textContent = 'Check for updates';
+        }
+    }
+
+    async function runModuleAction(moduleId, action, name) {
+        showCardErr(moduleId, '');
+        if (action === 'uninstall') {
+            if (!confirm(`Uninstall ${name}? This removes its service, configs, and files.`)) {
+                return;
+            }
+        }
+        try {
+            const res = await fetch('/api/store/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ module_id: moduleId, action })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showCardErr(moduleId, data.error || data.message || 'Unable to start action.');
+                return;
+            }
+            syncStoreBusyState({ running: true, module_id: moduleId, action, cancelling: false });
+            forceOpenTerminal();
+            const shortName = String(name || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
+            const verb = action === 'update' ? 'Updating' : (action === 'uninstall' ? 'Removing' : 'Installing');
+            showStoreAlert(`${verb} ${shortName}…`, false);
+        } catch (err) {
+            showCardErr(moduleId, 'Request failed: ' + err);
+        }
+    }
+
+    const STORE_SNI_POOL = [
+        { host: 'www.microsoft.com', name: 'Microsoft', region: 'Global', group: 'microsoft', pq: true },
+        { host: 'www.bing.com', name: 'Bing', region: 'Global', group: 'microsoft', pq: true },
+        { host: 'dl.google.com', name: 'Google', region: 'Global', group: 'google', pq: true },
+        { host: 'www.google.com', name: 'Google Web', region: 'Global', group: 'google', pq: true },
+        { host: 'fonts.gstatic.com', name: 'Google Fonts', region: 'Global', group: 'google', pq: true },
+        { host: 'www.amazon.com', name: 'Amazon', region: 'Global', group: 'amazon', pq: true },
+        { host: 'aws.amazon.com', name: 'AWS', region: 'Global', group: 'amazon', pq: true },
+        { host: 'www.nvidia.com', name: 'Nvidia', region: 'Global', group: 'nvidia', pq: true },
+        { host: 'www.samsung.com', name: 'Samsung', region: 'Global', group: 'samsung', pq: true },
+        { host: 'www.sony.com', name: 'Sony', region: 'Global', group: 'sony', pq: true },
+        { host: 'www.oracle.com', name: 'Oracle', region: 'Global', group: 'oracle', pq: true },
+        { host: 'www.ibm.com', name: 'IBM', region: 'Global', group: 'ibm', pq: true },
+        { host: 'www.yahoo.com', name: 'Yahoo', region: 'Global', group: 'yahoo', pq: true },
+        { host: 'www.spotify.com', name: 'Spotify', region: 'Global', group: 'spotify', pq: true },
+        { host: 'www.wikipedia.org', name: 'Wikipedia', region: 'Global', group: 'wikimedia', pq: true },
+        { host: 'www.mozilla.org', name: 'Mozilla', region: 'Global', group: 'mozilla', pq: true },
+        { host: 'www.ubuntu.com', name: 'Ubuntu', region: 'Global', group: 'canonical', pq: true },
+        { host: 'www.debian.org', name: 'Debian', region: 'Global', group: 'debian', pq: true },
+        { host: 'www.docker.com', name: 'Docker', region: 'Global', group: 'docker', pq: true },
+        { host: 'www.gitlab.com', name: 'GitLab', region: 'Global', group: 'gitlab', pq: true },
+        { host: 'www.apple.com', name: 'Apple', region: 'Global', group: 'apple', pq: false },
+        { host: 'swdist.apple.com', name: 'Apple CDN', region: 'Global', group: 'apple', pq: false },
+        { host: 'www.icloud.com', name: 'iCloud', region: 'Global', group: 'apple', pq: false },
+        { host: 'www.cloudflare.com', name: 'Cloudflare', region: 'Global', group: 'cloudflare', pq: false },
+        { host: 'www.amd.com', name: 'AMD', region: 'Global', group: 'amd', pq: false },
+        { host: 'www.github.com', name: 'GitHub', region: 'Global', group: 'github', pq: false },
+        { host: 'www.bmw.com', name: 'BMW', region: 'Germany', group: 'bmw', pq: true },
+        { host: 'www.mercedes-benz.com', name: 'Mercedes', region: 'Germany', group: 'mercedes', pq: true },
+        { host: 'www.adidas.com', name: 'Adidas', region: 'Germany', group: 'adidas', pq: true },
+        { host: 'www.hetzner.com', name: 'Hetzner', region: 'Germany', group: 'hetzner', pq: false },
+        { host: 'www.siemens.com', name: 'Siemens', region: 'Germany', group: 'siemens', pq: false },
+        { host: 'www.dhl.com', name: 'DHL', region: 'Germany', group: 'dhl', pq: false },
+        { host: 'www.finnair.com', name: 'Finnair', region: 'Finland', group: 'finnair', pq: true },
+        { host: 'www.kone.com', name: 'KONE', region: 'Finland', group: 'kone', pq: true },
+        { host: 'www.yle.fi', name: 'YLE FI', region: 'Finland', group: 'yle', pq: true },
+        { host: 'www.nokia.com', name: 'Nokia', region: 'Finland', group: 'nokia', pq: false },
+        { host: 'www.scaleway.com', name: 'Scaleway', region: 'France', group: 'scaleway', pq: true },
+        { host: 'www.renault.fr', name: 'Renault', region: 'France', group: 'renault', pq: true },
+        { host: 'www.airbus.com', name: 'Airbus', region: 'France', group: 'airbus', pq: false },
+        { host: 'www.klm.com', name: 'KLM', region: 'Netherlands', group: 'klm', pq: true },
+        { host: 'www.leaseweb.com', name: 'Leaseweb', region: 'Netherlands', group: 'leaseweb', pq: true },
+        { host: 'www.bol.com', name: 'Bol NL', region: 'Netherlands', group: 'bol', pq: true },
+        { host: 'www.asml.com', name: 'ASML', region: 'Netherlands', group: 'asml', pq: false },
+        { host: 'www.booking.com', name: 'Booking', region: 'Netherlands', group: 'booking', pq: false },
+        { host: 'www.ebay.com', name: 'eBay', region: 'USA', group: 'ebay', pq: true },
+        { host: 'www.paypal.com', name: 'PayPal', region: 'USA', group: 'paypal', pq: true },
+        { host: 'www.qualcomm.com', name: 'Qualcomm', region: 'USA', group: 'qualcomm', pq: true },
+        { host: 'www.tesla.com', name: 'Tesla', region: 'USA', group: 'tesla', pq: false },
+        { host: 'www.netflix.com', name: 'Netflix', region: 'USA', group: 'netflix', pq: false },
+        { host: 'www.logitech.com', name: 'Logitech', region: 'Europe', group: 'logitech', pq: true },
+        { host: 'www.bbc.co.uk', name: 'BBC UK', region: 'Europe', group: 'bbc', pq: false },
+        { host: 'www.volvocars.com', name: 'Volvo', region: 'Europe', group: 'volvo', pq: false },
+        { host: 'www.ikea.com', name: 'IKEA', region: 'Europe', group: 'ikea', pq: false },
+        { host: 'www.toyota.com', name: 'Toyota', region: 'Asia', group: 'toyota', pq: true },
+        { host: 'www.canon.com', name: 'Canon', region: 'Asia', group: 'canon', pq: true },
+        { host: 'www.grab.com', name: 'Grab', region: 'Asia', group: 'grab', pq: true },
+        { host: 'www.asus.com', name: 'ASUS', region: 'Asia', group: 'asus', pq: true },
+    ];
+    const STORE_SNI_REGIONS = ['All', 'Global', 'Germany', 'Finland', 'France', 'Netherlands', 'USA', 'Europe', 'Asia'];
+    let storeSniActiveRegion = 'All';
+    let storeSniRanked = [];
+    const storeSniSelected = new Set();
+    let storeSniRunning = false;
+    let storeSniAbort = false;
+
+    function renderStoreSniRegions() {
+        const sel = document.getElementById('store-sni-region');
+        if (!sel) return;
+        sel.innerHTML = STORE_SNI_REGIONS.map(reg => {
+            const cnt = reg === 'All' ? STORE_SNI_POOL.length : STORE_SNI_POOL.filter(s => s.region === reg).length;
+            return `<option value="${reg}" ${storeSniActiveRegion === reg ? 'selected' : ''}>${reg} (${cnt})</option>`;
+        }).join('');
+    }
+
+    function openStoreSniModal() {
+        renderStoreSniRegions();
+        const m = document.getElementById('store-sni-modal');
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    }
+    function closeStoreSniModal() {
+        storeSniAbort = true;
+        const m = document.getElementById('store-sni-modal');
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+    async function _singleStoreFetch(host, timeoutMs, tag) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        const t0 = performance.now();
+        try {
+            await fetch(`https://${host}/?bf_t=${Date.now()}_${tag}`, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+            const ms = Math.round(performance.now() - t0);
+            clearTimeout(timer);
+            return ms;
+        } catch (_) {
+            clearTimeout(timer);
+            return null;
+        }
+    }
+    async function probeStoreBrowserSni(host, rounds) {
+        const warm = await _singleStoreFetch(host, 2200, 'w');
+        const samples = [];
+        let fails = warm === null ? 1 : 0;
+        for (let p = 0; p < rounds; p++) {
+            if (storeSniAbort) break;
+            const ms = await _singleStoreFetch(host, 2400, p);
+            if (ms !== null) {
+                samples.push(ms);
+                fails = 0;
+            } else {
+                fails++;
+                if (samples.length === 0 && fails >= 3) break;
+            }
+        }
+        samples.sort((a, b) => a - b);
+        const okCount = samples.length;
+        const medianMs = okCount > 0 ? samples[Math.floor(okCount / 2)] : null;
+        const jitterMs = okCount > 1 ? (samples[okCount - 1] - samples[0]) : 0;
+        return { ok: okCount > 0, okCount, rounds, passRate: okCount / rounds, medianMs, jitterMs };
+    }
+    function pickDiverseStoreSnis(ranked, want) {
+        const ok = ranked.filter(r => r.ok);
+        const picks = [], seenH = new Set(), seenG = new Set();
+        for (const r of ok) {
+            if (!seenH.has(r.host) && !seenG.has(r.group)) {
+                picks.push(r); seenH.add(r.host); seenG.add(r.group);
+                if (picks.length >= want) return picks;
+            }
+        }
+        for (const r of ok) {
+            if (!seenH.has(r.host)) {
+                picks.push(r); seenH.add(r.host);
+                if (picks.length >= want) break;
+            }
+        }
+        return picks;
+    }
+    function syncStoreSniSelectionUI() {
+        document.querySelectorAll('#store-sni-results [data-sni-host]').forEach(row => {
+            row.classList.toggle('is-checked', storeSniSelected.has(row.dataset.sniHost));
+            row.classList.toggle('bg-[#38BDF8]/10', storeSniSelected.has(row.dataset.sniHost));
+        });
+        const applyBtn = document.getElementById('store-sni-apply-btn');
+        if (applyBtn) {
+            const n = storeSniSelected.size;
+            applyBtn.textContent = `Apply Selected (${n})`;
+            applyBtn.disabled = n === 0;
+            applyBtn.classList.toggle('opacity-50', n === 0);
+        }
+    }
+    function toggleStoreSniHost(host) {
+        if (storeSniSelected.has(host)) {
+            storeSniSelected.delete(host);
+        } else {
+            if (storeSniSelected.size >= 10) {
+                showStoreAlert('You can select up to 10 SNIs.', true);
+                return;
+            }
+            storeSniSelected.add(host);
+        }
+        syncStoreSniSelectionUI();
+    }
+    function storeSniPickTop() {
+        storeSniSelected.clear();
+        const want = Math.max(1, Math.min(10, parseInt(document.getElementById('store-xray-rcount')?.value || '5', 10) || 5));
+        pickDiverseStoreSnis(storeSniRanked, want).forEach(r => storeSniSelected.add(r.host));
+        syncStoreSniSelectionUI();
+    }
+    function storeSniClearSelection() {
+        storeSniSelected.clear();
+        syncStoreSniSelectionUI();
+    }
+    function renderStoreSniResults() {
+        const box = document.getElementById('store-sni-results');
+        if (!box) return;
+        box.innerHTML = storeSniRanked.map(r => {
+            const badge = !r.ok
+                ? '<span class="px-2 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] font-bold">Blocked</span>'
+                : `<span class="px-2 py-0.5 rounded-full ${r.passRate >= 0.8 ? 'bg-[#14331C] text-[#81C995]' : 'bg-[#332700] text-[#FDE293]'} font-bold">${r.medianMs}ms · ${r.okCount}/${r.rounds}</span>`;
+            const regBadge = `<span class="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-[#202124] text-gray-300 border border-[#303134] text-[10px]">${r.region}</span>`;
+            return `<div data-sni-host="${r.host}" onclick="toggleStoreSniHost('${r.host}')" class="px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer select-none hover:bg-[#1F1F24]/80 transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="bf-check-box"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    <div class="min-w-0">
+                        <div class="font-bold text-gray-100 truncate">${r.name}</div>
+                        <div class="text-[11px] text-gray-400 truncate">${r.host}</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">${regBadge}${badge}</div>
+            </div>`;
+        }).join('');
+        syncStoreSniSelectionUI();
+    }
+    async function runStoreSniTest() {
+        const btn = document.getElementById('store-sni-run-btn');
+        if (storeSniRunning) {
+            storeSniAbort = true;
+            return;
+        }
+        const box = document.getElementById('store-sni-results');
+        const st = document.getElementById('store-sni-status');
+        const pctEl = document.getElementById('store-sni-pct');
+        const footer = document.getElementById('store-sni-footer');
+        const summary = document.getElementById('store-sni-summary');
+        const progWrap = document.getElementById('store-sni-prog-wrap');
+        const progBar = document.getElementById('store-sni-prog-bar');
+        const rounds = parseInt(document.getElementById('store-sni-rounds')?.value || '5', 10) || 5;
+        storeSniActiveRegion = document.getElementById('store-sni-region')?.value || 'All';
+        const pool = storeSniActiveRegion === 'All' ? STORE_SNI_POOL : STORE_SNI_POOL.filter(s => s.region === storeSniActiveRegion);
+
+        storeSniRunning = true;
+        storeSniAbort = false;
+        btn.className = 'col-span-2 sm:col-span-1 w-full sm:w-auto bf-btn-busy h-[38px] text-xs';
+        btn.innerHTML = '<span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span>Testing…</span><span class="bf-busy-touch-x">· ✕</span></span><span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Stop</span></span>';
+        footer.classList.add('hidden');
+        progWrap.classList.remove('hidden');
+        progBar.style.width = '0%';
+        st.textContent = `Testing 0 / ${pool.length}`;
+        if (pctEl) pctEl.textContent = '0%';
+        box.innerHTML = `<div class="p-5 text-center text-gray-400">Testing ${pool.length} SNIs (${rounds} rounds each)…</div>`;
+
+        const results = [];
+        let cursor = 0, done = 0;
+        async function worker() {
+            while (cursor < pool.length && !storeSniAbort) {
+                const item = pool[cursor++];
+                const r = await probeStoreBrowserSni(item.host, rounds);
+                if (storeSniAbort) break;
+                results.push({ ...item, ...r });
+                done++;
+                const pct = Math.round((done / pool.length) * 100);
+                progBar.style.width = `${pct}%`;
+                st.textContent = `Testing ${done} / ${pool.length}`;
+                if (pctEl) pctEl.textContent = `${pct}%`;
+            }
+        }
+        await Promise.all(Array.from({ length: Math.min(6, pool.length) }, () => worker()));
+
+        storeSniRunning = false;
+        btn.className = 'col-span-2 sm:col-span-1 w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] text-xs font-bold transition h-[38px] inline-flex items-center justify-center gap-1.5 whitespace-nowrap';
+        btn.innerHTML = '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Run Test</span>';
+
+        results.sort((a, b) => {
+            if (a.ok !== b.ok) return a.ok ? -1 : 1;
+            const aS = a.passRate >= 0.8 ? 0 : 1, bS = b.passRate >= 0.8 ? 0 : 1;
+            if (aS !== bS) return aS - bS;
+            if (a.passRate !== b.passRate) return b.passRate - a.passRate;
+            if (a.pq !== b.pq) return a.pq ? -1 : 1;
+            if ((a.medianMs ?? 99999) !== (b.medianMs ?? 99999)) return (a.medianMs ?? 99999) - (b.medianMs ?? 99999);
+            return (a.jitterMs ?? 99999) - (b.jitterMs ?? 99999);
+        });
+        storeSniRanked = results;
+
+        if (!results.length) {
+            st.textContent = 'Stopped';
+            box.innerHTML = '<div class="p-5 text-center text-gray-500">Test stopped before completing any probes.</div>';
+            return;
+        }
+        const okList = results.filter(r => r.ok);
+        st.textContent = `${okList.length} / ${results.length} reachable`;
+        if (pctEl) pctEl.textContent = storeSniAbort ? 'Stopped' : 'Done';
+        if (summary) summary.textContent = `${okList.length} OK`;
+
+        storeSniSelected.clear();
+        const want = Math.max(1, Math.min(10, parseInt(document.getElementById('store-xray-rcount')?.value || '5', 10) || 5));
+        pickDiverseStoreSnis(results, want).forEach(r => storeSniSelected.add(r.host));
+        renderStoreSniResults();
+        footer.classList.remove('hidden');
+    }
+    function applyStoreLocalSnis() {
+        const picks = Array.from(storeSniSelected).map(h => `${h}:443`);
+        if (picks.length > 0) {
+            const inp = document.getElementById('store-xray-snis');
+            const cnt = document.getElementById('store-xray-rcount');
+            if (inp) inp.value = picks.join(',');
+            if (cnt) cnt.value = picks.length;
+            updateBulkPreview('xray');
+        }
+        closeStoreSniModal();
+    }
+
+    let activeModalCard = null;
+    let activeModalForm = null;
+    let activeModalErr = null;
+
+    function openStoreConfigModal(modId, modName) {
+        closeStoreConfigModal();
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
+        if (!card) return;
+        const form = card.querySelector('form');
+        const err = document.getElementById('card-err-' + modId);
+        if (!form) return;
+
+        activeModalCard = card;
+        activeModalForm = form;
+        activeModalErr = err;
+
+        const desc = card.querySelector('p')?.textContent || '';
+        const shortName = card.dataset.shortName || String(modName || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
+        const fullName = card.dataset.fullName || modName || shortName;
+        const devName = card.dataset.devName || 'BlueFalcon';
+        const repoUrl = card.dataset.repoUrl || '';
+        document.getElementById('store-cfg-modal-title').textContent = 'Install ' + shortName;
+        const devEl = document.getElementById('store-cfg-modal-dev');
+        if (devEl && repoUrl) {
+            devEl.href = repoUrl;
+            devEl.title = `${fullName} — View on GitHub`;
+            document.getElementById('store-cfg-modal-dev-text').textContent = devName;
+            devEl.classList.remove('hidden');
+        }
+        const tipBtn = document.getElementById('store-cfg-modal-tip');
+        if (tipBtn) {
+            tipBtn.setAttribute('data-tip-title', fullName);
+            tipBtn.setAttribute('data-tip', desc);
+            tipBtn.classList.toggle('hidden', !desc);
+        }
+        if (err) document.getElementById('store-cfg-modal-err-slot').appendChild(err);
+        document.getElementById('store-cfg-modal-form-slot').appendChild(form);
+
+        const modal = document.getElementById('store-config-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeStoreConfigModal() {
+        const modal = document.getElementById('store-config-modal');
+        if (activeModalCard && activeModalErr) activeModalCard.appendChild(activeModalErr);
+        if (activeModalCard && activeModalForm) activeModalCard.appendChild(activeModalForm);
+        activeModalCard = null;
+        activeModalForm = null;
+        activeModalErr = null;
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    }
+
+    let storeUpdateMap = {};
+    let storeUpdatesCheckedAt = '';
+    let activeUpdateMod = null;
+
+    function escHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderChangelogHtml(md) {
+        if (!md) return '<p>Click "Check for updates" to fetch the latest release notes.</p>';
+        const lines = String(md).split('\n');
+        let html = '';
+        let inList = false;
+        const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+        const fmtInline = (s) => escHtml(s)
+            .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--bf-text);">$1</strong>')
+            .replace(/`([^`]+)`/g, '<code style="font-family:var(--bf-mono,monospace);color:var(--bf-accent);font-size:11.5px;">$1</code>');
+
+        for (const raw of lines) {
+            const line = raw.trim();
+            if (!line) { closeList(); continue; }
+            if (line.startsWith('## ')) {
+                closeList();
+                html += `<h2>${fmtInline(line.slice(3))}</h2>`;
+            } else if (line.startsWith('### ')) {
+                closeList();
+                html += `<h3>${fmtInline(line.slice(4))}</h3>`;
+            } else if (line.startsWith('- ') || line.startsWith('* ')) {
+                if (!inList) { html += '<ul>'; inList = true; }
+                html += `<li>${fmtInline(line.slice(2))}</li>`;
+            } else {
+                closeList();
+                html += `<p>${fmtInline(line)}</p>`;
+            }
+        }
+        closeList();
+        return html || '<p>No changelog details available.</p>';
+    }
+
+    function paintModuleUpdateButton(modId, info) {
+        const btn = document.getElementById('mod-upd-btn-' + modId);
+        if (!btn) return;
+        const cur = info && info.installed_version && info.installed_version !== 'unknown'
+            ? info.installed_version : (btn.dataset.modVer || '');
+        const lat = info && info.latest_version && info.latest_version !== 'unknown'
+            ? info.latest_version : cur;
+
+        if (info && info.update_available) {
+            btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] border border-[#38BDF8]/40 text-[#A8C7FA] text-xs font-bold transition';
+            btn.innerHTML = `<span>Update</span><span class="opacity-50">·</span><span class="font-mono text-[11px]">${escHtml(lat)}</span>`;
+        } else {
+            btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1F1F24] hover:bg-[#2A2A32] border border-[#32323A] text-gray-300 text-xs font-semibold transition';
+            const verPart = cur ? `<span class="font-mono">${escHtml(cur)}</span><span class="opacity-50">·</span>` : '';
+            btn.innerHTML = `${verPart}<span class="text-[#81C995]">Up to date</span>`;
+        }
+    }
+
+    function getOutdatedModuleIds() {
+        const ids = [];
+        Object.entries(storeUpdateMap || {}).forEach(([id, info]) => {
+            if (!info || !info.update_available) return;
+            if (document.getElementById('mod-upd-btn-' + id)) ids.push(id);
+        });
+        return ids;
+    }
+
+    function syncUpdateAllButton() {
+        const btn = document.getElementById('store-update-all-btn');
+        const lbl = document.getElementById('store-update-all-label');
+        if (!btn) return;
+        const outdated = getOutdatedModuleIds();
+        if (outdated.length > 0) {
+            if (lbl) lbl.textContent = `Update All (${outdated.length})`;
+            btn.classList.remove('hidden');
+        } else {
+            btn.classList.add('hidden');
+        }
+    }
+
+    async function triggerUpdateAll() {
+        const outdated = getOutdatedModuleIds();
+        if (!outdated.length) {
+            syncUpdateAllButton();
+            showStoreAlert('All installed tools are already up to date.', false);
+            return;
+        }
+        try {
+            const res = await fetch('/api/store/update-all', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ module_ids: outdated })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showStoreAlert(data.error || data.message || 'Unable to start batch update.', true);
+                return;
+            }
+            syncStoreBusyState({ running: true, module_id: 'all', action: 'update', cancelling: false });
+            forceOpenTerminal();
+            showStoreAlert(`Updating ${data.count || outdated.length} tool${(data.count || outdated.length) > 1 ? 's' : ''}…`, false);
+        } catch (err) {
+            showStoreAlert('Request failed: ' + err, true);
+        }
+    }
+
+    function hydrateCachedModuleUpdates() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('bf_store_upd_cache') || 'null');
+            if (!raw || !raw.updates) return;
+            storeUpdatesCheckedAt = raw.checkedAt || '';
+            Object.entries(raw.updates).forEach(([id, info]) => {
+                const btn = document.getElementById('mod-upd-btn-' + id);
+                if (!btn) return;
+                const liveVer = btn.dataset.modVer || '';
+                if (liveVer && info.installed_version && info.installed_version !== liveVer) return;
+                storeUpdateMap[id] = info;
+                paintModuleUpdateButton(id, info);
+            });
+        } catch (_) {}
+        syncUpdateAllButton();
+    }
+
+    function renderModuleUpdateModalState(info, modName) {
+        const headline = document.getElementById('upd-modal-headline');
+        const verLine = document.getElementById('upd-modal-ver-line');
+        const badge = document.getElementById('mod-win-badge');
+        const actBtn = document.getElementById('upd-modal-action-btn');
+        const chkBtn = document.getElementById('upd-modal-check-btn');
+        const checkedSuffix = storeUpdatesCheckedAt ? ` · Last checked: Today, ${storeUpdatesCheckedAt}` : '';
+
+        const updCard = document.querySelector(`.bf-tool-card[data-mod-id="${info.id || ''}"]`);
+        const shortUpdName = updCard?.dataset.shortName || String(modName || '').replace(/^BlueFalcon\s+/i, '').replace(/^Server\s+/i, '').replace(/\s+Server$/i, '');
+        document.getElementById('upd-modal-title').textContent = shortUpdName + ' Update';
+
+        if (info.update_available) {
+            headline.textContent = `Update available (${info.latest_version})`;
+            verLine.textContent = `Current: ${info.installed_version}${checkedSuffix}`;
+            badge.className = 'bf-win11-upd-badge bg-[#0078D4] text-white';
+            badge.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>';
+            actBtn.textContent = `Install ${info.latest_version}`;
+            actBtn.classList.remove('hidden');
+            chkBtn.className = 'px-3 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 text-xs font-semibold transition whitespace-nowrap';
+        } else {
+            headline.textContent = "You're up to date";
+            verLine.textContent = `Version ${info.installed_version}${checkedSuffix}`;
+            badge.className = 'bf-win11-upd-badge bg-[#22C55E] text-white';
+            badge.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
+            actBtn.classList.add('hidden');
+            chkBtn.className = 'px-3.5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white text-xs font-semibold transition whitespace-nowrap';
+        }
+
+        document.getElementById('upd-modal-changelog').innerHTML = renderChangelogHtml(info.changelog);
+    }
+
+    function openModuleUpdateModal(modId, modName) {
+        const info = storeUpdateMap[modId] || {
+            id: modId,
+            name: modName,
+            installed_version: document.getElementById('mod-upd-btn-' + modId)?.dataset.modVer || 'unknown',
+            latest_version: document.getElementById('mod-upd-btn-' + modId)?.dataset.modVer || 'unknown',
+            update_available: false,
+            changelog: 'Click "Check for updates" above to check GitHub for newer versions and release notes.',
+        };
+        activeUpdateMod = { id: modId, name: modName };
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
+        const updTitle = document.getElementById('upd-modal-title');
+        const updDev = document.getElementById('upd-modal-dev');
+        if (card) {
+            if (updTitle) updTitle.textContent = (card.dataset.shortName || modName) + ' Update';
+            if (updDev && card.dataset.repoUrl) {
+                updDev.href = card.dataset.repoUrl;
+                updDev.title = `${card.dataset.fullName || modName} — View on GitHub`;
+                document.getElementById('upd-modal-dev-text').textContent = card.dataset.devName || 'BlueFalcon';
+                updDev.classList.remove('hidden');
+            }
+        }
+        renderModuleUpdateModalState(info, modName);
+
+        const modal = document.getElementById('store-update-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    async function recheckModalModuleUpdate() {
+        if (!activeUpdateMod) return;
+        const { id, name } = activeUpdateMod;
+        const arrows = document.getElementById('mod-win-arrows');
+        const headline = document.getElementById('upd-modal-headline');
+        if (arrows) arrows.classList.add('bf-win-spinning');
+        if (headline) headline.textContent = 'Checking for updates...';
+        try {
+            const res = await fetch(`/api/store/updates?refresh=1&module=${encodeURIComponent(id)}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (arrows) arrows.classList.remove('bf-win-spinning');
+            if (res.ok && data.ok && data.updates && data.updates[id]) {
+                storeUpdateMap[id] = data.updates[id];
+                storeUpdatesCheckedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                try {
+                    localStorage.setItem('bf_store_upd_cache', JSON.stringify({ updates: storeUpdateMap, checkedAt: storeUpdatesCheckedAt }));
+                } catch (_) {}
+                paintModuleUpdateButton(id, data.updates[id]);
+                syncUpdateAllButton();
+                renderModuleUpdateModalState(data.updates[id], name);
+                if (!data.updates[id].update_available) {
+                    showStoreAlert(`${name} is already up to date (${data.updates[id].installed_version}).`, false);
+                }
+            }
+        } catch (err) {
+            if (arrows) arrows.classList.remove('bf-win-spinning');
+            showStoreAlert('Could not check GitHub for updates: ' + err, true);
+        }
+    }
+
+    function closeModuleUpdateModal() {
+        activeUpdateMod = null;
+        const modal = document.getElementById('store-update-modal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    }
+
+    function triggerModalModuleUpdate() {
+        if (!activeUpdateMod) return;
+        const { id, name } = activeUpdateMod;
+        closeModuleUpdateModal();
+        runModuleAction(id, 'update', name);
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeStoreConfigModal();
+            closeModuleUpdateModal();
+            closeTmVpnSettings();
+        }
+    });
+
+    /* ---------- Tools Management: 4 Live Preview Layouts + Unified VPN Settings Modal ---------- */
+    let tmOverviewCache = {{ (tools_overview or {}) | tojson }};
+    let tmActiveSettingsProto = null;
+
+    window.applyToolsManagementLayout = function(layout) {
+        const root = document.getElementById('store-root');
+        if (!root) return;
+        const v = ['1','2','3','4'].includes(String(layout)) ? String(layout) : '1';
+        root.setAttribute('data-tools-layout', v);
+        const sel = document.getElementById('bf-tools-layout-select');
+        if (sel && sel.value !== v) sel.value = v;
+        // Reorder installed first when in Layout 3 Split View
+        const list = document.getElementById('module-list');
+        if (list && v === '3') {
+            const cards = Array.from(list.querySelectorAll('.bf-tool-card'));
+            cards.sort((a, b) => Number(b.getAttribute('data-installed')) - Number(a.getAttribute('data-installed')));
+            cards.forEach(c => list.appendChild(c));
+        }
+    };
+
+    function toggleTmCardExpand(modId, btn) {
+        const card = document.querySelector(`.bf-tool-card[data-mod-id="${modId}"]`);
+        if (!card) return;
+        const expanded = card.classList.toggle('is-expanded');
+        if (btn) btn.textContent = expanded ? 'Details ▴' : 'Details ▾';
+    }
+
+    async function toggleUnifiedVpnService(proto, currentlyRunning) {
+        const action = currentlyRunning ? 'stop' : 'start';
+        try {
+            const res = await fetch(`/${proto}/api/service`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showStoreAlert(data.error || `Could not ${action} ${proto}.`, true);
+                return;
+            }
+            showStoreAlert(`${proto.toUpperCase()} ${action === 'start' ? 'started' : 'stopped'}.`, false);
+            setTimeout(() => window.location.reload(), 600);
+        } catch (err) {
+            showStoreAlert('Service action failed: ' + err, true);
+        }
+    }
+
+    async function openTmVpnSettings(proto) {
+        tmActiveSettingsProto = proto;
+        try {
+            const r = await fetch('/api/tools/overview', { cache: 'no-store' });
+            if (r.ok) {
+                const d = await r.json();
+                if (d.ok && d.tools) tmOverviewCache = d.tools;
+            }
+        } catch (_) {}
+        const info = tmOverviewCache[proto] || {};
+        const st = info.settings || {};
+        const labels = { openvpn: 'OpenVPN Settings', wireguard: 'WireGuard Settings', amneziawg: 'AmneziaWG Settings' };
+        document.getElementById('tm-vpn-settings-title').textContent = labels[proto] || 'VPN Settings';
+
+        const dnsVal = st.dns || '1.1.1.1, 1.0.0.1';
+        const dnsPresetOpts = [
+            ['1.1.1.1, 1.0.0.1', 'Cloudflare (1.1.1.1)'],
+            ['8.8.8.8, 8.8.4.4', 'Google (8.8.8.8)'],
+            ['9.9.9.9, 149.112.112.112', 'Quad9 (9.9.9.9)'],
+            ['208.67.222.222, 208.67.220.220', 'OpenDNS'],
+            ['94.140.14.14, 94.140.15.15', 'AdGuard DNS']
+        ];
+        const matchedDns = dnsPresetOpts.some(([v]) => v === dnsVal || v.split(',')[0] === dnsVal);
+        const dnsSelectHtml = `
+            <div>
+                <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">DNS</label>
+                <select id="tm-set-dns-preset" onchange="document.getElementById('tm-set-dns-custom-wrap').classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3 py-2 rounded-xl text-sm">
+                    ${dnsPresetOpts.map(([v, l]) => `<option value="${v}" ${(v === dnsVal || v.split(',')[0] === dnsVal) ? 'selected' : ''}>${l}</option>`).join('')}
+                    <option value="custom" ${matchedDns ? '' : 'selected'}>Custom DNS</option>
+                </select>
+                <div id="tm-set-dns-custom-wrap" class="${matchedDns ? 'hidden' : ''} mt-2">
+                    <input id="tm-set-dns-custom" type="text" value="${dnsVal}" placeholder="1.1.1.1, 1.0.0.1" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                </div>
+            </div>`;
+
+        let fieldsHtml = '';
+        if (proto === 'openvpn') {
+            fieldsHtml = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Protocol</label>
+                        <select id="tm-set-proto" class="w-full px-3 py-2 rounded-xl text-sm">
+                            <option value="udp" ${(st.protocol || 'udp') === 'udp' ? 'selected' : ''}>UDP</option>
+                            <option value="tcp" ${st.protocol === 'tcp' ? 'selected' : ''}>TCP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 1194}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+                ${dnsSelectHtml}
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Max Users Per Account</label>
+                    <input id="tm-set-max-clients" type="number" min="1" max="50" value="${st.max_clients || 2}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                </div>`;
+        } else if (proto === 'wireguard') {
+            fieldsHtml = `
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51820}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                        <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+                    </div>
+                </div>
+                ${dnsSelectHtml}`;
+        } else if (proto === 'amneziawg') {
+            fieldsHtml = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Stealth Mode</label>
+                        <select id="tm-set-mode" class="w-full px-3 py-2 rounded-xl text-sm">
+                            <option value="3.1" ${(st.stealth_mode || '3.1') === '3.1' ? 'selected' : ''}>AWG 3.1 (Max Stealth)</option>
+                            <option value="2.0" ${st.stealth_mode === '2.0' ? 'selected' : ''}>AWG 2.0 (Balanced)</option>
+                            <option value="1.5" ${st.stealth_mode === '1.5' ? 'selected' : ''}>AWG 1.5 (Legacy)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">UDP Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="tm-set-port" type="number" min="1" max="65535" value="${st.port || 51821}" required class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="rollStorePort('tm-set-port', this)" class="bf-port-roll" title="Random port"><svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+                ${dnsSelectHtml}
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">I1 Decoy Packet</label>
+                    <select id="tm-set-i1" class="w-full px-3 py-2 rounded-xl text-sm">
+                        <option value="off" ${(st.i1_mode || 'off') === 'off' ? 'selected' : ''}>Off</option>
+                        <option value="quic" ${st.i1_mode === 'quic' ? 'selected' : ''}>QUIC Decoy</option>
+                        <option value="stun" ${st.i1_mode === 'stun' ? 'selected' : ''}>STUN Decoy</option>
+                    </select>
+                </div>
+                <div class="pt-1 flex justify-end">
+                    <a href="/amneziawg/" class="text-xs font-semibold hover:underline" style="color: var(--bf-accent);">Advanced Stealth Editor →</a>
+                </div>`;
+        }
+
+        document.getElementById('tm-vpn-settings-fields').innerHTML = fieldsHtml;
+        const modal = document.getElementById('tm-vpn-settings-modal');
+        modal?.classList.remove('hidden');
+        modal?.classList.add('flex');
+    }
+
+    function closeTmVpnSettings() {
+        const modal = document.getElementById('tm-vpn-settings-modal');
+        modal?.classList.add('hidden');
+        modal?.classList.remove('flex');
+        tmActiveSettingsProto = null;
+    }
+
+    async function submitTmVpnSettings(e) {
+        e.preventDefault();
+        const proto = tmActiveSettingsProto;
+        if (!proto) return;
+        const dnsPreset = document.getElementById('tm-set-dns-preset')?.value || '1.1.1.1, 1.0.0.1';
+        const dnsVal = dnsPreset === 'custom' ? (document.getElementById('tm-set-dns-custom')?.value || '1.1.1.1') : dnsPreset;
+        const portVal = document.getElementById('tm-set-port')?.value;
+        const payload = { port: portVal, dns: dnsVal };
+        if (proto === 'openvpn') {
+            payload.protocol = document.getElementById('tm-set-proto')?.value || 'udp';
+            payload.max_clients = document.getElementById('tm-set-max-clients')?.value || '2';
+        } else if (proto === 'amneziawg') {
+            payload.stealth_mode = document.getElementById('tm-set-mode')?.value || '3.1';
+            payload.i1_mode = document.getElementById('tm-set-i1')?.value || 'off';
+        }
+        try {
+            const res = await fetch(`/${proto}/api/install`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showStoreAlert(data.error || 'Failed to apply settings.', true);
+                return;
+            }
+            closeTmVpnSettings();
+            showStoreAlert('Applying settings in Deployment Terminal…', false);
+        } catch (err) {
+            showStoreAlert('Failed: ' + err, true);
+        }
+    }
+
+    window.applyToolsManagementLayout(document.getElementById('store-root')?.getAttribute('data-tools-layout') || '1');
+    hydrateCachedModuleUpdates();
+</script>
+
+<!-- Embedded VPN Tool Settings Modal (Tools Management) -->
+<div id="tm-vpn-settings-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeTmVpnSettings()">
+    <div class="material-card max-w-lg w-full p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 id="tm-vpn-settings-title" class="text-base font-extrabold" style="color: var(--bf-text);">VPN Settings</h3>
+            <button type="button" onclick="closeTmVpnSettings()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <form onsubmit="submitTmVpnSettings(event)" class="space-y-4">
+            <div id="tm-vpn-settings-fields" class="space-y-3"></div>
+            <div class="flex justify-center pt-1">
+                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[170px] h-[38px]">Save &amp; Apply</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

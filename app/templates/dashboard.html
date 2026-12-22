@@ -1,0 +1,1027 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard | BlueFalcon UI{% endblock %}
+{% block header_title %}Dashboard{% endblock %}
+
+{% block content %}
+<style>
+    /* Minimal Single-Line Top System Information Bar (Always 1 Row — Swipeable on Narrow Phones) */
+    .bf-sys-strip-shell {
+        width: 100%;
+        border-radius: 18px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+        backdrop-filter: var(--bf-blur);
+        -webkit-backdrop-filter: var(--bf-blur);
+        padding: 9px 12px;
+        overflow: hidden;
+    }
+    .bf-sys-strip {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        width: fit-content;
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .bf-sys-strip::-webkit-scrollbar { display: none; }
+    .bf-sys-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--bf-text);
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    .bf-sys-chip-lbl {
+        color: var(--bf-text-dim);
+        font-weight: 500;
+    }
+    @media (max-width: 639px) {
+        .bf-sys-strip-shell { padding: 7px 9px; border-radius: 15px; }
+        .bf-sys-strip { gap: 6px; }
+        .bf-sys-chip { font-size: 11px; padding: 4px 8.5px; gap: 4px; }
+    }
+
+    /* Installed Tools & Online Users Strip */
+    .bf-tools-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+    .bf-tool-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 14px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text);
+        text-decoration: none;
+        font-size: 12.5px;
+        font-weight: 600;
+        transition: border-color 0.16s ease, transform 0.14s ease, background 0.16s ease;
+    }
+    .bf-tool-pill:hover {
+        border-color: var(--bf-accent);
+        transform: translateY(-1px);
+    }
+    .bf-tool-pill-meta {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--bf-text-muted);
+        font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 639px) {
+        .bf-tools-strip {
+            flex-wrap: nowrap;
+            justify-content: flex-start;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: 2px;
+        }
+        .bf-tools-strip::-webkit-scrollbar { display: none; }
+        .bf-tool-pill { flex: 0 0 auto; padding: 6px 10px; font-size: 11.5px; }
+    }
+
+    /* Clean Dashboard Section Group Wrappers */
+    .bf-dash-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+        border-radius: 24px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+    }
+    @media (min-width: 640px) {
+        .bf-dash-section { padding: 16px; }
+    }
+    .bf-dash-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 0 4px;
+    }
+    .bf-dash-section-title {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--bf-text-dim);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* Compact Group Time-Range Dropdown */
+    .bf-group-range-select {
+        height: 28px;
+        padding: 0 24px 0 10px !important;
+        border-radius: 10px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        font-variant-numeric: tabular-nums;
+        background-color: var(--bf-surface) !important;
+        border: 1px solid var(--bf-border) !important;
+        color: var(--bf-text-muted) !important;
+        cursor: pointer;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 7px center;
+        transition: border-color 0.16s ease, color 0.16s ease;
+    }
+    .bf-group-range-select:hover,
+    .bf-group-range-select:focus {
+        border-color: var(--bf-accent) !important;
+        color: var(--bf-text) !important;
+    }
+
+    .bf-chart-box {
+        position: relative;
+        width: 100%;
+        height: 132px;
+        border-radius: 12px;
+        overflow: hidden;
+        background: rgba(8, 10, 14, 0.84);
+        border: 1px solid var(--bf-border);
+    }
+    html[data-mode="light"] .bf-chart-box {
+        background: #F8FAFC;
+        border-color: rgba(15, 23, 42, 0.14);
+    }
+    .bf-chart-box.net-focus { height: 210px; }
+    @media (max-width: 639px) {
+        .bf-chart-box.net-focus { height: 165px; }
+    }
+    .bf-chart-box.modal-tall { height: min(46vh, 360px); }
+
+    .bf-chart-svg { width: 100%; height: 100%; display: block; }
+    .bf-chart-grid { stroke: var(--bf-border); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.85; }
+    .bf-chart-grid.dashed { stroke-dasharray: 3 3; opacity: 0.6; }
+    html[data-mode="light"] .bf-chart-grid { stroke: rgba(15, 23, 42, 0.16); opacity: 1; }
+    html[data-mode="light"] .bf-chart-grid.dashed { stroke: rgba(15, 23, 42, 0.12); opacity: 1; }
+    .bf-chart-axis {
+        position: absolute;
+        left: 7px;
+        font-size: 9px;
+        font-family: var(--bf-mono, monospace);
+        color: var(--bf-text-dim);
+        pointer-events: none;
+        user-select: none;
+    }
+    .bf-chart-tooltip {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        padding: 3px 8px;
+        border-radius: 8px;
+        font-size: 10.5px;
+        font-family: var(--bf-mono, monospace);
+        font-weight: 600;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border-strong);
+        color: var(--bf-text);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+        z-index: 5;
+        backdrop-filter: blur(10px);
+    }
+    .bf-chart-box:hover .bf-chart-tooltip.has-val { opacity: 1; }
+
+    /* Animated Expand <-> Minimize Icon Button */
+    .bf-expand-icon-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text-muted);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, transform 0.2s ease;
+    }
+    .bf-expand-icon-btn:hover {
+        color: var(--bf-accent);
+        border-color: var(--bf-accent);
+        background: var(--bf-accent-soft);
+        transform: scale(1.06);
+    }
+    .bf-expand-svg { width: 14px; height: 14px; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .bf-expand-svg .arrow-tr { transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .bf-expand-svg .arrow-bl { transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .bf-expand-icon-btn:hover .arrow-tr { transform: translate(1.4px, -1.4px); }
+    .bf-expand-icon-btn:hover .arrow-bl { transform: translate(-1.4px, 1.4px); }
+    .bf-expand-icon-btn.is-expanded .bf-expand-svg { transform: rotate(180deg); }
+
+    @keyframes bfModalZoom {
+        from { opacity: 0; transform: scale(0.95) translateY(8px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .bf-modal-panel { animation: bfModalZoom 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    /* Locked-In Live Speed Chips (Single-Monitor Selection) */
+    .bf-net-chips-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    @media (min-width: 768px) {
+        .bf-net-chips-grid {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+    }
+    .bf-net-chip {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: 15px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+        text-align: left;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        min-width: 0;
+    }
+    .bf-net-chip:hover { border-color: var(--bf-border-strong); }
+    .bf-net-chip.active {
+        background: var(--bf-accent-soft);
+        border-color: var(--bf-accent);
+        box-shadow: 0 4px 14px var(--bf-accent-ring);
+    }
+</style>
+
+{% macro expand_btn(metric_key, label) %}
+<button type="button" onclick="openExpandModal('{{ metric_key }}')" class="bf-expand-icon-btn" title="Expand {{ label }}" aria-label="Expand {{ label }}">
+    <svg class="bf-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g class="arrow-tr"><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></g>
+        <g class="arrow-bl"><polyline points="9 21 3 21 3 15"/><line x1="10" y1="14" x2="3" y2="21"/></g>
+    </svg>
+</button>
+{% endmacro %}
+
+{% macro group_range_dropdown(group_key, label) %}
+<select id="range-sel-{{ group_key }}" data-group-range="{{ group_key }}" onchange="setGroupRange('{{ group_key }}', this.value)" class="bf-group-range-select" title="{{ label }} time range" aria-label="{{ label }} time range">
+    {% for rkey, rlbl in [('1m','1m'), ('5m','5m'), ('30m','30m'), ('1h','1h'), ('6h','6h'), ('12h','12h'), ('1d','1d'), ('1w','1w'), ('1mo','1mo'), ('all','All')] %}
+    <option value="{{ rkey }}" {% if rkey == '1m' %}selected{% endif %}>{{ rlbl }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+<div class="w-full space-y-4">
+    <!-- GROUP 1 (Top): Minimal Single-Line System Information Strip (Server, Distro, Arch, Uptime) -->
+    <div class="bf-sys-strip-shell" aria-label="System Information">
+        <div id="host-overview-bar" class="bf-sys-strip">
+            <span class="bf-sys-chip">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background: var(--bf-success);"></span>
+                <span class="bf-sys-chip-lbl">Server:</span>
+                <span id="val_server_name">{{ settings.server_name if settings and settings.server_name else 'BlueFalcon VPS' }}</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Distro:</span>
+                <span id="val_distro">--</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Arch:</span>
+                <span id="val_arch">--</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Uptime:</span>
+                <span id="val_uptime">--</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- GROUP 2: System Resources (4-in-1-Row Graph 3 + One Group Time-Range Dropdown) -->
+    <section class="bf-dash-section">
+        <div class="bf-dash-section-head">
+            <span class="bf-dash-section-title">
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                <span>System Resources</span>
+            </span>
+            {{ group_range_dropdown('resources', 'System Resources') }}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <!-- CPU Card (Single Box — Total OR Multi-Color Per-Core Lines) -->
+            <div class="material-card p-4 flex flex-col gap-3" id="card-res-cpu">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span>
+                        <span class="font-bold text-sm truncate" style="color: var(--bf-text);">CPU</span>
+                        <span id="val_cpu_cores" class="text-[10.5px] font-mono px-1.5 py-0.5 rounded-md shrink-0" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">--</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="text_cpu" class="font-mono text-base font-extrabold text-sky-400">0%</span>
+                        {{ expand_btn('cpu', 'CPU') }}
+                    </div>
+                </div>
+                <div id="cpu-mode-wrap" class="hidden inline-flex self-start rounded-lg p-0.5" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <button type="button" id="cpu-btn-total" onclick="setCpuView('total')" class="px-2 py-0.5 rounded-md text-[10px] font-bold">Total</button>
+                    <button type="button" id="cpu-btn-cores" onclick="setCpuView('cores')" class="px-2 py-0.5 rounded-md text-[10px] font-bold">Per-Core</button>
+                </div>
+                <div class="bf-chart-box" data-chart="cpu">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <div class="bf-chart-tooltip" id="tip-cpu"></div>
+                    <svg class="bf-chart-svg" id="svg-cpu" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+                <div id="cpu-core-pills" class="hidden flex flex-wrap gap-1.5 text-[10px] font-mono"></div>
+            </div>
+
+            <!-- RAM Card -->
+            <div class="material-card p-4 flex flex-col gap-3" id="card-res-ram">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-violet-400 shrink-0"></span>
+                        <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Memory</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="text_ram" class="font-mono text-base font-extrabold text-violet-400">0%</span>
+                        {{ expand_btn('ram', 'Memory') }}
+                    </div>
+                </div>
+                <div class="bf-chart-box" data-chart="ram">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <div class="bf-chart-tooltip" id="tip-ram"></div>
+                    <svg class="bf-chart-svg" id="svg-ram" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+                <div id="val_ram" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</div>
+            </div>
+
+            <!-- Swap Card -->
+            <div class="material-card p-4 flex flex-col gap-3" id="card-res-swap">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+                        <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Swap</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="text_swap" class="font-mono text-base font-extrabold text-amber-400">0%</span>
+                        {{ expand_btn('swap', 'Swap') }}
+                    </div>
+                </div>
+                <div class="bf-chart-box" data-chart="swap">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <div class="bf-chart-tooltip" id="tip-swap"></div>
+                    <svg class="bf-chart-svg" id="svg-swap" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+                <div id="val_swap" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</div>
+            </div>
+
+            <!-- Storage Card -->
+            <div class="material-card p-4 flex flex-col gap-3" id="card-res-disk">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Storage</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="text_disk" class="font-mono text-base font-extrabold text-emerald-400">0%</span>
+                        {{ expand_btn('disk', 'Storage') }}
+                    </div>
+                </div>
+                <div class="bf-chart-box" data-chart="disk">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <div class="bf-chart-tooltip" id="tip-disk"></div>
+                    <svg class="bf-chart-svg" id="svg-disk" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+                <div id="val_disk" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- GROUP 3: Network Monitors (Live Speed Chips + One Group Time-Range Dropdown) -->
+    <section class="bf-dash-section" id="net-section-root">
+        <div class="bf-dash-section-head">
+            <span class="bf-dash-section-title">
+                <span class="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
+                <span>Network Monitors</span>
+            </span>
+            {{ group_range_dropdown('network', 'Network Monitors') }}
+        </div>
+
+        <!-- Locked-In Live Speed Chips Selector -->
+        <div id="net-ui-speed-chips" class="bf-net-chips-grid"></div>
+
+        <!-- Single Active Network Monitor Card (Always 1-Line Header on Phone & Desktop) -->
+        <div id="net-active-card" class="material-card p-3.5 sm:p-5 flex flex-col gap-3">
+            <div class="flex flex-nowrap items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                    <span id="net-active-dot" class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0" style="background: #38BDF8;"></span>
+                    <h3 id="net-active-title" class="font-bold text-xs sm:text-base truncate" style="color: var(--bf-text);">Server Network</h3>
+                </div>
+                <div class="flex flex-nowrap items-center gap-1.5 sm:gap-2.5 shrink-0">
+                    <div class="flex flex-nowrap items-center gap-1.5 sm:gap-2.5 font-mono text-[10.5px] sm:text-xs font-bold whitespace-nowrap">
+                        <span id="net-active-down-wrap" style="color: #38BDF8;">↓ <span id="net-active-down">0 B/s</span></span>
+                        <span id="net-active-up-wrap" style="color: #F472B6;">↑ <span id="net-active-up">0 B/s</span></span>
+                    </div>
+                    <button type="button" onclick="openExpandModal('net_' + netSelected)" class="bf-expand-icon-btn shrink-0" title="Expand Network Graph" aria-label="Expand Network Graph">
+                        <svg class="bf-expand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <g class="arrow-tr"><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></g>
+                            <g class="arrow-bl"><polyline points="9 21 3 21 3 15"/><line x1="10" y1="14" x2="3" y2="21"/></g>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="bf-chart-box net-focus" id="net-active-chart-box">
+                <span class="bf-chart-axis" style="top:6px;" id="net-active-peak">--</span>
+                <span class="bf-chart-axis" style="bottom:6px;">0 B/s</span>
+                <div class="bf-chart-tooltip" id="tip-net-active"></div>
+                <svg class="bf-chart-svg" id="svg-net-active" viewBox="0 0 640 160" preserveAspectRatio="none"></svg>
+            </div>
+
+            <div class="flex items-center justify-between text-xs font-mono pt-0.5" style="color: var(--bf-text-muted);">
+                <span>Total ↓ <strong style="color: var(--bf-text);" id="net-active-recv">0 B</strong></span>
+                <span>Total ↑ <strong style="color: var(--bf-text);" id="net-active-sent">0 B</strong></span>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- In-Tab Expanded Focus Modal (Full-Tab Popup with Animated Minimize Button + Range Dropdown) -->
+<div id="dash-expand-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-6" onclick="closeExpandModal()">
+    <div class="material-card bf-modal-panel w-full max-w-6xl p-5 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <span id="exp-dot" class="w-3 h-3 rounded-full bg-sky-400"></span>
+                    <h2 id="exp-title" class="text-xl sm:text-2xl font-extrabold" style="color: var(--bf-text);">CPU</h2>
+                    <span id="exp-sub" class="text-xs font-mono px-2.5 py-0.5 rounded-full" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">--</span>
+                </div>
+                <div id="exp-desc" class="text-xs font-mono mt-1" style="color: var(--bf-text-muted);">--</div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <div class="text-right mr-1">
+                    <div id="exp-big-val" class="font-mono text-2xl sm:text-3xl font-extrabold text-sky-400">0%</div>
+                    <div id="exp-scale-lbl" class="text-[10.5px] font-mono" style="color: var(--bf-text-dim);">0% – 100% scale</div>
+                </div>
+                <select id="exp-range-select" onchange="onModalRangeChange(this.value)" class="bf-group-range-select" style="height:34px; font-size:12px !important;" aria-label="Expanded chart time range">
+                    {% for rkey, rlbl in [('1m','1m'), ('5m','5m'), ('30m','30m'), ('1h','1h'), ('6h','6h'), ('12h','12h'), ('1d','1d'), ('1w','1w'), ('1mo','1mo'), ('all','All')] %}
+                    <option value="{{ rkey }}">{{ rlbl }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" onclick="closeExpandModal()" class="bf-expand-icon-btn is-expanded" style="width:36px; height:36px;" title="Minimize back to Dashboard" aria-label="Minimize">
+                    <svg class="bf-expand-svg" style="width:16px; height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <g class="arrow-tr"><polyline points="4 14 10 14 10 20"/><line x1="3" y1="21" x2="10" y2="14"/></g>
+                        <g class="arrow-bl"><polyline points="20 10 14 10 14 4"/><line x1="21" y1="3" x2="14" y2="10"/></g>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div id="exp-cpu-mode-wrap" class="hidden inline-flex rounded-xl p-0.5" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+            <button type="button" id="exp-cpu-total" onclick="setCpuView('total')" class="px-3 py-1 rounded-lg text-xs font-bold">Total</button>
+            <button type="button" id="exp-cpu-cores" onclick="setCpuView('cores')" class="px-3 py-1 rounded-lg text-xs font-bold">Per-Core Lines</button>
+        </div>
+
+        <div class="bf-chart-box modal-tall" id="exp-chart-box">
+            <span class="bf-chart-axis" style="top:8px;" id="exp-axis-top">100%</span>
+            <span class="bf-chart-axis" style="top:48%;" id="exp-axis-mid">50%</span>
+            <span class="bf-chart-axis" style="bottom:8px;">0</span>
+            <div class="bf-chart-tooltip" id="tip-exp"></div>
+            <svg class="bf-chart-svg" id="svg-exp" viewBox="0 0 800 300" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div id="exp-cores-grid" class="hidden flex flex-wrap gap-2 text-xs font-mono"></div>
+        <div id="exp-stats-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono"></div>
+    </div>
+</div>
+
+<script>
+    function isLightMode() {
+        return document.documentElement.getAttribute('data-mode') === 'light';
+    }
+    /* Maximally distinct per-core palettes; index 4 flips White (dark) <-> Black (light) */
+    const CORE_COLORS_DARK  = ['#FF3B30', '#00E5FF', '#34D399', '#FFD60A', '#FFFFFF', '#BF5AF2', '#FF9F0A', '#FF2D55', '#30D158', '#64D2FF', '#A3E635', '#F472B6'];
+    const CORE_COLORS_LIGHT = ['#DC2626', '#2563EB', '#16A34A', '#D97706', '#0F172A', '#7C3AED', '#EA580C', '#DB2777', '#0891B2', '#4F46E5', '#65A30D', '#991B1B'];
+    const CORE_COLORS = CORE_COLORS_DARK;
+    function getCoreColor(idx) {
+        const pal = isLightMode() ? CORE_COLORS_LIGHT : CORE_COLORS_DARK;
+        return pal[idx % pal.length];
+    }
+    function getResColor(key) {
+        const dark  = { cpu: '#38BDF8', ram: '#A78BFA', swap: '#FBBF24', disk: '#34D399' };
+        const light = { cpu: '#0284C7', ram: '#7C3AED', swap: '#D97706', disk: '#059669' };
+        return (isLightMode() ? light : dark)[key] || (isLightMode() ? '#0284C7' : '#38BDF8');
+    }
+    const NET_META_BASE = [
+        { key: 'edge', label: 'Server Network',   short: 'Server Net', down: '#38BDF8', up: '#F472B6', lDown: '#0284C7', lUp: '#DB2777' },
+        { key: 'ovpn', label: 'OpenVPN Tunnel',   short: 'OpenVPN',    down: '#FB923C', up: '#F43F5E', lDown: '#EA580C', lUp: '#DC2626' },
+        { key: 'wg',   label: 'WireGuard Tunnel', short: 'WireGuard',  down: '#FACC15', up: '#FB7185', lDown: '#CA8A04', lUp: '#E11D48' },
+        { key: 'awg',  label: 'AmneziaWG Tunnel', short: 'AmneziaWG',  down: '#22D3EE', up: '#A78BFA', lDown: '#0891B2', lUp: '#7C3AED' },
+        { key: 'warp', label: 'WARP Tunnel',      short: 'WARP',       down: '#C084FC', up: '#F472B6', lDown: '#7C3AED', lUp: '#DB2777' },
+    ];
+    function getNetMeta() {
+        const light = isLightMode();
+        return NET_META_BASE.map(m => ({ ...m, down: light ? m.lDown : m.down, up: light ? m.lUp : m.up }));
+    }
+    const NET_META = NET_META_BASE;
+    const VALID_NET_KEYS = new Set(NET_META.map(m => m.key));
+
+    let groupRanges = { resources: '1m', network: '1m' };
+    try {
+        const saved = JSON.parse(localStorage.getItem('bf_dash_group_ranges') || '{}');
+        if (saved && typeof saved.resources === 'string' && saved.resources) groupRanges.resources = saved.resources;
+        if (saved && typeof saved.network === 'string' && saved.network) groupRanges.network = saved.network;
+    } catch (_) {}
+
+    let cpuViewMode = localStorage.getItem('bf_cpu_view') || 'total';
+    let netSelected = localStorage.getItem('bf_net_selected') || 'edge';
+    if (!VALID_NET_KEYS.has(netSelected)) netSelected = 'edge';
+    let expandedMetric = null;
+
+    let latestCurrent = null;
+    const historyByRange = {};
+
+    function fmtBytes(b) {
+        if (!b || b <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const idx = Math.min(units.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+        return (b / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1) + ' ' + units[idx];
+    }
+
+    function fmtTime(ts, rng) {
+        if (!ts) return '';
+        const d = new Date(ts * 1000);
+        if (rng === '1w' || rng === '1mo' || rng === 'all') {
+            return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: (rng === '1m' || rng === '5m') ? '2-digit' : undefined });
+    }
+
+    function groupForMetric(metricKey) {
+        return (metricKey === 'network' || (metricKey && metricKey.startsWith('net_'))) ? 'network' : 'resources';
+    }
+
+    function pointsForGroup(groupKey) {
+        const rng = groupRanges[groupKey] || '1m';
+        return (historyByRange[rng] && historyByRange[rng].points) ? historyByRange[rng].points : [];
+    }
+
+    function setGroupRange(groupKey, rng) {
+        groupRanges[groupKey] = rng;
+        try { localStorage.setItem('bf_dash_group_ranges', JSON.stringify(groupRanges)); } catch (_) {}
+        const sel = document.getElementById('range-sel-' + groupKey);
+        if (sel) sel.value = rng;
+        fetchNeededRangesAndRender();
+    }
+
+    function onModalRangeChange(rng) {
+        if (!expandedMetric) return;
+        setGroupRange(groupForMetric(expandedMetric), rng);
+    }
+
+    function setCpuView(mode) {
+        cpuViewMode = mode;
+        try { localStorage.setItem('bf_cpu_view', mode); } catch (_) {}
+        renderAllCharts();
+    }
+
+    function setNetSelection(key) {
+        if (!VALID_NET_KEYS.has(key)) key = 'edge';
+        netSelected = key;
+        try { localStorage.setItem('bf_net_selected', key); } catch (_) {}
+        renderNetSection();
+        if (expandedMetric && expandedMetric.startsWith('net_')) {
+            expandedMetric = 'net_' + netSelected;
+            renderExpandedModal();
+        }
+    }
+
+    function buildSmoothPath(coords) {
+        if (coords.length < 2) return '';
+        let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+        for (let i = 0; i < coords.length - 1; i++) {
+            const p0 = coords[Math.max(0, i - 1)];
+            const p1 = coords[i];
+            const p2 = coords[i + 1];
+            const p3 = coords[Math.min(coords.length - 1, i + 2)];
+            const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+            const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+            const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+            const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+            d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+        }
+        return d;
+    }
+
+    function renderSeriesSvg(svgEl, seriesList, maxVal, opts = {}) {
+        if (!svgEl) return;
+        const vb = (svgEl.getAttribute('viewBox') || '0 0 320 120').split(' ').map(Number);
+        const W = vb[2] || 320, H = vb[3] || 120;
+        const padT = 8, padB = 4, innerH = H - padT - padB;
+        const gid = 'g_' + (svgEl.id || Math.random().toString(36).slice(2));
+        const multiLine = seriesList.length > 1;
+
+        let html = '';
+        if (opts.detailedGrid) {
+            [0.25, 0.5, 0.75].forEach(f => {
+                const y = padT + innerH * f;
+                html += `<line class="bf-chart-grid" x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}"/>`;
+            });
+            for (let i = 1; i < 8; i++) {
+                const x = (W / 8) * i;
+                html += `<line class="bf-chart-grid dashed" x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H}"/>`;
+            }
+        } else {
+            const yMid = padT + innerH * 0.5;
+            html += `<line class="bf-chart-grid dashed" x1="0" y1="${yMid.toFixed(1)}" x2="${W}" y2="${yMid.toFixed(1)}"/>`;
+        }
+
+        html += '<defs>';
+        seriesList.forEach((s, idx) => {
+            const topOp = multiLine ? '0.14' : '0.32';
+            html += `<linearGradient id="${gid}_${idx}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${s.color}" stop-opacity="${topOp}"/>
+                <stop offset="100%" stop-color="${s.color}" stop-opacity="0.01"/>
+            </linearGradient>`;
+        });
+        html += '</defs>';
+
+        const safeMax = Math.max(maxVal, 1e-6);
+
+        seriesList.forEach((s, idx) => {
+            const vals = s.values;
+            if (!vals || vals.length === 0) return;
+            const arr = vals.length === 1 ? [vals[0], vals[0]] : vals;
+            const coords = arr.map((v, i) => {
+                const x = (i / (arr.length - 1)) * W;
+                const clamped = Math.max(0, Math.min(safeMax, v));
+                const y = padT + innerH - (clamped / safeMax) * innerH;
+                return [x, y];
+            });
+            const linePath = buildSmoothPath(coords);
+            const areaPath = `${linePath} L ${W} ${H} L 0 ${H} Z`;
+            if (!opts.noFill) {
+                html += `<path d="${areaPath}" fill="url(#${gid}_${idx})"/>`;
+            }
+            html += `<path d="${linePath}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
+            const last = coords[coords.length - 1];
+            html += `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${multiLine ? '2.6' : '3.2'}" fill="${s.color}"/>`;
+        });
+
+        svgEl.innerHTML = html;
+    }
+
+    function attachHoverTooltip(boxEl, tipEl, groupKey, formatter) {
+        if (!boxEl || !tipEl || boxEl.dataset.hoverBound) return;
+        boxEl.dataset.hoverBound = '1';
+        boxEl.addEventListener('mousemove', (ev) => {
+            const pts = pointsForGroup(groupKey);
+            if (!pts.length) return;
+            const rng = groupRanges[groupKey] || '1m';
+            const rect = boxEl.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+            const idx = Math.min(pts.length - 1, Math.round(frac * (pts.length - 1)));
+            tipEl.textContent = formatter(pts[idx], rng);
+            tipEl.classList.add('has-val');
+        });
+        boxEl.addEventListener('mouseleave', () => {
+            tipEl.classList.remove('has-val');
+        });
+    }
+
+    function getCpuSeries(cur, pts) {
+        const coresCount = Number(cur.cpu_cores || 1);
+        if (coresCount > 1 && cpuViewMode === 'cores') {
+            const list = [];
+            for (let ci = 0; ci < coresCount; ci++) {
+                const color = getCoreColor(ci);
+                const vals = pts.map(p => (Array.isArray(p.cores) && p.cores[ci] != null) ? Number(p.cores[ci]) : Number(p.cpu || 0));
+                list.push({ values: vals, color, width: 2.0 });
+            }
+            return list;
+        }
+        return [{ values: pts.map(p => Number(p.cpu || 0)), color: getResColor('cpu'), width: 2.1 }];
+    }
+
+    function renderNetSection() {
+        const cur = latestCurrent;
+        if (!cur) return;
+        const net = cur.network || {};
+        const pts = pointsForGroup('network');
+
+        const netMeta = getNetMeta();
+        const chipsEl = document.getElementById('net-ui-speed-chips');
+        if (chipsEl) {
+            chipsEl.innerHTML = netMeta.map(m => {
+                const n = net[m.key] || { speed_down: 0, speed_up: 0 };
+                return `<button type="button" onclick="setNetSelection('${m.key}')" class="bf-net-chip ${netSelected === m.key ? 'active' : ''}">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="w-2 h-2 rounded-full shrink-0" style="background:${m.down};"></span>
+                        <span class="text-xs font-bold truncate" style="color:var(--bf-text);">${m.short}</span>
+                    </div>
+                    <div class="font-mono text-[10.5px] flex items-center gap-2 truncate">
+                        <span style="color:${m.down};">↓ ${fmtBytes(n.speed_down)}/s</span>
+                        <span style="color:${m.up};">↑ ${fmtBytes(n.speed_up)}/s</span>
+                    </div>
+                </button>`;
+            }).join('');
+        }
+
+        const meta = netMeta.find(m => m.key === netSelected) || netMeta[0];
+        const n = net[meta.key] || { speed_down: 0, speed_up: 0, recv: 0, sent: 0 };
+
+        document.getElementById('net-active-dot').style.background = meta.down;
+        document.getElementById('net-active-title').textContent = meta.label;
+        document.getElementById('net-active-down-wrap').style.color = meta.down;
+        document.getElementById('net-active-up-wrap').style.color = meta.up;
+        document.getElementById('net-active-down').textContent = fmtBytes(n.speed_down) + '/s';
+        document.getElementById('net-active-up').textContent = fmtBytes(n.speed_up) + '/s';
+        document.getElementById('net-active-recv').textContent = fmtBytes(n.recv);
+        document.getElementById('net-active-sent').textContent = fmtBytes(n.sent);
+
+        const downs = pts.map(p => Number(((p.net || {})[meta.key] || [0, 0])[0] || 0));
+        const ups   = pts.map(p => Number(((p.net || {})[meta.key] || [0, 0])[1] || 0));
+        const peak  = Math.max(1024, ...downs, ...ups);
+        document.getElementById('net-active-peak').textContent = fmtBytes(peak) + '/s';
+
+        renderSeriesSvg(
+            document.getElementById('svg-net-active'),
+            [
+                { values: downs, color: meta.down, width: 2.2 },
+                { values: ups,   color: meta.up,   width: 1.8 }
+            ],
+            peak
+        );
+
+        attachHoverTooltip(
+            document.getElementById('net-active-chart-box'),
+            document.getElementById('tip-net-active'),
+            'network',
+            (p, rng) => {
+                const pair = (p.net || {})[netSelected] || [0, 0];
+                return `${fmtTime(p.ts, rng)} · ↓ ${fmtBytes(pair[0])}/s · ↑ ${fmtBytes(pair[1])}/s`;
+            }
+        );
+    }
+
+    function openExpandModal(metricKey) {
+        expandedMetric = metricKey;
+        const modal = document.getElementById('dash-expand-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        renderExpandedModal();
+    }
+
+    function closeExpandModal() {
+        expandedMetric = null;
+        const modal = document.getElementById('dash-expand-modal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && expandedMetric) closeExpandModal();
+    });
+
+    function renderExpandedModal() {
+        if (!expandedMetric || !latestCurrent) return;
+        const cur = latestCurrent;
+        const grp = groupForMetric(expandedMetric);
+        const rng = groupRanges[grp] || '1m';
+        const pts = pointsForGroup(grp);
+        const isNet = expandedMetric.startsWith('net_');
+
+        const expSel = document.getElementById('exp-range-select');
+        if (expSel) expSel.value = rng;
+
+        let active;
+        if (isNet) {
+            const nk = expandedMetric.slice(4);
+            const netMeta = getNetMeta();
+            const m = netMeta.find(x => x.key === nk) || netMeta[0];
+            const n = (cur.network || {})[m.key] || { speed_down: 0, speed_up: 0, recv: 0, sent: 0 };
+            const downs = pts.map(p => Number(((p.net || {})[m.key] || [0, 0])[0] || 0));
+            const ups = pts.map(p => Number(((p.net || {})[m.key] || [0, 0])[1] || 0));
+            active = {
+                id: expandedMetric, netKey: m.key, title: m.label,
+                sub: `↓ ${fmtBytes(n.speed_down)}/s · ↑ ${fmtBytes(n.speed_up)}/s`,
+                val: fmtBytes(n.speed_down + n.speed_up) + '/s',
+                color: m.down, upColor: m.up, series: downs, upSeries: ups,
+                max: Math.max(1024, ...downs, ...ups), netObj: n,
+            };
+        } else {
+            const resMap = {
+                cpu:  { title: 'CPU',     sub: `${cur.cpu_cores} Core${cur.cpu_cores > 1 ? 's' : ''}`, val: `${Number(cur.cpu_percent).toFixed(0)}%`, color: getResColor('cpu'), series: pts.map(p => Number(p.cpu || 0)) },
+                ram:  { title: 'Memory',  sub: `${fmtBytes(cur.ram_used)} / ${fmtBytes(cur.ram_total)}`, val: `${Number(cur.ram_percent).toFixed(0)}%`, color: getResColor('ram'), series: pts.map(p => Number(p.ram || 0)) },
+                swap: { title: 'Swap',    sub: `${fmtBytes(cur.swap_used)} / ${fmtBytes(cur.swap_total)}`, val: `${Number(cur.swap_percent).toFixed(0)}%`, color: getResColor('swap'), series: pts.map(p => Number(p.swap || 0)) },
+                disk: { title: 'Storage', sub: `${fmtBytes(cur.disk_used)} / ${fmtBytes(cur.disk_total)}`, val: `${Number(cur.disk_percent).toFixed(0)}%`, color: getResColor('disk'), series: pts.map(p => Number(p.disk || 0)) },
+            };
+            active = { id: expandedMetric, max: 100, ...(resMap[expandedMetric] || resMap.cpu) };
+        }
+
+        document.getElementById('exp-dot').style.background = active.color;
+        document.getElementById('exp-title').textContent = active.title;
+        document.getElementById('exp-sub').textContent = active.sub;
+        document.getElementById('exp-big-val').textContent = active.val;
+        document.getElementById('exp-big-val').style.color = active.color;
+        document.getElementById('exp-axis-top').textContent = isNet ? (fmtBytes(active.max) + '/s') : '100%';
+        document.getElementById('exp-axis-mid').textContent = isNet ? (fmtBytes(active.max / 2) + '/s') : '50%';
+        document.getElementById('exp-scale-lbl').textContent = isNet ? `Range: ${rng} · Dual ↓/↑` : `0% – 100% · Range: ${rng}`;
+        document.getElementById('exp-desc').textContent = isNet
+            ? `Total Download: ${fmtBytes(active.netObj.recv)}   ·   Total Upload: ${fmtBytes(active.netObj.sent)}`
+            : `Live Utilization · ${active.sub}`;
+
+        const expCpuWrap = document.getElementById('exp-cpu-mode-wrap');
+        if (active.id === 'cpu' && Number(cur.cpu_cores || 1) > 1) {
+            expCpuWrap.classList.remove('hidden');
+            const bT = document.getElementById('exp-cpu-total');
+            const bC = document.getElementById('exp-cpu-cores');
+            bT.style.background = cpuViewMode === 'total' ? 'var(--bf-accent)' : 'transparent';
+            bT.style.color = cpuViewMode === 'total' ? 'var(--bf-accent-fg)' : 'var(--bf-text-muted)';
+            bC.style.background = cpuViewMode === 'cores' ? 'var(--bf-accent)' : 'transparent';
+            bC.style.color = cpuViewMode === 'cores' ? 'var(--bf-accent-fg)' : 'var(--bf-text-muted)';
+        } else {
+            expCpuWrap.classList.add('hidden');
+        }
+
+        const mainSeries = isNet
+            ? [{ values: active.series, color: active.color, width: 2.4 }, { values: active.upSeries, color: active.upColor, width: 2.0 }]
+            : (active.id === 'cpu' ? getCpuSeries(cur, pts) : [{ values: active.series, color: active.color, width: 2.4 }]);
+        renderSeriesSvg(document.getElementById('svg-exp'), mainSeries, active.max, { detailedGrid: true });
+
+        const expBox = document.getElementById('exp-chart-box');
+        const expTip = document.getElementById('tip-exp');
+        expBox.onmousemove = (ev) => {
+            if (!pts.length) return;
+            const rect = expBox.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+            const idx = Math.min(pts.length - 1, Math.round(frac * (pts.length - 1)));
+            const p = pts[idx];
+            if (isNet) {
+                const pair = (p.net || {})[active.netKey] || [0, 0];
+                expTip.textContent = `${fmtTime(p.ts, rng)} · ↓ ${fmtBytes(pair[0])}/s · ↑ ${fmtBytes(pair[1])}/s`;
+            } else if (active.id === 'cpu' && cpuViewMode === 'cores' && Array.isArray(p.cores)) {
+                expTip.textContent = `${fmtTime(p.ts, rng)} · ` + p.cores.map((v, i) => `C${i}:${Number(v).toFixed(0)}%`).join(' ');
+            } else {
+                expTip.textContent = `${fmtTime(p.ts, rng)} · ${Number(p[active.id] || 0).toFixed(1)}%`;
+            }
+            expTip.classList.add('has-val');
+        };
+        expBox.onmouseleave = () => expTip.classList.remove('has-val');
+
+        const coresBox = document.getElementById('exp-cores-grid');
+        if (active.id === 'cpu' && (cur.cpu_per_core || []).length > 1) {
+            coresBox.classList.remove('hidden');
+            coresBox.innerHTML = cur.cpu_per_core.map((v, i) => {
+                const col = getCoreColor(i);
+                return `<span class="px-2.5 py-1 rounded-xl inline-flex items-center gap-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <span class="w-2 h-2 rounded-full" style="background:${col};"></span>
+                    <span style="color: var(--bf-text-muted);">Core ${i}</span>
+                    <strong style="color:${col};">${Number(v).toFixed(0)}%</strong>
+                </span>`;
+            }).join('');
+        } else {
+            coresBox.classList.add('hidden');
+        }
+
+        const statsEl = document.getElementById('exp-stats-grid');
+        if (isNet) {
+            statsEl.innerHTML = `
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Live Download</div><div class="font-bold mt-0.5" style="color:${active.color};">${fmtBytes(active.netObj.speed_down)}/s</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Live Upload</div><div class="font-bold mt-0.5" style="color:${active.upColor};">${fmtBytes(active.netObj.speed_up)}/s</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Total Download</div><div class="font-bold mt-0.5" style="color:var(--bf-text);">${fmtBytes(active.netObj.recv)}</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Total Upload</div><div class="font-bold mt-0.5" style="color:var(--bf-text);">${fmtBytes(active.netObj.sent)}</div></div>
+            `;
+        } else {
+            const vals = active.series.length ? active.series : [0];
+            const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+            const max = Math.max(...vals);
+            const min = Math.min(...vals);
+            statsEl.innerHTML = `
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Current</div><div class="font-bold mt-0.5" style="color:${active.color};">${active.val}</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Average (${rng})</div><div class="font-bold mt-0.5" style="color:var(--bf-text);">${avg.toFixed(1)}%</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Peak (${rng})</div><div class="font-bold mt-0.5" style="color:var(--bf-text);">${max.toFixed(1)}%</div></div>
+                <div class="p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="text-[10px] uppercase" style="color:var(--bf-text-dim);">Min (${rng})</div><div class="font-bold mt-0.5" style="color:var(--bf-text);">${min.toFixed(1)}%</div></div>
+            `;
+        }
+    }
+
+    function renderAllCharts() {
+        const cur = latestCurrent;
+        if (!cur) return;
+
+        document.getElementById('text_cpu').textContent = `${Number(cur.cpu_percent).toFixed(0)}%`;
+        document.getElementById('val_cpu_cores').textContent = `${cur.cpu_cores} Core${cur.cpu_cores > 1 ? 's' : ''}`;
+        document.getElementById('text_ram').textContent = `${Number(cur.ram_percent).toFixed(0)}%`;
+        document.getElementById('val_ram').textContent = `${fmtBytes(cur.ram_used)} / ${fmtBytes(cur.ram_total)}`;
+        document.getElementById('text_swap').textContent = `${Number(cur.swap_percent).toFixed(0)}%`;
+        document.getElementById('val_swap').textContent = `${fmtBytes(cur.swap_used)} / ${fmtBytes(cur.swap_total)}`;
+        document.getElementById('text_disk').textContent = `${Number(cur.disk_percent).toFixed(0)}%`;
+        document.getElementById('val_disk').textContent = `${fmtBytes(cur.disk_used)} / ${fmtBytes(cur.disk_total)}`;
+
+        document.getElementById('val_distro').textContent = cur.os_distro || cur.os_info || '--';
+        document.getElementById('val_arch').textContent = cur.arch || '--';
+        document.getElementById('val_uptime').textContent = cur.uptime || '--';
+
+        const coresCount = Number(cur.cpu_cores || 1);
+        const modeWrap = document.getElementById('cpu-mode-wrap');
+        const corePills = document.getElementById('cpu-core-pills');
+
+        if (coresCount > 1) {
+            modeWrap.classList.remove('hidden');
+            const btnT = document.getElementById('cpu-btn-total');
+            const btnC = document.getElementById('cpu-btn-cores');
+            btnT.style.background = cpuViewMode === 'total' ? 'var(--bf-accent)' : 'transparent';
+            btnT.style.color = cpuViewMode === 'total' ? 'var(--bf-accent-fg)' : 'var(--bf-text-muted)';
+            btnC.style.background = cpuViewMode === 'cores' ? 'var(--bf-accent)' : 'transparent';
+            btnC.style.color = cpuViewMode === 'cores' ? 'var(--bf-accent-fg)' : 'var(--bf-text-muted)';
+
+            corePills.classList.remove('hidden');
+            corePills.innerHTML = (cur.cpu_per_core || []).map((v, idx) => {
+                const col = getCoreColor(idx);
+                const dot = cpuViewMode === 'cores'
+                    ? `<span class="w-1.5 h-1.5 rounded-full inline-block" style="background:${col};"></span>`
+                    : '';
+                return `<span class="px-1.5 py-0.5 rounded-md inline-flex items-center gap-1" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">${dot}C${idx}: <strong style="color:${cpuViewMode === 'cores' ? col : 'var(--bf-text)'};">${Number(v).toFixed(0)}%</strong></span>`;
+            }).join('');
+        } else {
+            modeWrap.classList.add('hidden');
+            corePills.classList.add('hidden');
+        }
+
+        const resPts = pointsForGroup('resources');
+        renderSeriesSvg(document.getElementById('svg-cpu'),  getCpuSeries(cur, resPts), 100);
+        renderSeriesSvg(document.getElementById('svg-ram'),  [{ values: resPts.map(p => Number(p.ram || 0)),  color: getResColor('ram') }], 100);
+        renderSeriesSvg(document.getElementById('svg-swap'), [{ values: resPts.map(p => Number(p.swap || 0)), color: getResColor('swap') }], 100);
+        renderSeriesSvg(document.getElementById('svg-disk'), [{ values: resPts.map(p => Number(p.disk || 0)), color: getResColor('disk') }], 100);
+
+        attachHoverTooltip(document.querySelector('[data-chart="cpu"]'),  document.getElementById('tip-cpu'), 'resources', (p, rng) => {
+            if (cpuViewMode === 'cores' && Array.isArray(p.cores) && p.cores.length > 1) {
+                return `${fmtTime(p.ts, rng)} · ` + p.cores.map((v, i) => `C${i}:${Number(v).toFixed(0)}%`).join(' ');
+            }
+            return `${fmtTime(p.ts, rng)} · ${Number(p.cpu).toFixed(1)}%`;
+        });
+        attachHoverTooltip(document.querySelector('[data-chart="ram"]'),  document.getElementById('tip-ram'),  'resources', (p, rng) => `${fmtTime(p.ts, rng)} · ${Number(p.ram).toFixed(1)}% (${fmtBytes(p.ram_used)})`);
+        attachHoverTooltip(document.querySelector('[data-chart="swap"]'), document.getElementById('tip-swap'), 'resources', (p, rng) => `${fmtTime(p.ts, rng)} · ${Number(p.swap).toFixed(1)}% (${fmtBytes(p.swap_used)})`);
+        attachHoverTooltip(document.querySelector('[data-chart="disk"]'), document.getElementById('tip-disk'), 'resources', (p, rng) => `${fmtTime(p.ts, rng)} · ${Number(p.disk).toFixed(1)}% (${fmtBytes(p.disk_used)})`);
+
+        renderNetSection();
+        if (expandedMetric) renderExpandedModal();
+    }
+
+    async function fetchNeededRangesAndRender() {
+        const uniqueRanges = Array.from(new Set(Object.values(groupRanges)));
+        try {
+            await Promise.all(uniqueRanges.map(async (rng) => {
+                const res = await fetch(`/api/sysinfo/history?range=${encodeURIComponent(rng)}`, { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data && data.current) {
+                    historyByRange[rng] = data;
+                    latestCurrent = data.current;
+                }
+            }));
+            if (latestCurrent) renderAllCharts();
+        } catch (_) {}
+    }
+
+    Object.entries(groupRanges).forEach(([k, v]) => {
+        const sel = document.getElementById('range-sel-' + k);
+        if (sel) sel.value = v;
+    });
+    fetchNeededRangesAndRender();
+    setInterval(fetchNeededRangesAndRender, 2000);
+    /* Re-render charts immediately when switching dark <-> light mode */
+    new MutationObserver(() => {
+        if (latestCurrent) renderAllCharts();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
+</script>
+{% endblock %}

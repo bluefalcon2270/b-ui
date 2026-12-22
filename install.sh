@@ -1,0 +1,333 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# BlueFalcon UI (b-ui) — Unified Installer
+# Version: v1.0
+# Install Path: /opt/b-ui
+# CLI Command: b-ui (aliases: bf, bf-panel)
+# ==============================================================================
+
+set -uo pipefail
+
+readonly BUI_REPO="https://github.com/bluefalcon2270/b-ui.git"
+readonly BUI_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/VERSION"
+readonly INSTALL_DIR="/opt/b-ui"
+readonly BIN_BUI="/usr/local/bin/b-ui"
+readonly BIN_BF="/usr/local/bin/bf"
+readonly BIN_PANEL="/usr/local/bin/bf-panel"
+readonly SERVICE_NAME="b-ui"
+readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+readonly DEFAULT_PORT=2020
+readonly FALLBACK_VERSION="v1.0"
+
+readonly GREEN='\033[0;32m'
+readonly RED='\033[0;31m'
+readonly YELLOW='\033[1;33m'
+readonly BOLD_BLUE='\033[1;34m'
+readonly CYAN='\033[0;36m'
+readonly BOLD='\033[1m'
+readonly NC='\033[0m'
+
+PANEL_PORT="${DEFAULT_PORT}"
+CHOSEN_PORT=""
+IS_UPGRADE=0
+
+has_tty() { ( exec 3<>/dev/tty ) 2>/dev/null; }
+restore_tty() {
+    tput cnorm 2>/dev/null || true
+    { stty sane </dev/tty; } 2>/dev/null || true
+}
+trap restore_tty EXIT
+trap 'restore_tty; echo -e "\n${YELLOW}[!] Cancelled.${NC}"; exit 130' INT TERM
+
+if [[ "${EUID}" -ne 0 ]]; then
+    echo -e "${RED}[✖] This installer must be run as root (use sudo or log in as root).${NC}"
+    exit 1
+fi
+
+read_tty() {
+    local prompt="$1" __var="$2" input=""
+    if has_tty; then
+        read -rp "${prompt}" input </dev/tty || true
+    else
+        read -rp "${prompt}" input || true
+    fi
+    printf -v "${__var}" '%s' "${input}"
+}
+
+fetch_latest_version() {
+    local remote=""
+    if command -v curl >/dev/null 2>&1; then
+        remote="$(curl -fsSL --max-time 6 "${BUI_VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+    fi
+    echo "${remote:-${FALLBACK_VERSION}}"
+}
+
+get_local_version() {
+    [[ -f "${INSTALL_DIR}/VERSION" ]] && tr -d '[:space:]' < "${INSTALL_DIR}/VERSION" || echo ""
+}
+
+check_os() {
+    if [[ ! -f /etc/os-release ]]; then
+        echo -e "${RED}[✖] Cannot detect OS (/etc/os-release missing).${NC}"
+        exit 1
+    fi
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    if [[ "${ID:-}" == "ubuntu" && ("${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04") ]] || \
+       [[ "${ID:-}" == "debian" && ("${VERSION_ID:-}" == "11" || "${VERSION_ID:-}" == "12" || "${VERSION_ID:-}" == "13") ]]; then
+        echo -e "${GREEN}[✔]${NC} ${PRETTY_NAME:-${ID} ${VERSION_ID}}"
+    else
+        echo -e "${YELLOW}[!] Officially supported: Ubuntu 22.04/24.04 & Debian 11/12/13. Continuing...${NC}"
+    fi
+}
+
+install_system_deps() {
+    local missing=()
+    command -v git >/dev/null 2>&1 || missing+=("git")
+    command -v curl >/dev/null 2>&1 || missing+=("curl")
+    command -v python3 >/dev/null 2>&1 || missing+=("python3")
+    command -v qrencode >/dev/null 2>&1 || missing+=("qrencode")
+    if ! python3 -c "import ensurepip, venv" >/dev/null 2>&1; then
+        local py_ver
+        py_ver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+        missing+=("python3-venv")
+        [[ -n "${py_ver}" ]] && missing+=("python${py_ver}-venv")
+    fi
+    python3 -m pip --version >/dev/null 2>&1 || missing+=("python3-pip")
+
+    if (( ${#missing[@]} > 0 )); then
+        echo -e "${CYAN}[*]${NC} Installing dependencies (${missing[*]})..."
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -y
+        apt-get install -y "${missing[@]}" || apt-get install -y git curl python3 python3-venv python3-pip qrencode
+    else
+        echo -e "${GREEN}[✔]${NC} Core dependencies ready."
+    fi
+}
+
+sync_repo() {
+    if [[ -d "${INSTALL_DIR}/.git" ]]; then
+        echo -e "${CYAN}[*]${NC} Updating BlueFalcon UI at ${INSTALL_DIR}..."
+        git -C "${INSTALL_DIR}" remote set-url origin "${BUI_REPO}" 2>/dev/null || true
+        git -C "${INSTALL_DIR}" fetch --all --prune
+        git -C "${INSTALL_DIR}" reset --hard origin/main
+    else
+        echo -e "${CYAN}[*]${NC} Cloning BlueFalcon UI into ${INSTALL_DIR}..."
+        rm -rf "${INSTALL_DIR}"
+        git clone --depth 1 "${BUI_REPO}" "${INSTALL_DIR}"
+    fi
+}
+
+migrate_legacy_suite() {
+    # Seamlessly migrate data/certs and engine data from legacy /opt/bluefalcon installs
+    local legacy_panel=""
+    if [[ -d "/opt/bluefalcon/suite/data" ]]; then
+        legacy_panel="/opt/bluefalcon/suite"
+    elif [[ -d "/opt/bluefalcon/panel/data" && ! -L "/opt/bluefalcon/panel" ]]; then
+        legacy_panel="/opt/bluefalcon/panel"
+    fi
+
+    if [[ -n "${legacy_panel}" && ! -f "${INSTALL_DIR}/data/panel.db" ]]; then
+        echo -e "${CYAN}[*]${NC} Migrating panel database & certificates from ${legacy_panel}..."
+        mkdir -p "${INSTALL_DIR}/data"
+        cp -a "${legacy_panel}/data/." "${INSTALL_DIR}/data/" 2>/dev/null || true
+        if [[ -d "${legacy_panel}/certs" ]]; then
+            mkdir -p "${INSTALL_DIR}/certs"
+            cp -a "${legacy_panel}/certs/." "${INSTALL_DIR}/certs/" 2>/dev/null || true
+        fi
+    fi
+
+    local eng
+    for eng in essentials warp openvpn wireguard amneziawg xray; do
+        if [[ -d "/opt/bluefalcon/${eng}" && ! -f "${INSTALL_DIR}/engines/${eng}/data/.installed" ]]; then
+            mkdir -p "${INSTALL_DIR}/engines/${eng}/data"
+            [[ -d "/opt/bluefalcon/${eng}/data" ]] && cp -a "/opt/bluefalcon/${eng}/data/." "${INSTALL_DIR}/engines/${eng}/data/" 2>/dev/null || true
+            if [[ -d "/opt/bluefalcon/${eng}/configs" ]]; then
+                mkdir -p "${INSTALL_DIR}/engines/${eng}/configs"
+                cp -a "/opt/bluefalcon/${eng}/configs/." "${INSTALL_DIR}/engines/${eng}/configs/" 2>/dev/null || true
+            fi
+            if [[ -d "/opt/bluefalcon/${eng}/easy-rsa" ]]; then
+                cp -a "/opt/bluefalcon/${eng}/easy-rsa" "${INSTALL_DIR}/engines/${eng}/" 2>/dev/null || true
+            fi
+            touch "${INSTALL_DIR}/engines/${eng}/data/.installed"
+            echo -e "${GREEN}[✔]${NC} Migrated ${eng} engine data."
+        fi
+    done
+
+    # Stop legacy bluefalcon-panel service if still active
+    if systemctl is-active --quiet bluefalcon-panel 2>/dev/null || systemctl is-enabled --quiet bluefalcon-panel 2>/dev/null; then
+        systemctl disable --now bluefalcon-panel >/dev/null 2>&1 || true
+    fi
+}
+
+setup_venv() {
+    local venv_dir="${INSTALL_DIR}/.venv"
+    echo -e "${CYAN}[*]${NC} Preparing isolated Python virtualenv..."
+    if [[ ! -x "${venv_dir}/bin/pip" ]]; then
+        rm -rf "${venv_dir}"
+        if ! python3 -m venv "${venv_dir}"; then
+            local py_ver
+            py_ver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -y >/dev/null 2>&1 || true
+            apt-get install -y python3-venv ${py_ver:+"python${py_ver}-venv"} >/dev/null 2>&1 || true
+            rm -rf "${venv_dir}"
+            python3 -m venv "${venv_dir}" || { echo -e "${RED}[✖] Failed to create virtualenv.${NC}"; exit 1; }
+        fi
+    fi
+    "${venv_dir}/bin/pip" install --quiet --upgrade pip
+    "${venv_dir}/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
+    echo -e "${GREEN}[✔]${NC} Python environment ready."
+}
+
+prompt_panel_port_upfront() {
+    if [[ "${BF_NON_INTERACTIVE:-0}" == "1" ]] || ! has_tty; then
+        CHOSEN_PORT="${BF_PANEL_PORT:-${DEFAULT_PORT}}"
+        return 0
+    fi
+    echo ""
+    local input_port=""
+    while true; do
+        read_tty "Web Panel Port [default: ${DEFAULT_PORT}]: " input_port
+        input_port="${input_port:-${DEFAULT_PORT}}"
+        if [[ "${input_port}" =~ ^[0-9]+$ ]] && (( input_port >= 1024 && input_port <= 65535 )); then
+            CHOSEN_PORT="${input_port}"
+            return 0
+        fi
+        echo -e "${RED}[✖] Enter a port between 1024 and 65535.${NC}"
+    done
+}
+
+configure_port() {
+    local py="${INSTALL_DIR}/.venv/bin/python"
+    if [[ -n "${CHOSEN_PORT:-}" ]]; then
+        PANEL_PORT="${CHOSEN_PORT}"
+        (cd "${INSTALL_DIR}" && "${py}" -m app.cli_helper set-port "${PANEL_PORT}")
+        return 0
+    fi
+    PANEL_PORT="$(cd "${INSTALL_DIR}" && "${py}" -m app.cli_helper get-port 2>/dev/null || echo "${DEFAULT_PORT}")"
+}
+
+configure_systemd() {
+    echo -e "${CYAN}[*]${NC} Configuring ${SERVICE_NAME}.service on port ${PANEL_PORT}..."
+    local py="${INSTALL_DIR}/.venv/bin/python"
+    local ssl_flags=""
+    if [[ -x "${py}" ]]; then
+        local ssl_raw ssl_en ssl_dom ssl_cert ssl_key
+        ssl_raw="$(cd "${INSTALL_DIR}" && "${py}" -m app.cli_helper get-ssl 2>/dev/null || echo '0|||')"
+        IFS='|' read -r ssl_en ssl_dom ssl_cert ssl_key <<< "${ssl_raw}"
+        if [[ "${ssl_en}" == "1" && -f "${ssl_cert}" && -f "${ssl_key}" ]]; then
+            ssl_flags=" --certfile ${ssl_cert} --keyfile ${ssl_key}"
+        fi
+    fi
+
+    cat > "${SERVICE_FILE}" <<EOF
+[Unit]
+Description=BlueFalcon UI (b-ui) — Unified Server & VPN Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${INSTALL_DIR}
+Environment="BF_PANEL_PORT=${PANEL_PORT}"
+Environment="BF_MODULES_ROOT=${INSTALL_DIR}/engines"
+Environment="BF_BIN_DIR=/usr/local/bin"
+Environment="BF_PANEL_SERVICE=${SERVICE_NAME}"
+ExecStart=${INSTALL_DIR}/.venv/bin/gunicorn --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:${PANEL_PORT}${ssl_flags} wsgi:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    if command -v ufw >/dev/null 2>&1; then
+        ufw allow "${PANEL_PORT}/tcp" >/dev/null 2>&1 || true
+    fi
+
+    systemctl daemon-reload
+    systemctl enable "${SERVICE_NAME}" >/dev/null 2>&1 || true
+
+    if [[ "${BF_FROM_PANEL:-0}" == "1" ]]; then
+        echo -e "${GREEN}[✔]${NC} Updated ${SERVICE_NAME} — Web Panel will reload automatically."
+        return 0
+    fi
+
+    systemctl restart "${SERVICE_NAME}"
+    sleep 1.5
+    if ! systemctl is-active --quiet "${SERVICE_NAME}"; then
+        echo -e "${RED}[✖] ${SERVICE_NAME} failed to start. Recent logs:${NC}"
+        journalctl -u "${SERVICE_NAME}" -n 20 --no-pager || true
+        exit 1
+    fi
+    echo -e "${GREEN}[✔]${NC} Service ${SERVICE_NAME} is running."
+}
+
+configure_shortcuts() {
+    chmod +x "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/cli.sh" "${INSTALL_DIR}/uninstall.sh" "${INSTALL_DIR}/app/ssl_setup.sh"
+    chmod +x "${INSTALL_DIR}"/engines/*/install.sh "${INSTALL_DIR}"/engines/*/uninstall.sh 2>/dev/null || true
+    ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_BUI}"
+    ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_BF}"
+    ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_PANEL}"
+}
+
+main() {
+    local local_ver latest_ver
+    local_ver="$(get_local_version)"
+    latest_ver="$(fetch_latest_version)"
+
+    if [[ -d "${INSTALL_DIR}/.git" && -x "${INSTALL_DIR}/cli.sh" ]]; then
+        IS_UPGRADE=1
+    fi
+
+    if [[ "${BF_NON_INTERACTIVE:-0}" != "1" ]] && has_tty; then
+        clear
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}          🦅 BlueFalcon UI (b-ui ${latest_ver})          ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo ""
+        echo -e "  Unified Web Panel + Built-in VPN Engines"
+        echo -e "  Path : ${INSTALL_DIR}  |  CLI : ${CYAN}b-ui${NC}"
+
+        if [[ "${IS_UPGRADE}" -eq 1 && "${local_ver}" == "${latest_ver}" ]]; then
+            echo -e "\n${GREEN}[✔]${NC} Already on latest version (${local_ver}). Launching CLI..."
+            sleep 1
+            exec "${BIN_BUI}" </dev/tty
+        elif [[ "${IS_UPGRADE}" -eq 1 ]]; then
+            echo -e "\n  Installed : ${local_ver:-unknown}  ->  Latest : ${GREEN}${latest_ver}${NC}"
+            local ans=""
+            read_tty "Update BlueFalcon UI now? [Y/n]: " ans
+            case "${ans}" in
+                [Nn]|[Nn][Oo]) exec "${BIN_BUI}" </dev/tty ;;
+            esac
+        else
+            prompt_panel_port_upfront
+        fi
+    else
+        [[ "${IS_UPGRADE}" -eq 0 ]] && CHOSEN_PORT="${BF_PANEL_PORT:-${DEFAULT_PORT}}"
+    fi
+
+    echo ""
+    check_os
+    install_system_deps
+    sync_repo
+    migrate_legacy_suite
+    setup_venv
+    configure_port
+    configure_systemd
+    configure_shortcuts
+
+    local final_ver panel_url
+    final_ver="$(get_local_version)"
+    panel_url="$("${BIN_BUI}" url 2>/dev/null || true)"
+    echo ""
+    echo -e "${GREEN}[✔]${NC} BlueFalcon UI (${final_ver:-${latest_ver}}) is running!"
+    echo -e "    Admin URL : ${BOLD}${CYAN}${panel_url:-http://YOUR_IP:${PANEL_PORT}/admin}${NC}"
+    echo -e "    CLI Menu  : ${CYAN}b-ui${NC}"
+    if [[ "${IS_UPGRADE}" -eq 0 ]]; then
+        echo -e "    Open the Admin URL in your browser to finish setup."
+    fi
+}
+
+main "$@"

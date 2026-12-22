@@ -1,0 +1,246 @@
+{# Shared Minimal Auth Animations, Calm Backlit Logo, Grouped Fields & 5 Previewable Auth Layouts #}
+<style>
+    @keyframes bfLogoBreathe {
+        0%, 100% { opacity: 0.46; transform: scale(0.96); }
+        50% { opacity: 0.80; transform: scale(1.06); }
+    }
+    @keyframes bfFadeUp {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bfShake {
+        0%, 100% { transform: translateX(0); }
+        18% { transform: translateX(-7px); }
+        36% { transform: translateX(6px); }
+        54% { transform: translateX(-4px); }
+        72% { transform: translateX(3px); }
+    }
+    @keyframes bfIconPop {
+        0% { transform: scale(0.55) rotate(-14deg); opacity: 0; }
+        65% { transform: scale(1.16) rotate(4deg); opacity: 1; }
+        100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    .bf-auth-enter { animation: bfFadeUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .bf-auth-enter-2 { animation: bfFadeUp 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.07s both; }
+    .bf-auth-enter-3 { animation: bfFadeUp 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both; }
+    .bf-auth-shake { animation: bfShake 0.42s ease; }
+    .bf-icon-pop { animation: bfIconPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+    /* Calm Backlit Panel Logo (no mouse-hover jump) */
+    .bf-logo-wrap {
+        position: relative;
+        width: 62px;
+        height: 62px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .bf-logo-halo {
+        position: absolute;
+        inset: -11px;
+        border-radius: 26px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.50) 0%, rgba(99, 102, 241, 0.26) 46%, transparent 72%);
+        filter: blur(13px);
+        animation: bfLogoBreathe 4.6s ease-in-out infinite;
+        pointer-events: none;
+    }
+    .bf-logo-badge {
+        position: relative;
+        width: 56px;
+        height: 56px;
+        border-radius: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #38BDF8 0%, #4F46E5 100%);
+        color: #FFFFFF;
+        box-shadow: 0 10px 28px rgba(56, 189, 248, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    /* Refined Brand Eyebrow Pill */
+    .bf-brand-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        background: var(--bf-accent-soft, rgba(56, 189, 248, 0.14));
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        color: var(--bf-accent, #38BDF8);
+    }
+    html[data-mode="light"] .bf-brand-eyebrow {
+        border-color: rgba(0, 122, 255, 0.22);
+    }
+
+    /* Grouped Field Containers */
+    .bf-field-group {
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.1));
+        border-radius: 16px;
+        padding: 12px 14px;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .bf-field-group:focus-within {
+        border-color: var(--bf-accent, #38BDF8);
+        box-shadow: 0 0 0 3px var(--bf-accent-ring, rgba(56, 189, 248, 0.18));
+    }
+    .bf-field-group-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: var(--bf-text-dim, #71717A);
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .bf-input-row {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+    .bf-input-icon {
+        position: absolute;
+        left: 12px;
+        color: var(--bf-text-dim, #71717A);
+        pointer-events: none;
+        display: inline-flex;
+    }
+    .bf-auth-input {
+        width: 100%;
+        padding: 11px 42px 11px 38px !important;
+        border-radius: 12px !important;
+        font-size: 0.92rem;
+        font-weight: 500;
+    }
+    .bf-eye-btn {
+        position: absolute;
+        right: 7px;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--bf-text-muted, #A1A1AA);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: color 0.16s ease, background-color 0.16s ease;
+    }
+    .bf-eye-btn:hover {
+        color: var(--bf-accent, #38BDF8);
+        background: var(--bf-surface-3, rgba(255, 255, 255, 0.08));
+    }
+    .bf-eye-btn-inline {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--bf-text-muted, #A1A1AA);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: color 0.16s ease, background-color 0.16s ease;
+        flex-shrink: 0;
+    }
+    .bf-eye-btn-inline:hover {
+        color: var(--bf-accent, #38BDF8);
+        background: var(--bf-surface-3, rgba(255, 255, 255, 0.08));
+    }
+
+    /* Password Pair Separator inside Setup */
+    .bf-pw-pair {
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16));
+        border-radius: 16px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .bf-pw-pair:focus-within {
+        border-color: var(--bf-accent, #38BDF8);
+        box-shadow: 0 0 0 3px var(--bf-accent-ring, rgba(56, 189, 248, 0.18));
+    }
+
+    /* Cursor-Reactive Interactive Submit Button (Single Left Morphing Status Icon) */
+    .bf-submit-btn {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 13.5px 20px;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        cursor: pointer;
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: #FFFFFF;
+        background: linear-gradient(135deg, #0284C7 0%, #2563EB 52%, #4F46E5 100%);
+        box-shadow: 0 8px 24px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        transition: transform 0.18s ease, box-shadow 0.22s ease, background 0.28s ease, border-color 0.22s ease;
+    }
+    .bf-submit-btn::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+            150px circle at var(--mx, 50%) var(--my, 50%),
+            rgba(255, 255, 255, 0.36),
+            transparent 66%
+        );
+        opacity: 0;
+        transition: opacity 0.22s ease;
+        pointer-events: none;
+        z-index: 0;
+    }
+    .bf-submit-btn > * { position: relative; z-index: 1; }
+    .bf-submit-btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 12px 30px rgba(56, 189, 248, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    .bf-submit-btn:hover::before { opacity: 1; }
+    .bf-submit-btn:active { transform: scale(0.985); }
+
+    .bf-submit-btn.is-success {
+        background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
+        border-color: rgba(167, 243, 208, 0.45) !important;
+        box-shadow: 0 10px 30px rgba(16, 185, 129, 0.42) !important;
+    }
+    .bf-submit-btn.is-error {
+        background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%) !important;
+        border-color: rgba(254, 202, 202, 0.4) !important;
+        box-shadow: 0 10px 28px rgba(239, 68, 68, 0.38) !important;
+    }
+
+    /* Locked-In Auth Card Style: Aurora Edge */
+    .bf-auth-shell { width: 100%; max-width: 424px; }
+    .bf-auth-card {
+        padding: 32px;
+        position: relative;
+        overflow: hidden;
+    }
+    .bf-auth-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #38BDF8, #818CF8, #34D399, #38BDF8);
+    }
+</style>

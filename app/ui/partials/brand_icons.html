@@ -1,0 +1,112 @@
+{# Authentic Vector Brand Logos & Clean Modern Action Icons for BlueFalcon UI #}
+
+{% macro brand_logo(cls='w-5 h-5 shrink-0') %}
+{# Sleek Geometric BlueFalcon Emblem #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M21 4.5C17.2 5.1 13.7 7.1 11.4 9.8L7.6 8.2L3 11.4L8.2 12.9L6.4 17.8L10.9 15.1L13.4 19.5C14.8 15.6 17.5 11.2 21 4.5Z" fill="currentColor"/>
+    <path d="M11.6 10.2L19.4 5.7" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2" stroke-linecap="round"/>
+</svg>
+{% endmacro %}
+
+{% macro module_icon(mod_id, fallback_icon='', cls='w-[19px] h-[19px] shrink-0') %}
+{% set key = (mod_id or '')|lower %}
+{% if key == 'openvpn' %}
+{# Official-style OpenVPN Keyhole-in-Arc Brand Mark #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M5.6 18.6A9 9 0 1 1 18.4 18.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="12" cy="11.2" r="2.7" fill="currentColor"/>
+    <path d="M10.5 13.2L9.4 20.4H14.6L13.5 13.2H10.5Z" fill="currentColor"/>
+</svg>
+{% elif key == 'wireguard' %}
+{# Official-style WireGuard Coiled Dragon / Tunnel Emblem #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="1.9" stroke-opacity="0.45"/>
+    <path d="M15.8 7.8C14.8 6.4 12.6 5.9 10.6 6.8C8.5 7.8 8 10.2 9.4 11.6C10.8 13 14.3 12.2 14.8 14.6C15.2 16.5 13.3 18.2 10.9 17.8C9.2 17.5 8 16.4 7.7 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="15.8" cy="8.1" r="1.5" fill="currentColor"/>
+    <path d="M17.2 7.4L19 6.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
+{% elif key == 'warp' %}
+{# Cloudflare WARP Cloud + Speed Bolt Brand Mark #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M6.8 18.5H17.6A4.2 4.2 0 0 0 18.2 10.2A5.8 5.8 0 0 0 7.1 8.8A4.4 4.4 0 0 0 6.8 18.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
+    <path d="M12.9 9.2L10.3 13.3H12.8L11.7 16.8L14.7 12.5H12.2L12.9 9.2Z" fill="currentColor"/>
+</svg>
+{% elif key == 'amneziawg' %}
+{# AmneziaWG Stealth Shield + Stylized 'A' Brand Mark #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2.4L19.8 5.6V11.8C19.8 16.6 16.5 20.2 12 21.6C7.5 20.2 4.2 16.6 4.2 11.8V5.6L12 2.4Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
+    <path d="M8.6 15.8L12 7.6L15.4 15.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M9.9 13.4H14.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+</svg>
+{% elif key == 'xray' %}
+{# Xray / 3X-UI Geometric Prism 'X' Brand Mark #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4.5 4.5L10.8 12L4.5 19.5H7.8L12.4 13.9L17 19.5H19.5L13.5 12L19.5 4.5H16.2L12 9.8L7.8 4.5H4.5Z" fill="currentColor"/>
+    <circle cx="19.2" cy="12" r="1.4" fill="currentColor" fill-opacity="0.75"/>
+    <circle cx="4.8" cy="12" r="1.4" fill="currentColor" fill-opacity="0.75"/>
+</svg>
+{% elif key == 'essentials' %}
+{# Server Essentials Dual-Rack Linux Server Emblem #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.5" y="4" width="17" height="6.8" rx="2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/>
+    <rect x="3.5" y="13.2" width="17" height="6.8" rx="2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/>
+    <circle cx="7.2" cy="7.4" r="1.1" fill="currentColor"/>
+    <circle cx="7.2" cy="16.6" r="1.1" fill="currentColor"/>
+    <path d="M11 7.4H16.8M11 16.6H16.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+</svg>
+{% else %}
+{# Generic Fallback Module Cube #}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 2.8L20 7.4V16.6L12 21.2L4 16.6V7.4L12 2.8Z" fill="currentColor" fill-opacity="0.14"/>
+    <path d="M12 12L20 7.4M12 12V21.2M12 12L4 7.4"/>
+</svg>
+{% endif %}
+{% endmacro %}
+
+{% macro action_icon(name, cls='w-[19px] h-[19px] shrink-0') %}
+{% if name == 'dashboard' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3.5" y="3.5" width="7" height="8" rx="2" fill="currentColor" fill-opacity="0.18"/>
+    <rect x="13.5" y="3.5" width="7" height="5" rx="2"/>
+    <rect x="13.5" y="11.5" width="7" height="9" rx="2" fill="currentColor" fill-opacity="0.18"/>
+    <rect x="3.5" y="14.5" width="7" height="6" rx="2"/>
+</svg>
+{% elif name == 'users' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" fill="currentColor" fill-opacity="0.14"/>
+    <circle cx="9" cy="7" r="4" fill="currentColor" fill-opacity="0.18"/>
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+</svg>
+{% elif name == 'tools' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="currentColor" fill-opacity="0.18"/>
+    <rect x="13.5" y="3.5" width="7" height="7" rx="2"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="2"/>
+    <path d="M17 14v6M14 17h6" stroke-width="2.1"/>
+</svg>
+{% elif name == 'add_tools' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 4.5V19.5M4.5 12H19.5"/>
+</svg>
+{% elif name == 'preferences' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.2"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6V3a2 2 0 1 1 4 0v1.6a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+</svg>
+{% elif name == 'logout' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5V17.5A2.5 2.5 0 0 0 6.5 20H10"/>
+    <path d="M15.5 16.5L20 12L15.5 7.5"/>
+    <path d="M20 12H9.5"/>
+</svg>
+{% elif name == 'menu' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M4 7H20M4 12H15M4 17H20"/>
+</svg>
+{% elif name == 'close' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M6 6L18 18M18 6L6 18"/>
+</svg>
+{% endif %}
+{% endmacro %}

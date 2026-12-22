@@ -1,0 +1,9 @@
+{
+  "id": "warp",
+  "name": "WARP",
+  "icon": "cloud",
+  "order": 20,
+  "url_prefix": "/warp",
+  "shortcut": "bf-warp",
+  "description": "Cloudflare WARP & WARP+ outbound routing manager with anti-lockout IPv4/IPv6 policy routing"
+}

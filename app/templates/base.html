@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ active_theme.id }}" data-mode="{{ color_mode }}" data-sidebar-rail="0">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="bf-csrf" content="{{ csrf_token }}">
+    <meta name="bf-base" content="{{ base_path }}">
+    <title>{% block title %}BlueFalcon UI{% endblock %}</title>
+    <script>
+        (function() {
+            try {
+                var saved = localStorage.getItem('bf_color_mode');
+                var mode = (saved === 'light' || saved === 'dark') ? saved : '{{ color_mode }}';
+                document.documentElement.dataset.mode = mode;
+                var rl = localStorage.getItem('bf_sidebar_rail');
+                if (rl === '1' || rl === '0') document.documentElement.dataset.sidebarRail = rl;
+            } catch (_) {}
+
+            /* Global CSRF + Secret Panel URL base-path interceptor for same-origin fetch(), forms & dynamic links */
+            try {
+                var meta = document.querySelector('meta[name="bf-csrf"]');
+                var csrfToken = meta ? (meta.getAttribute('content') || '') : '';
+                var baseMeta = document.querySelector('meta[name="bf-base"]');
+                var basePath = baseMeta ? (baseMeta.getAttribute('content') || '') : '';
+                function prefixPath(u) {
+                    if (!basePath || typeof u !== 'string') return u;
+                    if (!u.startsWith('/') || u.startsWith('//')) return u;
+                    if (u === basePath || u.startsWith(basePath + '/')) return u;
+                    if (u.indexOf('/qr-dl/') !== -1 || u.indexOf('/status/') !== -1) return u;
+                    return basePath + u;
+                }
+                window.bfUrl = prefixPath;
+                if (typeof window.fetch === 'function') {
+                    var origFetch = window.fetch.bind(window);
+                    window.fetch = function(input, init) {
+                        var opts = init ? Object.assign({}, init) : {};
+                        var target = (typeof input === 'string') ? prefixPath(input) : input;
+                        var method = (opts.method || (target && typeof target === 'object' && target.method) || 'GET').toUpperCase();
+                        if (csrfToken && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                            var urlStr = (typeof target === 'string') ? target : (target && target.url ? target.url : '');
+                            var sameOrigin = !urlStr || urlStr.startsWith('/') || urlStr.startsWith(window.location.origin);
+                            if (sameOrigin) {
+                                var hdrs = new Headers(opts.headers || (target && typeof target === 'object' && target.headers) || undefined);
+                                if (!hdrs.has('X-BF-CSRF')) hdrs.set('X-BF-CSRF', csrfToken);
+                                opts.headers = hdrs;
+                            }
+                        }
+                        return origFetch(target, opts);
+                    };
+                }
+                if (basePath) {
+                    document.addEventListener('click', function(ev) {
+                        var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+                        if (!a) return;
+                        var rawHref = a.getAttribute('href') || '';
+                        if (rawHref.startsWith('/') && !rawHref.startsWith('//')) {
+                            var nextHref = prefixPath(rawHref);
+                            if (nextHref !== rawHref) a.setAttribute('href', nextHref);
+                        }
+                    }, true);
+                }
+                if (csrfToken || basePath) {
+                    document.addEventListener('submit', function(ev) {
+                        var form = ev.target;
+                        if (!form || form.tagName !== 'FORM') return;
+                        var rawAct = form.getAttribute('action') || '';
+                        if (basePath && rawAct.startsWith('/') && !rawAct.startsWith('//')) {
+                            var nextAct = prefixPath(rawAct);
+                            if (nextAct !== rawAct) form.setAttribute('action', nextAct);
+                        }
+                        if (csrfToken && (form.method || 'get').toLowerCase() === 'post' && !form.querySelector('input[name="csrf_token"]')) {
+                            var hidden = document.createElement('input');
+                            hidden.type = 'hidden';
+                            hidden.name = 'csrf_token';
+                            hidden.value = csrfToken;
+                            form.appendChild(hidden);
+                        }
+                    }, true);
+                }
+                // Universal HTTP + HTTPS clipboard copy helper (works on plain http://IP:port too)
+                window.bfCopyText = async function(text) {
+                    var val = String(text == null ? '' : text);
+                    if (!val) return false;
+                    if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                        try {
+                            await navigator.clipboard.writeText(val);
+                            return true;
+                        } catch (_) {}
+                    }
+                    try {
+                        var ta = document.createElement('textarea');
+                        ta.value = val;
+                        ta.setAttribute('readonly', '');
+                        ta.style.position = 'fixed';
+                        ta.style.top = '-9999px';
+                        ta.style.left = '-9999px';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.focus();
+                        ta.select();
+                        ta.setSelectionRange(0, val.length);
+                        var ok = document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        if (ok) return true;
+                    } catch (_) {}
+                    return false;
+                };
+            } catch (_) {}
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
+    <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
+</head>
+<body class="bf-theme-{{ active_theme.id }}">
+    {% set page_header %}{% block header_title %}Overview{% endblock %}{% endset %}
+    {% set page_content %}{% block content %}{% endblock %}{% endset %}
+
+    {% include active_theme.shell_template %}
+
+    <!-- Global Non-Blocking Floating Toast Container -->
+    <div id="bf-toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+    <!-- Global Info (i) Hover/Tap Popover -->
+    <div id="bf-info-popover" role="tooltip" aria-hidden="true">
+        <div class="bf-pop-title hidden" id="bf-pop-title"></div>
+        <div class="bf-pop-body" id="bf-pop-body"></div>
+    </div>
+
+    <!-- Global Persistent Deployment Terminal -->
+    <div id="global-terminal" class="bf-terminal" style="transform: translateY(calc(100% - 42px)); height: 340px;">
+        <div id="term-resize-handle" class="w-full h-1.5 cursor-ns-resize bg-transparent hover:bg-[#34A853] absolute top-0 left-0 z-10"></div>
+
+        <div class="bf-terminal-bar">
+            <div class="flex items-center gap-2 cursor-pointer flex-1 h-full min-w-0" onclick="toggleGlobalTerminal()">
+                <svg class="w-4 h-4 shrink-0" style="color: var(--bf-accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                <span class="text-xs font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text);"><span class="hidden sm:inline">Deployment </span>Terminal</span>
+                <span id="global-term-title" class="hidden md:inline text-xs truncate max-w-md" style="color: var(--bf-text-muted);"></span>
+            </div>
+            <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                <a href="/preferences?tab=logs" onclick="event.stopPropagation()" class="text-[11px] font-semibold hover:underline bf-hide-mobile" style="color: var(--bf-accent);">All Logs</a>
+                <div class="flex items-center gap-2 bf-hide-mobile" title="Auto-scroll terminal output">
+                    <span class="text-[11px]" style="color: var(--bf-text-muted);">Auto-scroll</span>
+                    <button type="button" id="term-autoscroll-btn" class="scroll-toggle on" onclick="toggleTermAutoScroll(event)">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+                <button type="button" id="global-term-cancel-btn" onclick="bfCancelTerminalTask(event)" class="bf-term-cancel-btn hidden" title="Cancel running task">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    <span>Cancel</span>
+                </button>
+                <div id="global-spinner" class="hidden">
+                    <svg class="animate-spin h-4 w-4" style="color: var(--bf-accent);" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                </div>
+                <button type="button" onclick="toggleGlobalTerminal()" class="p-1" style="color: var(--bf-text-muted);" aria-label="Toggle Deployment Terminal">
+                    <svg id="global-term-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Sub-Toolbar Strip (visible on <768px when terminal is expanded) -->
+        <div class="bf-term-mobile-bar">
+            <span id="global-term-title-mobile" class="truncate min-w-0 flex-1 font-medium" style="color: var(--bf-text-muted);">Idle</span>
+            <div class="flex items-center gap-3 shrink-0">
+                <a href="/preferences?tab=logs" class="font-semibold hover:underline whitespace-nowrap" style="color: var(--bf-accent);">All Logs</a>
+                <div class="flex items-center gap-1.5" title="Auto-scroll terminal output">
+                    <span class="whitespace-nowrap" style="color: var(--bf-text-muted);">Auto-scroll</span>
+                    <button type="button" id="term-autoscroll-btn-mobile" class="scroll-toggle on" onclick="toggleTermAutoScroll(event)">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-3 sm:p-4 flex-1 overflow-hidden flex flex-col" style="background: var(--bf-term-bg, #0A0A0C);">
+            <pre id="global-term-output" class="term-scroll font-mono text-[12px] text-gray-300 leading-relaxed whitespace-pre-wrap h-full"></pre>
+        </div>
+    </div>
+
+    <script>
+        /* --- Isolated UI Controls: Day/Night Toggle, Collapsible Rail, 5 Shell Styles & Mobile Drawer --- */
+        function bfToggleColorMode() {
+            const root = document.documentElement;
+            const next = root.dataset.mode === 'light' ? 'dark' : 'light';
+            root.dataset.mode = next;
+            try { localStorage.setItem('bf_color_mode', next); } catch (_) {}
+            fetch('/api/ui/preferences', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ui_color_mode: next })
+            }).catch(() => {});
+        }
+
+        function bfToggleSidebarRail() {
+            if (window.innerWidth < 1024) {
+                bfToggleMobileNav(false);
+                return;
+            }
+            const root = document.documentElement;
+            const next = root.dataset.sidebarRail === '1' ? '0' : '1';
+            root.dataset.sidebarRail = next;
+            try { localStorage.setItem('bf_sidebar_rail', next); } catch (_) {}
+        }
+
+        /* --- Locked-In Mobile Overflow (...) Action Menu Handler --- */
+        (function initMobileBarMenus() {
+            const closeAll = (except) => {
+                document.querySelectorAll('.bf-bar-sec-wrap.is-open').forEach(w => {
+                    if (w === except) return;
+                    w.classList.remove('is-open');
+                    const b = w.querySelector('.bf-bar-more-btn');
+                    if (b) b.setAttribute('aria-expanded', 'false');
+                });
+            };
+            document.addEventListener('click', (e) => {
+                const moreBtn = e.target && e.target.closest ? e.target.closest('.bf-bar-more-btn') : null;
+                if (moreBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const wrap = moreBtn.closest('.bf-bar-sec-wrap');
+                    if (!wrap) return;
+                    const opening = !wrap.classList.contains('is-open');
+                    closeAll(wrap);
+                    wrap.classList.toggle('is-open', opening);
+                    moreBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+                    return;
+                }
+                const secAction = e.target && e.target.closest ? e.target.closest('.bf-bar-sec-wrap.is-open .bf-bar-sec') : null;
+                if (secAction) {
+                    setTimeout(() => closeAll(null), 10);
+                    return;
+                }
+                if (!e.target || !e.target.closest || !e.target.closest('.bf-bar-sec-wrap')) {
+                    closeAll(null);
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeAll(null);
+            });
+        })();
+
+        /* --- Global Info (i) Hover & Tap Popover System --- */
+        (function initInfoPopovers() {
+            const pop = document.getElementById('bf-info-popover');
+            const popTitle = document.getElementById('bf-pop-title');
+            const popBody = document.getElementById('bf-pop-body');
+            if (!pop || !popBody) return;
+
+            let activeTrigger = null;
+            let hideTimer = null;
+            let pinnedByClick = false;
+
+            function positionPopover(trigger) {
+                const r = trigger.getBoundingClientRect();
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                pop.style.left = '-9999px';
+                pop.style.top = '-9999px';
+                pop.classList.add('open');
+                const pw = pop.offsetWidth;
+                const ph = pop.offsetHeight;
+
+                let left = r.left + r.width / 2 - pw / 2;
+                left = Math.max(12, Math.min(vw - pw - 12, left));
+
+                let top = r.bottom + 8;
+                if (top + ph > vh - 14 && r.top - ph - 8 > 12) {
+                    top = r.top - ph - 8;
+                }
+                pop.style.left = Math.round(left) + 'px';
+                pop.style.top = Math.round(top) + 'px';
+            }
+
+            function showPopover(trigger, isClick) {
+                if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+                const text = trigger.getAttribute('data-tip') || '';
+                const title = trigger.getAttribute('data-tip-title') || '';
+                if (!text) return;
+                if (activeTrigger && activeTrigger !== trigger) {
+                    activeTrigger.classList.remove('is-open');
+                }
+                activeTrigger = trigger;
+                pinnedByClick = Boolean(isClick);
+                trigger.classList.add('is-open');
+                if (title) {
+                    popTitle.textContent = title;
+                    popTitle.classList.remove('hidden');
+                } else {
+                    popTitle.classList.add('hidden');
+                }
+                popBody.textContent = text;
+                pop.setAttribute('aria-hidden', 'false');
+                positionPopover(trigger);
+            }
+
+            function hidePopover(immediate) {
+                if (hideTimer) clearTimeout(hideTimer);
+                const run = () => {
+                    pop.classList.remove('open');
+                    pop.setAttribute('aria-hidden', 'true');
+                    if (activeTrigger) activeTrigger.classList.remove('is-open');
+                    activeTrigger = null;
+                    pinnedByClick = false;
+                };
+                if (immediate) run();
+                else hideTimer = setTimeout(run, 120);
+            }
+
+            document.addEventListener('mouseover', (e) => {
+                const trg = e.target && e.target.closest ? e.target.closest('.bf-info-tip') : null;
+                if (trg) showPopover(trg, false);
+            });
+            document.addEventListener('mouseout', (e) => {
+                const trg = e.target && e.target.closest ? e.target.closest('.bf-info-tip') : null;
+                if (trg && !pinnedByClick) hidePopover(false);
+            });
+            pop.addEventListener('mouseenter', () => {
+                if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+            });
+            pop.addEventListener('mouseleave', () => {
+                if (!pinnedByClick) hidePopover(false);
+            });
+            document.addEventListener('click', (e) => {
+                const trg = e.target && e.target.closest ? e.target.closest('.bf-info-tip') : null;
+                if (trg) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (activeTrigger === trg && pinnedByClick) hidePopover(true);
+                    else showPopover(trg, true);
+                    return;
+                }
+                if (activeTrigger && !pop.contains(e.target)) {
+                    hidePopover(true);
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && activeTrigger) hidePopover(true);
+            });
+            window.addEventListener('scroll', () => {
+                if (activeTrigger) positionPopover(activeTrigger);
+            }, { passive: true });
+        })();
+
+        /* --- Global Non-Blocking Floating Toast System (Auto-Dismiss + Hover Pause) --- */
+        window.bfToast = function(message, type = 'success', durationMs = 3800) {
+            const stack = document.getElementById('bf-toast-stack');
+            if (!stack || !message) return;
+            const kind = (type === 'error' || type === 'info') ? type : 'success';
+            const icons = {
+                success: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+                error:   '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+                info:    '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `bf-toast bf-toast-${kind}`;
+            toast.style.setProperty('--bf-toast-ms', durationMs + 'ms');
+
+            const iconEl = document.createElement('span');
+            iconEl.className = 'bf-toast-icon';
+            iconEl.innerHTML = icons[kind];
+
+            const textEl = document.createElement('span');
+            textEl.className = 'flex-1 min-w-0';
+            textEl.textContent = String(message);
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'bf-toast-close';
+            closeBtn.setAttribute('aria-label', 'Dismiss notification');
+            closeBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+            const bar = document.createElement('span');
+            bar.className = 'bf-toast-progress';
+
+            toast.append(iconEl, textEl, closeBtn, bar);
+            stack.appendChild(toast);
+
+            // Keep at most 4 stacked toasts
+            while (stack.children.length > 4) {
+                stack.firstElementChild.remove();
+            }
+
+            let remaining = durationMs;
+            let startedAt = Date.now();
+            let timer = null;
+            let dismissed = false;
+
+            const dismiss = () => {
+                if (dismissed) return;
+                dismissed = true;
+                if (timer) clearTimeout(timer);
+                toast.classList.add('is-leaving');
+                setTimeout(() => toast.remove(), 220);
+            };
+
+            const startTimer = () => {
+                startedAt = Date.now();
+                timer = setTimeout(dismiss, remaining);
+            };
+            toast.addEventListener('mouseenter', () => {
+                if (timer) clearTimeout(timer);
+                remaining = Math.max(400, remaining - (Date.now() - startedAt));
+            });
+            toast.addEventListener('mouseleave', () => {
+                if (!dismissed) startTimer();
+            });
+            closeBtn.addEventListener('click', dismiss);
+            startTimer();
+        };
+
+        function bfToggleMobileNav(open) {
+            const sidebar = document.getElementById('bf-sidebar');
+            const backdrop = document.getElementById('bf-mobile-backdrop');
+            if (!sidebar || !backdrop) return;
+            const shouldOpen = (typeof open === 'boolean') ? open : !sidebar.classList.contains('open');
+            sidebar.classList.toggle('open', shouldOpen);
+            backdrop.classList.toggle('open', shouldOpen);
+            document.body.style.overflow = shouldOpen ? 'hidden' : '';
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') bfToggleMobileNav(false);
+        });
+
+        /* --- Global Cursor-Reactive Button Spotlight (--mx / --my) --- */
+        document.addEventListener('pointermove', (e) => {
+            const target = e.target && e.target.closest
+                ? e.target.closest('button, a.rounded-xl, a.rounded-2xl, a.rounded-lg, .bf-glow-btn')
+                : null;
+            if (!target) return;
+            const rect = target.getBoundingClientRect();
+            target.style.setProperty('--mx', (e.clientX - rect.left).toFixed(1) + 'px');
+            target.style.setProperty('--my', (e.clientY - rect.top).toFixed(1) + 'px');
+        }, { passive: true });
+
+        /* --- Global Deployment Terminal --- */
+        let isGlobalTermOpen = false;
+        let termAutoScroll = true;
+        let termWasRunning = false;
+        let lastTermText = "";
+        let termCollapsedTaskId = null;
+        let termAutoOpenedTaskId = null;
+
+        const termEl = document.getElementById('global-terminal');
+        const handleEl = document.getElementById('term-resize-handle');
+        let isResizing = false;
+
+        function syncTerminalBottomPad() {
+            const h = isGlobalTermOpen ? (termEl.offsetHeight || 340) + 20 : 58;
+            document.documentElement.style.setProperty('--bf-term-pad', h + 'px');
+        }
+
+        handleEl.addEventListener('mousedown', (e) => {
+            if (!isGlobalTermOpen) return;
+            isResizing = true;
+            document.body.style.cursor = 'ns-resize';
+            e.preventDefault();
+        });
+        document.addEventListener('mousemove', (e) => {
+            if (!isResizing) return;
+            const h = Math.max(120, Math.min(window.innerHeight - 100, window.innerHeight - e.clientY));
+            termEl.style.height = h + 'px';
+            syncTerminalBottomPad();
+        });
+        document.addEventListener('mouseup', () => {
+            if (isResizing) { isResizing = false; document.body.style.cursor = 'default'; syncTerminalBottomPad(); }
+        });
+
+        function toggleGlobalTerminal() {
+            const chevron = document.getElementById('global-term-chevron');
+            isGlobalTermOpen = !isGlobalTermOpen;
+            if (isGlobalTermOpen) {
+                termCollapsedTaskId = null;
+                termEl.style.transform = 'translateY(0)';
+                chevron.classList.add('rotate-180');
+            } else {
+                const cur = window.__bfLastTerminalStatus;
+                if (cur && cur.running) {
+                    termCollapsedTaskId = cur.task_id || '__active__';
+                }
+                termEl.style.transform = 'translateY(calc(100% - 42px))';
+                chevron.classList.remove('rotate-180');
+            }
+            syncTerminalBottomPad();
+        }
+        syncTerminalBottomPad();
+
+        function forceOpenTerminal() {
+            termCollapsedTaskId = null;
+            if (!isGlobalTermOpen) toggleGlobalTerminal();
+            setTimeout(pollDeploymentTerminal, 120);
+        }
+
+        function toggleTermAutoScroll(ev) {
+            ev.stopPropagation();
+            termAutoScroll = !termAutoScroll;
+            ['term-autoscroll-btn', 'term-autoscroll-btn-mobile'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.classList.toggle('on', termAutoScroll);
+                btn.classList.toggle('off', !termAutoScroll);
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function ansiToHtml(text) {
+            const safe = escapeHtml(text || '');
+            const map = {
+                '0;31': 'color:#F28B82',
+                '1;31': 'color:#F28B82;font-weight:700',
+                '0;32': 'color:#81C995',
+                '1;32': 'color:#81C995;font-weight:700',
+                '1;33': 'color:#FDE293',
+                '0;33': 'color:#FDE293',
+                '1;34': 'color:#A8C7FA;font-weight:700',
+                '0;34': 'color:#A8C7FA',
+                '0;36': 'color:#7DD3FC',
+                '1;36': 'color:#7DD3FC;font-weight:700',
+                '1': 'font-weight:700;color:#F3F4F6',
+                '2': 'opacity:0.65'
+            };
+            let open = false;
+            return safe.replace(/\x1b\[([0-9;]*)m/g, (_, code) => {
+                if (!code || code === '0') {
+                    if (open) { open = false; return '</span>'; }
+                    return '';
+                }
+                const style = map[code];
+                if (!style) return '';
+                const prefix = open ? '</span>' : '';
+                open = true;
+                return `${prefix}<span style="${style}">`;
+            }) + (open ? '</span>' : '');
+        }
+
+        let isReloadingAfterTask = false;
+        let initialBootId = null;
+        let termInitialized = false;
+        let lastSeenTaskId = null;
+
+        async function waitForPanelAndReload(expectNewBoot) {
+            if (isReloadingAfterTask) return;
+            isReloadingAfterTask = true;
+            const titleEl = document.getElementById('global-term-title');
+
+            if (!expectNewBoot) {
+                await new Promise(r => setTimeout(r, 900));
+                window.location.reload();
+                return;
+            }
+
+            if (titleEl) titleEl.textContent = '· Restarting Web Panel to mount updates...';
+            const titleMob = document.getElementById('global-term-title-mobile');
+            if (titleMob) titleMob.textContent = 'Restarting Web Panel to mount updates...';
+            for (let i = 0; i < 45; i++) {
+                await new Promise(r => setTimeout(r, 750));
+                try {
+                    const ping = await fetch('/api/terminal', { cache: 'no-store' });
+                    if (ping.ok) {
+                        const pdata = await ping.json();
+                        if (pdata.boot_id && initialBootId && pdata.boot_id !== initialBootId) {
+                            window.location.reload();
+                            return;
+                        }
+                    }
+                } catch (_) {}
+            }
+            window.location.reload();
+        }
+
+        window.bfCancelTerminalTask = async function(ev) {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            const cBtn = document.getElementById('global-term-cancel-btn');
+            if (cBtn) {
+                cBtn.disabled = true;
+                const sp = cBtn.querySelector('span');
+                if (sp) sp.textContent = 'Cancelling…';
+            }
+            try {
+                const res = await fetch('/api/terminal/cancel', { method: 'POST' });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    if (typeof window.bfToast === 'function') {
+                        window.bfToast(data.message || 'Cancelling task…', 'info', 3000);
+                    }
+                } else if (typeof window.bfToast === 'function') {
+                    window.bfToast(data.message || 'No active task to cancel.', 'error', 3000);
+                }
+            } catch (err) {
+                if (typeof window.bfToast === 'function') {
+                    window.bfToast('Cancel request failed: ' + err, 'error', 3500);
+                }
+            } finally {
+                pollDeploymentTerminal();
+            }
+        };
+
+        async function pollDeploymentTerminal() {
+            if (isReloadingAfterTask) return;
+            try {
+                const res = await fetch('/api/terminal', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                window.__bfLastTerminalStatus = data;
+                if (data.boot_id) {
+                    if (!initialBootId) {
+                        initialBootId = data.boot_id;
+                    } else if (data.boot_id !== initialBootId) {
+                        // Panel restarted cleanly in between polls — reload immediately to mount updates
+                        isReloadingAfterTask = true;
+                        window.location.reload();
+                        return;
+                    }
+                }
+                const out = document.getElementById('global-term-output');
+                const spinner = document.getElementById('global-spinner');
+                const cancelBtn = document.getElementById('global-term-cancel-btn');
+                const titleEl = document.getElementById('global-term-title');
+                const titleMobEl = document.getElementById('global-term-title-mobile');
+
+                if (titleEl) titleEl.textContent = data.title ? `· ${data.title}` : '';
+                if (titleMobEl) titleMobEl.textContent = data.title || 'Idle';
+                spinner.classList.toggle('hidden', !data.running);
+                if (cancelBtn) {
+                    cancelBtn.classList.toggle('hidden', !data.running);
+                    cancelBtn.disabled = Boolean(data.cancelling);
+                    const sp = cancelBtn.querySelector('span');
+                    if (sp) sp.textContent = data.cancelling ? 'Cancelling…' : 'Cancel';
+                }
+
+                if (data.running) {
+                    const tid = data.task_id || '__active__';
+                    const userHidThisTask = (termCollapsedTaskId === tid || termCollapsedTaskId === '__active__');
+                    if (!userHidThisTask && termAutoOpenedTaskId !== tid) {
+                        termAutoOpenedTaskId = tid;
+                        if (!isGlobalTermOpen) toggleGlobalTerminal();
+                    }
+                } else {
+                    termCollapsedTaskId = null;
+                }
+
+                if (data.log !== lastTermText) {
+                    lastTermText = data.log || '';
+                    out.innerHTML = lastTermText
+                        ? ansiToHtml(lastTermText)
+                        : '<span class="text-gray-500">Idle — install or update a tool from "Add Tools" to stream output here.</span>';
+                    if (termAutoScroll) {
+                        out.scrollTop = out.scrollHeight;
+                    }
+                }
+
+                window.dispatchEvent(new CustomEvent('bf:terminal-status', { detail: data }));
+
+                const curTid = data.task_id || null;
+                const finishedFastTask = Boolean(
+                    termInitialized && !data.running && curTid && curTid !== lastSeenTaskId
+                );
+                if (curTid) {
+                    lastSeenTaskId = curTid;
+                }
+                termInitialized = true;
+
+                if (!data.running && (termWasRunning || finishedFastTask)) {
+                    if (data.exit_code === 0) {
+                        if (typeof window.bfToast === 'function') {
+                            window.bfToast((data.title || 'Task') + ' finished', 'success', 2800);
+                        }
+                        waitForPanelAndReload(Boolean(data.needs_reload));
+                    } else if (data.exit_code === 130) {
+                        if (typeof window.bfToast === 'function') {
+                            window.bfToast('Task cancelled', 'info', 3000);
+                        }
+                    } else if (data.exit_code !== null && data.exit_code !== undefined) {
+                        if (typeof window.bfToast === 'function') {
+                            window.bfToast((data.title || 'Task') + ' failed', 'error', 4000);
+                        }
+                    }
+                }
+                termWasRunning = Boolean(data.running);
+            } catch (_) {
+                if (termWasRunning) {
+                    waitForPanelAndReload(true);
+                }
+            }
+        }
+
+        /* --- Global Hide/Show Eye Icon for All Password Inputs (Panel & Plugins) --- */
+        (function initGlobalPasswordToggles() {
+            const EYE_OPEN = '<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+            const EYE_OFF  = '<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+            window.bfInitPasswordToggles = function(root) {
+                const scope = root || document;
+                scope.querySelectorAll('.bf-content input[type="password"], .bf-content input[data-pw-toggle]').forEach(inp => {
+                    if (inp.closest('.bf-pw-wrap') || inp.closest('.bf-input-row')) return;
+                    const wrap = document.createElement('div');
+                    wrap.className = 'bf-pw-wrap';
+                    inp.parentNode.insertBefore(wrap, inp);
+                    wrap.appendChild(inp);
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'bf-pw-eye';
+                    const syncIcon = () => {
+                        const isHidden = inp.type === 'password';
+                        btn.innerHTML = isHidden ? EYE_OPEN : EYE_OFF;
+                        btn.setAttribute('aria-label', isHidden ? 'Show password' : 'Hide password');
+                        btn.title = isHidden ? 'Show password' : 'Hide password';
+                    };
+                    syncIcon();
+                    btn.addEventListener('click', () => {
+                        inp.type = (inp.type === 'password') ? 'text' : 'password';
+                        syncIcon();
+                    });
+                    wrap.appendChild(btn);
+                });
+            };
+            window.bfInitPasswordToggles(document);
+        })();
+
+        pollDeploymentTerminal();
+        setInterval(pollDeploymentTerminal, 1500);
+    </script>
+</body>
+</html>

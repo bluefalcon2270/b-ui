@@ -1,0 +1,30 @@
+{# Animated Sun <-> Moon Day/Night Toggle Button #}
+{% macro ui_controls(available_themes=None, active_theme=None, show_switcher=false, uid='main') %}
+<div class="flex items-center gap-2 shrink-0">
+    <button type="button" {% if uid == 'main' or uid == 'side' %}id="bf-mode-toggle"{% endif %} onclick="bfToggleColorMode()" class="bf-mode-btn" title="Switch Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
+        <svg class="bf-sun-moon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <defs>
+                <mask id="bf-moon-mask-{{ uid }}">
+                    <rect x="0" y="0" width="24" height="24" fill="white"></rect>
+                    <circle class="moon-cutout" cx="16.5" cy="8.5" r="5.5" fill="black"></circle>
+                </mask>
+            </defs>
+            <circle class="sun-core" cx="12" cy="12" r="5.5" fill="currentColor" stroke="none" mask="url(#bf-moon-mask-{{ uid }})"></circle>
+            <g class="sun-rays" stroke="currentColor">
+                <line x1="12" y1="1.8" x2="12" y2="4.2"></line>
+                <line x1="12" y1="19.8" x2="12" y2="22.2"></line>
+                <line x1="4.7" y1="4.7" x2="6.4" y2="6.4"></line>
+                <line x1="17.6" y1="17.6" x2="19.3" y2="19.3"></line>
+                <line x1="1.8" y1="12" x2="4.2" y2="12"></line>
+                <line x1="19.8" y1="12" x2="22.2" y2="12"></line>
+                <line x1="4.7" y1="19.3" x2="6.4" y2="17.6"></line>
+                <line x1="17.6" y1="6.4" x2="19.3" y2="4.7"></line>
+            </g>
+            <g class="moon-stars" fill="currentColor" stroke="none">
+                <circle cx="19" cy="5.5" r="1.1"></circle>
+                <circle cx="20.5" cy="9.5" r="0.75"></circle>
+            </g>
+        </svg>
+    </button>
+</div>
+{% endmacro %}

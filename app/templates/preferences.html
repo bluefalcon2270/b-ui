@@ -1,0 +1,1481 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import brand_logo %}
+{% block title %}Preferences | BlueFalcon UI{% endblock %}
+{% block header_title %}Preferences{% endblock %}
+
+{% block content %}
+<style>
+    /* Locked-In Centered Focused Column (Compact 1-Card-Per-Row) */
+    .bf-pref-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+        width: 100%;
+        max-width: 740px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .bf-pref-card {
+        padding: 1.1rem 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+    }
+    .bf-pref-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+
+    /* Windows 11-Style Update Icon */
+    .bf-win11-upd-icon {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .bf-win11-upd-badge {
+        position: absolute;
+        right: 1px;
+        bottom: 1px;
+        width: 21px;
+        height: 21px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid var(--bf-bg, #050507);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+    @keyframes bfWinSpin { to { transform: rotate(360deg); } }
+    .bf-win-spinning { animation: bfWinSpin 1s linear infinite; }
+
+    /* Security Card & Activity History Helpers (Dark + Light Safe) */
+    .bf-sec-divider {
+        border-top: 1px solid var(--bf-border);
+        padding-top: 0.9rem;
+    }
+    .bf-qr-frame {
+        background: #FFFFFF;
+        padding: 0.65rem;
+        border-radius: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--bf-border);
+    }
+    .bf-qr-frame svg {
+        width: 152px;
+        height: 152px;
+        display: block;
+    }
+    .bf-audit-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.45rem 0.75rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: 0.8rem;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+    }
+</style>
+
+<div id="pref-root" class="w-full space-y-4">
+    <!-- Clean Single-Row Sub-Tabs Bar (General + Telegram + Logs + Report Bug + About) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn font-semibold bg-[#1A2B4C] text-[#A8C7FA]">General</button>
+            <button type="button" onclick="switchTab('telegram')" id="tab-btn-telegram" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Telegram</button>
+            <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Logs</button>
+            <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Report Bug</button>
+            <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">About</button>
+        </div>
+    </div>
+
+    <!-- General Tab (Unified Centered Bottom Action Buttons on Desktop & Mobile) -->
+    <section id="tab-general" class="pref-panel w-full">
+        <div class="bf-pref-stack">
+            <!-- Row 1: Combined Panel Settings Card (Server Name + Port + Admin Account, Single Save) -->
+            <div class="material-card bf-pref-card">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">Panel Settings</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Panel Settings" data-tip="Change server name, panel port, or admin login. Leave passwords blank to keep them unchanged." aria-label="Info about Panel Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <form id="panel-settings-form" action="/api/preferences/general" method="POST" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                            <label for="pref-server-name" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Server Name</label>
+                            <input id="pref-server-name" type="text" name="server_name" value="{{ settings.server_name }}" maxlength="64" required placeholder="Server Name" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label for="pref-panel-port" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Web Panel Port</label>
+                            <input id="pref-panel-port" type="number" name="panel_port" value="{{ settings.panel_port }}" min="1024" max="65535" required placeholder="1024–65535" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-[#2C2C2E] space-y-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-gray-200">Admin Account</span>
+                            <button type="button" class="bf-info-tip" data-tip-title="Admin Account" data-tip="Only fill passwords if you want to change your username or password." aria-label="Info about Admin Account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                            <div>
+                                <label for="pref-username" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Username</label>
+                                <input id="pref-username" type="text" name="username" value="{{ session.get('username', '') }}" required autocomplete="username" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label for="pref-current-password" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Current Password</label>
+                                <div class="bf-pw-wrap">
+                                    <input id="pref-current-password" type="password" name="current_password" value="" placeholder="Leave blank to keep" autocomplete="current-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                                    <button type="button" onclick="togglePrefPwEye('pref-current-password', this)" class="bf-pw-eye" aria-label="Show or hide current password">
+                                        <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                        <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="pref-new-password" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">New Password</label>
+                                <div class="bf-pw-wrap">
+                                    <input id="pref-new-password" type="password" name="new_password" value="" placeholder="Leave blank to keep" autocomplete="new-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                                    <button type="button" onclick="togglePrefPwEye('pref-new-password', this)" class="bf-pw-eye" aria-label="Show or hide new password">
+                                        <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                        <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center pt-1">
+                        <button type="submit" class="w-full sm:w-auto sm:min-w-[160px] px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px] text-center">Save</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Row 2: Domain & HTTPS (SSL) -->
+            {% set is_ssl_on = (settings.get('panel_ssl_enabled') == '1' and settings.get('panel_domain')) %}
+            <div class="material-card bf-pref-card" id="panel-ssl-card">
+                <div class="bf-pref-head">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h2 class="text-sm font-bold truncate" style="color: var(--bf-text);">Domain &amp; HTTPS (SSL)</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Domain & HTTPS (SSL)" data-tip="Enable free HTTPS for this panel. Point your domain to this server IP first." aria-label="Info about Domain SSL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <button type="button" id="ssl-toggle" role="switch" aria-checked="{{ 'true' if is_ssl_on else 'false' }}" onclick="toggleSslCard()" class="scroll-toggle {{ 'on' if is_ssl_on else '' }} shrink-0" aria-label="Toggle Domain & HTTPS">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+                <form id="ssl-form" class="{{ '' if is_ssl_on else 'hidden' }} space-y-3">
+                    <input id="panel-ssl-domain" type="text" name="domain" value="{{ settings.get('panel_domain', '') }}" placeholder="panel.example.com" required aria-label="Panel Domain" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <div class="flex justify-center">
+                        <button type="submit" class="bf-btn-success w-full sm:w-auto sm:min-w-[160px] h-[38px]">
+                            {{ 'Renew SSL' if is_ssl_on else 'Enable SSL' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Row 3: Panel URLs (One Toggle for Admin + User Paths) -->
+            {% set cur_secret_path = settings.get('panel_secret_path', '') %}
+            {% set cur_portal_path = settings.get('portal_path', 'user') or 'user' %}
+            {% set is_urls_on = (cur_secret_path|length > 0) or (settings.get('portal_enabled', '0') == '1') %}
+            <div class="material-card bf-pref-card" id="panel-secret-url-card">
+                <div class="bf-pref-head">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h2 class="text-sm font-bold truncate" style="color: var(--bf-text);">Panel URLs</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Panel URLs" data-tip="Set custom paths for Admin login (default: /admin) and User login (default: /user). Reset via SSH: b-ui reset-secret-url." aria-label="Info about Panel URLs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <button type="button" id="secret-url-toggle" role="switch" aria-checked="{{ 'true' if is_urls_on else 'false' }}" onclick="togglePanelUrlsCard()" class="scroll-toggle {{ 'on' if is_urls_on else '' }} shrink-0" aria-label="Toggle Panel URLs">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+
+                <div id="panel-urls-body" class="{{ '' if is_urls_on else 'hidden' }} space-y-3.5">
+                    <!-- Admin Path -->
+                    <div class="space-y-2">
+                        <label for="pref-secret-path" class="block text-xs font-bold" style="color: var(--bf-text);">Admin</label>
+                        <div class="bf-port-wrap">
+                            <input id="pref-secret-path" type="text" value="{{ cur_secret_path or 'admin' }}" maxlength="48" placeholder="admin" oninput="updatePanelUrlPreviews()" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="randomizePathInput('pref-secret-path', this)" class="bf-port-roll" title="Generate random path" aria-label="Generate random admin path">
+                                <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" id="secret-url-copy-hint" onclick="copyUrlPreview('secret-url-preview', 'secret-url-copy-label', 'Admin URL copied.')" class="bf-copy-hint" title="Click to copy Admin URL">
+                            <span id="secret-url-preview" class="truncate"></span>
+                            <span id="secret-url-copy-label" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Click to copy</span>
+                        </button>
+                    </div>
+
+                    <!-- User Portal Path -->
+                    <div class="bf-sec-divider space-y-2">
+                        <label for="pref-portal-path" class="block text-xs font-bold" style="color: var(--bf-text);">User</label>
+                        <div class="bf-port-wrap">
+                            <input id="pref-portal-path" type="text" value="{{ cur_portal_path }}" maxlength="48" placeholder="user" oninput="updatePanelUrlPreviews()" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="randomizePathInput('pref-portal-path', this)" class="bf-port-roll" title="Generate random path" aria-label="Generate random user path">
+                                <svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" id="portal-url-copy-hint" onclick="copyUrlPreview('portal-url-preview', 'portal-url-copy-label', 'User URL copied.')" class="bf-copy-hint" title="Click to copy User URL">
+                            <span id="portal-url-preview" class="truncate"></span>
+                            <span id="portal-url-copy-label" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Click to copy</span>
+                        </button>
+                    </div>
+
+                    <div class="flex justify-center pt-1">
+                        <button type="button" onclick="savePanelUrls()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[160px] h-[38px]">Save</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Row 4: Authenticator -->
+            {% set is_2fa_on = settings.get('totp_enabled', '0') == '1' %}
+            <div class="material-card bf-pref-card" id="panel-authenticator-card">
+                <div class="bf-pref-head">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h2 class="text-sm font-bold truncate" style="color: var(--bf-text);">Authenticator</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Authenticator" data-tip="Asks for a 6-digit app code on login. Reset via SSH: b-ui disable-2fa." aria-label="Info about Authenticator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <button type="button" id="totp-toggle" role="switch" aria-checked="{{ 'true' if is_2fa_on else 'false' }}" onclick="toggleAuthenticatorCard()" class="scroll-toggle {{ 'on' if is_2fa_on else '' }} shrink-0" aria-label="Toggle Authenticator">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+
+                <!-- Inline Setup Flow (opens when toggled ON while Off) -->
+                <div id="totp-setup-box" class="hidden space-y-3 p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="flex flex-col sm:flex-row items-center gap-4">
+                        <div id="totp-qr-wrap" class="bf-qr-frame hidden"></div>
+                        <div class="flex-1 w-full space-y-2.5 min-w-0">
+                            <button type="button" onclick="copyTotpSecret()" class="bf-copy-hint" title="Click to copy manual setup key">
+                                <span id="totp-secret-text" class="truncate tracking-wider"></span>
+                                <span id="totp-secret-copy-label" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Key</span>
+                            </button>
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <input id="totp-verify-code" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit code" class="flex-1 px-3.5 py-2 rounded-xl text-sm font-mono tracking-widest">
+                                <button type="button" onclick="confirm2faSetup()" class="bf-btn-success h-[38px]">Verify &amp; Activate</button>
+                                <button type="button" onclick="cancel2faSetup()" class="bf-btn-secondary h-[38px]">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Inline Disable Confirm (opens when toggled OFF while Active) -->
+                <div id="totp-disable-box" class="hidden space-y-2.5 p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <div class="bf-pw-wrap flex-1">
+                            <input id="totp-disable-pw" type="password" placeholder="Current password to disable" autocomplete="current-password" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                            <button type="button" onclick="togglePrefPwEye('totp-disable-pw', this)" class="bf-pw-eye" aria-label="Show or hide password">
+                                <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" onclick="disable2fa()" class="bf-btn-danger h-[38px]">Disable</button>
+                        <button type="button" onclick="hideDisable2faBox()" class="bf-btn-secondary h-[38px]">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Row 5: One-Click Backup & Restore -->
+            <div class="material-card bf-pref-card" id="panel-backup-card">
+                <div class="bf-pref-head">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-bold" style="color: var(--bf-text);">Backup &amp; Restore</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Backup & Restore" data-tip="Download or restore all panel settings and VPN users in one file." aria-label="Info about Backup & Restore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <span class="bf-badge-muted font-mono">.tar.gz</span>
+                </div>
+                <div id="backup-summary-chips" class="flex flex-wrap gap-1.5"></div>
+                <input type="file" id="backup-restore-file" accept=".tar.gz,.tgz,application/gzip" class="hidden" onchange="handleBackupRestoreFile(this)">
+                <div class="grid grid-cols-1 sm:flex sm:justify-center items-center gap-2.5 pt-0.5">
+                    <a href="/api/backup/download" class="bf-btn-primary w-full sm:w-auto sm:min-w-[172px] h-[38px]">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Download Backup</span>
+                    </a>
+                    <button type="button" id="backup-restore-btn" onclick="document.getElementById('backup-restore-file').click()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[162px] h-[38px]">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span>Restore Backup</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Row 5: Windows 11-Style Panel Updates -->
+            <div class="material-card bf-pref-card" id="panel-updates-card">
+                <div class="flex flex-col gap-3.5">
+                    <div class="flex items-center gap-4 min-w-0">
+                        <div class="bf-win11-upd-icon" aria-hidden="true">
+                            <svg id="win-upd-arrows" class="w-11 h-11 text-[#38BDF8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                                <path d="M3 3v5h5"/>
+                                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                                <path d="M16 16h5v5"/>
+                            </svg>
+                            <span id="win-upd-badge-icon" class="bf-win11-upd-badge bg-[#22C55E] text-white">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                            </span>
+                        </div>
+                        <div class="min-w-0">
+                            <div id="win-upd-headline" class="text-base font-extrabold tracking-tight" style="color: var(--bf-text);">Panel Updates</div>
+                            <div id="win-upd-sub" class="text-xs mt-0.5" style="color: var(--bf-text-muted);">Version {{ panel_version }} · Click to check</div>
+                        </div>
+                    </div>
+
+                    <div id="panel-upd-actions" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 w-full">
+                        <button type="button" id="panel-check-btn" onclick="checkPanelUpdate(true)" class="w-full sm:w-auto sm:min-w-[168px] px-5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white font-semibold text-sm transition whitespace-nowrap h-[38px] text-center">Check for updates</button>
+                        <button type="button" id="panel-upd-btn" onclick="triggerPanelUpdate()" class="hidden w-full sm:w-auto sm:min-w-[158px] px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px] text-center">Install update</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Telegram Tab (Optional Alerts & Scheduled Auto-Backup) -->
+    {% set tg_on = settings.get('tg_enabled', '0') == '1' %}
+    {% set tg_sec = settings.get('tg_alert_security', '1') == '1' %}
+    {% set tg_svc = settings.get('tg_alert_service', '1') == '1' %}
+    {% set tg_res = settings.get('tg_alert_resources', '1') == '1' %}
+    {% set tg_sched = settings.get('tg_auto_backup', 'off') %}
+    <section id="tab-telegram" class="pref-panel hidden w-full">
+        <div class="bf-pref-stack">
+            <div class="material-card bf-pref-card" id="panel-telegram-card">
+                <div class="bf-pref-head">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h2 class="text-sm font-bold truncate" style="color: var(--bf-text);">Telegram</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Telegram" data-tip="Create a bot in @BotFather, paste its token, press Start in the bot, then click Auto-Detect." aria-label="Info about Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <button type="button" id="tg-enabled-toggle" role="switch" aria-checked="{{ 'true' if tg_on else 'false' }}" onclick="toggleTelegramCard()" class="scroll-toggle {{ 'on' if tg_on else '' }} shrink-0" aria-label="Enable Telegram">
+                        <span class="thumb"></span>
+                    </button>
+                </div>
+
+                <div id="tg-body" class="{{ '' if tg_on else 'hidden' }} space-y-3.5">
+                    <div class="space-y-3">
+                        <div>
+                            <label for="tg-bot-token" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Bot Token</label>
+                            <div class="bf-pw-wrap">
+                                <input id="tg-bot-token" type="password" value="" autocomplete="off" placeholder="{{ 'Saved (leave blank to keep current token)' if tg_token_set else '123456789:AAH...' }}" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                                <button type="button" onclick="togglePrefPwEye('tg-bot-token', this)" class="bf-pw-eye" title="Show or hide Bot Token" aria-label="Toggle Bot Token visibility">
+                                    <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="tg-chat-id" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Chat ID</label>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input id="tg-chat-id" type="text" value="{{ settings.get('tg_chat_id', '') }}" placeholder="e.g. 123456789" class="flex-1 px-3.5 py-2 rounded-xl text-sm font-mono">
+                                <button type="button" id="tg-detect-btn" onclick="detectTelegramChatId()" class="bf-btn-secondary h-[38px]">Auto-Detect Chat ID</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bf-sec-divider space-y-2.5">
+                        <div class="flex items-center justify-between gap-3 py-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Security Alerts</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Security Alerts" data-tip="Alert when an IP is blocked after 5 failed logins." aria-label="Info about Security Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="tg-alert-security" role="switch" aria-checked="{{ 'true' if tg_sec else 'false' }}" onclick="toggleTgSwitch('tg-alert-security')" class="scroll-toggle {{ 'on' if tg_sec else '' }} shrink-0"><span class="thumb"></span></button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 py-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Service Down Alerts</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Service Down Alerts" data-tip="Alert if a VPN service stops unexpectedly." aria-label="Info about Service Down Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="tg-alert-service" role="switch" aria-checked="{{ 'true' if tg_svc else 'false' }}" onclick="toggleTgSwitch('tg-alert-service')" class="scroll-toggle {{ 'on' if tg_svc else '' }} shrink-0"><span class="thumb"></span></button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3 py-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">High Disk / RAM Alerts</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="High Disk / RAM Alerts" data-tip="Alert when Disk or RAM reaches 90%." aria-label="Info about High Disk / RAM Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <button type="button" id="tg-alert-resources" role="switch" aria-checked="{{ 'true' if tg_res else 'false' }}" onclick="toggleTgSwitch('tg-alert-resources')" class="scroll-toggle {{ 'on' if tg_res else '' }} shrink-0"><span class="thumb"></span></button>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Scheduled Auto-Backup</span>
+                                <button type="button" class="bf-info-tip" data-tip-title="Scheduled Auto-Backup" data-tip="Send a full backup file to your Telegram chat automatically." aria-label="Info about Scheduled Auto-Backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                            </div>
+                            <select id="tg-auto-backup" class="w-full sm:w-44 px-3.5 py-2 rounded-xl text-xs font-semibold">
+                                <option value="off" {{ 'selected' if tg_sched == 'off' else '' }}>Off</option>
+                                <option value="daily" {{ 'selected' if tg_sched == 'daily' else '' }}>Daily (every 24h)</option>
+                                <option value="weekly" {{ 'selected' if tg_sched == 'weekly' else '' }}>Weekly (every 7d)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:flex sm:flex-wrap sm:justify-center items-center gap-2.5 pt-1">
+                        <button type="button" onclick="saveTelegramSettings()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[144px] h-[38px]">Save</button>
+                        <button type="button" onclick="sendTelegramTest()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[148px] h-[38px]">Send Test</button>
+                        <button type="button" id="tg-backup-now-btn" onclick="sendTelegramBackupNow()" class="bf-btn-success w-full sm:w-auto sm:min-w-[152px] h-[38px]">Send Backup Now</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Logs Tab (Persistent Deployment History + Live Service Logs) -->
+    <section id="tab-logs" class="pref-panel hidden space-y-4">
+        <!-- Sub-mode switcher + Search + Mobile-Adaptive Toolbar -->
+        <div class="material-card p-4 sm:p-5 space-y-3.5 sm:space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+                <div class="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                    <button type="button" id="log-mode-history" onclick="setLogMode('history')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-[#1A2B4C] text-[#A8C7FA] transition text-center whitespace-nowrap">Deployments</button>
+                    <button type="button" id="log-mode-service" onclick="setLogMode('service')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap">Live Logs</button>
+                    <button type="button" id="log-mode-activity" onclick="setLogMode('activity')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap">Activity</button>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+                    <input id="log-filter-input" type="text" placeholder="Filter lines..." oninput="applyLogFilter()" class="w-full sm:w-52 px-3.5 py-2 rounded-xl text-xs">
+                    <div class="bf-action-bar">
+                        <div class="bf-bar-sec-wrap">
+                            <button type="button" class="bf-bar-more-btn" aria-expanded="false" aria-label="Log actions" title="Log actions">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                            </button>
+                            <div class="bf-bar-sec-group">
+                                <button type="button" onclick="copyActiveLog()" class="bf-bar-sec px-3.5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-xs font-semibold text-gray-200 transition">Copy</button>
+                                <a id="log-download-btn" href="#" class="bf-bar-sec hidden px-3.5 py-2 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-xs font-semibold text-[#A8C7FA] transition">Download .log</a>
+                            </div>
+                        </div>
+                        <button type="button" onclick="refreshActiveLogs()" class="bf-bar-primary px-3.5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-xs font-semibold text-gray-200 transition">Refresh</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mode A: Deployment History (Split list + viewer; compact list height on phones) -->
+            <div id="log-view-history" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 pt-0.5">
+                <div class="lg:col-span-4 space-y-2 flex flex-col">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider">Saved Tasks (max 50)</span>
+                        <button type="button" onclick="clearLogHistory()" class="text-[11px] font-semibold text-[#F28B82] hover:underline">Clear History</button>
+                    </div>
+                    <div id="history-list" class="term-scroll space-y-2 pr-1 max-h-[190px] lg:max-h-[460px]">
+                        <div class="text-xs text-gray-500 py-6 text-center">Loading history...</div>
+                    </div>
+                </div>
+                <div class="lg:col-span-8 flex flex-col space-y-2">
+                    <div id="history-meta-bar" class="text-xs text-gray-400 flex flex-wrap items-center justify-between gap-2 min-h-[20px]">
+                        <span>Select a task to inspect its full log.</span>
+                    </div>
+                    <pre id="history-viewer" class="term-scroll bg-[#0A0A0C] border border-[#2C2C2E] rounded-xl p-3 sm:p-4 font-mono text-xs text-gray-300 leading-relaxed whitespace-pre-wrap h-[300px] lg:h-[440px]">No task selected.</pre>
+                </div>
+            </div>
+
+            <!-- Mode B: Live Service Logs -->
+            <div id="log-view-service" class="hidden space-y-3 pt-0.5">
+                <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
+                    <select id="log-feed-select" onchange="loadServiceLogs()" class="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold">
+                        <option value="panel">Panel Service (b-ui)</option>
+                        <option value="ssh">SSH Auth Logs</option>
+                        <option value="openvpn">OpenVPN Service</option>
+                        <option value="wireguard">WireGuard Service (wg0)</option>
+                        <option value="amneziawg">AmneziaWG Service (awg0)</option>
+                        <option value="xray">Xray / 3X-UI Service (x-ui)</option>
+                        <option value="system">System Journal</option>
+                    </select>
+                    <select id="log-lines-select" onchange="loadServiceLogs()" class="w-full sm:w-auto px-3 py-2 rounded-xl text-xs font-mono">
+                        <option value="150" selected>Last 150 lines</option>
+                        <option value="300">Last 300 lines</option>
+                        <option value="500">Last 500 lines</option>
+                    </select>
+                </div>
+                <pre id="service-viewer" class="term-scroll bg-[#0A0A0C] border border-[#2C2C2E] rounded-xl p-3 sm:p-4 font-mono text-xs text-gray-300 leading-relaxed whitespace-pre-wrap h-[340px] lg:h-[460px]">Select a service feed to view logs.</pre>
+            </div>
+
+            <!-- Mode C: Activity History (Security & Panel Audit Log) -->
+            <div id="log-view-activity" class="hidden space-y-2.5 pt-0.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] sm:text-xs font-semibold text-gray-400 uppercase tracking-wider">Recent Activity (max 500)</span>
+                    <button type="button" onclick="clearActivityHistory()" class="text-[11px] font-semibold text-[#F28B82] hover:underline">Clear Activity</button>
+                </div>
+                <div id="activity-list" class="term-scroll space-y-2 pr-1 max-h-[420px] lg:max-h-[480px]">
+                    <div class="text-xs text-gray-500 py-6 text-center">Loading activity history...</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Report Bug Tab (Dedicated Feedback & Diagnostics) -->
+    <section id="tab-report" class="pref-panel hidden w-full">
+        <div class="bf-pref-stack">
+            <div class="material-card bf-pref-card">
+                <h2 class="text-sm font-bold text-white">Report a Bug or Suggestion</h2>
+                <div class="space-y-3">
+                    <input id="bug-title" type="text" placeholder="Short summary (optional)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    <textarea id="bug-desc" rows="4" placeholder="Describe what happened or what you'd like to see (optional)..." class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
+                    <div class="space-y-3 pt-1">
+                        <label class="inline-flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none">
+                            <input id="bug-include-diag" type="checkbox" checked class="rounded w-3.5 h-3.5 accent-[#A8C7FA]">
+                            <span>Attach sanitized system info &amp; recent logs</span>
+                        </label>
+                        <div class="grid grid-cols-2 sm:flex sm:justify-center gap-2.5 w-full">
+                            <button type="button" onclick="openGithubBugReport()" class="w-full sm:w-auto sm:min-w-[152px] px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs sm:text-sm transition h-[38px] text-center whitespace-nowrap">Open on GitHub</button>
+                            <button type="button" onclick="copyDiagnosticsReport()" class="w-full sm:w-auto sm:min-w-[152px] px-5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 font-semibold text-xs sm:text-sm transition h-[38px] text-center whitespace-nowrap">Copy Diagnostics</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- About Tab (Locked-In Apple Spotlight) -->
+    <section id="tab-about" class="pref-panel hidden w-full">
+        <div class="bf-pref-stack">
+            {% set gh_svg %}
+            <svg class="w-6 h-6 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+            {% endset %}
+
+            <div class="material-card p-7 sm:p-8 text-center space-y-5">
+                <div class="relative inline-flex items-center justify-center">
+                    <span class="absolute -inset-3 rounded-3xl blur-xl opacity-55" style="background: radial-gradient(circle, rgba(56,189,248,0.55), rgba(99,102,241,0.28), transparent 72%);"></span>
+                    <div class="relative w-16 h-16 rounded-[20px] flex items-center justify-center shadow-lg" style="background: linear-gradient(135deg, #38BDF8, #4F46E5); color: #FFFFFF;">
+                        {{ brand_logo('w-8 h-8') }}
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <div class="inline-flex items-center gap-2">
+                        <h2 class="text-xl font-extrabold tracking-tight" style="color: var(--bf-text);">BlueFalcon UI</h2>
+                        <span class="px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold" style="background: var(--bf-accent-soft); color: var(--bf-accent);">{{ panel_version }}</span>
+                    </div>
+                    <p class="text-sm max-w-md mx-auto leading-relaxed" style="color: var(--bf-text-muted);">
+                        Simple, modular Linux server &amp; VPN management — built for speed, clarity, and effortless control from terminal or browser.
+                    </p>
+                </div>
+                <div class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">
+                    <span>Created with</span>
+                    <svg class="w-3.5 h-3.5 text-rose-500 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    <span>by</span>
+                    <strong style="color: var(--bf-text);">BlueFalcon</strong>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <a href="https://github.com/bluefalcon2270" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-3 px-4 py-3.5 rounded-2xl bg-[#24292F] hover:bg-[#2F363D] border border-[#3A3A3C] text-white transition">
+                        {{ gh_svg }}
+                        <div class="text-left"><div class="text-sm font-bold leading-tight">GitHub Profile</div><div class="text-[11px] text-gray-400 font-mono">@bluefalcon2270</div></div>
+                    </a>
+                    <a href="https://github.com/bluefalcon2270/b-ui" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-3 px-4 py-3.5 rounded-2xl bg-[#1A2B4C] hover:bg-[#233963] border border-[#2A3B6C] text-[#A8C7FA] transition">
+                        {{ gh_svg }}
+                        <div class="text-left"><div class="text-sm font-bold text-white leading-tight">GitHub Repository</div><div class="text-[11px] text-[#A8C7FA]/80 font-mono">b-ui</div></div>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+    let activeLogMode = 'history';
+    let selectedTaskId = null;
+    let rawHistoryLog = '';
+    let rawServiceLog = '';
+    let rawActivityItems = [];
+    let secretUrlEnabled = {{ 'true' if settings.get('panel_secret_path') else 'false' }};
+    let secretUrlSaved = {{ 'true' if settings.get('panel_secret_path') else 'false' }};
+
+    function showPrefAlert(msg, isError) {
+        if (typeof window.bfToast === 'function') {
+            window.bfToast(msg, isError ? 'error' : 'success');
+        }
+    }
+
+    function switchTab(name) {
+        document.querySelectorAll('.pref-panel').forEach(p => p.classList.add('hidden'));
+        document.querySelectorAll('.pref-tab').forEach(b => {
+            b.className = 'pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]';
+        });
+        const target = (name === 'security') ? 'general' : name;
+        const panel = document.getElementById('tab-' + target);
+        const btn = document.getElementById('tab-btn-' + target);
+        if (panel) panel.classList.remove('hidden');
+        if (btn) btn.className = 'pref-tab bf-subtab-btn font-semibold bg-[#1A2B4C] text-[#A8C7FA]';
+        if (target === 'logs') refreshActiveLogs();
+        if (target === 'general') loadBackupSummary();
+    }
+
+    function setLogMode(mode) {
+        activeLogMode = mode;
+        const hView = document.getElementById('log-view-history');
+        const sView = document.getElementById('log-view-service');
+        const aView = document.getElementById('log-view-activity');
+        const hBtn = document.getElementById('log-mode-history');
+        const sBtn = document.getElementById('log-mode-service');
+        const aBtn = document.getElementById('log-mode-activity');
+        const dlBtn = document.getElementById('log-download-btn');
+
+        hView.classList.toggle('hidden', mode !== 'history');
+        sView.classList.toggle('hidden', mode !== 'service');
+        if (aView) aView.classList.toggle('hidden', mode !== 'activity');
+
+        const activeCls = 'px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-[#1A2B4C] text-[#A8C7FA] transition text-center whitespace-nowrap';
+        const idleCls = 'px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap';
+        hBtn.className = mode === 'history' ? activeCls : idleCls;
+        sBtn.className = mode === 'service' ? activeCls : idleCls;
+        if (aBtn) aBtn.className = mode === 'activity' ? activeCls : idleCls;
+
+        if (mode === 'service') {
+            dlBtn.classList.add('hidden');
+            loadServiceLogs();
+        } else if (mode === 'activity') {
+            dlBtn.classList.add('hidden');
+            loadActivityLogs();
+        } else {
+            loadHistoryList();
+        }
+    }
+
+    function stripAnsi(text) {
+        return (text || '').replace(/\x1b\[[0-9;]*m/g, '');
+    }
+
+    function renderFiltered(viewerEl, rawText) {
+        const q = (document.getElementById('log-filter-input').value || '').trim().toLowerCase();
+        if (!q) {
+            viewerEl.innerHTML = ansiToHtml(rawText || 'No logs.');
+            return;
+        }
+        const matched = (rawText || '').split('\n').filter(line => stripAnsi(line).toLowerCase().includes(q));
+        viewerEl.innerHTML = matched.length
+            ? ansiToHtml(matched.join('\n'))
+            : '<span class="text-gray-500">No matching lines found.</span>';
+    }
+
+    function applyLogFilter() {
+        if (activeLogMode === 'history') {
+            renderFiltered(document.getElementById('history-viewer'), rawHistoryLog);
+        } else if (activeLogMode === 'activity') {
+            renderActivityItems();
+        } else {
+            renderFiltered(document.getElementById('service-viewer'), rawServiceLog);
+        }
+    }
+
+    function refreshActiveLogs() {
+        if (activeLogMode === 'history') loadHistoryList();
+        else if (activeLogMode === 'activity') loadActivityLogs();
+        else loadServiceLogs();
+    }
+
+    async function copyActiveLog() {
+        let text = '';
+        if (activeLogMode === 'history') text = stripAnsi(rawHistoryLog);
+        else if (activeLogMode === 'activity') {
+            text = rawActivityItems.map(it => {
+                const when = it.ts ? new Date(it.ts * 1000).toLocaleString() : '';
+                return `[${when}] [${(it.event || '').toUpperCase()}] ${it.summary || ''} (${it.ip || 'local'})`;
+            }).join('\n');
+        } else text = stripAnsi(rawServiceLog);
+        if (!text) return;
+        const ok = await window.bfCopyText(text);
+        showPrefAlert(ok ? 'Copied to clipboard.' : 'Could not access clipboard.', !ok);
+    }
+
+    function renderActivityItems() {
+        const listEl = document.getElementById('activity-list');
+        if (!listEl) return;
+        const q = (document.getElementById('log-filter-input').value || '').trim().toLowerCase();
+        const filtered = rawActivityItems.filter(it => {
+            if (!q) return true;
+            const hay = `${it.event || ''} ${it.summary || ''} ${it.actor || ''} ${it.ip || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+        if (!filtered.length) {
+            listEl.innerHTML = '<div class="text-xs text-gray-500 py-8 text-center border border-dashed border-[#2C2C2E] rounded-xl">No matching activity entries.</div>';
+            return;
+        }
+        const badgeStyles = {
+            success: 'bg-[#14331C] text-[#81C995]',
+            warn: 'bg-[#3B2A14] text-[#FDE047]',
+            error: 'bg-[#3B1A1A] text-[#F28B82]',
+            info: 'bg-[#1A2B4C] text-[#A8C7FA]',
+        };
+        listEl.innerHTML = filtered.map(it => {
+            const cls = badgeStyles[it.level] || badgeStyles.info;
+            const label = String(it.event || 'event').replace(/_/g, ' ').toUpperCase();
+            const when = it.ts ? new Date(it.ts * 1000).toLocaleString() : '';
+            const ipPill = it.ip ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-mono" style="background: var(--bf-surface); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">${escapeHtml(it.ip)}</span>` : '';
+            return `
+                <div class="bf-audit-row">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${cls}">${escapeHtml(label)}</span>
+                        <span class="text-xs font-medium break-words" style="color: var(--bf-text);">${escapeHtml(it.summary || '')}</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 text-[11px]" style="color: var(--bf-text-muted);">
+                        ${ipPill}
+                        <span class="font-mono">${escapeHtml(when)}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function loadActivityLogs() {
+        const listEl = document.getElementById('activity-list');
+        if (listEl) listEl.innerHTML = '<div class="text-xs text-gray-500 py-6 text-center">Loading activity history...</div>';
+        try {
+            const res = await fetch('/api/logs/activity?limit=250', { cache: 'no-store' });
+            const data = await res.json();
+            rawActivityItems = data.items || [];
+            renderActivityItems();
+        } catch (err) {
+            if (listEl) listEl.innerHTML = `<div class="text-xs text-red-400">Failed to load activity: ${escapeHtml(String(err))}</div>`;
+        }
+    }
+
+    async function clearActivityHistory() {
+        if (!confirm('Clear all saved panel activity history?')) return;
+        const res = await fetch('/api/logs/activity/clear', { method: 'POST' });
+        if (res.ok) {
+            await loadActivityLogs();
+            showPrefAlert('Activity history cleared.', false);
+        }
+    }
+
+    async function loadHistoryList() {
+        const listEl = document.getElementById('history-list');
+        try {
+            const res = await fetch('/api/logs/history', { cache: 'no-store' });
+            const data = await res.json();
+            const items = data.items || [];
+            if (!items.length) {
+                listEl.innerHTML = '<div class="text-xs text-gray-500 py-8 text-center border border-dashed border-[#2C2C2E] rounded-xl">No deployment tasks recorded yet.</div>';
+                rawHistoryLog = '';
+                document.getElementById('history-viewer').textContent = 'No deployment logs yet.';
+                document.getElementById('history-meta-bar').innerHTML = '<span>Run any module install, update, or action to save its log here.</span>';
+                document.getElementById('log-download-btn').classList.add('hidden');
+                return;
+            }
+
+            if (!selectedTaskId || !items.some(it => it.id === selectedTaskId)) {
+                selectedTaskId = items[0].id;
+            }
+
+            listEl.innerHTML = items.map(it => {
+                const isSel = it.id === selectedTaskId;
+                const badge = it.status === 'success'
+                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#14331C] text-[#81C995]">OK</span>'
+                    : (it.status === 'running'
+                        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1A2B4C] text-[#A8C7FA]">RUN</span>'
+                        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#3B1A1A] text-[#F28B82]">FAIL</span>');
+                const dur = it.duration_sec !== null && it.duration_sec !== undefined ? `${it.duration_sec}s` : 'live';
+                return `
+                    <div onclick="selectHistoryTask('${it.id}')" class="cursor-pointer rounded-xl p-3 border transition ${isSel ? 'bg-[#1A2B4C]/50 border-[#A8C7FA]/50' : 'bg-[#151517] border-[#2C2C2E] hover:border-[#3A3A3C]'}">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-xs font-semibold text-gray-100 leading-snug line-clamp-2">${escapeHtml(it.title)}</div>
+                            ${badge}
+                        </div>
+                        <div class="flex items-center justify-between mt-2 text-[11px] text-gray-500 font-mono">
+                            <span>${escapeHtml(it.started_at || '')}</span>
+                            <div class="flex items-center gap-2">
+                                <span>${dur}</span>
+                                <button type="button" onclick="deleteHistoryTask(event, '${it.id}')" title="Delete log" class="text-gray-500 hover:text-[#F28B82]">&times;</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            await loadSelectedHistoryLog(selectedTaskId);
+        } catch (err) {
+            listEl.innerHTML = `<div class="text-xs text-red-400">Failed to load history: ${escapeHtml(String(err))}</div>`;
+        }
+    }
+
+    async function selectHistoryTask(taskId) {
+        selectedTaskId = taskId;
+        await loadHistoryList();
+    }
+
+    async function loadSelectedHistoryLog(taskId) {
+        const viewer = document.getElementById('history-viewer');
+        const metaBar = document.getElementById('history-meta-bar');
+        const dlBtn = document.getElementById('log-download-btn');
+        try {
+            const res = await fetch(`/api/logs/history/${encodeURIComponent(taskId)}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                viewer.textContent = 'Log entry not found.';
+                dlBtn.classList.add('hidden');
+                return;
+            }
+            const it = data.item;
+            rawHistoryLog = data.content || '';
+            metaBar.innerHTML = `<span class="font-semibold text-gray-200">${escapeHtml(it.title)}</span><span class="font-mono text-gray-500">${escapeHtml(it.started_at || '')}${it.duration_sec != null ? ' · ' + it.duration_sec + 's' : ''}</span>`;
+            dlBtn.href = `/api/logs/history/${encodeURIComponent(taskId)}/download`;
+            dlBtn.classList.remove('hidden');
+            renderFiltered(viewer, rawHistoryLog);
+            viewer.scrollTop = viewer.scrollHeight;
+        } catch (err) {
+            viewer.textContent = 'Failed to fetch log: ' + err;
+        }
+    }
+
+    async function deleteHistoryTask(ev, taskId) {
+        ev.stopPropagation();
+        const res = await fetch(`/api/logs/history/${encodeURIComponent(taskId)}/delete`, { method: 'POST' });
+        if (res.ok) {
+            if (selectedTaskId === taskId) selectedTaskId = null;
+            await loadHistoryList();
+        }
+    }
+
+    async function clearLogHistory() {
+        if (!confirm('Clear all saved deployment history logs?')) return;
+        const res = await fetch('/api/logs/history/clear', { method: 'POST' });
+        if (res.ok) {
+            selectedTaskId = null;
+            await loadHistoryList();
+            showPrefAlert('Deployment log history cleared.', false);
+        }
+    }
+
+    async function loadServiceLogs() {
+        const feed = document.getElementById('log-feed-select').value;
+        const lines = document.getElementById('log-lines-select').value;
+        const viewer = document.getElementById('service-viewer');
+        viewer.textContent = 'Loading...';
+        try {
+            const res = await fetch(`/api/logs?feed=${encodeURIComponent(feed)}&lines=${encodeURIComponent(lines)}`, { cache: 'no-store' });
+            const data = await res.json();
+            rawServiceLog = data.content || 'No logs.';
+            renderFiltered(viewer, rawServiceLog);
+            viewer.scrollTop = viewer.scrollHeight;
+        } catch (err) {
+            viewer.textContent = 'Failed to fetch logs: ' + err;
+        }
+    }
+
+    document.getElementById('panel-settings-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        try {
+            const res = await fetch('/api/preferences/general', { method: 'POST', body: new FormData(form) });
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ct.includes('text/html')) {
+                const html = await res.text();
+                document.open();
+                document.write(html);
+                document.close();
+                return;
+            }
+            const data = await res.json();
+            showPrefAlert(data.message || data.error || 'Settings saved.', !res.ok || !data.ok);
+            if (res.ok && data.ok) {
+                const curPw = document.getElementById('pref-current-password');
+                const newPw = document.getElementById('pref-new-password');
+                if (curPw) curPw.value = '';
+                if (newPw) newPw.value = '';
+            }
+        } catch (err) {
+            showPrefAlert('Failed to save settings: ' + err, true);
+        }
+    });
+
+    document.getElementById('ssl-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const domain = (document.getElementById('panel-ssl-domain').value || '').trim();
+        const res = await fetch('/api/preferences/ssl', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ domain })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showPrefAlert(data.error || data.message || 'Unable to configure SSL.', true);
+            return;
+        }
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        showPrefAlert(`Issuing Let's Encrypt certificate for ${domain}. Once finished, open ${data.https_url}`, false);
+    });
+
+    async function removePanelSsl() {
+        if (!confirm('Disable HTTPS SSL and revert BlueFalcon UI to HTTP?')) return;
+        const res = await fetch('/api/preferences/ssl/remove', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            showPrefAlert(data.error || data.message || 'Unable to disable SSL.', true);
+            return;
+        }
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        showPrefAlert('Disabling HTTPS SSL — reconnect over HTTP once the panel restarts.', false);
+    }
+
+    async function checkPanelUpdate(manual) {
+        const arrows = document.getElementById('win-upd-arrows');
+        const badgeIcon = document.getElementById('win-upd-badge-icon');
+        const headline = document.getElementById('win-upd-headline');
+        const sub = document.getElementById('win-upd-sub');
+        const updBtn = document.getElementById('panel-upd-btn');
+        const checkBtn = document.getElementById('panel-check-btn');
+        const nowStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+        if (arrows) arrows.classList.add('bf-win-spinning');
+        if (headline) headline.textContent = 'Checking for updates...';
+        try {
+            const res = await fetch('/api/panel/update-check', { cache: 'no-store' });
+            const data = await res.json();
+            if (arrows) arrows.classList.remove('bf-win-spinning');
+            if (!res.ok || !data.ok) {
+                if (headline) headline.textContent = 'Unable to check for updates';
+                return;
+            }
+            const nowStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            renderPanelUpdateState(data, nowStr, manual);
+            try {
+                localStorage.setItem('bf_panel_upd_cache', JSON.stringify({ data, checkedAt: nowStr }));
+            } catch (_) {}
+        } catch (err) {
+            if (arrows) arrows.classList.remove('bf-win-spinning');
+            if (headline) headline.textContent = 'Offline — could not check';
+            if (manual) showPrefAlert('Could not check GitHub for updates: ' + err, true);
+        }
+    }
+
+    function renderPanelUpdateState(data, checkedAt, manual) {
+        const badgeIcon = document.getElementById('win-upd-badge-icon');
+        const headline = document.getElementById('win-upd-headline');
+        const sub = document.getElementById('win-upd-sub');
+        const updBtn = document.getElementById('panel-upd-btn');
+        const checkBtn = document.getElementById('panel-check-btn');
+        const timePart = checkedAt ? ` · Last checked: ${checkedAt}` : '';
+
+        if (data.update_available) {
+            if (headline) headline.textContent = `Update available (${data.latest_version})`;
+            if (sub) sub.textContent = `Current: ${data.current_version}${timePart}`;
+            if (badgeIcon) {
+                badgeIcon.className = 'bf-win11-upd-badge bg-[#0078D4] text-white';
+                badgeIcon.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>';
+            }
+            if (updBtn) {
+                updBtn.textContent = `Install ${data.latest_version}`;
+                updBtn.classList.remove('hidden');
+            }
+            if (checkBtn) checkBtn.className = 'w-full sm:w-auto sm:min-w-[168px] px-4 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 font-semibold text-xs sm:text-sm transition whitespace-nowrap h-[38px] text-center';
+        } else {
+            if (headline) headline.textContent = "You're up to date";
+            if (sub) sub.textContent = `Version ${data.current_version}${timePart}`;
+            if (badgeIcon) {
+                badgeIcon.className = 'bf-win11-upd-badge bg-[#22C55E] text-white';
+                badgeIcon.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
+            }
+            if (updBtn) updBtn.classList.add('hidden');
+            if (checkBtn) checkBtn.className = 'w-full sm:w-auto sm:min-w-[168px] px-5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white font-semibold text-sm transition whitespace-nowrap h-[38px] text-center';
+            if (manual) showPrefAlert(`BlueFalcon UI is already up to date (${data.current_version}).`, false);
+        }
+    }
+
+    (function hydrateCachedPanelUpdate() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('bf_panel_upd_cache') || 'null');
+            if (raw && raw.data && raw.data.current_version === '{{ panel_version }}') {
+                renderPanelUpdateState(raw.data, raw.checkedAt || '', false);
+            }
+        } catch (_) {}
+    })();
+
+    async function triggerPanelUpdate() {
+        try {
+            const res = await fetch('/api/panel/update', { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || data.message || 'Unable to start panel update.', true);
+                return;
+            }
+            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+            showPrefAlert('Updating BlueFalcon UI — the page will reload automatically once finished.', false);
+        } catch (err) {
+            showPrefAlert('Update request failed: ' + err, true);
+        }
+    }
+
+    async function buildBugReportPayload() {
+        const title = (document.getElementById('bug-title').value || '').trim() || 'Bug Report';
+        const desc = (document.getElementById('bug-desc').value || '').trim();
+        const includeDiag = document.getElementById('bug-include-diag').checked;
+        let baseUrl = 'https://github.com/bluefalcon2270/b-ui/issues/new';
+        let diagMd = '';
+        if (includeDiag) {
+            try {
+                const res = await fetch('/api/diagnostics', { cache: 'no-store' });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    diagMd = data.markdown || '';
+                    if (data.github_issue_base) baseUrl = data.github_issue_base;
+                }
+            } catch (_) {}
+        }
+        const parts = [];
+        if (desc) parts.push('### Description\n' + desc);
+        if (diagMd) parts.push(diagMd);
+        return { title, body: parts.join('\n\n') || 'Describe the issue here.', baseUrl };
+    }
+
+    async function openGithubBugReport() {
+        const { title, body, baseUrl } = await buildBugReportPayload();
+        const trimmedBody = body.length > 3800 ? body.slice(0, 3800) + '\n...\n(Truncated — use Copy Diagnostics if full logs are needed.)' : body;
+        const url = `${baseUrl}?labels=bug&title=${encodeURIComponent(title)}&body=${encodeURIComponent(trimmedBody)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    async function copyDiagnosticsReport() {
+        const { title, body } = await buildBugReportPayload();
+        const ok = await window.bfCopyText(`# ${title}\n\n${body}`);
+        showPrefAlert(ok ? 'Diagnostic report copied.' : 'Could not access clipboard.', !ok);
+    }
+
+    /* ---------- Shared Password Eye Toggle ---------- */
+    function togglePrefPwEye(inputId, btn) {
+        const inp = document.getElementById(inputId);
+        if (!inp || !btn) return;
+        const reveal = inp.type === 'password';
+        inp.type = reveal ? 'text' : 'password';
+        btn.querySelector('.eye-open')?.classList.toggle('hidden', reveal);
+        btn.querySelector('.eye-closed')?.classList.toggle('hidden', !reveal);
+    }
+
+    /* ---------- Domain & HTTPS (SSL) Toggle ---------- */
+    let sslSaved = {{ 'true' if (settings.get('panel_ssl_enabled') == '1' and settings.get('panel_domain')) else 'false' }};
+    function toggleSslCard() {
+        const btn = document.getElementById('ssl-toggle');
+        const form = document.getElementById('ssl-form');
+        if (!btn || !form) return;
+        const nextOn = !btn.classList.contains('on');
+        if (!nextOn && sslSaved) {
+            removePanelSsl();
+            return;
+        }
+        btn.classList.toggle('on', nextOn);
+        btn.setAttribute('aria-checked', nextOn ? 'true' : 'false');
+        form.classList.toggle('hidden', !nextOn);
+        if (nextOn) document.getElementById('panel-ssl-domain')?.focus();
+    }
+
+    /* ---------- Combined Panel URLs (Single Toggle for Admin + User) ---------- */
+    let panelUrlsEnabled = {{ 'true' if ((settings.get('panel_secret_path', '')|length > 0) or (settings.get('portal_enabled', '0') == '1')) else 'false' }};
+    let panelUrlsSaved = panelUrlsEnabled;
+
+    function updatePanelUrlPreviews() {
+        const aInp = document.getElementById('pref-secret-path');
+        const aPrev = document.getElementById('secret-url-preview');
+        if (aInp && aPrev) {
+            const slug = (aInp.value || '').trim().replace(/^\/+|\/+$/g, '');
+            aPrev.textContent = `${window.location.origin}/${slug || 'admin'}`;
+        }
+        const pInp = document.getElementById('pref-portal-path');
+        const pPrev = document.getElementById('portal-url-preview');
+        if (pInp && pPrev) {
+            const slug = (pInp.value || '').trim().replace(/^\/+|\/+$/g, '');
+            pPrev.textContent = `${window.location.origin}/${slug || 'user'}`;
+        }
+    }
+    function updateSecretUrlPreview() { updatePanelUrlPreviews(); }
+
+    function randomizePathInput(inputId, btn) {
+        const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let out = '';
+        const arr = new Uint8Array(12);
+        if (window.crypto && window.crypto.getRandomValues) {
+            window.crypto.getRandomValues(arr);
+            for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+        } else {
+            for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        const inp = document.getElementById(inputId);
+        if (inp) inp.value = out;
+        if (btn) {
+            btn.classList.remove('is-rolling');
+            void btn.offsetWidth;
+            btn.classList.add('is-rolling');
+            setTimeout(() => btn.classList.remove('is-rolling'), 460);
+        }
+        updatePanelUrlPreviews();
+    }
+
+    async function togglePanelUrlsCard() {
+        panelUrlsEnabled = !panelUrlsEnabled;
+        const btn = document.getElementById('secret-url-toggle');
+        const body = document.getElementById('panel-urls-body');
+        const aInp = document.getElementById('pref-secret-path');
+        const pInp = document.getElementById('pref-portal-path');
+        if (btn) {
+            btn.classList.toggle('on', panelUrlsEnabled);
+            btn.setAttribute('aria-checked', panelUrlsEnabled ? 'true' : 'false');
+        }
+        if (body) body.classList.toggle('hidden', !panelUrlsEnabled);
+        if (panelUrlsEnabled) {
+            if (aInp && !aInp.value.trim()) aInp.value = 'admin';
+            if (pInp && !pInp.value.trim()) pInp.value = 'user';
+            updatePanelUrlPreviews();
+            aInp?.focus();
+        } else if (panelUrlsSaved) {
+            await savePanelUrls();
+        }
+    }
+
+    async function copyUrlPreview(previewId, labelId, okMsg) {
+        const prev = document.getElementById(previewId);
+        if (!prev || !prev.textContent) return;
+        const ok = await window.bfCopyText(prev.textContent.trim());
+        const lbl = document.getElementById(labelId);
+        if (ok) {
+            if (lbl) {
+                lbl.textContent = 'Copied!';
+                clearTimeout(lbl._t);
+                lbl._t = setTimeout(() => { lbl.textContent = 'Click to copy'; }, 1600);
+            }
+            showPrefAlert(okMsg || 'URL copied.', false);
+        } else {
+            showPrefAlert('Could not copy URL.', true);
+        }
+    }
+
+    async function savePanelUrls() {
+        const aInp = document.getElementById('pref-secret-path');
+        const pInp = document.getElementById('pref-portal-path');
+        const adminPath = aInp ? ((aInp.value || '').trim().replace(/^\/+|\/+$/g, '') || 'admin') : 'admin';
+        const portalPath = pInp ? ((pInp.value || '').trim().replace(/^\/+|\/+$/g, '') || 'user') : 'user';
+        try {
+            const res = await fetch('/api/preferences/panel-urls', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    enabled: panelUrlsEnabled,
+                    admin_path: adminPath,
+                    portal_path: portalPath
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Could not save Panel URLs.', true);
+                return;
+            }
+            panelUrlsSaved = !!data.enabled;
+            if (aInp) aInp.value = data.admin_path || 'admin';
+            if (pInp) pInp.value = data.portal_path || 'user';
+            updatePanelUrlPreviews();
+            showPrefAlert(data.message || 'Panel URLs saved.', false);
+            if (data.redirect_url) {
+                setTimeout(() => { window.location.href = data.redirect_url; }, 450);
+            }
+        } catch (err) {
+            showPrefAlert('Failed to save Panel URLs: ' + err, true);
+        }
+    }
+
+    /* ---------- Authenticator (TOTP 2FA — 3-Zone Card) ---------- */
+    let totpSaved = {{ 'true' if settings.get('totp_enabled', '0') == '1' else 'false' }};
+    function _setTotpSwitch(on) {
+        const sw = document.getElementById('totp-toggle');
+        if (sw) {
+            sw.classList.toggle('on', !!on);
+            sw.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+    }
+    function toggleAuthenticatorCard() {
+        const sw = document.getElementById('totp-toggle');
+        if (!sw) return;
+        const nextOn = !sw.classList.contains('on');
+        if (nextOn) {
+            _setTotpSwitch(true);
+            if (!totpSaved) {
+                start2faSetup();
+            } else {
+                document.getElementById('totp-disable-box')?.classList.add('hidden');
+            }
+        } else {
+            if (totpSaved) {
+                _setTotpSwitch(false);
+                showDisable2faBox();
+            } else {
+                cancel2faSetup();
+            }
+        }
+    }
+
+    async function start2faSetup() {
+        try {
+            const res = await fetch('/api/preferences/2fa/setup', { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                _setTotpSwitch(false);
+                showPrefAlert(data.error || 'Could not start Authenticator setup.', true);
+                return;
+            }
+            const secretEl = document.getElementById('totp-secret-text');
+            const qrWrap = document.getElementById('totp-qr-wrap');
+            if (secretEl) secretEl.textContent = data.secret || '';
+            if (qrWrap) {
+                if (data.qr_svg) {
+                    qrWrap.innerHTML = data.qr_svg;
+                    qrWrap.classList.remove('hidden');
+                } else {
+                    qrWrap.innerHTML = '';
+                    qrWrap.classList.add('hidden');
+                }
+            }
+            document.getElementById('totp-setup-box').classList.remove('hidden');
+            const codeInp = document.getElementById('totp-verify-code');
+            if (codeInp) { codeInp.value = ''; codeInp.focus(); }
+        } catch (err) {
+            _setTotpSwitch(false);
+            showPrefAlert('Failed to generate setup key: ' + err, true);
+        }
+    }
+
+    function cancel2faSetup() {
+        document.getElementById('totp-setup-box').classList.add('hidden');
+        _setTotpSwitch(totpSaved);
+    }
+
+    async function copyTotpSecret() {
+        const el = document.getElementById('totp-secret-text');
+        if (!el || !el.textContent) return;
+        const ok = await window.bfCopyText(el.textContent.trim());
+        const lbl = document.getElementById('totp-secret-copy-label');
+        if (ok) {
+            if (lbl) {
+                lbl.textContent = 'Copied!';
+                clearTimeout(lbl._t);
+                lbl._t = setTimeout(() => { lbl.textContent = 'Copy Key'; }, 1600);
+            }
+            showPrefAlert('Setup key copied.', false);
+        } else {
+            showPrefAlert('Could not copy key.', true);
+        }
+    }
+
+    async function confirm2faSetup() {
+        const code = (document.getElementById('totp-verify-code').value || '').trim();
+        if (!code) {
+            showPrefAlert('Enter the 6-digit code from your authenticator app.', true);
+            return;
+        }
+        try {
+            const res = await fetch('/api/preferences/2fa/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Invalid 6-digit code.', true);
+                return;
+            }
+            totpSaved = true;
+            _setTotpSwitch(true);
+            document.getElementById('totp-setup-box').classList.add('hidden');
+            showPrefAlert('Authenticator is now active.', false);
+        } catch (err) {
+            showPrefAlert('Verification failed: ' + err, true);
+        }
+    }
+
+    function showDisable2faBox() {
+        document.getElementById('totp-disable-box').classList.remove('hidden');
+        const pw = document.getElementById('totp-disable-pw');
+        if (pw) { pw.value = ''; pw.focus(); }
+    }
+
+    function hideDisable2faBox() {
+        document.getElementById('totp-disable-box').classList.add('hidden');
+        _setTotpSwitch(totpSaved);
+    }
+
+    async function disable2fa() {
+        const pw = (document.getElementById('totp-disable-pw').value || '');
+        if (!pw) {
+            showPrefAlert('Enter your current password first.', true);
+            return;
+        }
+        try {
+            const res = await fetch('/api/preferences/2fa/disable', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ current_password: pw })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Could not disable Authenticator.', true);
+                return;
+            }
+            totpSaved = false;
+            _setTotpSwitch(false);
+            document.getElementById('totp-disable-box').classList.add('hidden');
+            showPrefAlert('Authenticator disabled.', false);
+        } catch (err) {
+            showPrefAlert('Failed to disable Authenticator: ' + err, true);
+        }
+    }
+
+    /* ---------- Backup & Restore ---------- */
+    async function loadBackupSummary() {
+        const box = document.getElementById('backup-summary-chips');
+        if (!box) return;
+        try {
+            const res = await fetch('/api/backup/summary', { cache: 'no-store' });
+            const data = await res.json();
+            const items = (data && data.items) || [];
+            if (!items.length) {
+                box.innerHTML = '';
+                return;
+            }
+            box.innerHTML = items.map(it =>
+                `<span class="px-2.5 py-1 rounded-lg text-[11px] font-medium" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">${escapeHtml(it.label)}</span>`
+            ).join('');
+        } catch (_) {}
+    }
+
+    async function handleBackupRestoreFile(inputEl) {
+        const file = inputEl && inputEl.files && inputEl.files[0];
+        if (!file) return;
+        const okGo = confirm(`Restore backup from "${file.name}"? This will overwrite current Panel & VPN databases and configs.`);
+        if (!okGo) {
+            inputEl.value = '';
+            return;
+        }
+        const btn = document.getElementById('backup-restore-btn');
+        if (btn) btn.disabled = true;
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/backup/restore', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Backup restore failed.', true);
+                return;
+            }
+            showPrefAlert(data.message || 'Backup restored! Reloading panel...', false);
+            setTimeout(() => window.location.reload(), 1100);
+        } catch (err) {
+            showPrefAlert('Restore failed: ' + err, true);
+        } finally {
+            inputEl.value = '';
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    /* ---------- Telegram Alerts & Auto-Backup (3-Zone Card) ---------- */
+    let tgSavedEnabled = {{ 'true' if settings.get('tg_enabled', '0') == '1' else 'false' }};
+    async function toggleTelegramCard() {
+        const el = document.getElementById('tg-enabled-toggle');
+        const body = document.getElementById('tg-body');
+        if (!el || !body) return;
+        const next = !el.classList.contains('on');
+        el.classList.toggle('on', next);
+        el.setAttribute('aria-checked', next ? 'true' : 'false');
+        body.classList.toggle('hidden', !next);
+        if (!next && tgSavedEnabled) {
+            await saveTelegramSettings();
+        }
+    }
+
+    function toggleTgSwitch(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const next = !el.classList.contains('on');
+        el.classList.toggle('on', next);
+        el.setAttribute('aria-checked', next ? 'true' : 'false');
+    }
+
+    function _tgIsOn(id) {
+        const el = document.getElementById(id);
+        return !!(el && el.classList.contains('on'));
+    }
+
+    async function detectTelegramChatId() {
+        const btn = document.getElementById('tg-detect-btn');
+        const token = (document.getElementById('tg-bot-token').value || '').trim();
+        if (btn) { btn.disabled = true; btn.textContent = 'Detecting...'; }
+        try {
+            const res = await fetch('/api/preferences/telegram/detect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bot_token: token })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Could not detect Chat ID.', true);
+                return;
+            }
+            const inp = document.getElementById('tg-chat-id');
+            if (inp) inp.value = data.chat_id || '';
+            showPrefAlert(`Detected chat: ${data.name || data.chat_id}`, false);
+        } catch (err) {
+            showPrefAlert('Auto-detect failed: ' + err, true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Auto-Detect Chat ID'; }
+        }
+    }
+
+    async function saveTelegramSettings() {
+        const payload = {
+            enabled: _tgIsOn('tg-enabled-toggle'),
+            bot_token: (document.getElementById('tg-bot-token').value || '').trim(),
+            chat_id: (document.getElementById('tg-chat-id').value || '').trim(),
+            alert_security: _tgIsOn('tg-alert-security'),
+            alert_service: _tgIsOn('tg-alert-service'),
+            alert_resources: _tgIsOn('tg-alert-resources'),
+            auto_backup: document.getElementById('tg-auto-backup').value || 'off'
+        };
+        try {
+            const res = await fetch('/api/preferences/telegram', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showPrefAlert(data.error || 'Could not save Telegram settings.', true);
+                return;
+            }
+            tgSavedEnabled = !!data.enabled;
+            const tokInp = document.getElementById('tg-bot-token');
+            if (tokInp && payload.bot_token) {
+                tokInp.value = '';
+                tokInp.placeholder = 'Saved (leave blank to keep current token)';
+            }
+            showPrefAlert(data.message || 'Telegram settings saved.', false);
+        } catch (err) {
+            showPrefAlert('Save failed: ' + err, true);
+        }
+    }
+
+    async function sendTelegramTest() {
+        const token = (document.getElementById('tg-bot-token').value || '').trim();
+        const chatId = (document.getElementById('tg-chat-id').value || '').trim();
+        try {
+            const res = await fetch('/api/preferences/telegram/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bot_token: token, chat_id: chatId })
+            });
+            const data = await res.json();
+            showPrefAlert(data.message || data.error || 'Done.', !res.ok || !data.ok);
+        } catch (err) {
+            showPrefAlert('Test failed: ' + err, true);
+        }
+    }
+
+    async function sendTelegramBackupNow() {
+        const btn = document.getElementById('tg-backup-now-btn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+        try {
+            const res = await fetch('/api/preferences/telegram/backup-now', { method: 'POST' });
+            const data = await res.json();
+            showPrefAlert(data.message || data.error || 'Done.', !res.ok || !data.ok);
+        } catch (err) {
+            showPrefAlert('Backup upload failed: ' + err, true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Send Backup Now'; }
+        }
+    }
+
+    updateSecretUrlPreview();
+    switchTab('{{ initial_tab or "general" }}');
+</script>
+{% endblock %}

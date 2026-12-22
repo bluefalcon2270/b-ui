@@ -1,0 +1,19 @@
+# Runtime data, databases & generated configs
+data/
+certs/
+engines/*/data/
+engines/*/configs/
+engines/openvpn/easy-rsa/
+
+# Python & test artifacts
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

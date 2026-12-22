@@ -1,0 +1,9 @@
+{
+  "id": "xray",
+  "name": "Xray",
+  "description": "3X-UI Xray Core manager with Reality, Hysteria2 & Domain SSL",
+  "icon": "globe",
+  "order": 50,
+  "url_prefix": "/xray",
+  "shortcut": "bf-xray"
+}
