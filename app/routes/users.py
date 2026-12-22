@@ -67,11 +67,28 @@ def _db_path() -> Path:
 def _safe_filename(server_name: str, display_name: str, proto: str) -> str:
     import re
 
-    ext = "ovpn" if proto == "openvpn" else "conf"
-    s = re.sub(r"[^a-z0-9]+", "", (server_name or "vpn").lower())[:14] or "vpn"
-    u = re.sub(r"[^a-z0-9]+", "", (display_name or "user").lower())[:16] or "user"
-    tag = PROTOCOL_SHORT.get(proto, proto).lower()
-    return f"{s}_{u}_{tag}.{ext}"
+    s = re.sub(r"[^a-z0-9]+", "", (server_name or "").lower())
+    u = re.sub(r"[^a-z0-9]+", "", (display_name or "user").lower()) or "user"
+
+    if proto == "openvpn":
+        s_ovpn = (s[:14] if s else "vpn")
+        return f"{s_ovpn}_{u[:16]}_ovpn.ovpn"
+
+    # WireGuard & AmneziaWG apps derive the tunnel interface name from the .conf stem,
+    # which is strictly limited to 15 characters (IFNAMSIZ - 1) and safe [a-z0-9_-].
+    tag = "wg" if proto == "wireguard" else "awg"
+    max_stem = 15
+    budget = max_stem - len(tag) - 1  # 12 for wg, 11 for awg
+    if s and len(u) <= budget - 3:
+        s_room = budget - len(u) - 1
+        m_alpha = re.match(r"^[a-z]+", s)
+        s_clean = m_alpha.group(0) if (m_alpha and len(m_alpha.group(0)) >= 2) else s
+        s_part = s_clean[:s_room]
+        stem = f"{s_part}_{u}_{tag}" if s_part else f"{u[:budget]}_{tag}"
+    else:
+        stem = f"{u[:budget]}_{tag}"
+    stem = stem[:max_stem].strip("_-") or f"vpn_{tag}"
+    return f"{stem}.conf"
 
 
 @users_bp.route("/users")

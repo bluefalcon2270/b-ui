@@ -274,6 +274,30 @@ def test_store_catalog_and_validation(authed_client):
     assert b"rollStorePort('inline-wg-port', this)" in page.data
     assert b"rollStorePort('inline-ovpn-port', this)" in page.data
 
+    # OpenVPN install accepts multi-device connection limits (1..50, unlimited) and rejects invalid values
+    bad_lim = authed_client.post(
+        "/api/store/action",
+        json={"module_id": "openvpn", "action": "install", "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "conn_limit": "999"}},
+    )
+    assert bad_lim.status_code == 400
+    assert b"2 Devices" in page.data
+    assert b"tm-set-conn-limit" in page.data
+
+    # WireGuard & AmneziaWG downloaded .conf filenames strictly respect the 15-char interface limit
+    import re as _re
+    from app.routes.users import _safe_filename
+    for srv in ("paris-2026-12-21", "BlueFalcon-Super-Long-Server-Name", "185.181.112.137", ""):
+        for usr in ("User1", "Ali", "VeryLongUsername2026999", "!!!"):
+            for pr in ("wireguard", "amneziawg"):
+                fname = _safe_filename(srv, usr, pr)
+                assert fname.endswith(".conf")
+                stem = fname[:-5]
+                assert 1 <= len(stem) <= 15, f"{fname} exceeds 15-char stem limit"
+                assert _re.match(r"^[a-z0-9][a-z0-9_-]{0,14}$", stem), f"Unsafe WG/AWG stem: {fname}"
+    assert _safe_filename("paris-2026-12-21", "User1", "amneziawg") == "paris_user1_awg.conf"
+    assert _safe_filename("paris-2026-12-21", "User1", "wireguard") == "paris_user1_wg.conf"
+    assert _safe_filename("paris-2026-12-21", "User1", "openvpn").endswith(".ovpn")
+
     # Panel Domain & HTTPS SSL rejects invalid domain cleanly
     bad_ssl = authed_client.post("/api/preferences/ssl", json={"domain": "not a domain!"})
     assert bad_ssl.status_code == 400

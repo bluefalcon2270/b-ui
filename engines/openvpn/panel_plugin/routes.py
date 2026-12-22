@@ -182,7 +182,11 @@ def create_blueprint(app: Flask) -> Blueprint:
         dns1 = str(payload.get("dns") or "1.1.1.1").strip()
         dns2_raw = str(payload.get("dns2") if payload.get("dns2") is not None else "1.0.0.1").strip()
         dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
-        conn_limit = str(payload.get("conn_limit") or "unlimited").strip().lower()
+        conn_raw = str(
+            payload.get("conn_limit")
+            if payload.get("conn_limit") is not None
+            else (payload.get("max_clients") if payload.get("max_clients") is not None else "unlimited")
+        ).strip().lower()
 
         if protocol not in {"udp", "tcp"}:
             return jsonify({"ok": False, "error": "Protocol must be udp or tcp."}), 400
@@ -196,8 +200,16 @@ def create_blueprint(app: Flask) -> Blueprint:
             return jsonify({"ok": False, "error": "Primary DNS must be a valid IPv4 address."}), 400
         if dns2 != "None" and not _is_valid_ipv4(dns2):
             return jsonify({"ok": False, "error": "Secondary DNS must be a valid IPv4 address or left blank."}), 400
-        if conn_limit not in {"unlimited", "1"}:
+        if conn_raw in {"unlimited", "0", ""}:
             conn_limit = "unlimited"
+        else:
+            try:
+                conn_n = int(conn_raw)
+                if not (1 <= conn_n <= 50):
+                    raise ValueError
+                conn_limit = str(conn_n)
+            except ValueError:
+                return jsonify({"ok": False, "error": "Connection limit must be Unlimited or between 1 and 50."}), 400
 
         cur = db_mod.get_settings(db_path)
         ign_proto = cur.get("protocol") if cur.get("is_installed") == 1 else None

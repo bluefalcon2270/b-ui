@@ -2,7 +2,7 @@
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Dual-Stack Server Engine Installer
 # Version: v1.11
-# Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1]
+# Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50]
 # ==============================================================================
 
 set -uo pipefail
@@ -46,7 +46,13 @@ else
     [[ -z "${DNS2}" ]] && DNS2="None"
 fi
 [[ -z "${DNS1}" ]] && DNS1="1.1.1.1"
-[[ "${CONN_LIMIT}" != "1" ]] && CONN_LIMIT="unlimited"
+CONN_LIMIT="${CONN_LIMIT,,}"
+if [[ "${CONN_LIMIT}" =~ ^[0-9]+$ ]] && (( CONN_LIMIT >= 1 && CONN_LIMIT <= 50 )); then
+    MAX_CONN_VAL="${CONN_LIMIT}"
+else
+    CONN_LIMIT="unlimited"
+    MAX_CONN_VAL="0"
+fi
 
 # Cross-tool & live-socket port-conflict guard
 if command -v python3 >/dev/null 2>&1; then
@@ -107,11 +113,26 @@ pass="$(tail -n 1 "$1")"
 line="$(grep -F "^${user}:${pass}:" /etc/openvpn/server/auth/users.db 2>/dev/null || grep "^${user}:${pass}:" /etc/openvpn/server/auth/users.db 2>/dev/null | head -n 1)"
 if [[ -n "${line}" ]]; then
     status="$(printf '%s' "${line}" | cut -d':' -f4)"
-    [[ "${status}" == "active" ]] && exit 0
+    if [[ "${status}" == "active" ]]; then
+        max_conn=0
+        if [[ -f /etc/openvpn/server/auth/max_conn ]]; then
+            max_conn="$(tr -cd '0-9' < /etc/openvpn/server/auth/max_conn)"
+            max_conn="${max_conn:-0}"
+        fi
+        if (( max_conn >= 2 )) && [[ -f /var/log/openvpn/status.log ]]; then
+            active_cnt="$(awk -F',' -v u="${user}" '$1=="CLIENT_LIST" && $2==u {c++} END {print c+0}' /var/log/openvpn/status.log 2>/dev/null || echo 0)"
+            if (( active_cnt >= max_conn )); then
+                exit 1
+            fi
+        fi
+        exit 0
+    fi
 fi
 exit 1
 EOF_V
 chmod +x /etc/openvpn/server/auth/verify.sh
+echo "${MAX_CONN_VAL}" > /etc/openvpn/server/auth/max_conn
+chmod 644 /etc/openvpn/server/auth/max_conn
 touch /etc/openvpn/server/auth/users.db
 chmod 644 /etc/openvpn/server/auth/users.db
 
@@ -156,7 +177,7 @@ fi
 if [[ "${PROTOCOL}" == "udp" ]]; then
     echo "multihome" >> /etc/openvpn/server/server.conf
 fi
-if [[ "${CONN_LIMIT}" == "unlimited" ]]; then
+if [[ "${CONN_LIMIT}" != "1" ]]; then
     echo "duplicate-cn" >> /etc/openvpn/server/server.conf
 fi
 

@@ -248,7 +248,12 @@
                             <label class="block text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Connection Limit</label>
                             <select name="conn_limit" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
                                 <option value="unlimited" selected>Unlimited</option>
-                                <option value="1">1 Device / User</option>
+                                <option value="1">1 Device</option>
+                                <option value="2">2 Devices</option>
+                                <option value="3">3 Devices</option>
+                                <option value="4">4 Devices</option>
+                                <option value="5">5 Devices</option>
+                                <option value="10">10 Devices</option>
                             </select>
                         </div>
                     </div>
@@ -713,6 +718,19 @@
 
         let fieldsHtml = '';
         if (proto === 'openvpn') {
+            const curLimit = String(st.conn_limit || 'unlimited').toLowerCase();
+            const limitChoices = [
+                ['unlimited', 'Unlimited'],
+                ['1', '1 Device'],
+                ['2', '2 Devices'],
+                ['3', '3 Devices'],
+                ['4', '4 Devices'],
+                ['5', '5 Devices'],
+                ['10', '10 Devices']
+            ];
+            if (!limitChoices.some(([v]) => v === curLimit) && /^\d+$/.test(curLimit)) {
+                limitChoices.push([curLimit, `${curLimit} Devices`]);
+            }
             fieldsHtml = `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -732,8 +750,10 @@
                 </div>
                 ${dnsSelectHtml}
                 <div>
-                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Max Users Per Account</label>
-                    <input id="tm-set-max-clients" type="number" min="1" max="50" value="${st.max_clients || 2}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    <label class="block text-[11px] uppercase font-semibold text-gray-400 mb-1">Connection Limit</label>
+                    <select id="tm-set-conn-limit" class="w-full px-3 py-2 rounded-xl text-sm">
+                        ${limitChoices.map(([v, lbl]) => `<option value="${v}" ${curLimit === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+                    </select>
                 </div>`;
         } else if (proto === 'wireguard') {
             fieldsHtml = `
@@ -828,7 +848,7 @@
         const payload = { port: document.getElementById('tm-set-port')?.value, dns: dns1, dns2 };
         if (proto === 'openvpn') {
             payload.protocol = document.getElementById('tm-set-proto')?.value || 'udp';
-            payload.max_clients = document.getElementById('tm-set-max-clients')?.value || '2';
+            payload.conn_limit = document.getElementById('tm-set-conn-limit')?.value || 'unlimited';
         } else if (proto === 'amneziawg') {
             payload.stealth_mode = document.getElementById('tm-set-mode')?.value || 'awg31';
             payload.i1_mode = document.getElementById('tm-set-i1')?.value || 'off';

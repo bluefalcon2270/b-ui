@@ -349,9 +349,17 @@ def _validate_store_install_config(
             return None, "Primary DNS must be a valid IPv4 address.", 400
         if dns2 != "None" and not _is_valid_ipv4(dns2):
             return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
-        conn_limit = str(config.get("conn_limit") or "unlimited").strip().lower()
-        if conn_limit not in {"unlimited", "1"}:
+        conn_raw = str(config.get("conn_limit") if config.get("conn_limit") is not None else "unlimited").strip().lower()
+        if conn_raw in {"unlimited", "0", ""}:
             conn_limit = "unlimited"
+        else:
+            try:
+                conn_n = int(conn_raw)
+                if not (1 <= conn_n <= 50):
+                    raise ValueError
+                conn_limit = str(conn_n)
+            except ValueError:
+                return None, "Connection limit must be Unlimited or between 1 and 50.", 400
         conflict = check_module_port_conflict(
             "openvpn", proto, port, modules_root=modules_root, panel_port=panel_port
         )
