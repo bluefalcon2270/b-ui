@@ -13,8 +13,8 @@
 - **GitHub Repository:** `https://github.com/bluefalcon2270/b-ui` (`main` branch)
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
-- **CLI Shortcuts:** `b-ui` (with `bf` and `bf-panel` compatibility symlinks)
-- **Current Version:** `v1.1`
+- **CLI Command:** `b-ui`
+- **Current Version:** `v1.2`
 
 ### Directory Layout
 ```text

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified CLI Manager
-# Version: v1.1
-# Command: b-ui (aliases: bf, bf-panel)
+# Version: v1.2
+# Command: b-ui
 # ==============================================================================
 
 set -uo pipefail
@@ -14,7 +14,7 @@ readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/VERSION"
 readonly INSTALLER_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/install.sh"
 
-BUI_VERSION="v1.1"
+BUI_VERSION="v1.2"
 [[ -f "${INSTALL_DIR}/VERSION" ]] && BUI_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 readonly BUI_VERSION
 

@@ -34,7 +34,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.1",
+    "suite_version": "v1.2",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -45,7 +45,7 @@ FALLBACK_CATALOG: dict = {
         "developer_url": "https://github.com/bluefalcon2270",
         "repo": "b-ui",
         "install_dir": "/opt/b-ui",
-        "shortcut": "bf-panel",
+        "shortcut": "b-ui",
         "service": "b-ui",
         "description": "One clean web dashboard to monitor your VPS, install VPN servers, manage users, and view live logs — all on one port.",
         "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/install.sh",

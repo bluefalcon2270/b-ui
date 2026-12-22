@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.2] - 2026-12-22
+### Changed
+- Automatically launch the interactive `b-ui` CLI menu after completing an interactive install/upgrade (`install.sh`).
+- Simplified global CLI command to **`b-ui`** only (removed legacy `bf` and `bf-panel` symlinks).
+
 ## [v1.1] - 2026-12-22
 ### Added
 - **Combined WireGuard + Optional Stealth Mode (AmneziaWG):** Merged WireGuard and AmneziaWG into a single `WireGuard` tool card in Tools Management with independent toggles for **Standard WireGuard** (`wg0`) and **Stealth Mode (AmneziaWG)** (`awg0`, AWG 3.1 / 2.0 / 1.5 + I1 decoys) — run either mode alone or both simultaneously on separate UDP ports, with live mode toggling inside `⚙ Settings` (`/api/tools/wireguard/apply`, `/api/tools/wireguard/service`).

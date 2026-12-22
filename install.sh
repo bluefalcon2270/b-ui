@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.1
+# Version: v1.2
 # Install Path: /opt/b-ui
-# CLI Command: b-ui (aliases: bf, bf-panel)
+# CLI Command: b-ui
 # ==============================================================================
 
 set -uo pipefail
@@ -12,12 +12,10 @@ readonly BUI_REPO="https://github.com/bluefalcon2270/b-ui.git"
 readonly BUI_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/VERSION"
 readonly INSTALL_DIR="/opt/b-ui"
 readonly BIN_BUI="/usr/local/bin/b-ui"
-readonly BIN_BF="/usr/local/bin/bf"
-readonly BIN_PANEL="/usr/local/bin/bf-panel"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.1"
+readonly FALLBACK_VERSION="v1.2"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -268,8 +266,7 @@ configure_shortcuts() {
     chmod +x "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/cli.sh" "${INSTALL_DIR}/uninstall.sh" "${INSTALL_DIR}/app/ssl_setup.sh"
     chmod +x "${INSTALL_DIR}"/engines/*/install.sh "${INSTALL_DIR}"/engines/*/uninstall.sh 2>/dev/null || true
     ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_BUI}"
-    ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_BF}"
-    ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_PANEL}"
+    rm -f /usr/local/bin/bf /usr/local/bin/bf-panel
 }
 
 main() {
@@ -327,6 +324,11 @@ main() {
     echo -e "    CLI Menu  : ${CYAN}b-ui${NC}"
     if [[ "${IS_UPGRADE}" -eq 0 ]]; then
         echo -e "    Open the Admin URL in your browser to finish setup."
+    fi
+
+    if [[ "${BF_NON_INTERACTIVE:-0}" != "1" && "${BF_NO_LAUNCH:-0}" != "1" && "${BF_FROM_PANEL:-0}" != "1" ]] && has_tty; then
+        sleep 1
+        exec "${BIN_BUI}" </dev/tty
     fi
 }
 
