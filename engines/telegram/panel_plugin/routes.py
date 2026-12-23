@@ -122,10 +122,13 @@ def create_blueprint(app: Flask) -> Blueprint:
             ]
 
         plans = list_plans(b_db)
+        xray_by_key = {str(x.get("key") or ""): str(x.get("remark") or x.get("key") or "") for x in xray_choices}
         for p in plans:
             p["display_en"] = p["name_en"] or auto_plan_name(p["data_gb"], p["days"], "en", int(p.get("max_devices") or 0))
             p["display_fa"] = p["name_fa"] or auto_plan_name(p["data_gb"], p["days"], "fa", int(p.get("max_devices") or 0))
             p["price_usd_fmt"] = fmt_usd(p["price_usd"]) if float(p.get("price_usd") or 0) > 0 else ""
+            xinb = p.get("xray_inbounds") or []
+            p["inbound_labels"] = [xray_by_key.get(k, k) for k in xinb] if xinb else []
         addons = list_addons(b_db)
         for a in addons:
             a["display_en"] = a["name_en"] or auto_addon_name(a["kind"], a["amount"], "en")
@@ -146,6 +149,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             payments=list_payments(b_db, limit=60),
             customers=customers,
             installed_protocols=installed_protos,
+            xray_installed=("xray" in installed_protos),
             protocol_labels=PROTOCOL_LABELS,
             xray_inbounds_choices=xray_choices,
             trial_protos=trial_protos,
@@ -161,7 +165,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         b_db = _bot_db_path()
         payload = request.get_json(silent=True) or {}
 
-        # Panel core Telegram credentials + alerts/backups
+        # Panel core Telegram credentials
         enabled = bool(payload.get("tg_enabled"))
         chat_id = str(payload.get("tg_chat_id") or "").strip()
         raw_tok = str(payload.get("tg_bot_token") or "").strip()
@@ -177,38 +181,96 @@ def create_blueprint(app: Flask) -> Blueprint:
             set_setting(p_db, "tg_bot_token", raw_tok)
         set_setting(p_db, "tg_chat_id", chat_id)
         set_setting(p_db, "tg_enabled", "1" if enabled else "0")
-        set_setting(p_db, "tg_alert_security", "1" if payload.get("tg_alert_security", True) else "0")
-        set_setting(p_db, "tg_alert_service", "1" if payload.get("tg_alert_service", True) else "0")
-        set_setting(p_db, "tg_alert_resources", "1" if payload.get("tg_alert_resources", True) else "0")
+
+        # Update notification keys only if explicitly provided (also supported via /api/notifications)
+        if "tg_alert_security" in payload:
+            set_setting(p_db, "tg_alert_security", "1" if payload.get("tg_alert_security") else "0")
+        if "tg_alert_service" in payload:
+            set_setting(p_db, "tg_alert_service", "1" if payload.get("tg_alert_service") else "0")
+        if "tg_alert_resources" in payload:
+            set_setting(p_db, "tg_alert_resources", "1" if payload.get("tg_alert_resources") else "0")
+        if "tg_auto_backup" in payload:
+            auto_bkp = str(payload.get("tg_auto_backup") or "off").strip().lower()
+            if auto_bkp not in {"off", "daily", "weekly"}:
+                auto_bkp = "off"
+            set_setting(p_db, "tg_auto_backup", auto_bkp)
+        if "device_limit_action" in payload:
+            dev_act = str(payload.get("device_limit_action") or "pause").strip().lower()
+            if dev_act in {"pause", "warn"}:
+                set_setting(p_db, "device_limit_action", dev_act)
+
+        # Store identity settings (+ optional promo keys if passed directly)
+        store_upd: dict[str, Any] = {
+            "store_enabled": "1" if payload.get("store_enabled", True) else "0",
+            "support_username": str(payload.get("support_username") or "").strip(),
+            "welcome_en": str(payload.get("welcome_en") or "").strip() or "BlueFalcon VPN",
+            "welcome_fa": str(payload.get("welcome_fa") or "").strip() or "فروشگاه VPN بلوفالکون",
+            "public_origin": str(payload.get("public_origin") or "").strip().rstrip("/"),
+        }
+        if "trial_enabled" in payload:
+            store_upd["trial_enabled"] = "1" if payload.get("trial_enabled") else "0"
+        if "trial_mb" in payload:
+            store_upd["trial_mb"] = str(max(10, int(float(payload.get("trial_mb") or 500))))
+        if "trial_days" in payload:
+            store_upd["trial_days"] = str(max(1, int(payload.get("trial_days") or 1)))
+        if "trial_protocols" in payload and isinstance(payload.get("trial_protocols"), list):
+            store_upd["trial_protocols"] = payload["trial_protocols"]
+        if "trial_xray_inbounds" in payload and isinstance(payload.get("trial_xray_inbounds"), list):
+            store_upd["trial_xray_inbounds"] = payload["trial_xray_inbounds"]
+        if "ref_enabled" in payload:
+            store_upd["ref_enabled"] = "1" if payload.get("ref_enabled") else "0"
+        if "ref_percent" in payload:
+            store_upd["ref_percent"] = str(max(0.0, min(100.0, float(payload.get("ref_percent") or 0))))
+        if "ref_fixed_toman" in payload:
+            store_upd["ref_fixed_toman"] = str(max(0, int(round(float(payload.get("ref_fixed_toman") or 0)))))
+        update_store_settings(b_db, store_upd)
+        if not current_app.config.get("TESTING", False) and enabled:
+            _get_bot().start()
+        log_audit(p_db, "telegram_setup", f"Updated Telegram Bot settings (enabled={enabled})")
+        return jsonify({"ok": True, "message": "Bot settings saved."})
+
+    @bp.route("/api/notifications", methods=["POST"])
+    @login_required
+    def api_save_notifications():
+        p_db = _panel_db_path()
+        payload = request.get_json(silent=True) or {}
+        set_setting(p_db, "tg_alert_security", "1" if payload.get("tg_alert_security") else "0")
+        set_setting(p_db, "tg_alert_service", "1" if payload.get("tg_alert_service") else "0")
+        set_setting(p_db, "tg_alert_resources", "1" if payload.get("tg_alert_resources") else "0")
         auto_bkp = str(payload.get("tg_auto_backup") or "off").strip().lower()
         if auto_bkp not in {"off", "daily", "weekly"}:
             auto_bkp = "off"
         set_setting(p_db, "tg_auto_backup", auto_bkp)
-        dev_act = str(payload.get("device_limit_action") or "pause").strip().lower()
-        if dev_act in {"pause", "warn"}:
-            set_setting(p_db, "device_limit_action", dev_act)
+        log_audit(p_db, "telegram_notifications", f"Updated Telegram notifications (backup={auto_bkp})")
+        return jsonify({"ok": True, "message": "Notification settings saved."})
 
-        # Store settings
-        store_upd: dict[str, Any] = {
-            "store_enabled": "1" if payload.get("store_enabled", True) else "0",
-            "support_username": str(payload.get("support_username") or "").strip(),
-            "welcome_en": str(payload.get("welcome_en") or "").strip() or "Welcome to BlueFalcon VPN Store!",
-            "welcome_fa": str(payload.get("welcome_fa") or "").strip() or "به ربات فروش VPN خوش آمدید!",
-            "public_origin": str(payload.get("public_origin") or "").strip().rstrip("/"),
-            "trial_enabled": "1" if payload.get("trial_enabled") else "0",
-            "trial_mb": str(max(10, int(float(payload.get("trial_mb") or 500)))),
-            "trial_days": str(max(1, int(payload.get("trial_days") or 1))),
-            "trial_protocols": payload.get("trial_protocols") if isinstance(payload.get("trial_protocols"), list) else [],
-            "trial_xray_inbounds": payload.get("trial_xray_inbounds") if isinstance(payload.get("trial_xray_inbounds"), list) else [],
-            "ref_enabled": "1" if payload.get("ref_enabled") else "0",
-            "ref_percent": str(max(0.0, min(100.0, float(payload.get("ref_percent") or 0)))),
-            "ref_fixed_toman": str(max(0, int(round(float(payload.get("ref_fixed_toman") or 0))))),
-        }
-        update_store_settings(b_db, store_upd)
-        if not current_app.config.get("TESTING", False) and enabled:
-            _get_bot().start()
-        log_audit(p_db, "telegram_setup", f"Updated Telegram Bot & Store settings (enabled={enabled})")
-        return jsonify({"ok": True, "message": "Telegram Bot settings saved."})
+    @bp.route("/api/store-promos", methods=["POST"])
+    @login_required
+    def api_save_store_promos():
+        b_db = _bot_db_path()
+        payload = request.get_json(silent=True) or {}
+        try:
+            trial_mb = max(10, int(float(payload.get("trial_mb") or 500)))
+            trial_days = max(1, int(payload.get("trial_days") or 1))
+            ref_pct = max(0.0, min(100.0, float(payload.get("ref_percent") or 0)))
+            ref_fixed = max(0, int(round(float(payload.get("ref_fixed_toman") or 0))))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid numeric values."}), 400
+        xray_on = "xray" in adapter.installed_protocols()
+        update_store_settings(
+            b_db,
+            {
+                "trial_enabled": "1" if payload.get("trial_enabled") else "0",
+                "trial_mb": str(trial_mb),
+                "trial_days": str(trial_days),
+                "trial_protocols": ["xray"] if xray_on else [],
+                "trial_xray_inbounds": payload.get("trial_xray_inbounds") if isinstance(payload.get("trial_xray_inbounds"), list) else [],
+                "ref_enabled": "1" if payload.get("ref_enabled") else "0",
+                "ref_percent": str(ref_pct),
+                "ref_fixed_toman": str(ref_fixed),
+            },
+        )
+        return jsonify({"ok": True, "message": "Free Trial & Referral settings saved."})
 
     @bp.route("/api/custom-builder", methods=["POST"])
     @login_required
@@ -225,11 +287,12 @@ def create_blueprint(app: Flask) -> Blueprint:
             max_d = max(min_d, int(payload.get("custom_max_days") or 365))
         except (TypeError, ValueError):
             return jsonify({"ok": False, "error": "Invalid numeric values."}), 400
+        xray_on = "xray" in adapter.installed_protocols()
         update_store_settings(
             b_db,
             {
                 "custom_enabled": "1" if payload.get("custom_enabled") else "0",
-                "custom_protocols": payload.get("custom_protocols") if isinstance(payload.get("custom_protocols"), list) else [],
+                "custom_protocols": ["xray"] if xray_on else [],
                 "custom_xray_inbounds": payload.get("custom_xray_inbounds") if isinstance(payload.get("custom_xray_inbounds"), list) else [],
                 "custom_price_per_gb": str(p_gb),
                 "custom_price_per_day": str(p_day),
@@ -334,7 +397,9 @@ def create_blueprint(app: Flask) -> Blueprint:
         b_db = _bot_db_path()
         if request.method == "GET":
             return jsonify({"ok": True, "plans": list_plans(b_db)})
-        payload = request.get_json(silent=True) or {}
+        payload = dict(request.get_json(silent=True) or {})
+        if "xray" in adapter.installed_protocols():
+            payload["protocols"] = ["xray"]
         plan_id = payload.get("id")
         try:
             pid = int(plan_id) if plan_id else None

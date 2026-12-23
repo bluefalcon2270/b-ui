@@ -131,7 +131,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "choose_currency": "💱 <b>Currency</b>\n\nChoose your currency:",
         "lang_saved": "✅ English selected",
         "cur_saved": "✅ Currency: {cur}",
-        "btn_buy": "🛒 Products",
+        "btn_buy": "💎 Products",
         "btn_services": "📊 My Services",
         "btn_wallet": "💰 Wallet",
         "btn_link": "🔗 Link Account",
@@ -144,6 +144,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_cancel": "❌ Cancel",
         "btn_home": "🏠 Menu",
         "btn_custom_plan": "🎛️ Custom Plan",
+        "btn_direct_configs": "🔗 Direct Configs",
         "menu_header": (
             "🦅 <b>{welcome}</b>\n\n"
             "Hi, <b>{name}</b>!\n"
@@ -154,37 +155,35 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "no_plans": "😕 <b>No plans available yet.</b>",
         "select_protocol": (
-            "🛒 <b>Products</b>\n"
-            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>\n\n"
-            "Choose a protocol:"
+            "💎 <b>Products</b>\n"
+            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>"
         ),
-        "proto_bundle": "✨ All-in-One",
+        "proto_bundle": "🌐 Xray",
         "select_plan": (
-            "<b>{title}</b>\n"
+            "💎 <b>Products</b>\n"
             "<blockquote>💰 Balance · <b>{balance}</b></blockquote>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            "<blockquote>🔌 Protocol · <b>{protos}</b>\n"
-            "📊 Data · <b>{data}</b>\n"
+            "<blockquote>📊 Data · <b>{data}</b>\n"
             "⏳ Duration · <b>{days}</b>\n"
             "📱 Devices · <b>{devices}</b>\n"
             "💵 Price · <b>{price}</b></blockquote>\n\n"
             "💰 Balance · <b>{balance}</b>"
         ),
         "custom_pick_gb": (
-            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            "🎛️ <b>Custom Plan</b>\n"
             "<blockquote>📊 <b>Step 1/3 — Data</b></blockquote>\n\n"
             "Pick below or type (<code>{min_gb}–{max_gb} GB</code>):"
         ),
         "custom_pick_days": (
-            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            "🎛️ <b>Custom Plan</b>\n"
             "<blockquote>📊 Data · <b>{data}</b>\n"
             "⏳ <b>Step 2/3 — Duration</b></blockquote>\n\n"
             "Pick below or type (<code>{min_d}–{max_d} days</code>):"
         ),
         "custom_pick_devices": (
-            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            "🎛️ <b>Custom Plan</b>\n"
             "<blockquote>📊 Data · <b>{data}</b>\n"
             "⏳ Duration · <b>{days}</b>\n"
             "📱 <b>Step 3/3 — Devices</b></blockquote>\n\n"
@@ -192,8 +191,7 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "custom_summary": (
             "🎛️ <b>Custom Plan</b>\n"
-            "<blockquote>🔌 Protocol · <b>{proto}</b>\n"
-            "📊 Data · <b>{data}</b>\n"
+            "<blockquote>📊 Data · <b>{data}</b>\n"
             "⏳ Duration · <b>{days}</b>\n"
             "📱 Devices · <b>{devices}</b>\n"
             "💵 Price · <b>{price}</b></blockquote>\n\n"
@@ -223,8 +221,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "trial_intro": (
             "🎁 <b>Free Trial</b>\n"
             "<blockquote>📊 Data · <b>{mb} MB</b>\n"
-            "⏳ Duration · <b>{days} Day(s)</b>\n"
-            "🔌 Protocol · <b>{protos}</b></blockquote>"
+            "⏳ Duration · <b>{days} Day(s)</b></blockquote>"
         ),
         "no_services": (
             "📭 <b>No Services Yet</b>\n"
@@ -254,9 +251,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_creds": "🔑 Login & Unlink",
         "btn_refresh": "🔄 Refresh",
         "configs_sent": "✅ Latest configs sent for <b>{username}</b>.",
-        "no_configs": "⚠️ No protocols attached to this account.",
-        "xray_sub_caption": "🌐 <b>Xray Sub · {username}</b>\n\n<code>{url}</code>",
-        "xray_links_header": "🔗 <b>Xray Direct · {username}</b>\n",
+        "no_configs": "⚠️ No Xray config attached to this account.",
+        "xray_sub_caption": (
+            "🌐 <b>Xray Subscription</b>\n"
+            "<blockquote>👤 <code>{username}</code></blockquote>\n\n"
+            "<code>{url}</code>"
+        ),
+        "xray_links_header": (
+            "🔗 <b>Xray Direct Configs</b>\n"
+            "<blockquote>👤 <code>{username}</code></blockquote>"
+        ),
         "creds_panel": (
             "🔑 <b>Account Login</b>\n"
             "<blockquote>👤 User · <code>{username}</code>\n"
@@ -360,7 +364,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "choose_currency": "💱 <b>واحد پول</b>\n\nواحد پول خود را انتخاب کنید:",
         "lang_saved": "✅ زبان فارسی انتخاب شد",
         "cur_saved": "✅ واحد پول: {cur}",
-        "btn_buy": "🛒 محصولات",
+        "btn_buy": "💎 محصولات",
         "btn_services": "📊 سرویس‌های من",
         "btn_wallet": "💰 کیف پول",
         "btn_link": "🔗 اتصال اکانت",
@@ -373,6 +377,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_cancel": "❌ انصراف",
         "btn_home": "🏠 منو",
         "btn_custom_plan": "🎛️ پلن دلخواه",
+        "btn_direct_configs": "🔗 کانفیگ‌های مستقیم",
         "menu_header": (
             "🦅 <b>{welcome}</b>\n\n"
             "سلام <b>{name}</b>!\n"
@@ -383,37 +388,35 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "no_plans": "😕 <b>هنوز پلنی تعریف نشده است.</b>",
         "select_protocol": (
-            "🛒 <b>محصولات</b>\n"
-            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>\n\n"
-            "پروتکل را انتخاب کنید:"
+            "💎 <b>محصولات</b>\n"
+            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>"
         ),
-        "proto_bundle": "✨ همه‌کاره",
+        "proto_bundle": "🌐 Xray",
         "select_plan": (
-            "<b>{title}</b>\n"
+            "💎 <b>محصولات</b>\n"
             "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            "<blockquote>🔌 پروتکل · <b>{protos}</b>\n"
-            "📊 حجم · <b>{data}</b>\n"
+            "<blockquote>📊 حجم · <b>{data}</b>\n"
             "⏳ مدت · <b>{days}</b>\n"
             "📱 کاربر · <b>{devices}</b>\n"
             "💵 قیمت · <b>{price}</b></blockquote>\n\n"
             "💰 موجودی · <b>{balance}</b>"
         ),
         "custom_pick_gb": (
-            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            "🎛️ <b>پلن دلخواه</b>\n"
             "<blockquote>📊 <b>مرحله ۱ از ۳ — حجم</b></blockquote>\n\n"
             "انتخاب کنید یا عدد بفرستید (<code>{min_gb}–{max_gb}</code> گیگ):"
         ),
         "custom_pick_days": (
-            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            "🎛️ <b>پلن دلخواه</b>\n"
             "<blockquote>📊 حجم · <b>{data}</b>\n"
             "⏳ <b>مرحله ۲ از ۳ — مدت</b></blockquote>\n\n"
             "انتخاب کنید یا تعداد روز بفرستید (<code>{min_d}–{max_d}</code>):"
         ),
         "custom_pick_devices": (
-            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            "🎛️ <b>پلن دلخواه</b>\n"
             "<blockquote>📊 حجم · <b>{data}</b>\n"
             "⏳ مدت · <b>{days}</b>\n"
             "📱 <b>مرحله ۳ از ۳ — تعداد کاربر</b></blockquote>\n\n"
@@ -421,8 +424,7 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "custom_summary": (
             "🎛️ <b>پلن دلخواه</b>\n"
-            "<blockquote>🔌 پروتکل · <b>{proto}</b>\n"
-            "📊 حجم · <b>{data}</b>\n"
+            "<blockquote>📊 حجم · <b>{data}</b>\n"
             "⏳ مدت · <b>{days}</b>\n"
             "📱 کاربر · <b>{devices}</b>\n"
             "💵 قیمت · <b>{price}</b></blockquote>\n\n"
@@ -452,8 +454,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "trial_intro": (
             "🎁 <b>تست رایگان</b>\n"
             "<blockquote>📊 حجم · <b>{mb} مگابایت</b>\n"
-            "⏳ مدت · <b>{days} روز</b>\n"
-            "🔌 پروتکل · <b>{protos}</b></blockquote>"
+            "⏳ مدت · <b>{days} روز</b></blockquote>"
         ),
         "no_services": (
             "📭 <b>هنوز سرویسی ندارید</b>\n"
@@ -483,9 +484,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_creds": "🔑 رمز و جداسازی",
         "btn_refresh": "🔄 بروزرسانی",
         "configs_sent": "✅ آخرین کانفیگ‌های <b>{username}</b> ارسال شد.",
-        "no_configs": "⚠️ پروتکلی به این اکانت متصل نیست.",
-        "xray_sub_caption": "🌐 <b>سابسکریپشن Xray · {username}</b>\n\n<code>{url}</code>",
-        "xray_links_header": "🔗 <b>لینک‌های مستقیم Xray · {username}</b>\n",
+        "no_configs": "⚠️ کانفیگ Xray به این اکانت متصل نیست.",
+        "xray_sub_caption": (
+            "🌐 <b>لینک اشتراک (سابسکریپشن)</b>\n"
+            "<blockquote>👤 <code>{username}</code></blockquote>\n\n"
+            "<code>{url}</code>"
+        ),
+        "xray_links_header": (
+            "🔗 <b>کانفیگ‌های مستقیم Xray</b>\n"
+            "<blockquote>👤 <code>{username}</code></blockquote>"
+        ),
         "creds_panel": (
             "🔑 <b>مشخصات ورود</b>\n"
             "<blockquote>👤 نام کاربری · <code>{username}</code>\n"

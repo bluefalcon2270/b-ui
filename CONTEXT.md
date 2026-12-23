@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.40`
+- **Current Version:** `v1.41`
 
 ### Directory Layout
 ```text
@@ -28,12 +28,12 @@
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
 │   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
 │   └── xray/                # Native Xray-core VLESS + REALITY engine — RAW Vision, XHTTP, ML-DSA-65, ML-KEM-768, 57-SNI scanner, live /sub/<token> (unified users + API-only; /xray/ redirects to /store)
-├── tests/                   # Unified pytest suite (core + engines — 48 tests)
+├── tests/                   # Unified pytest suite (core + engines — 49 tests)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.40`)
+├── VERSION                  # Single version source of truth (`v1.41`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -104,7 +104,7 @@
 - **OpenVPN (`v1.7`–`v1.12`):** 1 shared client cert (`bui-client`) + per-user embedded `<auth-user-pass>` + `username-as-common-name` (`auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file`, syncing to `/etc/openvpn/server/auth/users.db` and rebuilding `.ovpn` on password edits), `Connection Limit` (`Unlimited` or `Custom` `1–50`, enforced live via `verify.sh` + `max_conn`), plus collapsed-by-default **Advanced Options** (`Cipher`: `AES-256-GCM` / `AES-128-GCM` / `CHACHA20-POLY1305`, `MTU / MSSFix`: `1200–1450`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
 - **AmneziaWG (`v1.8`):** `AWG 3.1` (default) / `AWG 2.0` / `AWG 1.5`, with collapsed-by-default **Advanced Options** directly inside both Install and Settings popups (`I1 Decoy Packet` + full editable Stealth Parameters `Jc`, `Jmin`, `Jmax`, `S1–S4`, `H1–H4`, `HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`, per-field `↻` randomize, and `Randomize All` via `/api/tools/amneziawg/stealth-random`).
 - **Xray (`v1.13`):** Native official `xray-core` engine (`b-ui-xray` systemd service, loopback gRPC Stats API `127.0.0.1:10085`, `xray run -test` pre-reload validation), managed via its dedicated `/xray/` sidebar tab and Tools Management. Supports **VLESS** over `RAW` (`xtls-rprx-vision`) and `XHTTP` (`auto`/`packet-up`/`stream-up`/`stream-one`), `REALITY` + `TLS`, optional Post-Quantum **ML-DSA-65** and **Native VLESS Encryption (`X25519` / `ML-KEM-768`)**, Worldwide 250+ SNI scanner, Zero-Panel Remote Nodes via SSH, and public live subscription links (`GET /sub/<token>`).
-- **Telegram Bot & VPN Store (`v1.33`–`v1.39`):** Dedicated modular engine (`engines/telegram/`, `/telegram/` sidebar tab with sticky sub-tabs `Setup & Alerts`, `Plans & Add-Ons`, `Payments`, `Customers` — duplicate Preferences tab removed). Zero-dependency long-polling bilingual (`EN` / `فارسی`) & dual-currency (`تومان` / `USD`) VPN store with Dante-style colored inline buttons (`success`/`primary`/`danger`), native Telegram `<blockquote>` info cards, one-tap `Support ↗` URL button, protocol-first `Products` + interactive Custom Plan Builder (GB / Days / Devices), structured Card-to-Card & Crypto payment methods, 1-tap Approve/Custom/Reject receipts, custom/random VPN accounts with per-user `max_devices`, live status & config/QR delivery, Extra GB/Days add-ons, optional 1-time Free Trial, Referral bonuses, and Admin Panel + Broadcast inside Telegram.
+- **Telegram Bot & VPN Store (`v1.33`–`v1.41`):** Dedicated modular engine (`engines/telegram/`, `/telegram/` sidebar tab with 5 sticky single-purpose tabs: `Bot`, `Notifications`, `Store`, `Payments`, `Customers` — duplicate Preferences tab removed). Zero-dependency long-polling bilingual (`EN` / `فارسی`) & dual-currency (`تومان` / `USD`) Xray-exclusive store with Dante-style colored inline buttons (`💎 Products`, `success`/`primary`/`danger`), native Telegram `<blockquote>` info cards, one-tap `Support ↗` URL button, subscription-first Xray delivery with on-demand spaced `🔗 Direct Configs` button, clean Persian RTL titles, interactive Custom Plan Builder (GB / Days / Devices), structured Card-to-Card & Crypto payment methods, 1-tap Approve/Custom/Reject receipts, custom/random VPN accounts with per-user `max_devices`, Extra GB/Days add-ons, optional 1-time Free Trial, Referral bonuses, and Admin Panel + Broadcast inside Telegram.
 
 ---
 

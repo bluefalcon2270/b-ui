@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.41 (2026.12.23)
+
+- UPDATE - Xray-Exclusive Telegram Store & Subscription-First Config Delivery:
+Focused the Telegram Store exclusively on Xray (tapping `💎 Products` opens Xray plans, Custom Plan, and Free Trial directly with no protocol step), sends only the Xray Subscription QR + link by default with an on-demand `🔗 Direct Configs` button underneath, adds clean blank-line spacing between direct configs, and fixes Persian RTL/LTR title layout.
+
+- UPDATE - Reorganized 5-Tab Telegram Bot Panel (`Bot | Notifications | Store | Payments | Customers`):
+Separated System Alerts & Auto-Backup into a dedicated `Notifications` tab, unified Xray Plans, Packs, Custom Plan Builder, Free Trial, and Referral Bonus under `Store` with independent per-tab Save APIs, moved pending Top-Up Receipts to the top of `Payments`, and updated the green `Products` button icon to `💎`.
+
 ## v1.40 (2026.12.23)
 
 - FIX - Telegram Xray Subscription URL Showing `127.0.0.1`:

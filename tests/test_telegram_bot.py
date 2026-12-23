@@ -67,7 +67,7 @@ class _CaptureBot(TelegramStoreBot):
 
     def send_photo_bytes(self, chat_id, filename, png_bytes, caption="", reply_markup=None):
         self._msg_seq += 1
-        self.sent.append({"method": "sendPhotoBytes", "chat_id": str(chat_id), "filename": filename, "caption": caption})
+        self.sent.append({"method": "sendPhotoBytes", "chat_id": str(chat_id), "filename": filename, "caption": caption, "reply_markup": reply_markup})
         return {"message_id": self._msg_seq}
 
     def send_document_bytes(self, chat_id, filename, file_bytes, caption=""):
@@ -113,11 +113,12 @@ def test_telegram_plugin_panel_routes_and_no_duplicate_pref_tab(tmp_path: Path, 
         lambda: [{"key": "local:1", "remark": "Paris - Apple", "port": 443, "server": "Local VPS"}],
     )
 
-    # Dedicated /telegram/ tab renders cleanly; Preferences no longer duplicates Telegram tab
+    # Dedicated /telegram/ tab renders cleanly with 5 organized tabs; Preferences no longer duplicates Telegram tab
     tg_page = client.get("/telegram/")
     assert tg_page.status_code == 200
-    assert b"Setup &amp; Alerts" in tg_page.data
-    assert b"Plans &amp; Add-Ons" in tg_page.data
+    assert b"Bot Connection" in tg_page.data
+    assert b"Notifications" in tg_page.data
+    assert b"Xray Plans" in tg_page.data
     assert b"Payments" in tg_page.data
     assert b"Customers" in tg_page.data
     assert b"Paris - Apple" in tg_page.data
@@ -423,7 +424,7 @@ def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_
         if (m["payload"].get("reply_markup") or {}).get("inline_keyboard")
         for row in m["payload"]["reply_markup"]["inline_keyboard"]
     ]
-    assert menu_rows[0] == ["🛒 Products"]
+    assert menu_rows[0] == ["💎 Products"]
     assert menu_rows[1] == ["💰 Wallet", "📊 My Services"]
     assert menu_rows[2] == ["🤝 Refer Friend", "⚙️ Settings"]
     flat_btns = [b for r in menu_rows for b in r]
@@ -431,7 +432,7 @@ def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_
 
     # Verify Custom Plan Step 3 allows typing a custom device count (e.g. "5")
     bot.sent.clear()
-    bot.handle_update(_cb_update(3003, "custdays:openvpn:100:30", "charlie", "Charlie"))
+    bot.handle_update(_cb_update(3003, "custdays:xray:100:30", "charlie", "Charlie"))
     bot.sent.clear()
     bot.handle_update(_msg_update(3003, "5", "charlie", "Charlie"))
     sum_text = " ".join(m["payload"].get("text", "") for m in bot.sent)
@@ -447,18 +448,18 @@ def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_
     # Give Charlie 300,000 Toman via panel balance API
     assert client.post("/telegram/api/customers/3003/balance", json={"delta_toman": 300000}).status_code == 200
 
-    # 4. Protocol-First Store + Custom Plan Builder (100GB / 30d / 2 Devices = 195,000 Toman)
+    # 4. Xray-Exclusive Store goes directly to Plans + Custom Plan Builder (no protocol chooser)
     bot.sent.clear()
     bot.handle_update(_cb_update(3003, "buy", "charlie", "Charlie"))
-    proto_btns = [
+    prod_btns = [
         btn["text"]
         for m in bot.sent
         for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
         for btn in row
     ]
-    assert "🛡️ OpenVPN" in proto_btns and "🌐 Xray" in proto_btns
+    assert "🎛️ Custom Plan" in prod_btns
 
-    bot.handle_update(_cb_update(3003, "custbuyrand:openvpn:100:30:2", "charlie", "Charlie"))
+    bot.handle_update(_cb_update(3003, "custbuyrand:xray:100:30:2", "charlie", "Charlie"))
     assert get_customer(bot_db, 3003)["balance_toman"] == 105000
     c_links = get_linked_user_ids(bot_db, 3003)
     assert len(c_links) == 1
@@ -536,7 +537,7 @@ def test_v139_colored_buttons_blockquote_cards_and_direct_support_link(tmp_path:
     assert "4004" in home_text
 
     kb = home_msg["payload"]["reply_markup"]["inline_keyboard"]
-    assert kb[0][0]["text"] == "🛒 Products" and kb[0][0]["style"] == "success"
+    assert kb[0][0]["text"] == "💎 Products" and kb[0][0]["style"] == "success"
     assert kb[1][0]["text"] == "💰 Wallet" and kb[1][0]["style"] == "success"
     assert kb[1][1]["text"] == "📊 My Services" and kb[1][1]["style"] == "primary"
     assert "style" not in kb[2][0] and "style" not in kb[2][1]
@@ -585,3 +586,87 @@ def test_v140_public_origin_uses_nested_tool_public_ip_and_panel_ssl_domain(tmp_
     # 3. Explicit Telegram public_origin overrides everything
     update_store_settings(bot_db, {"public_origin": "https://sub.custom.io/"})
     assert bot._public_origin() == "https://sub.custom.io"
+
+
+def test_v141_xray_subscription_first_ondemand_configs_and_5tab_apis(tmp_path: Path, monkeypatch):
+    from app.db import get_settings
+    from app.unified_users import create_unified_user
+    from engines.telegram.core.db import get_store_settings, link_vpn_account
+
+    app, client, panel_db, bot_db = _setup_app_with_telegram(tmp_path)
+    adapter = app.extensions["bluefalcon"]["unified_adapter"]
+
+    # 1. Per-tab APIs save cleanly without clobbering other tabs
+    r_n = client.post(
+        "/telegram/api/notifications",
+        json={"tg_alert_security": False, "tg_alert_service": True, "tg_alert_resources": True, "tg_auto_backup": "daily"},
+    )
+    assert r_n.status_code == 200 and r_n.get_json()["ok"] is True
+    ps = get_settings(panel_db)
+    assert ps["tg_alert_security"] == "0" and ps["tg_auto_backup"] == "daily"
+
+    r_p = client.post(
+        "/telegram/api/store-promos",
+        json={"trial_enabled": True, "trial_mb": 750, "trial_days": 2, "ref_enabled": True, "ref_percent": 15, "ref_fixed_toman": 10000},
+    )
+    assert r_p.status_code == 200 and r_p.get_json()["ok"] is True
+    st = get_store_settings(bot_db)
+    assert st["trial_enabled"] == "1" and st["trial_mb"] == "750" and st["ref_percent"] == "15.0"
+
+    # 2. Xray subscription-first delivery + on-demand spaced Direct Configs with clean Persian RTL layout
+    bot = _CaptureBot(panel_db, tmp_path / "engines", adapter, bot_db)
+    bot.handle_update(_msg_update(5005, "/start", "reza", "Reza"))
+    bot.handle_update(_cb_update(5005, "lang:fa:1", "reza", "Reza"))
+    bot.handle_update(_cb_update(5005, "cur:IRT:1", "reza", "Reza"))
+
+    ok, u, _ = create_unified_user(panel_db, adapter, username="mr_mohammadi_01", password="pw1", protocols=[])
+    assert ok
+    uid = int(u["id"])
+    link_vpn_account(bot_db, 5005, uid)
+
+    # Simulate attached Xray protocol with subscription token + 2 direct links
+    monkeypatch.setattr(
+        "engines.telegram.core.bot.get_unified_user",
+        lambda *_a, **_kw: {"id": uid, "display_name": "mr_mohammadi_01", "protocols": ["xray"], "protocol_map": {"xray": "mr_mohammadi_01"}},
+    )
+    monkeypatch.setattr(
+        adapter,
+        "get_tool_overview",
+        lambda proto: {"id": proto, "installed": True, "settings": {"public_ip": "185.181.112.137"}} if proto == "xray" else {"id": proto, "installed": False, "settings": {}},
+    )
+    monkeypatch.setattr(
+        adapter,
+        "get_xray_user_bundle",
+        lambda sname, server_name="": {
+            "user": {"sub_token": "tokXYZ123"},
+            "links": [
+                {"remark": "🇫🇷 Paris - Apple CDN", "uri": "vless://aaa@185.181.112.137:443#Apple"},
+                {"remark": "🇫🇷 Paris - Debian", "uri": "vless://bbb@185.181.112.137:44778#Debian"},
+            ],
+        },
+    )
+
+    # First tap: Get Configs -> sends ONLY subscription QR/URL + on-demand Direct Configs button (no vless:// spam!)
+    bot.sent.clear()
+    bot.handle_update(_cb_update(5005, f"svccfg:{uid}", "reza", "Reza"))
+    sub_events = [m for m in bot.sent if m["method"] in ("sendPhotoBytes", "sendMessage")]
+    assert len(sub_events) == 1
+    sub_ev = sub_events[0]
+    sub_txt = sub_ev.get("caption") or sub_ev.get("payload", {}).get("text", "")
+    assert "لینک اشتراک (سابسکریپشن)" in sub_txt
+    assert "<blockquote>👤 <code>mr_mohammadi_01</code></blockquote>" in sub_txt
+    assert "http://185.181.112.137:2020/sub/tokXYZ123" in sub_txt
+    assert "vless://" not in sub_txt
+    sub_rm = sub_ev.get("reply_markup") or sub_ev.get("payload", {}).get("reply_markup") or {}
+    sub_btns = [b for row in sub_rm.get("inline_keyboard", []) for b in row]
+    assert any(b["callback_data"] == f"svclinks:{uid}" and b["style"] == "primary" for b in sub_btns)
+
+    # Second tap: Direct Configs button -> sends cleanly spaced vless:// list with blank lines between items
+    bot.sent.clear()
+    bot.handle_update(_cb_update(5005, f"svclinks:{uid}", "reza", "Reza"))
+    links_msg = next(m for m in bot.sent if m["method"] == "sendMessage")
+    ltxt = links_msg["payload"]["text"]
+    assert "کانفیگ‌های مستقیم Xray" in ltxt
+    assert "<blockquote>👤 <code>mr_mohammadi_01</code></blockquote>" in ltxt
+    assert "\n\n• <b>🇫🇷 Paris - Apple CDN</b>" in ltxt
+    assert "\n\n• <b>🇫🇷 Paris - Debian</b>" in ltxt

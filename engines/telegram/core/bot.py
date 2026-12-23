@@ -626,14 +626,10 @@ class TelegramStoreBot:
             self.edit_message(tg_id, msg_id, txt, reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
             return
 
-        # Buy VPN Plans (Protocol-First Store + Custom Plan Builder)
-        if data == "buy":
+        # Buy Xray Plans (Xray-Exclusive Store + Custom Plan Builder)
+        if data == "buy" or data.startswith("buyproto:"):
             set_customer_state(self.bot_db_path, tg_id, "", {})
             self._show_products_root(tg_id, cust, edit_msg_id=msg_id)
-            return
-        if data.startswith("buyproto:"):
-            set_customer_state(self.bot_db_path, tg_id, "", {})
-            self._show_plans_for_category(tg_id, cust, data.split(":", 1)[1], edit_msg_id=msg_id)
             return
         if data.startswith("plan:"):
             self._show_plan_detail(tg_id, cust, int(data.split(":")[1]), edit_msg_id=msg_id)
@@ -660,10 +656,10 @@ class TelegramStoreBot:
             )
             return
 
-        # Custom Plan Builder
-        if data.startswith("custstart:"):
-            proto = data.split(":", 1)[1]
-            self._custom_pick_gb(tg_id, cust, proto, edit_msg_id=msg_id)
+        # Custom Plan Builder (Xray-Exclusive)
+        if data == "custstart" or data.startswith("custstart:"):
+            proto = data.split(":", 1)[1] if ":" in data else "xray"
+            self._custom_pick_gb(tg_id, cust, proto or "xray", edit_msg_id=msg_id)
             return
         if data.startswith("custgb:"):
             _, proto, gb_s = data.split(":")
@@ -671,12 +667,7 @@ class TelegramStoreBot:
             return
         if data.startswith("custdays:"):
             _, proto, gb_s, d_s = data.split(":")
-            gb_v = float(gb_s)
-            d_v = int(d_s)
-            if proto in ("wireguard", "amneziawg"):
-                self._custom_show_summary(tg_id, cust, proto, gb_v, d_v, 1, edit_msg_id=msg_id)
-            else:
-                self._custom_pick_devices(tg_id, cust, proto, gb_v, d_v, edit_msg_id=msg_id)
+            self._custom_pick_devices(tg_id, cust, proto, float(gb_s), int(d_s), edit_msg_id=msg_id)
             return
         if data.startswith("custdev:"):
             _, proto, gb_s, d_s, dev_s = data.split(":")
@@ -740,6 +731,9 @@ class TelegramStoreBot:
             return
         if data.startswith("svccfg:"):
             self._deliver_service_configs(tg_id, cust, int(data.split(":")[1]))
+            return
+        if data.startswith("svclinks:"):
+            self._deliver_xray_direct_links(tg_id, cust, int(data.split(":")[1]))
             return
         if data.startswith("svcgb:"):
             self._show_addons(tg_id, cust, int(data.split(":")[1]), "traffic", edit_msg_id=msg_id)
@@ -955,10 +949,7 @@ class TelegramStoreBot:
                 self.send_message(tg_id, f"❌ Choose between {min_d} and {max_d} days.")
                 return
             set_customer_state(self.bot_db_path, tg_id, "", {})
-            if proto in ("wireguard", "amneziawg"):
-                self._custom_show_summary(tg_id, cust, proto, gb_v, val, 1)
-            else:
-                self._custom_pick_devices(tg_id, cust, proto, gb_v, val)
+            self._custom_pick_devices(tg_id, cust, proto, gb_v, val)
             return
 
         if state == "custom_plan_devices":
@@ -1228,98 +1219,38 @@ class TelegramStoreBot:
         else:
             self.send_message(tg_id, txt, reply_markup=self._kb(rows))
 
-    def _plan_category(self, plan: dict[str, Any]) -> str:
-        protos = plan.get("protocols") or []
-        if len(protos) == 1:
-            return str(protos[0]).lower()
-        return "bundle"
-
-    def _category_label(self, cat: str, lang: str) -> str:
-        icons = {
-            "xray": "🌐 Xray",
-            "openvpn": "🛡️ OpenVPN",
-            "wireguard": "⚡ WireGuard",
-            "amneziawg": "🔒 AmneziaWG",
-            "bundle": tr(lang, "proto_bundle"),
-        }
-        return icons.get(cat, PROTOCOL_LABELS.get(cat, cat.title()))
-
-    def _available_categories(self, settings: dict[str, str]) -> list[str]:
-        plans = list_plans(self.bot_db_path, only_enabled=True)
-        cats: list[str] = []
-        order = ("xray", "openvpn", "wireguard", "amneziawg", "bundle")
-        found = {self._plan_category(p) for p in plans}
-        if settings.get("custom_enabled") == "1":
-            try:
-                c_protos = json.loads(settings.get("custom_protocols") or "[]")
-            except Exception:
-                c_protos = []
-            for p in c_protos:
-                found.add(str(p).lower())
-        for c in order:
-            if c in found:
-                cats.append(c)
-        return cats
+    def _store_protocols(self) -> list[str]:
+        """Xray-exclusive store provisioning (falls back cleanly to [] only if Xray isn't installed in tests)."""
+        return ["xray"] if "xray" in self.adapter.installed_protocols() else []
 
     def _show_products_root(self, tg_id: int, cust: dict[str, Any], edit_msg_id: int = 0) -> None:
+        """Xray-exclusive Products screen: directly lists active Plans, Custom Plan, and Free Trial."""
         lang = cust.get("lang") or "en"
         cur = cust.get("currency") or "IRT"
         settings = get_store_settings(self.bot_db_path)
-        cats = self._available_categories(settings)
+        plans = list_plans(self.bot_db_path, only_enabled=True)
+        custom_ok = settings.get("custom_enabled") == "1"
         show_trial = settings.get("trial_enabled") == "1" and not int(cust.get("trial_used") or 0)
-        if not cats and not show_trial:
-            self.edit_message(tg_id, edit_msg_id, tr(lang, "no_plans"), reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
+        if not plans and not custom_ok and not show_trial:
+            kb = self._kb([[(tr(lang, "btn_home"), "home")]])
+            if edit_msg_id:
+                self.edit_message(tg_id, edit_msg_id, tr(lang, "no_plans"), reply_markup=kb)
+            else:
+                self.send_message(tg_id, tr(lang, "no_plans"), reply_markup=kb)
             return
-        if len(cats) == 1 and not show_trial:
-            self._show_plans_for_category(tg_id, cust, cats[0], edit_msg_id=edit_msg_id, single_cat=True)
-            return
-        bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        single_cats = [c for c in cats if c != "bundle"]
-        proto_items = [(self._category_label(c, lang), f"buyproto:{c}", "primary") for c in single_cats]
-        rows: list[list[Any]] = [proto_items[i : i + 2] for i in range(0, len(proto_items), 2)]
-        if "bundle" in cats:
-            rows.append([(self._category_label("bundle", lang), "buyproto:bundle", "primary")])
-        if show_trial:
-            rows.append([(tr(lang, "btn_trial"), "trial", "success")])
-        rows.append([(tr(lang, "btn_home"), "home")])
-        txt = tr(lang, "select_protocol", balance=bal)
-        if edit_msg_id:
-            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
-        else:
-            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
 
-    def _show_plans_for_category(
-        self,
-        tg_id: int,
-        cust: dict[str, Any],
-        cat: str,
-        edit_msg_id: int = 0,
-        *,
-        single_cat: bool = False,
-    ) -> None:
-        lang = cust.get("lang") or "en"
-        cur = cust.get("currency") or "IRT"
-        settings = get_store_settings(self.bot_db_path)
-        plans = [p for p in list_plans(self.bot_db_path, only_enabled=True) if self._plan_category(p) == cat]
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        try:
-            c_protos = [str(x).lower() for x in json.loads(settings.get("custom_protocols") or "[]")]
-        except Exception:
-            c_protos = []
-        custom_ok = settings.get("custom_enabled") == "1" and cat in c_protos
-
         rows: list[list[Any]] = []
         for p in plans:
             price = fmt_item_price(p["price_toman"], p["price_usd"], cur, settings, lang)
             lbl = f"{item_name(p, lang)} · {price}"
             rows.append([(lbl, f"plan:{p['id']}", "primary")])
         if custom_ok:
-            rows.append([(tr(lang, "btn_custom_plan"), f"custstart:{cat}", "success")])
-        if single_cat:
-            rows.append([(tr(lang, "btn_home"), "home")])
-        else:
-            rows.append([(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")])
-        txt = tr(lang, "select_plan", title=self._category_label(cat, lang), balance=bal)
+            rows.append([(tr(lang, "btn_custom_plan"), "custstart:xray", "success")])
+        if show_trial:
+            rows.append([(tr(lang, "btn_trial"), "trial", "success")])
+        rows.append([(tr(lang, "btn_home"), "home")])
+        txt = tr(lang, "select_plan", title="🌐 Xray", balance=bal)
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
         else:
@@ -1333,11 +1264,11 @@ class TelegramStoreBot:
         presets = [g for g in (20, 50, 100, 200) if min_gb <= g <= max_gb]
         if not presets:
             presets = [min_gb, max_gb] if min_gb != max_gb else [min_gb]
-        set_customer_state(self.bot_db_path, tg_id, "custom_plan_gb", {"proto": proto})
-        btn_items = [(fmt_data_gb(g, lang), f"custgb:{proto}:{g}", "primary") for g in presets]
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_gb", {"proto": "xray"})
+        btn_items = [(fmt_data_gb(g, lang), f"custgb:xray:{g}", "primary") for g in presets]
         rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
-        rows.append([(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")])
-        txt = tr(lang, "custom_pick_gb", proto=self._category_label(proto, lang), min_gb=min_gb, max_gb=max_gb)
+        rows.append([(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")])
+        txt = tr(lang, "custom_pick_gb", proto="🌐 Xray", min_gb=min_gb, max_gb=max_gb)
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
         else:
@@ -1351,14 +1282,14 @@ class TelegramStoreBot:
         presets = [d for d in (30, 60, 90, 180, 365) if min_d <= d <= max_d]
         if not presets:
             presets = [min_d]
-        set_customer_state(self.bot_db_path, tg_id, "custom_plan_days", {"proto": proto, "gb": gb})
-        btn_items = [(fmt_duration(d, lang), f"custdays:{proto}:{gb:g}:{d}", "primary") for d in presets]
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_days", {"proto": "xray", "gb": gb})
+        btn_items = [(fmt_duration(d, lang), f"custdays:xray:{gb:g}:{d}", "primary") for d in presets]
         rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
-        rows.append([(tr(lang, "btn_back"), f"custstart:{proto}"), (tr(lang, "btn_home"), "home")])
+        rows.append([(tr(lang, "btn_back"), "custstart:xray"), (tr(lang, "btn_home"), "home")])
         txt = tr(
             lang,
             "custom_pick_days",
-            proto=self._category_label(proto, lang),
+            proto="🌐 Xray",
             data=fmt_data_gb(gb, lang),
             min_d=min_d,
             max_d=max_d,
@@ -1370,13 +1301,13 @@ class TelegramStoreBot:
 
     def _custom_pick_devices(self, tg_id: int, cust: dict[str, Any], proto: str, gb: float, days: int, edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
-        set_customer_state(self.bot_db_path, tg_id, "custom_plan_devices", {"proto": proto, "gb": gb, "days": days})
-        btn_items = [(fmt_devices(n, lang), f"custdev:{proto}:{gb:g}:{days}:{n}", "primary") for n in (1, 2, 3, 4)]
-        rows = [btn_items[:2], btn_items[2:], [(tr(lang, "btn_back"), f"custgb:{proto}:{gb:g}"), (tr(lang, "btn_home"), "home")]]
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_devices", {"proto": "xray", "gb": gb, "days": days})
+        btn_items = [(fmt_devices(n, lang), f"custdev:xray:{gb:g}:{days}:{n}", "primary") for n in (1, 2, 3, 4)]
+        rows = [btn_items[:2], btn_items[2:], [(tr(lang, "btn_back"), f"custgb:xray:{gb:g}"), (tr(lang, "btn_home"), "home")]]
         txt = tr(
             lang,
             "custom_pick_devices",
-            proto=self._category_label(proto, lang),
+            proto="🌐 Xray",
             data=fmt_data_gb(gb, lang),
             days=fmt_duration(days, lang),
         )
@@ -1404,18 +1335,18 @@ class TelegramStoreBot:
         txt = tr(
             lang,
             "custom_summary",
-            proto=self._category_label(proto, lang),
+            proto="🌐 Xray",
             data=fmt_data_gb(gb, lang),
             days=fmt_duration(days, lang),
             devices=fmt_devices(devices, lang),
             price=price_txt,
             balance=bal,
         )
-        tag = f"{proto}:{gb:g}:{days}:{devices}"
+        tag = f"xray:{gb:g}:{days}:{devices}"
         kb = self._kb([
             [(tr(lang, "btn_random_cred"), f"custbuyrand:{tag}", "success")],
             [(tr(lang, "btn_custom_cred"), f"custbuycust:{tag}", "primary")],
-            [(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1443,7 +1374,7 @@ class TelegramStoreBot:
             self._show_insufficient(tg_id, fresh, price_toman, edit_msg_id=edit_msg_id)
             return
 
-        protos = [proto] if proto and proto != "bundle" else json.loads(settings.get("custom_protocols") or "[]")
+        protos = self._store_protocols()
         xinb = json.loads(settings.get("custom_xray_inbounds") or "[]") if "xray" in protos else None
         uname, pw = custom_creds if custom_creds else self._generate_random_credentials(fresh, protos)
         ok, user, err = create_unified_user(
@@ -1512,7 +1443,6 @@ class TelegramStoreBot:
         data_txt = fmt_data_gb(float(plan["data_gb"] or 0), lang)
         days_txt = fmt_duration(int(plan["days"] or 0), lang)
         dev_txt = fmt_devices(int(plan.get("max_devices") or 0), lang)
-        cat = self._plan_category(plan)
         txt = tr(
             lang,
             "plan_detail",
@@ -1520,14 +1450,14 @@ class TelegramStoreBot:
             data=data_txt,
             days=days_txt,
             devices=dev_txt,
-            protos=_esc(self._format_protos(plan["protocols"])),
+            protos="Xray",
             price=price,
             balance=bal,
         )
         kb = self._kb([
             [(tr(lang, "btn_random_cred"), f"buyrand:{plan_id}", "success")],
             [(tr(lang, "btn_custom_cred"), f"buycust:{plan_id}", "primary")],
-            [(tr(lang, "btn_back"), f"buyproto:{cat}"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")],
         ])
         self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
 
@@ -1569,7 +1499,7 @@ class TelegramStoreBot:
             self._show_insufficient(tg_id, fresh, price_toman, edit_msg_id=edit_msg_id)
             return
 
-        protos = list(plan["protocols"])
+        protos = self._store_protocols()
         if custom_creds:
             uname, pw = custom_creds
         else:
@@ -1669,7 +1599,7 @@ class TelegramStoreBot:
         if int(fresh.get("trial_used") or 0):
             self.send_message(tg_id, tr(lang, "trial_used"))
             return
-        protos = json.loads(settings.get("trial_protocols") or "[]")
+        protos = self._store_protocols()
         xinb = json.loads(settings.get("trial_xray_inbounds") or "[]")
         mb = max(10.0, float(settings.get("trial_mb") or 500))
         days = max(1, int(settings.get("trial_days") or 1))
@@ -1811,31 +1741,43 @@ class TelegramStoreBot:
 
         origin = self._public_origin()
         server_name = get_settings(self.panel_db_path).get("server_name", "BlueFalcon")
+        if "xray" in protos:
+            sname = u["protocol_map"]["xray"]
+            bundle = self.adapter.get_xray_user_bundle(sname, server_name=server_name)
+            if not bundle:
+                self.send_message(tg_id, tr(lang, "no_configs"))
+                return
+            sub_tok = (bundle.get("user") or {}).get("sub_token") or ""
+            sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
+            links = bundle.get("links") or []
+            nav_rows: list[list[Any]] = []
+            if links:
+                nav_rows.append([(tr(lang, "btn_direct_configs"), f"svclinks:{uid}", "primary")])
+            nav_rows.append([(tr(lang, "btn_back"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")])
+            sub_kb = self._kb(nav_rows)
+            if sub_url:
+                caption = tr(lang, "xray_sub_caption", username=_esc(u["display_name"]), url=_esc(sub_url))
+                qr_png = generate_qr_png(sub_url)
+                if qr_png:
+                    self.send_photo_bytes(
+                        tg_id,
+                        f"{u['display_name']}_xray_sub.png",
+                        qr_png,
+                        caption=caption,
+                        reply_markup=sub_kb,
+                    )
+                else:
+                    self.send_message(tg_id, caption, reply_markup=sub_kb)
+                return
+            if links:
+                self._deliver_xray_direct_links(tg_id, cust, uid)
+                return
+            self.send_message(tg_id, tr(lang, "no_configs"))
+            return
+
+        # Fallback if customer linked a legacy non-Xray account
         for proto in protos:
             sname = u["protocol_map"][proto]
-            if proto == "xray":
-                bundle = self.adapter.get_xray_user_bundle(sname, server_name=server_name)
-                if not bundle:
-                    continue
-                sub_tok = (bundle.get("user") or {}).get("sub_token") or ""
-                sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
-                if sub_url:
-                    caption = tr(lang, "xray_sub_caption", username=_esc(u["display_name"]), url=_esc(sub_url))
-                    qr_png = generate_qr_png(sub_url)
-                    if qr_png:
-                        self.send_photo_bytes(tg_id, f"{u['display_name']}_xray_sub.png", qr_png, caption=caption)
-                    else:
-                        self.send_message(tg_id, caption)
-                links = bundle.get("links") or []
-                if links:
-                    lines = [tr(lang, "xray_links_header", username=_esc(u["display_name"]))]
-                    for lk in links[:12]:
-                        uri = str(lk.get("uri") or "")
-                        if uri:
-                            lines.append(f"• <b>{_esc(lk.get('remark') or 'Inbound')}</b>\n<code>{_esc(uri)}</code>")
-                    self.send_message(tg_id, "\n".join(lines))
-                continue
-
             conf_file = self.adapter.get_config_file(proto, sname)
             if conf_file and conf_file.is_file():
                 raw = conf_file.read_bytes()
@@ -1847,19 +1789,34 @@ class TelegramStoreBot:
                     raw,
                     caption=f"📄 <b>{PROTOCOL_LABELS.get(proto, proto)} — {_esc(u['display_name'])}</b>",
                 )
-                if proto in ("wireguard", "amneziawg"):
-                    qr_png = generate_qr_png(raw.decode("utf-8", errors="ignore"))
-                    if qr_png:
-                        self.send_photo_bytes(
-                            tg_id,
-                            f"{u['display_name']}_{proto}_qr.png",
-                            qr_png,
-                            caption=f"📷 <b>{PROTOCOL_LABELS.get(proto, proto)} QR — {_esc(u['display_name'])}</b>",
-                        )
-
         self.send_message(
             tg_id,
             tr(lang, "configs_sent", username=_esc(u["display_name"])),
+            reply_markup=self._kb([[(tr(lang, "btn_back"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")]]),
+        )
+
+    def _deliver_xray_direct_links(self, tg_id: int, cust: dict[str, Any], uid: int) -> None:
+        lang = cust.get("lang") or "en"
+        if not is_user_linked(self.bot_db_path, tg_id, uid) and not self._is_admin(tg_id):
+            return
+        u = get_unified_user(self.panel_db_path, self.adapter, uid, include_traffic=False)
+        if not u or "xray" not in (u.get("protocols") or []):
+            self.send_message(tg_id, tr(lang, "no_configs"))
+            return
+        server_name = get_settings(self.panel_db_path).get("server_name", "BlueFalcon")
+        bundle = self.adapter.get_xray_user_bundle(u["protocol_map"]["xray"], server_name=server_name)
+        links = (bundle or {}).get("links") or []
+        if not links:
+            self.send_message(tg_id, tr(lang, "no_configs"))
+            return
+        blocks = [tr(lang, "xray_links_header", username=_esc(u["display_name"]))]
+        for lk in links[:12]:
+            uri = str(lk.get("uri") or "")
+            if uri:
+                blocks.append(f"• <b>{_esc(lk.get('remark') or 'Inbound')}</b>\n<code>{_esc(uri)}</code>")
+        self.send_message(
+            tg_id,
+            "\n\n".join(blocks),
             reply_markup=self._kb([[(tr(lang, "btn_back"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")]]),
         )
 
