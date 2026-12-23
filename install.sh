@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.23
+# Version: v1.24
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.23"
+readonly FALLBACK_VERSION="v1.24"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'

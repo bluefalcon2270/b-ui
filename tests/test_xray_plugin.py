@@ -204,22 +204,26 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     c = panel_app.test_client()
     c.post("/setup", data={"server_name": "Berlin", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-    # /xray/ redirects cleanly to /store; Xray modals & General/Advanced tabs render cleanly without collapsed accordions
-    assert c.get("/xray/", follow_redirects=False).status_code == 302
+    # Dedicated /xray/ tab renders 200 OK and appears in sidebar; Tools Management gear links straight to /xray/
+    xray_pg = c.get("/xray/", follow_redirects=False)
+    assert xray_pg.status_code == 200
+    assert b'id="xset-tab-inbounds"' in xray_pg.data
+    assert b'id="xset-tab-nodes"' in xray_pg.data
+    assert b'id="xray-inbound-modal"' in xray_pg.data
+    assert b'id="xray-sni-picker-modal"' in xray_pg.data
+    assert b'id="sni-table-body"' in xray_pg.data
+    assert b'id="sni-scan-btn"' in xray_pg.data
+    assert b'id="sni-reg-btn"' in xray_pg.data
+    assert b'id="sni-reg-search"' in xray_pg.data
+    assert b'id="sni-add-modal"' in xray_pg.data
+    assert b'id="sni-vps-loc-pill"' in xray_pg.data
+    assert b'href="/xray"' in xray_pg.data
+
     store_pg = c.get("/store")
     assert store_pg.status_code == 200
-    assert b'id="xray-settings-modal"' in store_pg.data
-    assert b'id="xray-inbound-modal"' in store_pg.data
-    assert b'id="xray-sni-picker-modal"' in store_pg.data
     assert b'id="tm-modal-tabs"' in store_pg.data
-    assert b'id="sni-table-body"' in store_pg.data
-    assert b'id="sni-scan-btn"' in store_pg.data
-    assert b'id="sni-reg-btn"' in store_pg.data
-    assert b'id="sni-reg-search"' in store_pg.data
-    assert b'id="sni-add-modal"' in store_pg.data
-    assert b'id="sni-vps-loc-pill"' in store_pg.data
     assert b'bf-adv-toggle' not in store_pg.data
-    assert b'href="/xray"' not in store_pg.data
+    assert b'href="/xray/"' in store_pg.data
 
     # Store install validation accepts valid Xray config and rejects invalid target
     env_out, err, code = _validate_store_install_config(
@@ -670,13 +674,125 @@ def test_v123_ssh_identities_live_node_agent_and_multi_node_subscription(tmp_pat
         assert t_res.status_code == 200 and t_res.get_json()["status"] == "paused"
         assert runtime.list_users()[0]["status"] == "paused"
 
-        # 8) Store UI renders Nodes tab, SSH Identities, and multi-server Deploy Wizard
-        pg = c.get("/store").data
+        # 8) Dedicated /xray/ tab renders Nodes tab, SSH Identities, and multi-server Deploy Wizard
+        pg = c.get("/xray/").data
         assert b'id="xset-tab-nodes"' in pg
         assert b'id="xray-add-nodes-modal"' in pg
         assert b'id="xray-identities-modal"' in pg
         assert b'id="xnode-check-all-btn"' in pg
         assert b"deployXrayNodeWizard" in pg
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_v124_per_user_xray_inbound_selection_local_and_remote(tmp_path: Path):
+    import threading
+    from app import create_app
+    from engines.xray.core.db import create_node
+    from engines.xray.core.node_agent import create_agent_server
+
+    agent_token = "v124-node-tok"
+    srv, runtime = create_agent_server(
+        "127.0.0.1",
+        0,
+        agent_token,
+        tmp_path / "r_agent.db",
+        tmp_path / "r_xray.json",
+        xray_bin=None,
+        node_name="🇮🇹 Milan 01",
+        public_ip="198.51.100.88",
+    )
+    agent_port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    try:
+        modules_root = tmp_path / "modules"
+        mod_dir = modules_root / "xray"
+        shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+        shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+        (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+        (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+        xray_db = mod_dir / "data" / "xray.db"
+        xray_cfg = tmp_path / "main_xray.json"
+        update_settings(xray_db, is_installed=1, public_ip="203.0.113.40")
+        p1, pub1 = generate_x25519()
+        p2, pub2 = generate_x25519()
+        inb1 = create_inbound({"remark": "Local Apple", "port": 2443, "dest": "www.apple.com:443", "private_key": p1, "public_key": pub1}, db_path=xray_db)
+        inb2 = create_inbound({"remark": "Local MS", "port": 28443, "dest": "www.microsoft.com:443", "private_key": p2, "public_key": pub2}, db_path=xray_db)
+        rinb = runtime.create_inbound({"remark": "Milan TIM", "port": 29443, "dest": "www.tim.it:443"})
+        node = create_node(
+            {
+                "name": "🇮🇹 Milan 01",
+                "host": "127.0.0.1",
+                "agent_port": agent_port,
+                "api_token": agent_token,
+                "inbounds": [rinb],
+            },
+            db_path=xray_db,
+        )
+
+        panel_app = create_app(
+            {
+                "BF_DATA_DIR": tmp_path / "panel_data",
+                "BF_MODULES_ROOT": modules_root,
+                "BF_BIN_DIR": tmp_path / "bin",
+                "BF_CATALOG_FETCH_ENABLED": False,
+                "BF_XRAY_DB_PATH": xray_db,
+                "BF_XRAY_CONFIG": xray_cfg,
+                "TESTING": True,
+            }
+        )
+        c = panel_app.test_client()
+        c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+        # Users page renders Xray inbound picker choices
+        upg = c.get("/users")
+        assert upg.status_code == 200
+        assert b"XRAY_INB_CHOICES" in upg.data
+        assert b"uni-add-xray-inb-wrap" in upg.data
+        assert b"uni-edit-xray-inb-wrap" in upg.data
+
+        # User A ("all"): gets all 3 inbounds (2 Local + 1 Remote)
+        ua = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"], "xray_inbounds": "all"}).get_json()["user"]
+        # User B (selected: ONLY Local inbound #1)
+        ub = c.post(
+            "/api/users",
+            json={"username": "user02", "password": "1", "protocols": ["xray"], "xray_inbounds": [f"local:{inb1['id']}"]},
+        ).get_json()["user"]
+
+        # Verify REAL server-side enforcement in Local config.json & Remote Node config.json!
+        local_cfg = json.loads(xray_cfg.read_text(encoding="utf-8"))
+        c_inb1 = {x["email"] for x in local_cfg["inbounds"][1]["settings"]["clients"]}
+        c_inb2 = {x["email"] for x in local_cfg["inbounds"][2]["settings"]["clients"]}
+        assert c_inb1 == {"user01", "user02"}
+        assert c_inb2 == {"user01"}  # user02 blocked from Local Inbound #2!
+
+        remote_cfg = json.loads((tmp_path / "r_xray.json").read_text(encoding="utf-8"))
+        c_rem = {x["email"] for x in remote_cfg["inbounds"][1]["settings"]["clients"]}
+        assert c_rem == {"user01"}  # user02 blocked from Remote Milan inbound!
+
+        # Verify /sub/<token> filtering
+        ub_cfg = c.get(f"/api/users/{ub['id']}/config").get_json()["configs"][0]
+        assert len(ub_cfg["links"]) == 1
+        assert ub_cfg["links"][0]["port"] == 2443
+        sub_b = base64.b64decode(c.get("/sub/" + ub_cfg["sub_url"].split("/sub/")[1]).data).decode("utf-8").splitlines()
+        assert len(sub_b) == 1
+
+        # Edit User B -> switch to Local #2 + Remote Milan inbound
+        upd = c.post(
+            f"/api/users/{ub['id']}",
+            json={"protocols": ["xray"], "xray_inbounds": [f"local:{inb2['id']}", f"node:{node['id']}:{rinb['id']}"]},
+        )
+        assert upd.status_code == 200
+        local_cfg2 = json.loads(xray_cfg.read_text(encoding="utf-8"))
+        assert {x["email"] for x in local_cfg2["inbounds"][1]["settings"]["clients"]} == {"user01"}
+        assert {x["email"] for x in local_cfg2["inbounds"][2]["settings"]["clients"]} == {"user01", "user02"}
+        remote_cfg2 = json.loads((tmp_path / "r_xray.json").read_text(encoding="utf-8"))
+        assert {x["email"] for x in remote_cfg2["inbounds"][1]["settings"]["clients"]} == {"user01", "user02"}
+        ub_cfg2 = c.get(f"/api/users/{ub['id']}/config").get_json()["configs"][0]
+        assert {lk["port"] for lk in ub_cfg2["links"]} == {28443, 29443}
     finally:
         srv.shutdown()
         srv.server_close()

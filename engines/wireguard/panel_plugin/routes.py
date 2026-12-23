@@ -89,7 +89,13 @@ def create_blueprint(app: Flask) -> Blueprint:
     @bp.route("/")
     @login_required
     def index():
-        return redirect(url_for("core.store"))
+        st = db_mod.get_settings(db_path)
+        return render_template(
+            "wireguard.html",
+            wg_settings=st,
+            running=svc_mod.is_service_running(),
+            user_count=len(db_mod.list_peers(db_path)),
+        )
 
     @bp.route("/api/install", methods=["POST"])
     @login_required

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from .db import is_inbound_allowed
+
 
 def build_xray_config(
     settings: dict[str, Any],
@@ -33,8 +35,11 @@ def build_xray_config(
         security = str(inb.get("security") or "reality").lower()
         flow = str(inb.get("flow") or "") if transport == "raw" else ""
 
+        inb_key = f"local:{inb['id']}"
         clients = []
         for u in active_users:
+            if not is_inbound_allowed(u, inb_key):
+                continue
             c_obj: dict[str, Any] = {
                 "id": str(u["uuid"]),
                 "email": str(u["system_name"]),
@@ -261,6 +266,8 @@ def build_subscription_payload(
         if not int(inb.get("enabled", 1)):
             continue
         if int(inb.get("exclude_sub", 0)):
+            continue
+        if not is_inbound_allowed(user, f"local:{inb['id']}"):
             continue
         uri = build_vless_uri(inb, user, settings, server_name=server_name)
         raw_uris.append(uri)

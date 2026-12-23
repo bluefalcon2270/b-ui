@@ -156,18 +156,15 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dashboard sidebar shows all installed tabs + Tools Management
+    # Dashboard sidebar shows all installed tabs (including VPN tools) + Tools Management
     dash = client.get("/dashboard")
     assert dash.status_code == 200
-    for label in (b"Essentials", b"WARP", b"Tools Management", b"Users"):
+    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Tools Management", b"Users"):
         assert label in dash.data
 
-    # Essentials & WARP render 200; retired per-tool VPN pages redirect cleanly to /store
-    for prefix in ("/essentials/", "/warp/"):
-        assert client.get(prefix).status_code == 200
-    for prefix in ("/openvpn/", "/wireguard/", "/amneziawg/"):
-        r = client.get(prefix, follow_redirects=False)
-        assert r.status_code == 302 and "/store" in r.headers["Location"]
+    # All installed tools render dedicated full-page 200 OK tabs
+    for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
+        assert client.get(prefix, follow_redirects=False).status_code == 200
 
     # WireGuard install validation, UDP conflict guard, & user CRUD
     assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400
@@ -186,7 +183,7 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     assert "OpenVPN" in conflict_res.get_json()["error"]
 
     update_settings(wg_db, port=51820, is_installed=1)
-    assert client.get("/wireguard/", follow_redirects=False).status_code == 302
+    assert client.get("/wireguard/", follow_redirects=False).status_code == 200
 
     add_res = client.post(
         "/wireguard/api/peers", json={"name": "pixel9", "exp_days": 14, "data_limit_gb": 20}

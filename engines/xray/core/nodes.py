@@ -14,8 +14,10 @@ from .config_gen import build_vless_uri
 from .db import (
     DEFAULT_DB_PATH,
     add_peer_traffic_deltas,
+    is_inbound_allowed,
     list_nodes,
     list_peers,
+    parse_allowed_inbounds,
     update_node,
 )
 
@@ -94,15 +96,25 @@ def refresh_all_nodes(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
 
 
 def sync_users_to_node(node: dict[str, Any], users: list[dict[str, Any]]) -> tuple[bool, dict[str, Any]]:
-    slim = [
-        {
-            "system_name": str(u["system_name"]),
-            "display_name": str(u.get("display_name") or u["system_name"]),
-            "uuid": str(u["uuid"]),
-            "status": str(u.get("status") or "active"),
-        }
-        for u in users
-    ]
+    node_id = node.get("id")
+    prefix = f"node:{node_id}:" if node_id is not None else ""
+    slim = []
+    for u in users:
+        allowed_keys = parse_allowed_inbounds(u.get("allowed_inbounds"))
+        if allowed_keys is None or not prefix:
+            node_allowed_str = ""
+        else:
+            ids = [int(k.split(":")[2]) for k in allowed_keys if k.startswith(prefix) and k.split(":")[2].isdigit()]
+            node_allowed_str = json.dumps(ids)
+        slim.append(
+            {
+                "system_name": str(u["system_name"]),
+                "display_name": str(u.get("display_name") or u["system_name"]),
+                "uuid": str(u["uuid"]),
+                "status": str(u.get("status") or "active"),
+                "allowed_inbounds": node_allowed_str,
+            }
+        )
     return node_request(node, "POST", "/users/sync", {"users": slim}, timeout=10.0)
 
 
@@ -172,6 +184,9 @@ def build_remote_node_links(db_path: Path, user: dict[str, Any]) -> list[dict[st
             if not int(inb.get("enabled", 1)):
                 continue
             if int(inb.get("exclude_sub", 0)):
+                continue
+            inb_id = int(inb.get("id") or 0)
+            if not is_inbound_allowed(user, f"node:{node['id']}:{inb_id}"):
                 continue
             uri = build_vless_uri(inb, user, node_settings, server_name=node_name)
             links.append(

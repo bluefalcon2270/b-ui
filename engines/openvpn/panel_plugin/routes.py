@@ -146,13 +146,19 @@ def create_blueprint(app: Flask) -> Blueprint:
                             stderr=subprocess.DEVNULL,
                             check=False,
                         )
-                    return redirect(url_for("core.store"))
+                    return redirect(url_for("bf_openvpn.index"))
                 except ValueError as exc:
                     return jsonify({"ok": False, "error": str(exc)}), 400
             if error:
                 return jsonify({"ok": False, "error": error}), 400
 
-        return redirect(url_for("core.store"))
+        st = db_mod.get_settings(db_path)
+        return render_template(
+            "openvpn.html",
+            ovpn_settings=st,
+            running=svc_mod.is_service_running(),
+            user_count=len(db_mod.list_clients(db_path)),
+        )
 
     @bp.route("/api/install", methods=["POST"])
     @login_required

@@ -105,6 +105,7 @@ def users_page():
         "users.html",
         users=users,
         installed_protocols=installed,
+        xray_inbounds_choices=adapter.list_xray_inbound_choices() if "xray" in installed else [],
         protocol_labels=PROTOCOL_LABELS,
         protocol_short=PROTOCOL_SHORT,
         default_username=next_default_username(db_path),
@@ -143,6 +144,7 @@ def api_create_user():
     except (TypeError, ValueError):
         exp_days = 0
 
+    xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else None
     ok, user, err = create_unified_user(
         db_path,
         adapter,
@@ -151,6 +153,7 @@ def api_create_user():
         protocols=[str(p) for p in protocols],
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
+        xray_inbounds=xray_inbounds,
     )
     if not ok:
         return jsonify({"ok": False, "error": err}), 400
@@ -202,6 +205,7 @@ def api_bulk_create_users():
         uname = f"{prefix}{idx:02d}"
         idx += 1
         existing.add(uname.lower())
+        xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else None
         ok, user, err = create_unified_user(
             db_path,
             adapter,
@@ -210,6 +214,7 @@ def api_bulk_create_users():
             protocols=[str(p) for p in protocols],
             data_limit_gb=data_limit_gb,
             exp_days=exp_days,
+            xray_inbounds=xray_inbounds,
         )
         if ok and user:
             created.append(user)
@@ -247,6 +252,7 @@ def api_update_user(user_id: int):
         except (TypeError, ValueError):
             return jsonify({"ok": False, "error": "Invalid expiry days."}), 400
 
+    xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
     ok, user, err = update_unified_user(
         db_path,
         adapter,
@@ -255,6 +261,7 @@ def api_update_user(user_id: int):
         protocols=([str(p) for p in protocols] if protocols is not None else None),
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
+        xray_inbounds=xray_inbounds,
     )
     if not ok:
         return jsonify({"ok": False, "error": err}), 400
@@ -361,10 +368,13 @@ def api_batch_users():
             protos = payload.get("protocols") or []
             if not isinstance(protos, list) or not protos:
                 return jsonify({"ok": False, "error": "Select at least one protocol to attach."}), 400
+            xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
             u = get_unified_user(db_path, adapter, uid, include_traffic=False)
             if u:
                 merged = list(dict.fromkeys(list(u["protocols"]) + [str(p) for p in protos]))
-                ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=merged)
+                ok, _, _ = update_unified_user(
+                    db_path, adapter, uid, protocols=merged, xray_inbounds=xray_inbounds
+                )
                 if ok:
                     affected += 1
         elif action == "detach_protocols":

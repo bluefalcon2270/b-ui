@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Any
 
-AGENT_VERSION = "v1.23"
+AGENT_VERSION = "v1.24"
 DEFAULT_TARGET = "www.microsoft.com:443"
 VALID_TRANSPORTS = ("raw", "xhttp")
 VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
@@ -162,10 +162,14 @@ class XrayNodeRuntime:
                     system_name TEXT PRIMARY KEY,
                     display_name TEXT NOT NULL,
                     uuid TEXT UNIQUE NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'active'
+                    status TEXT NOT NULL DEFAULT 'active',
+                    allowed_inbounds TEXT NOT NULL DEFAULT ''
                 );
                 """
             )
+            ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "allowed_inbounds" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN allowed_inbounds TEXT NOT NULL DEFAULT ''")
             if node_name:
                 conn.execute("UPDATE settings SET node_name = ? WHERE id = 1", (node_name,))
             if public_ip:
@@ -324,6 +328,14 @@ class XrayNodeRuntime:
             flow = str(inb.get("flow") or "") if tr == "raw" else ""
             clients = []
             for u in active_users:
+                raw_al = str(u.get("allowed_inbounds") or "").strip()
+                if raw_al:
+                    try:
+                        allowed_ids = set(int(x) for x in json.loads(raw_al))
+                    except Exception:
+                        allowed_ids = set()
+                    if int(inb["id"]) not in allowed_ids:
+                        continue
                 c_obj: dict[str, Any] = {"id": str(u["uuid"]), "email": str(u["system_name"]), "level": 0}
                 if flow:
                     c_obj["flow"] = flow
@@ -741,7 +753,11 @@ class XrayNodeRuntime:
 
     def sync_users(self, users: list[dict[str, Any]]) -> dict[str, Any]:
         with self._lock:
-            before = {(u["system_name"], u["uuid"]) for u in self.list_users() if u["status"] == "active"}
+            before = {
+                (u["system_name"], u["uuid"], str(u.get("allowed_inbounds") or ""))
+                for u in self.list_users()
+                if u["status"] == "active"
+            }
             conn = self._conn()
             try:
                 conn.execute("DELETE FROM users")
@@ -752,14 +768,19 @@ class XrayNodeRuntime:
                         continue
                     disp = str(u.get("display_name") or sname).strip()
                     st = "paused" if str(u.get("status") or "active").lower() == "paused" else "active"
+                    al = str(u.get("allowed_inbounds") or "").strip()
                     conn.execute(
-                        "INSERT OR REPLACE INTO users (system_name, display_name, uuid, status) VALUES (?, ?, ?, ?)",
-                        (sname, disp, uid, st),
+                        "INSERT OR REPLACE INTO users (system_name, display_name, uuid, status, allowed_inbounds) VALUES (?, ?, ?, ?, ?)",
+                        (sname, disp, uid, st, al),
                     )
                 conn.commit()
             finally:
                 conn.close()
-            after = {(u["system_name"], u["uuid"]) for u in self.list_users() if u["status"] == "active"}
+            after = {
+                (u["system_name"], u["uuid"], str(u.get("allowed_inbounds") or ""))
+                for u in self.list_users()
+                if u["status"] == "active"
+            }
             applied = False
             if before != after or not self.config_path.is_file():
                 ok, err = self.apply_config()

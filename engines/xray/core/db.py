@@ -132,6 +132,7 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 data_limit_bytes INTEGER NOT NULL DEFAULT 0,
                 exp_ts INTEGER NOT NULL DEFAULT 0,
                 total_days INTEGER NOT NULL DEFAULT 0,
+                allowed_inbounds TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL DEFAULT 0
             );
             """
@@ -147,6 +148,9 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
         row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
         if row is not None and not str(row["crypto_key"] or "").strip():
             conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
+        ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "allowed_inbounds" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN allowed_inbounds TEXT NOT NULL DEFAULT ''")
         conn.commit()
     finally:
         conn.close()
@@ -563,10 +567,67 @@ def get_peer_by_sub_token(sub_token: str, db_path: Path = DEFAULT_DB_PATH) -> di
         conn.close()
 
 
+def normalize_allowed_inbounds(raw: Any) -> str:
+    """Normalize per-user allowed inbound keys. Empty string means 'All Inbounds'."""
+    if raw is None or raw == "" or raw == "all":
+        return ""
+    items: list[Any]
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s or s.lower() == "all":
+            return ""
+        try:
+            parsed = json.loads(s)
+            items = parsed if isinstance(parsed, list) else [s]
+        except Exception:
+            items = [x.strip() for x in s.split(",") if x.strip()]
+    elif isinstance(raw, (list, tuple, set)):
+        items = list(raw)
+    else:
+        return ""
+    if any(str(x).strip().lower() == "all" for x in items):
+        return ""
+    clean: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        tok = str(item).strip()
+        if re.fullmatch(r"local:\d+", tok) or re.fullmatch(r"node:\d+:\d+", tok):
+            if tok not in seen:
+                seen.add(tok)
+                clean.append(tok)
+    return json.dumps(clean)
+
+
+def parse_allowed_inbounds(raw: Any) -> list[str] | None:
+    """Return None when user has access to All Inbounds, or a list of allowed inbound keys."""
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple, set)):
+        if any(str(x).strip().lower() == "all" for x in raw):
+            return None
+        return [str(x).strip() for x in raw if str(x).strip()]
+    s = str(raw).strip()
+    if not s or s.lower() == "all":
+        return None
+    try:
+        parsed = json.loads(s)
+        if isinstance(parsed, list):
+            return [str(x).strip() for x in parsed if str(x).strip()]
+    except Exception:
+        pass
+    return None
+
+
+def is_inbound_allowed(user: dict[str, Any], key: str) -> bool:
+    allowed = parse_allowed_inbounds(user.get("allowed_inbounds"))
+    return (allowed is None) or (key in allowed)
+
+
 def add_peer(
     display_name: str,
     exp_days: int = 0,
     data_limit_gb: float | int = 0,
+    allowed_inbounds: Any = None,
     db_path: Path = DEFAULT_DB_PATH,
 ) -> dict[str, Any]:
     init_db(db_path)
@@ -577,6 +638,7 @@ def add_peer(
     limit_bytes = int(round(max(0.0, float(data_limit_gb or 0)) * 1024 * 1024 * 1024))
     u_uuid = str(uuid.uuid4())
     sub_tok = secrets.token_urlsafe(16)
+    allowed_str = normalize_allowed_inbounds(allowed_inbounds)
 
     conn = get_connection(db_path)
     try:
@@ -584,10 +646,10 @@ def add_peer(
             """
             INSERT INTO users (
                 system_name, display_name, uuid, sub_token, status, pause_reason,
-                rx, tx, live_rx, live_tx, data_limit_bytes, exp_ts, total_days, created_at
-            ) VALUES (?, ?, ?, ?, 'active', '', 0, 0, 0, 0, ?, ?, ?, ?)
+                rx, tx, live_rx, live_tx, data_limit_bytes, exp_ts, total_days, allowed_inbounds, created_at
+            ) VALUES (?, ?, ?, ?, 'active', '', 0, 0, 0, 0, ?, ?, ?, ?, ?)
             """,
-            (sys_name, display_name.strip() or sys_name, u_uuid, sub_tok, limit_bytes, exp_ts, days, now),
+            (sys_name, display_name.strip() or sys_name, u_uuid, sub_tok, limit_bytes, exp_ts, days, allowed_str, now),
         )
         conn.commit()
     except sqlite3.IntegrityError as exc:
@@ -598,6 +660,25 @@ def add_peer(
     res = get_peer(sys_name, db_path)
     assert res is not None
     return res
+
+
+def set_peer_allowed_inbounds(
+    system_name: str,
+    allowed_inbounds: Any,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> str:
+    init_db(db_path)
+    allowed_str = normalize_allowed_inbounds(allowed_inbounds)
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            "UPDATE users SET allowed_inbounds = ? WHERE LOWER(system_name) = ?",
+            (allowed_str, (system_name or "").strip().lower()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return allowed_str
 
 
 def set_peer_status(
@@ -615,17 +696,6 @@ def set_peer_status(
             "UPDATE users SET status = ?, pause_reason = ? WHERE LOWER(system_name) = ?",
             (clean, reason, system_name.lower()),
         )
-        # Auto-migrate existing xray.db settings table with dns / dns2 / crypto_key columns
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
-        if "dns" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
-        if "dns2" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
-        if "crypto_key" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN crypto_key TEXT NOT NULL DEFAULT ''")
-        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
-        if row is not None and not str(row["crypto_key"] or "").strip():
-            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
         conn.commit()
     finally:
         conn.close()

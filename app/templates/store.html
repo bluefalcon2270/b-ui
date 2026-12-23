@@ -357,9 +357,9 @@
                                 <span>{{ 'Stop' if t_running else 'Start' }}</span>
                             </span>
                         </button>
-                        <button type="button" onclick="openUnifiedToolModal('{{ mod.id }}', 'settings')" class="bf-gear-btn !w-[34px] !h-[34px]" title="{{ short_title }} Settings" aria-label="{{ short_title }} Settings">
+                        <a href="{{ mod.url_prefix }}/" class="bf-gear-btn !w-[34px] !h-[34px]" title="Open {{ short_title }} Settings" aria-label="{{ short_title }} Settings">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        </button>
+                        </a>
                     {% else %}
                         {% if mod.has_plugin %}
                         <a href="{{ mod.url_prefix }}" class="bf-btn-primary !h-[34px] !px-4 !text-xs">Open</a>

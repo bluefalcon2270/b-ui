@@ -158,10 +158,11 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Legacy per-tool /openvpn/ page redirects cleanly to Tools Management (/store)
+    # Dedicated /openvpn/ full-page settings tab renders 200 OK with General/Advanced tabs
     page = client.get("/openvpn/", follow_redirects=False)
-    assert page.status_code == 302
-    assert "/store" in page.headers["Location"]
+    assert page.status_code == 200
+    assert b"OpenVPN Server" in page.data
+    assert b'id="ovpn-tab-advanced"' in page.data
 
     # Invalid install input rejected
     assert client.post("/openvpn/api/install", json={"protocol": "icmp", "port": 1194}).status_code == 400
@@ -183,7 +184,7 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
 
     # Simulate installed engine -> add user via legacy POST, toggle pause, limits, QR & delete via API
     update_settings(ovpn_db, protocol="udp", port=1194, is_installed=1)
-    assert client.get("/openvpn/", follow_redirects=False).status_code == 302
+    assert client.get("/openvpn/", follow_redirects=False).status_code == 200
 
     add_res = client.post(
         "/openvpn/",
@@ -191,7 +192,7 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         follow_redirects=False,
     )
     assert add_res.status_code == 302
-    assert "/store" in add_res.headers["Location"]
+    assert "/openvpn/" in add_res.headers["Location"]
 
     tog = client.post("/openvpn/api/toggle/Bob")
     assert tog.status_code == 200

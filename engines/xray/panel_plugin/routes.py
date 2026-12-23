@@ -6,7 +6,7 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, jsonify, redirect, request, url_for
+from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 
 MODULE_DIR = Path(__file__).resolve().parent.parent
 
@@ -44,12 +44,16 @@ def create_blueprint(app: Any) -> Blueprint:
     cfg_path = Path(app.config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
     db_mod.init_db(db_path)
 
-    bp = Blueprint("bf_xray", __name__)
+    bp = Blueprint("bf_xray", __name__, template_folder="templates")
 
     @bp.route("/")
     @login_required
     def index():
-        return redirect(url_for("core.store"))
+        return render_template(
+            "xray.html",
+            xray_sni_catalog=sni_mod.SNI_CATALOG,
+            running=svc_mod.is_service_running(),
+        )
 
     @bp.route("/api/service", methods=["POST"])
     @login_required

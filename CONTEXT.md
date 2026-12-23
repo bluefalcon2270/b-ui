@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.23`
+- **Current Version:** `v1.24`
 
 ### Directory Layout
 ```text
@@ -27,12 +27,12 @@
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
 │   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
 │   └── xray/                # Native Xray-core VLESS + REALITY engine — RAW Vision, XHTTP, ML-DSA-65, ML-KEM-768, 57-SNI scanner, live /sub/<token> (unified users + API-only; /xray/ redirects to /store)
-├── tests/                   # Unified pytest suite (core + engines — 41 tests)
+├── tests/                   # Unified pytest suite (core + engines — 42 tests)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.23`)
+├── VERSION                  # Single version source of truth (`v1.24`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -63,8 +63,8 @@
 - **Header & Sidebar:**
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
-  - Sidebar groups: Dashboard + **Users** → non-unified tools (`Essentials`, `WARP`) → **Tools Management** → Preferences & Logout.
-  - Legacy per-tool VPN HTML pages (`openvpn.html`, `wireguard.html`, `amneziawg.html`) are permanently deleted; `/openvpn/`, `/wireguard/`, `/amneziawg/` redirect to `/store` while keeping all backend `/api/...` routes intact.
+  - Sidebar groups: Dashboard + **Users** → **all installed tools** (`Essentials`, `WARP`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) → **Tools Management** → Preferences & Logout.
+  - Every installed VPN tool has its own dedicated full-page settings tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`) with `Running/Stopped` toggle, `General | Advanced` tabs, and `Danger Zone`; clicking the `⚙` button in Tools Management navigates directly to that tool's page, while user management remains 100% unified in the `Users` tab (including per-user Xray inbound selection).
   - Mobile top tabs scroll horizontally on **one line**.
 - **Info (`ⓘ`) Icons:** Ultra-short and simple (1–2 plain sentences, no jargon). **Never mention third-party inspiration projects/authors** in UI text. Place `ⓘ` on the **right** of its title/chip.
 - **Clipboard Copy:** Always use the global `window.bfCopyText(text)` helper (defined in `base.html` and `portal.html`) so copy works on both HTTP (`http://IP:port`) and HTTPS.

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.24 (2026.12.23)
+
+- UPDATE - Dedicated Sidebar Tabs for All Installed Tools:
+Every installed VPN tool (OpenVPN, WireGuard, AmneziaWG, Xray) now gets its own full-page sidebar tab alongside Essentials and WARP; clicking the Settings (gear) button in Tools Management opens that tool's dedicated page directly.
+
+- ADD - Per-User Xray Inbound Selection:
+Added an All vs Selected Xray inbounds picker in Add User, Edit User, Bulk Create, and Attach Protocols (grouped by Local VPS and Remote Nodes) with real server-side enforcement in both Local Xray and Remote Node Agents plus filtered /sub/<token> subscriptions.
+
 ## v1.23 (2026.12.23)
 
 - ADD - Zero-Panel Multi-Server Remote Nodes (SSH Auto-Deploy):

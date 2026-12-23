@@ -298,6 +298,7 @@ class ProtocolAdapter:
         display_name: str,
         vpn_password: str = "",
         paused: bool = False,
+        xray_inbounds: Any = None,
     ) -> tuple[bool, str, str]:
         """Create a peer/client inside `proto` with unlimited per-tool quota (managed centrally).
 
@@ -355,6 +356,8 @@ class ProtocolAdapter:
                 cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
                 if existing:
                     db_mod.update_peer_limits(sys_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+                    if xray_inbounds is not None:
+                        db_mod.set_peer_allowed_inbounds(sys_name, xray_inbounds, db_path=db_path)
                     if paused:
                         db_mod.set_peer_status(sys_name, "paused", db_path=db_path)
                     ok_cfg, cfg_err = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
@@ -362,7 +365,13 @@ class ProtocolAdapter:
                         return False, "", f"Xray config error: {cfg_err}"
                     self._sync_xray_nodes_safe(db_path)
                     return True, sys_name, ""
-                peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
+                peer = db_mod.add_peer(
+                    display_name,
+                    exp_days=0,
+                    data_limit_gb=0,
+                    allowed_inbounds=xray_inbounds,
+                    db_path=db_path,
+                )
                 if paused:
                     db_mod.set_peer_status(peer["system_name"], "paused", db_path=db_path)
                 ok_cfg, cfg_err = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
@@ -589,6 +598,85 @@ class ProtocolAdapter:
             nodes_mod.sync_users_to_all_nodes(db_path)
         except Exception:
             pass
+
+    def list_xray_inbound_choices(self) -> list[dict[str, Any]]:
+        """Return all Local + Remote Node inbounds available for per-user assignment."""
+        mods = self._load_core("xray")
+        if not mods:
+            return []
+        db_mod, _ = mods
+        db_path = self._db_path("xray")
+        if not db_path.is_file():
+            return []
+        out: list[dict[str, Any]] = []
+        try:
+            db_mod.init_db(db_path)
+            for inb in db_mod.list_inbounds(db_path):
+                out.append(
+                    {
+                        "key": f"local:{inb['id']}",
+                        "node_id": 0,
+                        "server": "Local VPS",
+                        "id": int(inb["id"]),
+                        "remark": str(inb.get("remark") or "Xray"),
+                        "port": int(inb["port"]),
+                        "transport": str(inb.get("transport") or "raw"),
+                        "enabled": int(inb.get("enabled", 1)),
+                    }
+                )
+            for node in db_mod.list_nodes(db_path):
+                n_name = str(node.get("name") or node.get("host") or "Node")
+                for inb in node.get("inbounds") or []:
+                    iid = int(inb.get("id") or 0)
+                    out.append(
+                        {
+                            "key": f"node:{node['id']}:{iid}",
+                            "node_id": int(node["id"]),
+                            "server": n_name,
+                            "id": iid,
+                            "remark": str(inb.get("remark") or n_name),
+                            "port": int(inb.get("port") or 443),
+                            "transport": str(inb.get("transport") or "raw"),
+                            "enabled": int(inb.get("enabled", 1)) if int(node.get("enabled", 1)) else 0,
+                        }
+                    )
+        except Exception:
+            pass
+        return out
+
+    def get_xray_user_inbounds_map(self) -> dict[str, list[str] | None]:
+        """Return {system_name_lower: None (All) or list[str] (Selected keys)} for all Xray peers."""
+        mods = self._load_core("xray")
+        if not mods:
+            return {}
+        db_mod, _ = mods
+        db_path = self._db_path("xray")
+        if not db_path.is_file():
+            return {}
+        try:
+            return {
+                str(p["system_name"]).lower(): db_mod.parse_allowed_inbounds(p.get("allowed_inbounds"))
+                for p in db_mod.list_peers(db_path)
+            }
+        except Exception:
+            return {}
+
+    def set_xray_user_inbounds(self, system_name: str, xray_inbounds: Any) -> bool:
+        mods = self._load_core("xray")
+        if not mods:
+            return False
+        db_mod, svc_mod = mods
+        db_path = self._db_path("xray")
+        if not db_path.is_file():
+            return False
+        try:
+            db_mod.set_peer_allowed_inbounds(system_name, xray_inbounds, db_path=db_path)
+            cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
+            svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+            self._sync_xray_nodes_safe(db_path)
+            return True
+        except Exception:
+            return False
 
     def get_xray_user_bundle(self, system_name: str, server_name: str = "") -> dict[str, Any] | None:
         """Return Xray user's UUID, sub_token, Base64 subscription, and VLESS links (Local + Remote Nodes)."""
@@ -837,6 +925,7 @@ def list_unified_users(
     if include_traffic:
         for proto in adapter.installed_protocols():
             proto_traffic[proto] = adapter.get_protocol_traffic(proto)
+    xray_inb_map = adapter.get_xray_user_inbounds_map() if adapter.is_protocol_installed("xray") else {}
 
     now = int(time.time())
     out: list[dict[str, Any]] = []
@@ -903,6 +992,11 @@ def list_unified_users(
             "protocols": [p for p in UNIFIED_PROTOCOLS if p in u_protos],
             "protocol_map": u_protos,
             "by_protocol": per_proto,
+            "xray_inbounds": (
+                xray_inb_map.get(u_protos["xray"].lower())
+                if "xray" in u_protos
+                else None
+            ),
         }
         out.append(u_out)
     return out
@@ -949,6 +1043,7 @@ def create_unified_user(
     protocols: list[str] | None = None,
     data_limit_gb: float = 0.0,
     exp_days: int = 0,
+    xray_inbounds: Any = None,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     clean = (username or "").strip()
     installed = set(adapter.installed_protocols())
@@ -994,7 +1089,13 @@ def create_unified_user(
     # Provision selected protocols
     provisioned: list[tuple[str, str]] = []
     for proto in chosen:
-        ok, sys_name, err = adapter.provision_peer(proto, clean, vpn_password=password, paused=False)
+        ok, sys_name, err = adapter.provision_peer(
+            proto,
+            clean,
+            vpn_password=password,
+            paused=False,
+            xray_inbounds=(xray_inbounds if proto == "xray" else None),
+        )
         if not ok:
             # Roll back partially provisioned protocols
             for p_done, s_done in provisioned:
@@ -1032,6 +1133,7 @@ def update_unified_user(
     protocols: list[str] | None = None,
     data_limit_gb: float | None = None,
     exp_days: int | None = None,
+    xray_inbounds: Any = ...,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     conn = get_connection(db_path)
     try:
@@ -1104,11 +1206,19 @@ def update_unified_user(
         # Provision newly added protocols
         for proto in desired - current:
             ok, sys_name, err = adapter.provision_peer(
-                proto, u["display_name"], vpn_password=new_pw, paused=is_paused
+                proto,
+                u["display_name"],
+                vpn_password=new_pw,
+                paused=is_paused,
+                xray_inbounds=(None if xray_inbounds is ... else xray_inbounds) if proto == "xray" else None,
             )
             if not ok:
                 return False, None, err or f"Failed to add {proto}."
             updated_links[proto] = sys_name
+
+    # Update per-user Xray inbound selection if explicitly passed and user has Xray
+    if xray_inbounds is not ... and "xray" in updated_links:
+        adapter.set_xray_user_inbounds(updated_links["xray"], xray_inbounds)
 
     # Sync updated OpenVPN password if linked
     if password is not None and password != "" and "openvpn" in updated_links:
