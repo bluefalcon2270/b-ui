@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.26 (2026.12.23)
+
+- UPDATE - WARP + Essentials-Inspired VPN Tabs & Advanced Options Toggle:
+Redesigned OpenVPN, WireGuard, AmneziaWG, and Xray full-page tabs with WARP-style Overview cards (`bf-meta-strip` live chips + inner summary tiles) and replaced the separate `Advanced` subtab with an inline `Advanced Options` toggle switch (Xray keeps just `Inbounds | Nodes`).
+
+- UPDATE - Tool Removal Exclusively in Tools Management:
+Added the `Uninstall` button to every installed VPN card in Tools Management and removed all duplicate `Danger Zone` / `Remove` sections from inside the OpenVPN, WireGuard, AmneziaWG, Xray, and WARP tabs.
+
 ## v1.25 (2026.12.23)
 
 - UPDATE - Essentials-Style Dedicated VPN Tabs:

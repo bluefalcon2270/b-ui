@@ -2411,3 +2411,87 @@ html[data-mode="light"] .bf-badge-err { background: rgba(220, 38, 38, 0.10); col
     border-color: var(--bf-accent);
     color: var(--bf-text);
 }
+
+/* ==========================================================================
+   WARP-Style Overview Sub-Panels & Apple iOS Toggle Switch (v1.26)
+   ========================================================================== */
+.bf-warp-subpanel {
+    background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.10));
+    border-radius: 1rem;
+    padding: 1rem;
+}
+.bf-warp-kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 0.75rem;
+    background: var(--bf-surface-1, rgba(28, 28, 30, 0.75));
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.08));
+}
+html[data-mode="light"] .bf-warp-kv {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.bf-adv-toggle-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.9rem;
+    background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.10));
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.bf-adv-toggle-bar:hover {
+    border-color: var(--bf-border-strong, rgba(255, 255, 255, 0.22));
+}
+.bf-ios-switch {
+    position: relative;
+    display: inline-block;
+    width: 42px;
+    height: 24px;
+    flex-shrink: 0;
+}
+.bf-ios-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+.bf-ios-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--bf-surface-3, rgba(255, 255, 255, 0.16));
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.14));
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+    cursor: pointer;
+}
+html[data-mode="light"] .bf-ios-slider {
+    background: rgba(15, 23, 42, 0.16);
+}
+.bf-ios-slider::before {
+    content: "";
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 2px;
+    top: 2px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    transition: transform 0.18s ease;
+}
+.bf-ios-switch input:checked + .bf-ios-slider {
+    background: var(--bf-accent, #0A84FF);
+    border-color: var(--bf-accent, #0A84FF);
+}
+.bf-ios-switch input:checked + .bf-ios-slider::before {
+    transform: translateX(18px);
+}

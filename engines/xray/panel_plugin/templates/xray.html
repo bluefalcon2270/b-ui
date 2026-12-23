@@ -83,42 +83,145 @@
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Essentials-Style Sub-Navigation Tabs -->
+    <div id="xray-set-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+    <!-- Top Card: WARP-Inspired Xray Overview -->
+    <div class="material-card p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div class="flex items-center gap-2 min-w-0 order-1">
+                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Xray Overview</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="Xray-core VLESS + REALITY" data-tip="Next-gen VLESS + REALITY stealth proxy across your Local VPS and Remote Nodes. Assign inbounds to users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+            <div class="bf-meta-strip col-span-2 md:col-span-1 order-3 md:order-2 justify-center justify-self-center w-full md:w-auto">
+                <span class="bf-meta-chip">
+                    <span class="bf-meta-k">Inbounds</span>
+                    <span id="xray-ov-inbounds" class="bf-meta-v">0 / 0</span>
+                </span>
+                <span class="bf-meta-chip">
+                    <span class="bf-meta-k">Nodes</span>
+                    <span id="xray-ov-nodes" class="bf-meta-v">Local Only</span>
+                </span>
+                <span class="bf-meta-chip">
+                    <span class="bf-meta-k">DNS</span>
+                    <span id="xray-ov-dns" class="bf-meta-v font-mono">1.1.1.1</span>
+                </span>
+                <span class="bf-meta-chip">
+                    <span class="bf-meta-k">WARP</span>
+                    <span id="xray-ov-warp" class="bf-meta-v">Off</span>
+                </span>
+            </div>
+            <div class="order-2 md:order-3 md:col-start-3 justify-self-end">
+                <button type="button" id="xray-svc-toggle-btn" onclick="toggleXrayPageService()" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[34px] !px-3.5 !text-xs">
+                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span id="xray-svc-lbl">{{ 'Running' if running else 'Stopped' }}</span></span>
+                    <span class="bf-st-hover"><span id="xray-svc-hover-lbl">{{ 'Stop' if running else 'Start' }}</span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Essentials-Style Sub-Navigation Tabs (Inbounds | Nodes) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
             <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn transition font-semibold bg-[#1A2B4C] text-[#A8C7FA]">Inbounds</button>
             <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]">Nodes <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300">0</span></button>
-            <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]">Advanced</button>
         </div>
     </div>
 
-    <div id="xray-set-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-
     <!-- ====================================================================== -->
-    <!-- TAB 1: INBOUNDS (Essentials-Style 3-Part Header + Clean Full Table)    -->
+    <!-- TAB 1: INBOUNDS + ADVANCED OPTIONS TOGGLE                              -->
     <!-- ====================================================================== -->
-    <div id="xset-pane-inbounds" class="material-card p-5 space-y-4">
-        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
-            <div class="flex items-center gap-2 min-w-0">
-                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Inbounds</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="Xray Inbounds" data-tip="VLESS + REALITY listeners across your Local VPS and Remote Nodes. New inbounds are never auto-assigned — assign them to users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+    <div id="xset-pane-inbounds" class="space-y-5">
+        <div class="material-card p-5 space-y-4">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Inbounds</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Xray Inbounds" data-tip="VLESS + REALITY listeners across your Local VPS and Remote Nodes. New inbounds are never auto-assigned — assign them to users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+
+                <div class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
+                    <span id="xray-inb-count-pill" class="xr-stat-pill is-neutral">0 Active</span>
+                </div>
+
+                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2">
+                    <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary !h-[34px] !px-4 !text-xs w-full sm:w-auto">+ Add Inbound</button>
+                </div>
             </div>
 
-            <div class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
-                <button type="button" id="xray-svc-toggle-btn" onclick="toggleXrayPageService()" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[30px] !px-3 !text-[11.5px]">
-                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span id="xray-svc-lbl">{{ 'Running' if running else 'Stopped' }}</span></span>
-                    <span class="bf-st-hover"><span id="xray-svc-hover-lbl">{{ 'Stop' if running else 'Start' }}</span></span>
-                </button>
-                <span id="xray-inb-count-pill" class="xr-stat-pill is-neutral">0 Active</span>
-            </div>
-
-            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2">
-                <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary !h-[34px] !px-4 !text-xs w-full sm:w-auto">+ Add Inbound</button>
-            </div>
+            <div id="xray-inbounds-server-filter" class="hidden flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+            <div id="xray-inbounds-list"></div>
         </div>
 
-        <div id="xray-inbounds-server-filter" class="hidden flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
-        <div id="xray-inbounds-list"></div>
+        <!-- Global Xray Advanced Settings (Toggle Switch — off by default) -->
+        <div class="material-card p-5 space-y-4">
+            <label class="bf-adv-toggle-bar !p-0 !bg-transparent !border-0">
+                <div class="min-w-0">
+                    <div class="text-sm font-bold" style="color: var(--bf-text);">Advanced Options</div>
+                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Share Address, Subscription Title, Server DNS, Routing &amp; WARP Outbound</div>
+                </div>
+                <span class="bf-ios-switch">
+                    <input id="xray-adv-toggle" type="checkbox" onchange="document.getElementById('xray-adv-panel')?.classList.toggle('hidden', !this.checked)">
+                    <span class="bf-ios-slider"></span>
+                </span>
+            </label>
+
+            <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)">
+                <div id="xray-adv-panel" class="hidden space-y-4 pt-3" style="border-top: 1px solid var(--bf-border);">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bf-warp-subpanel space-y-3.5">
+                            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Connection &amp; Server DNS</div>
+                            <div>
+                                <label class="bf-field-lbl">Share Address (Optional)</label>
+                                <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            </div>
+                            <div>
+                                <label class="bf-field-lbl">Subscription Title (Optional)</label>
+                                <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            </div>
+                            <div>
+                                <label class="bf-field-lbl">Server DNS</label>
+                                <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                    <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                    <option value="system|">System Default (VPS)</option>
+                                    <option value="manual">Manual</option>
+                                </select>
+                            </div>
+                            <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="xset-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
+                                <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="xset-dns2" type="text" placeholder="Optional" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
+                            </div>
+                        </div>
+
+                        <div class="bf-warp-subpanel space-y-3">
+                            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Routing &amp; Safety</div>
+                            <div class="space-y-2.5">
+                                <label class="bf-warp-kv cursor-pointer">
+                                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
+                                    <input id="xset-block-priv" type="checkbox" checked class="bf-row-chk">
+                                </label>
+                                <label class="bf-warp-kv cursor-pointer">
+                                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent / P2P</span>
+                                    <input id="xset-block-bt" type="checkbox" checked class="bf-row-chk">
+                                </label>
+                                <label class="bf-warp-kv cursor-pointer">
+                                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads &amp; Trackers</span>
+                                    <input id="xset-block-ads" type="checkbox" class="bf-row-chk">
+                                </label>
+                                <label class="bf-warp-kv cursor-pointer">
+                                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Route Outbound via WARP</span>
+                                    <input id="xset-warp-out" type="checkbox" class="bf-row-chk">
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-center pt-1">
+                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+                    </div>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- ====================================================================== -->
@@ -157,90 +260,6 @@
                 <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">+ New Identity</button>
             </div>
             <div id="xray-identities-inline-list"></div>
-        </div>
-    </div>
-
-    <!-- ====================================================================== -->
-    <!-- TAB 3: ADVANCED (2 Essentials Cards + Standalone Danger Zone Card)     -->
-    <!-- ====================================================================== -->
-    <div id="xset-pane-advanced" class="hidden space-y-5">
-        <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)" class="space-y-5">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <!-- Card 1: Connection & Server DNS -->
-                <div class="material-card p-5 space-y-4">
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Connection &amp; Server DNS</h2>
-                        <button type="button" class="bf-info-tip" data-tip-title="Connection & DNS" data-tip="Configure share address, subscription title, and the DNS resolver used by Xray on Main and Remote Nodes."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    </div>
-                    <div class="space-y-3.5">
-                        <div>
-                            <label class="bf-field-lbl">Share Address (Optional)</label>
-                            <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        </div>
-                        <div>
-                            <label class="bf-field-lbl">Subscription Title (Optional)</label>
-                            <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <label class="bf-field-lbl">Server DNS</label>
-                            <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                                <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                                <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                                <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                                <option value="system|">System Default (VPS)</option>
-                                <option value="manual">Manual</option>
-                            </select>
-                        </div>
-                        <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div><label class="bf-field-lbl">Primary DNS IP</label><input id="xset-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
-                            <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="xset-dns2" type="text" placeholder="Optional" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Card 2: Routing & Safety -->
-                <div class="material-card p-5 flex flex-col justify-between gap-4">
-                    <div class="space-y-4">
-                        <div class="flex items-center gap-2">
-                            <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Routing &amp; Safety</h2>
-                            <button type="button" class="bf-info-tip" data-tip-title="Routing & Safety" data-tip="Protect your VPS from abuse complaints, block ads, or route Xray outbound traffic through Cloudflare WARP."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                        </div>
-                        <div class="space-y-2.5">
-                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
-                                <input id="xset-block-priv" type="checkbox" checked class="bf-row-chk">
-                            </label>
-                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent / P2P</span>
-                                <input id="xset-block-bt" type="checkbox" checked class="bf-row-chk">
-                            </label>
-                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads &amp; Trackers</span>
-                                <input id="xset-block-ads" type="checkbox" class="bf-row-chk">
-                            </label>
-                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Route Outbound via WARP</span>
-                                <input id="xset-warp-out" type="checkbox" class="bf-row-chk">
-                            </label>
-                        </div>
-                    </div>
-                    <div class="flex justify-center pt-1">
-                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-                    </div>
-                </div>
-            </div>
-        </form>
-
-        <!-- Standalone Danger Zone Card -->
-        <div class="material-card p-4 sm:p-5">
-            <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 !mt-0">
-                <div>
-                    <div class="text-xs font-bold text-[#F28B82]">Danger Zone</div>
-                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove local Xray service, inbounds, and configs.</div>
-                </div>
-                <button type="button" onclick="uninstallXrayPage()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Uninstall</button>
-            </div>
         </div>
     </div>
 </div>
@@ -513,15 +532,16 @@
 
     function switchXraySettingsTab(tab, updateUrl = true) {
         showXraySetErr('');
+        const t = (tab === 'nodes') ? 'nodes' : 'inbounds';
         const onCls = 'bf-subtab-btn transition font-semibold bg-[#1A2B4C] text-[#A8C7FA]';
         const offCls = 'bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]';
-        ['inbounds', 'nodes', 'advanced'].forEach(k => {
+        ['inbounds', 'nodes'].forEach(k => {
             const btn = document.getElementById('xset-tab-' + k);
             const pane = document.getElementById('xset-pane-' + k);
-            if (btn) btn.className = (tab === k) ? onCls : offCls;
-            if (pane) pane.classList.toggle('hidden', tab !== k);
+            if (btn) btn.className = (t === k) ? onCls : offCls;
+            if (pane) pane.classList.toggle('hidden', t !== k);
         });
-        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${tab}`);
+        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
     }
 
     function _syncNodesBadge() {
@@ -536,14 +556,6 @@
         const d = await res.json();
         showStoreAlert(d.message || (d.ok ? 'Done' : d.error), !d.ok);
         if (d.ok) await loadXraySettingsData();
-    }
-
-    async function uninstallXrayPage() {
-        if (!confirm('Uninstall Xray? This removes local Xray service, inbounds, and configs.')) return;
-        const res = await fetch('/api/store/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module_id: 'xray', action: 'uninstall' }) });
-        const d = await res.json();
-        if (d.ok) { if (typeof forceOpenTerminal === 'function') forceOpenTerminal(); showStoreAlert('Removing Xray…', false); setTimeout(() => { window.location.href = '/store'; }, 1200); }
-        else showStoreAlert(d.error || 'Uninstall failed.', true);
     }
 
     async function loadXraySettingsData() {
@@ -582,6 +594,19 @@
             setChk('xset-block-bt', st.block_bittorrent ?? 1);
             setChk('xset-block-ads', st.block_ads ?? 0);
             setChk('xset-warp-out', st.warp_outbound ?? 0);
+
+            // Update WARP-inspired Overview chips
+            const totalInb = xrayInboundsCache.length + xrayNodesCache.reduce((s, n) => s + (n.inbounds || []).length, 0);
+            const activeInb = xrayInboundsCache.filter(i => !!Number(i.enabled)).length + xrayNodesCache.reduce((s, n) => s + (n.inbounds || []).filter(i => !!Number(i.enabled)).length, 0);
+            const onlineNodes = xrayNodesCache.filter(n => !!Number(n.enabled) && n.status === 'online').length;
+            const ovInb = document.getElementById('xray-ov-inbounds');
+            if (ovInb) ovInb.textContent = `${activeInb} / ${totalInb}`;
+            const ovNodes = document.getElementById('xray-ov-nodes');
+            if (ovNodes) ovNodes.textContent = xrayNodesCache.length ? `${onlineNodes} / ${xrayNodesCache.length}` : 'Local Only';
+            const ovDns = document.getElementById('xray-ov-dns');
+            if (ovDns) ovDns.textContent = (st.dns === 'system') ? 'System' : (st.dns || '1.1.1.1');
+            const ovWarp = document.getElementById('xray-ov-warp');
+            if (ovWarp) ovWarp.textContent = Number(st.warp_outbound) ? 'On' : 'Off';
         } catch (err) { showXraySetErr('Failed to load Xray: ' + err); }
     }
 
@@ -1290,7 +1315,11 @@
 
     (function initXrayPage() {
         const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab && ['inbounds', 'nodes', 'advanced'].includes(qTab)) switchXraySettingsTab(qTab, false);
+        if (qTab === 'nodes') switchXraySettingsTab('nodes', false);
+        else if (qTab === 'advanced') {
+            const tog = document.getElementById('xray-adv-toggle');
+            if (tog) { tog.checked = true; document.getElementById('xray-adv-panel')?.classList.remove('hidden'); }
+        }
         loadXraySettingsData();
     })();
 </script>

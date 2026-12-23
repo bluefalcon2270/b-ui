@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.25`
+- **Current Version:** `v1.26`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.25`)
+├── VERSION                  # Single version source of truth (`v1.26`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -64,7 +64,7 @@
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
   - Sidebar groups: Dashboard + **Users** → **all installed tools** (`Essentials`, `WARP`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) → **Tools Management** → Preferences & Logout.
-  - Every installed VPN tool has its own dedicated full-page Essentials-style tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`) with floating `bf-subtabs` navigation, inline `Running/Stopped` pill, clean full-width tables, and standalone `Danger Zone`; clicking the `⚙` button in Tools Management navigates directly to that tool's page.
+  - Every installed VPN tool has its own dedicated full-page **WARP + Essentials-inspired** tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`) with a WARP-style Overview card (`bf-meta-strip` chips + `Running/Stopped` pill), inline `Advanced Options` toggle switch (no separate `Advanced` subtab on full pages; Xray has `Inbounds | Nodes`), and **zero Danger Zone** (all tool Install & Uninstall actions live strictly in `Tools Management`); clicking `⚙` in Tools Management navigates directly to that tool's page.
   - **Zero Auto-Assignment Policy (locked in `v1.25`):** Existing users NEVER automatically receive newly installed VPN protocols, newly created Xray inbounds, or newly deployed Remote Nodes — admins always assign them explicitly under the unified `Users` tab (using concrete inbound snapshots and merge/partial-remove batch Attach/Detach).
   - Mobile top tabs scroll horizontally on **one line**.
 - **Info (`ⓘ`) Icons:** Ultra-short and simple (1–2 plain sentences, no jargon). **Never mention third-party inspiration projects/authors** in UI text. Place `ⓘ` on the **right** of its title/chip.
@@ -72,7 +72,7 @@
 - **Inputs & Buttons:**
   - Inside-box **eye icon** on all password inputs; inside-box **`↻` randomize icon** on port/path/stealth inputs (pre-filled with real random free ports, never literal `"random"`).
   - Always use the word **`User`** (never `Client`).
-  - **General | Advanced Tabs (Global Panel Rule, locked in `v1.18`):** Never use collapsed "Advanced Options" dropdown accordions inside modals or settings forms across the panel — always place advanced parameters in a dedicated **`Advanced`** tab beside **`General`** (or **`Inbounds | Advanced`** for Xray Settings).
+  - **Advanced Options Pattern (updated in `v1.26`):** Tight popups/modals (`Install Xray`, `New Inbound`, etc.) use `General | Advanced` tabs; full-page tool tabs (`OpenVPN`, `AmneziaWG`, `Xray`) use an inline **`Advanced Options`** iOS toggle switch (off by default) instead of an `Advanced` subtab.
   - Once the deployment terminal is hidden, it stays hidden until reopened by the user.
 
 ### Unified Users & User Portal

@@ -158,11 +158,14 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dedicated /openvpn/ full-page settings tab renders 200 OK with General/Advanced tabs
+    # Dedicated /openvpn/ full-page WARP-style tab renders 200 OK with Advanced Options toggle & no Danger Zone
     page = client.get("/openvpn/", follow_redirects=False)
     assert page.status_code == 200
-    assert b"OpenVPN Server" in page.data
-    assert b'id="ovpn-tab-advanced"' in page.data
+    assert b"OpenVPN Overview" in page.data
+    assert b"bf-meta-strip" in page.data
+    assert b'id="ovpn-adv-toggle"' in page.data
+    assert b'id="ovpn-tab-advanced"' not in page.data
+    assert b"Danger Zone" not in page.data
 
     # Invalid install input rejected
     assert client.post("/openvpn/api/install", json={"protocol": "icmp", "port": 1194}).status_code == 400

@@ -162,9 +162,19 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Tools Management", b"Users"):
         assert label in dash.data
 
-    # All installed tools render dedicated full-page 200 OK tabs
+    # All installed tools render dedicated full-page 200 OK tabs with no Danger Zone inside tool tabs
     for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
-        assert client.get(prefix, follow_redirects=False).status_code == 200
+        r = client.get(prefix, follow_redirects=False)
+        assert r.status_code == 200
+        assert b"Danger Zone" not in r.data
+        assert b"Remove Cloudflare WARP" not in r.data
+
+    # Uninstall lives exclusively on Tools Management (/store) for all installed tools
+    store_pg = client.get("/store")
+    assert store_pg.status_code == 200
+    assert b"runModuleAction('openvpn', 'uninstall'" in store_pg.data
+    assert b"runModuleAction('wireguard', 'uninstall'" in store_pg.data
+    assert b"runModuleAction('amneziawg', 'uninstall'" in store_pg.data
 
     # WireGuard install validation, UDP conflict guard, & user CRUD
     assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400

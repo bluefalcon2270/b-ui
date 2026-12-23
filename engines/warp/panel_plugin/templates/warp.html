@@ -150,7 +150,7 @@
         {% endif %}
     </div>
     {% if is_installed %}
-    <!-- WARP Settings Popup Modal (Routing Mode + WARP+ Key + Danger Zone) -->
+    <!-- WARP Settings Popup Modal (Routing Mode + WARP+ Key) -->
     <div id="warp-settings-modal" class="bf-modal-overlay hidden" onclick="closeWarpSettingsModal()">
         <div class="material-card bf-modal-box max-w-xl space-y-5" onclick="event.stopPropagation()">
             <div class="flex items-center justify-between gap-3">
@@ -179,14 +179,6 @@
                     <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
                 </div>
             </form>
-
-            <div class="bf-danger-zone">
-                <div>
-                    <div class="text-xs font-bold text-[#F28B82]">Remove Cloudflare WARP</div>
-                    <div class="text-[11px] text-gray-400">Stops the wgcf tunnel and restores direct VPS routing.</div>
-                </div>
-                <button type="button" onclick="confirmPurgeWarp()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Remove WARP</button>
-            </div>
         </div>
     </div>
     {% endif %}
@@ -262,13 +254,6 @@
         }
         closeWarpSettingsModal();
         triggerWarpAction({ action: 'upgrade_plus', license }, 'Applying WARP+ license key');
-    }
-
-    function confirmPurgeWarp() {
-        if (confirm('Stop and remove Cloudflare WARP from this server?')) {
-            closeWarpSettingsModal();
-            triggerWarpAction({ action: 'uninstall' }, 'Removing WARP');
-        }
     }
 
     async function refreshWarpTrace() {

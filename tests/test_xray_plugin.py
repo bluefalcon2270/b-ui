@@ -846,12 +846,22 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # Dedicated Xray tab renders Essentials-style top subtabs, tables, and inline SSH identities
+        # Dedicated Xray tab renders WARP-style Overview, 2 subtabs (Inbounds|Nodes), Advanced Options toggle & no Danger Zone
         xpg = c.get("/xray/")
         assert xpg.status_code == 200
+        assert b"Xray Overview" in xpg.data
+        assert b"bf-meta-strip" in xpg.data
         assert b"bf-subtabs" in xpg.data
+        assert b'id="xray-adv-toggle"' in xpg.data
+        assert b'id="xset-tab-advanced"' not in xpg.data
+        assert b"Danger Zone" not in xpg.data
         assert b"xr-table" in xpg.data
         assert b"xray-identities-inline-list" in xpg.data
+
+        # Tools Management card holds Uninstall for Xray
+        spg = c.get("/store")
+        assert spg.status_code == 200
+        assert b"runModuleAction('xray', 'uninstall'" in spg.data
 
         # 1) Create user01 when ONLY Inbound #1 exists -> snapshots ["local:1"]
         u1 = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"]}).get_json()["user"]
