@@ -252,8 +252,9 @@ def build_subscription_payload(
     inbounds: list[dict[str, Any]],
     user: dict[str, Any],
     server_name: str = "",
+    extra_links: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Build Base64 subscription text + individual VLESS links for all active sub-included inbounds."""
+    """Build Base64 subscription text + individual VLESS links for Local + Remote Node inbounds."""
     links: list[dict[str, Any]] = []
     raw_uris: list[str] = []
     for inb in inbounds:
@@ -266,6 +267,8 @@ def build_subscription_payload(
         links.append(
             {
                 "inbound_id": int(inb["id"]),
+                "node_id": 0,
+                "node_name": server_name or "Local",
                 "remark": str(inb.get("remark") or "Xray"),
                 "transport": str(inb.get("transport") or "raw"),
                 "security": str(inb.get("security") or "reality"),
@@ -273,6 +276,12 @@ def build_subscription_payload(
                 "uri": uri,
             }
         )
+    for item in extra_links or []:
+        uri = str(item.get("uri") or "").strip()
+        if not uri:
+            continue
+        raw_uris.append(uri)
+        links.append(item)
     plain = "\n".join(raw_uris)
     b64 = base64.b64encode(plain.encode("utf-8")).decode("ascii") if plain else ""
     return {

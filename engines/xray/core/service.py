@@ -353,11 +353,20 @@ def _query_xray_stats_deltas(stats_port: int = 10085) -> dict[str, tuple[int, in
 
 def collect_peer_traffic(db_path: Path = DEFAULT_DB_PATH) -> dict[str, dict[str, Any]]:
     """Return per-user persisted + live traffic and speed for Unified Users shared-quota engine."""
+    from .nodes import poll_all_nodes_traffic
+
     settings = get_settings(db_path)
     stats_port = int(settings.get("stats_port") or 10085)
     deltas = _query_xray_stats_deltas(stats_port) if is_service_running() else {}
     if deltas:
         add_peer_traffic_deltas(deltas, db_path)
+
+    # Fold per-user traffic deltas from all enabled Remote Nodes into the same shared counters
+    remote_deltas = poll_all_nodes_traffic(db_path)
+    if remote_deltas:
+        for uname, (rx_d, tx_d) in remote_deltas.items():
+            prev = deltas.get(uname, (0, 0))
+            deltas[uname] = (prev[0] + rx_d, prev[1] + tx_d)
 
     peers = list_peers(db_path)
     now = time.time()

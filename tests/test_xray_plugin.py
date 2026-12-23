@@ -520,3 +520,163 @@ def test_v122_ordered_ports_multi_install_and_xray_dns(tmp_path: Path):
     assert b"rollMultiPorts" in pg
     assert b"xinb-bulk-toggle" not in pg
     assert b'id="xinb-snis"' not in pg
+
+
+def test_v123_ssh_identities_live_node_agent_and_multi_node_subscription(tmp_path: Path, monkeypatch):
+    import sqlite3
+    import threading
+    from app import create_app
+    from engines.xray.core.db import (
+        create_node,
+        create_ssh_identity,
+        get_ssh_identity_secret,
+        next_auto_node_name,
+    )
+    from engines.xray.core.node_agent import create_agent_server
+    from engines.xray.core.nodes import node_request
+
+    # 1) Spin up a real live Zero-Panel Xray Node Agent on loopback
+    agent_token = "test-secret-node-token-123456"
+    agent_db = tmp_path / "remote_agent.db"
+    agent_cfg = tmp_path / "remote_xray_config.json"
+    srv, runtime = create_agent_server(
+        "127.0.0.1",
+        0,
+        agent_token,
+        agent_db,
+        agent_cfg,
+        xray_bin=None,
+        node_name="🇮🇹 Milan 01",
+        public_ip="198.51.100.77",
+    )
+    agent_port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+
+    try:
+        # Unauthorized token rejected (401)
+        ok_bad, _ = node_request({"host": "127.0.0.1", "agent_port": agent_port, "api_token": "wrong"}, "GET", "/ping")
+        assert ok_bad is False
+
+        # Set up Main Panel + Xray plugin
+        modules_root = tmp_path / "modules"
+        mod_dir = modules_root / "xray"
+        shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+        shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+        (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+        (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+        xray_db = mod_dir / "data" / "xray.db"
+        xray_cfg = tmp_path / "main_xray_config.json"
+        update_settings(xray_db, is_installed=1, public_ip="203.0.113.20")
+        priv, pub = generate_x25519()
+        create_inbound(
+            {"remark": "🇫🇷 Paris - Apple", "port": 2443, "dest": "www.apple.com:443", "private_key": priv, "public_key": pub},
+            db_path=xray_db,
+        )
+
+        # 2) Encrypted SSH Identity (password is never stored in plain text)
+        ident = create_ssh_identity("Hetzner Root", "root", "password", "SuperSecretSSH!99", db_path=xray_db)
+        raw_conn = sqlite3.connect(str(xray_db))
+        raw_enc = raw_conn.execute("SELECT secret_enc FROM ssh_identities WHERE id = ?", (ident["id"],)).fetchone()[0]
+        raw_conn.close()
+        assert raw_enc.startswith("v1:") and "SuperSecretSSH!99" not in raw_enc
+        assert get_ssh_identity_secret(ident["id"], db_path=xray_db)["secret"] == "SuperSecretSSH!99"
+
+        # 3) Duplicate city auto-naming (Paris 01 -> Paris 02, Milan 01)
+        n1_name = next_auto_node_name("FR", "Paris", "France", db_path=xray_db)
+        assert n1_name == "🇫🇷 Paris 01"
+        n2_name = next_auto_node_name("FR", "Paris", "France", db_path=xray_db, extra_used_names={n1_name})
+        assert n2_name == "🇫🇷 Paris 02"
+
+        # Register our live loopback Node Agent in Main DB
+        node = create_node(
+            {
+                "name": "🇮🇹 Milan 01",
+                "host": "127.0.0.1",
+                "agent_port": agent_port,
+                "api_token": agent_token,
+                "country": "Italy",
+                "country_code": "IT",
+                "city": "Milan",
+                "region": "Italy",
+                "identity_id": ident["id"],
+            },
+            db_path=xray_db,
+        )
+
+        panel_app = create_app(
+            {
+                "BF_DATA_DIR": tmp_path / "panel_data",
+                "BF_MODULES_ROOT": modules_root,
+                "BF_BIN_DIR": tmp_path / "bin",
+                "BF_CATALOG_FETCH_ENABLED": False,
+                "BF_XRAY_DB_PATH": xray_db,
+                "BF_XRAY_CONFIG": xray_cfg,
+                "TESTING": True,
+            }
+        )
+        c = panel_app.test_client()
+        c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+        # 4) Create inbound directly on Remote Node from Main!
+        r_inb = c.post(
+            "/xray/api/inbounds",
+            json={"target_node": str(node["id"]), "port": 28443, "dest": "www.tim.it", "transport": "raw"},
+        )
+        assert r_inb.status_code == 200, r_inb.get_json()
+        assert len(runtime.list_inbounds()) == 1
+        assert runtime.list_inbounds()[0]["port"] == 28443
+        assert runtime.list_inbounds()[0]["remark"] == "🇮🇹 Milan 01 - Tim"
+
+        # Bulk-create to "all" (Local + Remote Node)
+        r_all = c.post(
+            "/xray/api/inbounds/bulk",
+            json={"target_node": "all", "count": 1, "ports": "29443", "targets": "www.microsoft.com"},
+        )
+        assert r_all.status_code == 200, r_all.get_json()
+        assert len(list_inbounds(xray_db)) == 2
+        assert len(runtime.list_inbounds()) == 2
+
+        # 5) Create Unified User on Main -> auto-syncs exact same UUID to Remote Node & merges all 4 links into /sub/<token>!
+        ures = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"]})
+        assert ures.status_code == 200, ures.get_json()
+        uid = ures.get_json()["user"]["id"]
+        main_peer = get_peer("user01", db_path=xray_db)
+        remote_users = runtime.list_users()
+        assert len(remote_users) == 1
+        assert remote_users[0]["uuid"] == main_peer["uuid"]
+        assert agent_cfg.is_file()
+
+        cfg_res = c.get(f"/api/users/{uid}/config").get_json()
+        xcfg = cfg_res["configs"][0]
+        assert len(xcfg["links"]) == 4  # 2 Local + 2 Remote Milan inbounds!
+
+        sub_path = "/sub/" + xcfg["sub_url"].split("/sub/")[1]
+        sub_lines = base64.b64decode(c.get(sub_path).data).decode("utf-8").splitlines()
+        assert len(sub_lines) == 4
+        assert any("127.0.0.1:28443" in ln for ln in sub_lines)
+        assert any("203.0.113.20:2443" in ln for ln in sub_lines)
+
+        # 6) Remote Node traffic deltas aggregate into Main's shared user traffic!
+        monkeypatch.setattr(runtime, "collect_traffic_deltas", lambda: {"user01": [5000, 15000]})
+        from engines.xray.core.service import collect_peer_traffic
+
+        tmap = collect_peer_traffic(db_path=xray_db)
+        assert tmap["user01"]["total"] == 20000
+
+        # 7) Pause user on Main -> pauses user on Remote Node too!
+        t_res = c.post(f"/api/users/{uid}/toggle")
+        assert t_res.status_code == 200 and t_res.get_json()["status"] == "paused"
+        assert runtime.list_users()[0]["status"] == "paused"
+
+        # 8) Store UI renders Nodes tab, SSH Identities, and multi-server Deploy Wizard
+        pg = c.get("/store").data
+        assert b'id="xset-tab-nodes"' in pg
+        assert b'id="xray-add-nodes-modal"' in pg
+        assert b'id="xray-identities-modal"' in pg
+        assert b'id="xnode-check-all-btn"' in pg
+        assert b"deployXrayNodeWizard" in pg
+    finally:
+        srv.shutdown()
+        srv.server_close()

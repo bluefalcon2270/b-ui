@@ -22,7 +22,7 @@ def _load_core_modules():
         sys.modules[pkg_name] = pkg
 
     loaded = {}
-    for mod in ("sni_catalog", "db", "config_gen", "service"):
+    for mod in ("sni_catalog", "db", "config_gen", "nodes", "service", "ssh_deploy"):
         full = f"{pkg_name}.{mod}"
         if full in sys.modules:
             loaded[mod] = sys.modules[full]
@@ -33,13 +33,13 @@ def _load_core_modules():
         sys.modules[full] = m
         spec.loader.exec_module(m)
         loaded[mod] = m
-    return loaded["db"], loaded["service"], loaded["sni_catalog"], loaded["config_gen"]
+    return loaded["db"], loaded["service"], loaded["sni_catalog"], loaded["config_gen"], loaded["nodes"], loaded["ssh_deploy"]
 
 
 def create_blueprint(app: Any) -> Blueprint:
     bf_ext = app.extensions["bluefalcon"]
     login_required = bf_ext["login_required"]
-    db_mod, svc_mod, sni_mod, _ = _load_core_modules()
+    db_mod, svc_mod, sni_mod, _, nodes_mod, ssh_mod = _load_core_modules()
     db_path = Path(app.config.get("BF_XRAY_DB_PATH") or (MODULE_DIR / "data" / "xray.db"))
     cfg_path = Path(app.config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
     db_mod.init_db(db_path)
@@ -59,21 +59,50 @@ def create_blueprint(app: Any) -> Blueprint:
         ok, msg = svc_mod.control_service(action)
         return jsonify({"ok": ok, "message": msg, "running": svc_mod.is_service_running()}), (200 if ok else 400)
 
+    def _safe_node_dict(node: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in node.items() if k != "api_token"}
+
     @bp.route("/api/inbounds", methods=["GET", "POST"])
     @login_required
     def api_inbounds():
         if request.method == "GET":
             active_users = [u for u in db_mod.list_peers(db_path) if u.get("status") == "active"]
+            do_refresh = request.args.get("refresh") == "1"
+            node_list = nodes_mod.refresh_all_nodes(db_path) if do_refresh else db_mod.list_nodes(db_path)
             return jsonify(
                 {
                     "ok": True,
                     "settings": db_mod.get_settings(db_path),
                     "inbounds": db_mod.list_inbounds(db_path),
+                    "nodes": [_safe_node_dict(n) for n in node_list],
+                    "identities": db_mod.list_ssh_identities(db_path),
                     "running": svc_mod.is_service_running(),
                     "active_users": len(active_users),
                 }
             )
         payload = request.get_json(silent=True) or {}
+        target_node = str(payload.get("target_node") or "local").strip().lower()
+        if target_node == "all":
+            # Fan out single inbound creation to Local + all enabled Remote Nodes
+            payload["count"] = 1
+            return _handle_multi_node_bulk(payload, target_node="all")
+        if target_node != "local" and target_node.isdigit():
+            node = db_mod.get_node(int(target_node), db_path)
+            if not node:
+                return jsonify({"ok": False, "error": "Selected remote node not found."}), 404
+            ok, res = nodes_mod.node_request(node, "POST", "/inbounds", payload, timeout=15.0)
+            if not ok:
+                return jsonify({"ok": False, "error": res.get("error") or "Remote inbound create failed."}), 400
+            if isinstance(res.get("inbounds"), list):
+                db_mod.update_node(int(node["id"]), {"inbounds": res["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+            return jsonify(
+                {
+                    "ok": True,
+                    "inbound": res.get("inbound"),
+                    "inbounds": db_mod.list_inbounds(db_path),
+                    "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                }
+            )
         if not payload.get("private_key") or not payload.get("public_key"):
             priv, pub = svc_mod.generate_x25519()
             payload["private_key"] = priv
@@ -96,15 +125,84 @@ def create_blueprint(app: Any) -> Blueprint:
         if not ok:
             db_mod.delete_inbound(int(inb["id"]), db_path=db_path)
             return jsonify({"ok": False, "error": msg}), 400
-        return jsonify({"ok": True, "inbound": inb, "inbounds": db_mod.list_inbounds(db_path)})
+        return jsonify(
+            {
+                "ok": True,
+                "inbound": inb,
+                "inbounds": db_mod.list_inbounds(db_path),
+                "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+            }
+        )
+
+    def _handle_multi_node_bulk(payload: dict[str, Any], target_node: str):
+        warnings: list[str] = []
+        total_created = 0
+        if target_node == "all":
+            # 1) Create on Local VPS
+            local_resp = _create_local_bulk(payload)
+            if isinstance(local_resp, tuple):
+                return local_resp
+            total_created += int(local_resp.get("count") or 0)
+            # 2) Fan out to every enabled Remote Node
+            for node in db_mod.list_nodes(db_path, enabled_only=True):
+                body = dict(payload)
+                if str(payload.get("sni_mode") or "").lower() == "auto" or not str(payload.get("targets") or payload.get("dest") or "").strip():
+                    body["targets"] = ssh_mod._pick_auto_snis_for_node(node, int(payload.get("count") or 1))
+                ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=20.0)
+                if ok_n:
+                    total_created += int(res_n.get("count") or 0)
+                    if isinstance(res_n.get("inbounds"), list):
+                        db_mod.update_node(int(node["id"]), {"inbounds": res_n["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+                else:
+                    warnings.append(f"{node['name']}: {res_n.get('error') or 'failed'}")
+            return jsonify(
+                {
+                    "ok": True,
+                    "count": total_created,
+                    "warnings": warnings,
+                    "inbounds": db_mod.list_inbounds(db_path),
+                    "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                }
+            )
+        if target_node.isdigit():
+            node = db_mod.get_node(int(target_node), db_path)
+            if not node:
+                return jsonify({"ok": False, "error": "Selected remote node not found."}), 404
+            body = dict(payload)
+            if str(payload.get("sni_mode") or "").lower() == "auto" or not str(payload.get("targets") or payload.get("dest") or "").strip():
+                body["targets"] = ssh_mod._pick_auto_snis_for_node(node, int(payload.get("count") or 1))
+            ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=20.0)
+            if not ok_n:
+                return jsonify({"ok": False, "error": res_n.get("error") or "Remote bulk create failed."}), 400
+            if isinstance(res_n.get("inbounds"), list):
+                db_mod.update_node(int(node["id"]), {"inbounds": res_n["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+            return jsonify(
+                {
+                    "ok": True,
+                    "count": int(res_n.get("count") or 0),
+                    "created": res_n.get("created") or [],
+                    "inbounds": db_mod.list_inbounds(db_path),
+                    "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                }
+            )
+        return jsonify({"ok": False, "error": "Invalid target_node."}), 400
 
     @bp.route("/api/inbounds/bulk", methods=["POST"])
     @login_required
     def api_inbounds_bulk():
+        payload = request.get_json(silent=True) or {}
+        target_node = str(payload.get("target_node") or "local").strip().lower()
+        if target_node != "local":
+            return _handle_multi_node_bulk(payload, target_node=target_node)
+        res = _create_local_bulk(payload)
+        if isinstance(res, tuple):
+            return res
+        return jsonify({**res, "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]})
+
+    def _create_local_bulk(payload: dict[str, Any]):
         import random
         import re
 
-        payload = request.get_json(silent=True) or {}
         raw_targets = payload.get("targets") if payload.get("targets") is not None else payload.get("dest")
         if isinstance(raw_targets, str):
             raw_targets = [t.strip() for t in re.split(r"[\s,;]+", raw_targets) if "." in t]
@@ -239,7 +337,7 @@ def create_blueprint(app: Any) -> Blueprint:
             for item in created:
                 db_mod.delete_inbound(int(item["id"]), db_path=db_path)
             return jsonify({"ok": False, "error": msg}), 400
-        return jsonify({"ok": True, "created": created, "count": len(created), "inbounds": db_mod.list_inbounds(db_path)})
+        return {"ok": True, "created": created, "count": len(created), "inbounds": db_mod.list_inbounds(db_path)}
 
     @bp.route("/api/inbounds/<int:inbound_id>", methods=["POST", "PUT", "DELETE"])
     @login_required
@@ -318,6 +416,11 @@ def create_blueprint(app: Any) -> Blueprint:
         ok, msg = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
         if not ok:
             return jsonify({"ok": False, "error": msg}), 400
+        # Best-effort sync of shared DNS / routing flags to all enabled Remote Nodes
+        node_sync_keys = {k: st[k] for k in ("dns", "dns2", "block_private", "block_bittorrent", "block_ads") if k in updates}
+        if node_sync_keys:
+            for node in db_mod.list_nodes(db_path, enabled_only=True):
+                nodes_mod.node_request(node, "POST", "/settings", node_sync_keys, timeout=5.0)
         return jsonify({"ok": True, "settings": st, "message": "Xray routing & settings applied."})
 
     @bp.route("/api/keygen", methods=["POST"])
@@ -354,5 +457,177 @@ def create_blueprint(app: Any) -> Blueprint:
         payload = request.get_json(silent=True) or {}
         target = str(payload.get("target") or "").strip()
         return jsonify(sni_mod.verify_sni_target(target))
+
+    # --- Saved SSH Identities (Termius-style quick-fill) ---
+
+    @bp.route("/api/identities", methods=["GET", "POST"])
+    @login_required
+    def api_identities():
+        if request.method == "GET":
+            return jsonify({"ok": True, "identities": db_mod.list_ssh_identities(db_path)})
+        payload = request.get_json(silent=True) or {}
+        try:
+            ident = db_mod.create_ssh_identity(
+                label=str(payload.get("label") or ""),
+                username=str(payload.get("username") or "root"),
+                auth_type=str(payload.get("auth_type") or "password"),
+                secret=str(payload.get("secret") or payload.get("password") or payload.get("private_key") or ""),
+                passphrase=str(payload.get("passphrase") or ""),
+                db_path=db_path,
+            )
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": True, "identity": ident, "identities": db_mod.list_ssh_identities(db_path)})
+
+    @bp.route("/api/identities/<int:identity_id>", methods=["DELETE"])
+    @login_required
+    def api_identity_delete(identity_id: int):
+        ok = db_mod.delete_ssh_identity(identity_id, db_path=db_path)
+        return jsonify({"ok": ok, "identities": db_mod.list_ssh_identities(db_path)}), (200 if ok else 404)
+
+    # --- Multi-Server SSH Check, Auto-Deploy & Remote Node Management ---
+
+    @bp.route("/api/nodes/check-ssh", methods=["POST"])
+    @login_required
+    def api_nodes_check_ssh():
+        payload = request.get_json(silent=True) or {}
+        servers = payload.get("servers")
+        if not isinstance(servers, list) or not servers:
+            return jsonify({"ok": False, "error": "Provide at least one server to check."}), 400
+        if len(servers) > 20:
+            return jsonify({"ok": False, "error": "Maximum 20 servers per check."}), 400
+        results = ssh_mod.check_ssh_servers_batch(servers, db_path=db_path)
+        return jsonify({"ok": True, "results": results})
+
+    @bp.route("/api/nodes/deploy", methods=["POST"])
+    @login_required
+    def api_nodes_deploy():
+        payload = request.get_json(silent=True) or {}
+        servers = payload.get("servers")
+        if not isinstance(servers, list) or not servers:
+            return jsonify({"ok": False, "error": "Provide at least one server to deploy."}), 400
+        if len(servers) > 20:
+            return jsonify({"ok": False, "error": "Maximum 20 servers per batch."}), 400
+        inbound_cfg = payload.get("inbound_cfg") if isinstance(payload.get("inbound_cfg"), dict) else {}
+        job_id = ssh_mod.start_batch_deploy_job(servers, inbound_cfg, db_path=db_path)
+        return jsonify({"ok": True, "job_id": job_id})
+
+    @bp.route("/api/nodes/deploy/<job_id>", methods=["GET"])
+    @login_required
+    def api_nodes_deploy_status(job_id: str):
+        job = ssh_mod.get_deploy_job(job_id)
+        if not job:
+            return jsonify({"ok": False, "error": "Deploy job not found."}), 404
+        out = {"ok": True, **job}
+        if job.get("done"):
+            out["nodes"] = [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]
+        return jsonify(out)
+
+    @bp.route("/api/nodes", methods=["GET"])
+    @login_required
+    def api_nodes_list():
+        if request.args.get("refresh") == "1":
+            nlist = nodes_mod.refresh_all_nodes(db_path)
+        else:
+            nlist = db_mod.list_nodes(db_path)
+        return jsonify({"ok": True, "nodes": [_safe_node_dict(n) for n in nlist]})
+
+    @bp.route("/api/nodes/<int:node_id>", methods=["POST", "PUT", "DELETE"])
+    @login_required
+    def api_node_item(node_id: int):
+        node = db_mod.get_node(node_id, db_path)
+        if not node:
+            return jsonify({"ok": False, "error": "Node not found."}), 404
+        if request.method == "DELETE":
+            payload = request.get_json(silent=True) or {}
+            uninstall_msg = ""
+            if str(payload.get("uninstall_remote") or "0").lower() in {"1", "true", "yes", "on"}:
+                auth_entry = dict(payload)
+                if not auth_entry.get("identity_id") and not auth_entry.get("secret") and node.get("identity_id"):
+                    auth_entry["identity_id"] = node["identity_id"]
+                ok_u, msg_u = ssh_mod.uninstall_xray_node_ssh(node, auth_entry, db_path=db_path)
+                uninstall_msg = msg_u if ok_u else f"Removed from panel (remote cleanup warning: {msg_u})"
+            db_mod.delete_node(node_id, db_path=db_path)
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": uninstall_msg or "Node removed.",
+                    "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                }
+            )
+        payload = request.get_json(silent=True) or {}
+        upd: dict[str, Any] = {}
+        if "name" in payload and str(payload["name"]).strip():
+            upd["name"] = str(payload["name"]).strip()[:64]
+        if "enabled" in payload:
+            upd["enabled"] = 1 if str(payload["enabled"]).lower() in {"1", "true", "yes", "on"} else 0
+        if "host" in payload and str(payload["host"]).strip():
+            upd["host"] = str(payload["host"]).strip()
+        if "agent_port" in payload:
+            try:
+                p = int(payload["agent_port"])
+                if 1 <= p <= 65535:
+                    upd["agent_port"] = p
+            except (TypeError, ValueError):
+                pass
+        updated = db_mod.update_node(node_id, upd, db_path=db_path)
+        if "name" in upd:
+            nodes_mod.node_request(updated, "POST", "/settings", {"node_name": upd["name"]}, timeout=6.0)
+        return jsonify({"ok": True, "node": _safe_node_dict(updated), "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]})
+
+    @bp.route("/api/nodes/<int:node_id>/sync", methods=["POST"])
+    @login_required
+    def api_node_sync(node_id: int):
+        node = db_mod.get_node(node_id, db_path)
+        if not node:
+            return jsonify({"ok": False, "error": "Node not found."}), 404
+        refreshed = nodes_mod.ping_and_refresh_node(node, db_path=db_path)
+        if refreshed.get("status") == "offline":
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": refreshed.get("last_error") or "Node is offline.",
+                    "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                }
+            ), 400
+        ok_u, res_u = nodes_mod.sync_users_to_node(refreshed, db_mod.list_peers(db_path))
+        if not ok_u:
+            return jsonify({"ok": False, "error": res_u.get("error") or "User sync failed."}), 400
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Synced {res_u.get('active', 0)} active user(s) & {refreshed['inbound_count']} inbound(s).",
+                "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+            }
+        )
+
+    @bp.route("/api/nodes/<int:node_id>/inbounds/<int:inbound_id>", methods=["POST", "PUT", "DELETE"])
+    @login_required
+    def api_node_inbound_item(node_id: int, inbound_id: int):
+        node = db_mod.get_node(node_id, db_path)
+        if not node:
+            return jsonify({"ok": False, "error": "Node not found."}), 404
+        if request.method == "DELETE":
+            ok, res = nodes_mod.node_request(node, "DELETE", f"/inbounds/{inbound_id}", timeout=15.0)
+        else:
+            payload = request.get_json(silent=True) or {}
+            ok, res = nodes_mod.node_request(node, "POST", f"/inbounds/{inbound_id}", payload, timeout=15.0)
+        if not ok:
+            return jsonify({"ok": False, "error": res.get("error") or "Remote inbound action failed."}), 400
+        if isinstance(res.get("inbounds"), list):
+            db_mod.update_node(node_id, {"inbounds": res["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+        return jsonify({"ok": True, "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]})
+
+    @bp.route("/api/nodes/<int:node_id>/verify-sni-batch", methods=["POST"])
+    @login_required
+    def api_node_verify_sni_batch(node_id: int):
+        node = db_mod.get_node(node_id, db_path)
+        if not node:
+            return jsonify({"ok": False, "error": "Node not found."}), 404
+        payload = request.get_json(silent=True) or {}
+        ok, res = nodes_mod.node_request(node, "POST", "/verify-sni-batch", payload, timeout=15.0)
+        if not ok:
+            return jsonify({"ok": False, "error": res.get("error") or "Remote SNI verification failed."}), 400
+        return jsonify({"ok": True, "results": res.get("results") or {}})
 
     return bp

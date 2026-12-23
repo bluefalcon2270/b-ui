@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.23 (2026.12.23)
+
+- ADD - Zero-Panel Multi-Server Remote Nodes (SSH Auto-Deploy):
+Add one or several remote VPSes via SSH (no full b-ui panel installed on remote servers — only Xray-core + a lightweight ~15 MB stdlib Agent) with live green Ready + country checks, duplicate-city auto-naming (e.g. 🇫🇷 Paris 01, 🇫🇷 Paris 02), and automatic country-matched SNI selection.
+
+- ADD - Saved SSH Identities (Quick-Fill):
+Added Termius-style encrypted SSH Identities (username + password or private key) for 1-click quick-fill and Copy Auth to All across multi-server batches.
+
+- ADD - Unified Multi-Node Inbounds, Subscriptions & Shared Quotas:
+Manage Local + Remote Nodes' inbounds from Main (including Target Server: Local, any Node, or All Servers), auto-sync users' exact UUIDs across every node, merge all servers into one live /sub/<token> link, and enforce one shared GB quota across all servers.
+
 ## v1.22 (2026.12.23)
 
 - UPDATE - Unified Xray Install & New Inbound Layout:

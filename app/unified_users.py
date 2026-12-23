@@ -360,6 +360,7 @@ class ProtocolAdapter:
                     ok_cfg, cfg_err = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
                     if not ok_cfg:
                         return False, "", f"Xray config error: {cfg_err}"
+                    self._sync_xray_nodes_safe(db_path)
                     return True, sys_name, ""
                 peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
                 if paused:
@@ -368,6 +369,7 @@ class ProtocolAdapter:
                 if not ok_cfg:
                     db_mod.delete_peer(peer["system_name"], db_path=db_path)
                     return False, "", f"Xray config error: {cfg_err}"
+                self._sync_xray_nodes_safe(db_path)
                 return True, peer["system_name"], ""
 
             # WireGuard or AmneziaWG
@@ -438,6 +440,7 @@ class ProtocolAdapter:
                     db_mod.set_peer_status(system_name, target, db_path=db_path)
                     cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
                     svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                    self._sync_xray_nodes_safe(db_path)
                 return True
 
             peer = db_mod.get_peer(system_name, db_path=db_path)
@@ -555,6 +558,7 @@ class ProtocolAdapter:
                 db_mod.delete_peer(system_name, db_path=db_path)
                 cfg_path = Path(self.app_config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
                 svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+                self._sync_xray_nodes_safe(db_path)
             else:
                 peer = db_mod.get_peer(system_name, db_path=db_path)
                 if not peer:
@@ -579,8 +583,15 @@ class ProtocolAdapter:
         p = self._configs_dir(proto) / f"{system_name}.{ext}"
         return p if p.is_file() else None
 
+    def _sync_xray_nodes_safe(self, db_path: Path) -> None:
+        try:
+            nodes_mod = importlib.import_module("bf_xray_core.nodes")
+            nodes_mod.sync_users_to_all_nodes(db_path)
+        except Exception:
+            pass
+
     def get_xray_user_bundle(self, system_name: str, server_name: str = "") -> dict[str, Any] | None:
-        """Return Xray user's UUID, sub_token, Base64 subscription, and VLESS links."""
+        """Return Xray user's UUID, sub_token, Base64 subscription, and VLESS links (Local + Remote Nodes)."""
         mods = self._load_core("xray")
         if not mods:
             return None
@@ -595,7 +606,15 @@ class ProtocolAdapter:
             cfg_mod = importlib.import_module("bf_xray_core.config_gen")
             st = db_mod.get_settings(db_path)
             inbs = db_mod.list_inbounds(db_path)
-            sub = cfg_mod.build_subscription_payload(st, inbs, peer, server_name=server_name)
+            extra_links: list[dict[str, Any]] = []
+            try:
+                nodes_mod = importlib.import_module("bf_xray_core.nodes")
+                extra_links = nodes_mod.build_remote_node_links(db_path, peer)
+            except Exception:
+                extra_links = []
+            sub = cfg_mod.build_subscription_payload(
+                st, inbs, peer, server_name=server_name, extra_links=extra_links
+            )
             return {
                 "user": peer,
                 "settings": st,

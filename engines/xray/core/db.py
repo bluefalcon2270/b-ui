@@ -51,9 +51,40 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 warp_outbound INTEGER NOT NULL DEFAULT 0,
                 stats_port INTEGER NOT NULL DEFAULT 10085,
                 dns TEXT NOT NULL DEFAULT '1.1.1.1',
-                dns2 TEXT NOT NULL DEFAULT '1.0.0.1'
+                dns2 TEXT NOT NULL DEFAULT '1.0.0.1',
+                crypto_key TEXT NOT NULL DEFAULT ''
             );
             INSERT OR IGNORE INTO settings (id) VALUES (1);
+
+            CREATE TABLE IF NOT EXISTS ssh_identities (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label TEXT UNIQUE NOT NULL,
+                username TEXT NOT NULL DEFAULT 'root',
+                auth_type TEXT NOT NULL DEFAULT 'password',
+                secret_enc TEXT NOT NULL DEFAULT '',
+                passphrase_enc TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS nodes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                host TEXT NOT NULL,
+                ssh_port INTEGER NOT NULL DEFAULT 22,
+                agent_port INTEGER NOT NULL DEFAULT 2096,
+                api_token TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                country TEXT NOT NULL DEFAULT '',
+                country_code TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                region TEXT NOT NULL DEFAULT 'Global',
+                identity_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'online',
+                last_error TEXT NOT NULL DEFAULT '',
+                last_seen INTEGER NOT NULL DEFAULT 0,
+                inbounds_cache TEXT NOT NULL DEFAULT '[]',
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
 
             CREATE TABLE IF NOT EXISTS inbounds (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,12 +136,17 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             );
             """
         )
-        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        # Auto-migrate existing xray.db settings table with dns / dns2 / crypto_key columns
         cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
         if "dns" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
         if "dns2" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
+        if "crypto_key" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN crypto_key TEXT NOT NULL DEFAULT ''")
+        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
+        if row is not None and not str(row["crypto_key"] or "").strip():
+            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
         conn.commit()
     finally:
         conn.close()
@@ -579,12 +615,17 @@ def set_peer_status(
             "UPDATE users SET status = ?, pause_reason = ? WHERE LOWER(system_name) = ?",
             (clean, reason, system_name.lower()),
         )
-        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        # Auto-migrate existing xray.db settings table with dns / dns2 / crypto_key columns
         cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
         if "dns" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
         if "dns2" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
+        if "crypto_key" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN crypto_key TEXT NOT NULL DEFAULT ''")
+        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
+        if row is not None and not str(row["crypto_key"] or "").strip():
+            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
         conn.commit()
     finally:
         conn.close()
@@ -616,12 +657,17 @@ def update_peer_limits(
             "UPDATE users SET data_limit_bytes = ?, exp_ts = ?, total_days = ? WHERE id = ?",
             (new_limit, new_exp, new_days, peer["id"]),
         )
-        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        # Auto-migrate existing xray.db settings table with dns / dns2 / crypto_key columns
         cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
         if "dns" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
         if "dns2" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
+        if "crypto_key" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN crypto_key TEXT NOT NULL DEFAULT ''")
+        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
+        if row is not None and not str(row["crypto_key"] or "").strip():
+            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
         conn.commit()
     finally:
         conn.close()
@@ -647,12 +693,17 @@ def add_peer_traffic_deltas(
                 "UPDATE users SET rx = rx + ?, tx = tx + ? WHERE LOWER(system_name) = ?",
                 (max(0, int(up_b)), max(0, int(down_b)), sys_name.lower()),
             )
-        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        # Auto-migrate existing xray.db settings table with dns / dns2 / crypto_key columns
         cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
         if "dns" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
         if "dns2" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
+        if "crypto_key" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN crypto_key TEXT NOT NULL DEFAULT ''")
+        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
+        if row is not None and not str(row["crypto_key"] or "").strip():
+            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
         conn.commit()
     finally:
         conn.close()
@@ -843,6 +894,336 @@ def _cli_main(argv: list[str]) -> int:
         reset_db()
         return 0
     return 1
+
+
+# ---------------------------------------------------------------------------
+# SSH Identities & Multi-Server Remote Nodes
+# ---------------------------------------------------------------------------
+
+
+def get_crypto_key(db_path: Path = DEFAULT_DB_PATH) -> str:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
+        key = str(row["crypto_key"] or "").strip() if row else ""
+        if not key:
+            key = secrets.token_hex(32)
+            conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (key,))
+            conn.commit()
+        return key
+    finally:
+        conn.close()
+
+
+def _encrypt_secret(plain: str, key_hex: str) -> str:
+    import base64
+    import hashlib
+    import hmac
+
+    if not plain:
+        return ""
+    key = hashlib.sha256(key_hex.encode("utf-8")).digest()
+    nonce = secrets.token_bytes(16)
+    data = plain.encode("utf-8")
+    stream = bytearray()
+    counter = 0
+    while len(stream) < len(data):
+        block = hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+        stream.extend(block)
+        counter += 1
+    ct = bytes(a ^ b for a, b in zip(data, stream[: len(data)]))
+    tag = hmac.new(key, b"bf-id-v1" + nonce + ct, hashlib.sha256).digest()
+    return "v1:" + base64.urlsafe_b64encode(nonce + tag + ct).decode("ascii")
+
+
+def _decrypt_secret(token: str, key_hex: str) -> str:
+    import base64
+    import hashlib
+    import hmac
+
+    if not token:
+        return ""
+    if not token.startswith("v1:"):
+        return token
+    try:
+        raw = base64.urlsafe_b64decode(token[3:].encode("ascii"))
+        if len(raw) < 48:
+            return ""
+        nonce, tag, ct = raw[:16], raw[16:48], raw[48:]
+        key = hashlib.sha256(key_hex.encode("utf-8")).digest()
+        expected = hmac.new(key, b"bf-id-v1" + nonce + ct, hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, expected):
+            return ""
+        stream = bytearray()
+        counter = 0
+        while len(stream) < len(ct):
+            block = hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+            stream.extend(block)
+            counter += 1
+        return bytes(a ^ b for a, b in zip(ct, stream[: len(ct)])).decode("utf-8")
+    except Exception:
+        return ""
+
+
+def list_ssh_identities(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, label, username, auth_type, created_at FROM ssh_identities ORDER BY label COLLATE NOCASE ASC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_ssh_identity_secret(identity_id: int, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
+    init_db(db_path)
+    key_hex = get_crypto_key(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM ssh_identities WHERE id = ?", (int(identity_id),)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["secret"] = _decrypt_secret(str(d.get("secret_enc") or ""), key_hex)
+        d["passphrase"] = _decrypt_secret(str(d.get("passphrase_enc") or ""), key_hex)
+        return d
+    finally:
+        conn.close()
+
+
+def create_ssh_identity(
+    label: str,
+    username: str = "root",
+    auth_type: str = "password",
+    secret: str = "",
+    passphrase: str = "",
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, Any]:
+    init_db(db_path)
+    lbl = (label or "").strip()[:64]
+    if not lbl:
+        raise ValueError("Identity label is required.")
+    user = (username or "root").strip()[:64] or "root"
+    atype = "key" if str(auth_type).strip().lower() == "key" else "password"
+    if not (secret or "").strip():
+        raise ValueError("Password or SSH private key is required.")
+    key_hex = get_crypto_key(db_path)
+    sec_enc = _encrypt_secret(secret, key_hex)
+    pass_enc = _encrypt_secret(passphrase, key_hex) if passphrase else ""
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO ssh_identities (label, username, auth_type, secret_enc, passphrase_enc, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (lbl, user, atype, sec_enc, pass_enc, int(time.time())),
+        )
+        conn.commit()
+        new_id = int(cur.lastrowid)
+        row = conn.execute(
+            "SELECT id, label, username, auth_type, created_at FROM ssh_identities WHERE id = ?",
+            (new_id,),
+        ).fetchone()
+        assert row is not None
+        return dict(row)
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(f"An identity named '{lbl}' already exists.") from exc
+    finally:
+        conn.close()
+
+
+def delete_ssh_identity(identity_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        conn.execute("UPDATE nodes SET identity_id = NULL WHERE identity_id = ?", (int(identity_id),))
+        cur = conn.execute("DELETE FROM ssh_identities WHERE id = ?", (int(identity_id),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _hydrate_node(row: sqlite3.Row) -> dict[str, Any]:
+    d = dict(row)
+    try:
+        cached = json.loads(d.get("inbounds_cache") or "[]")
+        if not isinstance(cached, list):
+            cached = []
+    except Exception:
+        cached = []
+    d["inbounds"] = cached
+    d["inbound_count"] = len(cached)
+    return d
+
+
+def list_nodes(db_path: Path = DEFAULT_DB_PATH, enabled_only: bool = False) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        q = "SELECT * FROM nodes"
+        if enabled_only:
+            q += " WHERE enabled = 1"
+        q += " ORDER BY id ASC"
+        rows = conn.execute(q).fetchall()
+        return [_hydrate_node(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_node(node_id: int, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM nodes WHERE id = ?", (int(node_id),)).fetchone()
+        return _hydrate_node(row) if row else None
+    finally:
+        conn.close()
+
+
+def next_auto_node_name(
+    country_code: str = "",
+    city: str = "",
+    country: str = "",
+    db_path: Path = DEFAULT_DB_PATH,
+    extra_used_names: set[str] | None = None,
+) -> str:
+    """Auto-name remote nodes cleanly with numbered duplicates, e.g. '🇫🇷 Paris 01', '🇫🇷 Paris 02'."""
+    from .sni_catalog import country_code_to_flag
+
+    flag = country_code_to_flag(country_code)
+    place = (city or "").strip() or (country or "").strip() or "Node"
+    base = f"{flag} {place}".strip() if flag else place
+
+    existing = {str(n.get("name") or "").strip().lower() for n in list_nodes(db_path)}
+    if extra_used_names:
+        existing |= {x.strip().lower() for x in extra_used_names if x}
+
+    for idx in range(1, 100):
+        cand = f"{base} {idx:02d}"
+        if cand.lower() not in existing:
+            return cand
+    return f"{base} {secrets.token_hex(2)}"
+
+
+def create_node(data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
+    init_db(db_path)
+    host = str(data.get("host") or "").strip()
+    if not host:
+        raise ValueError("Node IP or hostname is required.")
+    try:
+        ssh_port = int(data.get("ssh_port") or 22)
+        agent_port = int(data.get("agent_port") or 2096)
+        if not (1 <= ssh_port <= 65535) or not (1 <= agent_port <= 65535):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("Ports must be between 1 and 65535.")
+
+    country_code = str(data.get("country_code") or "").strip().upper()[:4]
+    city = str(data.get("city") or "").strip()[:64]
+    country = str(data.get("country") or "").strip()[:64]
+    region = str(data.get("region") or "Global").strip()[:64] or "Global"
+    name = str(data.get("name") or "").strip()[:64]
+    if not name:
+        name = next_auto_node_name(country_code, city, country, db_path=db_path)
+    api_token = str(data.get("api_token") or "").strip() or secrets.token_hex(32)
+    enabled = 0 if str(data.get("enabled", "1")).lower() in {"0", "false", "no", "off"} else 1
+    ident_id = int(data["identity_id"]) if data.get("identity_id") else None
+    inbs_json = json.dumps(data.get("inbounds") or [])
+
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO nodes (
+                name, host, ssh_port, agent_port, api_token, enabled,
+                country, country_code, city, region, identity_id,
+                status, last_error, last_seen, inbounds_cache, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                name,
+                host,
+                ssh_port,
+                agent_port,
+                api_token,
+                enabled,
+                country,
+                country_code,
+                city,
+                region,
+                ident_id,
+                str(data.get("status") or "online"),
+                str(data.get("last_error") or ""),
+                int(data.get("last_seen") or time.time()),
+                inbs_json,
+                int(time.time()),
+            ),
+        )
+        conn.commit()
+        new_id = int(cur.lastrowid)
+    finally:
+        conn.close()
+    res = get_node(new_id, db_path)
+    assert res is not None
+    return res
+
+
+def update_node(node_id: int, data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
+    existing = get_node(node_id, db_path)
+    if not existing:
+        raise KeyError("Node not found.")
+    fields: list[str] = []
+    values: list[Any] = []
+    simple_cols = (
+        "name",
+        "host",
+        "ssh_port",
+        "agent_port",
+        "api_token",
+        "enabled",
+        "country",
+        "country_code",
+        "city",
+        "region",
+        "identity_id",
+        "status",
+        "last_error",
+        "last_seen",
+    )
+    for col in simple_cols:
+        if col in data and data[col] is not None:
+            fields.append(f"{col} = ?")
+            values.append(data[col])
+    if "inbounds" in data and isinstance(data["inbounds"], list):
+        fields.append("inbounds_cache = ?")
+        values.append(json.dumps(data["inbounds"]))
+    if fields:
+        values.append(int(node_id))
+        conn = get_connection(db_path)
+        try:
+            conn.execute(f"UPDATE nodes SET {', '.join(fields)} WHERE id = ?", values)
+            conn.commit()
+        finally:
+            conn.close()
+    res = get_node(node_id, db_path)
+    assert res is not None
+    return res
+
+
+def delete_node(node_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute("DELETE FROM nodes WHERE id = ?", (int(node_id),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
