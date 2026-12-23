@@ -76,13 +76,13 @@ html[data-mode="dark"] body.bf-theme-apple_glass .bf-content .bg-\[\#13213D\] {
     border-color: rgba(255, 255, 255, 0.11) !important;
 }
 
-/* Floating Detached Desktop Glass Dock */
+/* Floating Detached Desktop Glass Dock (Unified 18px Radius + 14px Uniform Gap) */
 .bf-glass-sidebar {
     top: 14px;
     left: 14px;
     bottom: 14px;
-    width: 264px;
-    border-radius: 26px;
+    width: 258px;
+    border-radius: var(--bf-radius-card, 18px);
     background: var(--bf-surface);
     border: 1px solid var(--bf-border);
     box-shadow: var(--bf-shadow-card);
@@ -141,8 +141,8 @@ html[data-mode="light"] .bf-brand-emblem {
    ========================================================================== */
 .bf-edge-rail-btn {
     position: fixed;
-    top: 61px;
-    left: 260px;
+    top: 23px;
+    left: 254px;
     z-index: 46;
     width: 36px;
     height: 36px;
@@ -177,14 +177,14 @@ html[data-mode="light"] .bf-brand-emblem {
     .bf-edge-rail-btn { display: inline-flex; }
 
     html[data-sidebar-rail="1"] {
-        --bf-sidebar-w: 98px;
+        --bf-sidebar-w: 100px;
     }
     html[data-sidebar-rail="1"] .bf-glass-sidebar {
-        width: 76px;
+        width: 72px;
         padding: 14px 10px;
     }
     html[data-sidebar-rail="1"] .bf-edge-rail-btn {
-        left: 72px;
+        left: 68px;
     }
     html[data-sidebar-rail="1"] .bf-edge-rail-btn .bf-edge-chev {
         transform: rotate(180deg);
@@ -258,23 +258,22 @@ html[data-mode="light"] .bf-brand-emblem {
 }
 
 /* ==========================================================================
-   Slim Minimal Top Title Header (Locked In — Desktop & Mobile)
+   Unified Floating Glass Top Header (Aligned with Floating Sidebar & Cards)
    ========================================================================== */
 .bf-slim-header {
-    margin: 0;
-    top: 0;
-    border-radius: 0;
-    background: rgba(5, 5, 7, 0.62);
-    border: none;
-    border-bottom: 1px solid var(--bf-border);
-    box-shadow: none;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    min-height: 48px;
-    padding: 8px 26px;
+    margin: 14px 14px 0 0;
+    top: 14px;
+    border-radius: var(--bf-radius-card, 18px);
+    background: var(--bf-surface);
+    border: 1px solid var(--bf-border);
+    box-shadow: var(--bf-shadow-card);
+    backdrop-filter: var(--bf-blur);
+    -webkit-backdrop-filter: var(--bf-blur);
+    min-height: 54px;
+    padding: 8px 18px;
 }
 html[data-mode="light"] .bf-slim-header {
-    background: rgba(238, 244, 255, 0.72);
+    background: var(--bf-surface);
 }
 
 /* Mobile / Phone Parity (< 1024px) */
@@ -284,7 +283,7 @@ html[data-mode="light"] .bf-slim-header {
         left: 0;
         bottom: 0;
         width: min(82vw, 290px);
-        border-radius: 0 24px 24px 0;
+        border-radius: 0 18px 18px 0;
         border-left: none;
     }
 
@@ -295,7 +294,10 @@ html[data-mode="light"] .bf-slim-header {
     }
 
     .bf-slim-header {
-        padding: 8px 14px;
-        min-height: 50px;
+        margin: 10px 10px 0 10px;
+        top: 10px;
+        border-radius: 16px;
+        padding: 8px 12px;
+        min-height: 52px;
     }
 }

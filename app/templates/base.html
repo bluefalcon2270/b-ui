@@ -130,9 +130,9 @@
         <div class="bf-pop-body" id="bf-pop-body"></div>
     </div>
 
-    <!-- Global Persistent Deployment Terminal -->
-    <div id="global-terminal" class="bf-terminal" style="transform: translateY(calc(100% - 42px)); height: 340px;">
-        <div id="term-resize-handle" class="w-full h-1.5 cursor-ns-resize bg-transparent hover:bg-[#34A853] absolute top-0 left-0 z-10"></div>
+    <!-- Global Persistent Deployment Terminal (Unified Floating Rounded Dock) -->
+    <div id="global-terminal" class="bf-terminal" style="height: 44px;">
+        <div id="term-resize-handle" class="w-full h-1.5 cursor-ns-resize bg-transparent hover:bg-[#3B82F6]/60 absolute top-0 left-0 z-10"></div>
 
         <div class="bf-terminal-bar">
             <div class="flex items-center gap-2 cursor-pointer flex-1 h-full min-w-0" onclick="toggleGlobalTerminal()">
@@ -448,26 +448,29 @@
         const termEl = document.getElementById('global-terminal');
         const handleEl = document.getElementById('term-resize-handle');
         let isResizing = false;
+        let savedTermHeight = 340;
 
         function syncTerminalBottomPad() {
-            const h = isGlobalTermOpen ? (termEl.offsetHeight || 340) + 20 : 58;
+            const h = isGlobalTermOpen ? (savedTermHeight || 340) + 32 : 74;
             document.documentElement.style.setProperty('--bf-term-pad', h + 'px');
         }
 
         handleEl.addEventListener('mousedown', (e) => {
             if (!isGlobalTermOpen) return;
             isResizing = true;
+            termEl.style.transition = 'none';
             document.body.style.cursor = 'ns-resize';
             e.preventDefault();
         });
         document.addEventListener('mousemove', (e) => {
             if (!isResizing) return;
-            const h = Math.max(120, Math.min(window.innerHeight - 100, window.innerHeight - e.clientY));
+            const h = Math.max(140, Math.min(window.innerHeight - 100, window.innerHeight - e.clientY - 14));
+            savedTermHeight = h;
             termEl.style.height = h + 'px';
             syncTerminalBottomPad();
         });
         document.addEventListener('mouseup', () => {
-            if (isResizing) { isResizing = false; document.body.style.cursor = 'default'; syncTerminalBottomPad(); }
+            if (isResizing) { isResizing = false; termEl.style.transition = ''; document.body.style.cursor = 'default'; syncTerminalBottomPad(); }
         });
 
         function toggleGlobalTerminal() {
@@ -475,14 +478,16 @@
             isGlobalTermOpen = !isGlobalTermOpen;
             if (isGlobalTermOpen) {
                 termCollapsedTaskId = null;
-                termEl.style.transform = 'translateY(0)';
+                termEl.classList.add('is-open');
+                termEl.style.height = savedTermHeight + 'px';
                 chevron.classList.add('rotate-180');
             } else {
                 const cur = window.__bfLastTerminalStatus;
                 if (cur && cur.running) {
                     termCollapsedTaskId = cur.task_id || '__active__';
                 }
-                termEl.style.transform = 'translateY(calc(100% - 42px))';
+                termEl.classList.remove('is-open');
+                termEl.style.height = '44px';
                 chevron.classList.remove('rotate-180');
             }
             syncTerminalBottomPad();

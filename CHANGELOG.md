@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.31 (2026.12.23)
+
+- FIX - High-Contrast Toggle Switches (Dark & Light):
+Fixed invisible OFF toggle switches across Preferences and the panel by giving every `.scroll-toggle` a clear muted crimson OFF track and crisp emerald green ON track in both Dark and Light modes.
+
+- UPDATE - Unified Floating Shell Geometry:
+Matched the Top Header and Bottom Deployment Terminal to the floating rounded Sidebar dock (`18px` corners, uniform `14px` outer gap, matching surface and border, smooth height-based terminal collapse).
+
+- FIX - Panel-Wide Dark & Light Mode Contrast:
+Replaced leftover hardcoded dark backgrounds, borders, buttons, and text across WARP, Essentials, Preferences, Users, and Tools Management with unified semantic Dark/Light theme tokens.
+
 ## v1.30 (2026.12.23)
 
 - UPDATE - Panel-Wide Custom Checkboxes:

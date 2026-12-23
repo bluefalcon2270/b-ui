@@ -540,6 +540,9 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     assert b"bf-count-pill" in common_css.data
     assert b"bf-table-shell" in common_css.data
     assert b"background-position: right 14px center" in common_css.data
+    assert b"rgba(239, 68, 68, 0.30)" in common_css.data
+    assert b"border-radius: var(--bf-radius-card, 18px);" in common_css.data
+    assert b"border-radius: var(--bf-radius-card, 18px);" in glass_css.data
 
     # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & no Shell picker
     for path in ("/dashboard", "/store", "/preferences"):

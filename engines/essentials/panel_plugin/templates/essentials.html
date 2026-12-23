@@ -340,20 +340,20 @@
         <!-- Card 1: SSH Access (Port + Username + Unified Apply on Far Right) -->
         <div class="material-card p-5 space-y-3.5">
             <div class="flex items-center gap-2">
-                <h2 class="text-sm font-bold text-gray-100">SSH Access</h2>
+                <h2 class="bf-card-title">SSH Access</h2>
                 {{ info_tip('SSH Access', 'SSH port and username used for server login.') }}
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
-                    <label for="ssh-port-input" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Port</label>
+                    <label for="ssh-port-input" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">SSH Port</label>
                     <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div>
-                    <label for="ssh-global-username" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Username</label>
+                    <label for="ssh-global-username" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">SSH Username</label>
                     <input id="ssh-global-username" type="text" value="{{ ssh_username or 'root' }}" placeholder="root" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div data-ess-act="ssh_set_access,ssh_set_port" class="shrink-0">
-                    <button type="button" onclick="applySshAccess()" class="ess-normal-btn w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
+                    <button type="button" onclick="applySshAccess()" class="ess-normal-btn bf-btn-primary w-full sm:w-auto px-5 h-[38px]">
                         Apply
                     </button>
                     <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
@@ -368,7 +368,7 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-bold text-gray-100">Password Login</h2>
+                    <h2 class="bf-card-title">Password Login</h2>
                     {{ info_tip('Password Login', 'Allow or block SSH password login, or change the SSH password.') }}
                 </div>
                 <button type="button"
@@ -379,14 +379,14 @@
             </div>
             <form id="ssh-pw-form" onsubmit="submitSshPassword(event)" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
-                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">New Password</label>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">New Password</label>
                     <input type="password" name="password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div>
-                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Confirm Password</label>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Confirm Password</label>
                     <input type="password" name="confirm_password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
-                <button type="submit" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
+                <button type="submit" class="bf-btn-primary w-full sm:w-auto px-5 h-[38px]">
                     Update Password
                 </button>
             </form>
@@ -396,9 +396,9 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-bold text-gray-100">SSH Key Login</h2>
+                    <h2 class="bf-card-title">SSH Key Login</h2>
                     {{ info_tip('SSH Key Login', 'Allow passwordless SSH login and manage public keys.') }}
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }}</span>
+                    <span class="bf-count-pill {{ 'is-ok' if (ssh_keys | length) > 0 else '' }}">{{ ssh_keys | length }}</span>
                 </div>
                 <button type="button"
                     onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
@@ -409,28 +409,28 @@
 
             <div class="space-y-2">
                 {% for k in ssh_keys %}
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#151517] border border-[#2C2C2E] rounded-xl px-4 py-2.5">
+                <div class="bf-warp-kv flex-col sm:flex-row !items-start sm:!items-center gap-3">
                     <div class="min-w-0 space-y-0.5">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-xs text-gray-500">#{{ k.index }}</span>
-                            <span class="px-2 py-0.5 rounded-md bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">{{ k.type }}</span>
-                            <span class="text-sm font-semibold text-gray-100 truncate">{{ k.comment }}</span>
+                            <span class="text-xs" style="color: var(--bf-text-dim);">#{{ k.index }}</span>
+                            <span class="bf-proto-tag">{{ k.type }}</span>
+                            <span class="text-sm font-semibold truncate" style="color: var(--bf-text);">{{ k.comment }}</span>
                         </div>
-                        <div class="bf-code-mono text-xs text-gray-500 truncate">{{ k.preview }}</div>
+                        <div class="bf-code-mono text-xs truncate" style="color: var(--bf-text-dim);">{{ k.preview }}</div>
                     </div>
-                    <button type="button" onclick="deleteSshKey({{ k.index }})" class="px-3.5 py-1.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition shrink-0">Delete</button>
+                    <button type="button" onclick="deleteSshKey({{ k.index }})" class="bf-btn-danger !h-[30px] !px-3 !text-xs shrink-0">Delete</button>
                 </div>
                 {% else %}
-                <div class="bg-[#151517] border border-dashed border-[#2C2C2E] rounded-xl px-4 py-5 text-center text-xs text-gray-500">
+                <div class="rounded-xl px-4 py-5 text-center text-xs" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">
                     No authorized SSH keys added yet.
                 </div>
                 {% endfor %}
             </div>
 
-            <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-2.5 pt-2 border-t border-[#2C2C2E]">
-                <textarea id="ssh-key-input" rows="2" required placeholder="Paste SSH public key (ssh-ed25519 AAAA... user@device)" class="w-full px-3.5 py-2 rounded-xl bf-code-mono text-xs bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
+            <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-2.5 pt-3" style="border-top: 1px solid var(--bf-border);">
+                <textarea id="ssh-key-input" rows="2" required placeholder="Paste SSH public key (ssh-ed25519 AAAA... user@device)" class="w-full px-3.5 py-2 rounded-xl bf-code-mono text-xs"></textarea>
                 <div class="flex sm:justify-end">
-                    <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition h-[38px] text-center">+ Add SSH Key</button>
+                    <button type="submit" class="bf-btn-primary w-full sm:w-auto px-4 h-[38px]">+ Add SSH Key</button>
                 </div>
             </form>
         </div>
@@ -447,19 +447,19 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <h3 class="text-sm font-bold text-gray-100 truncate">Kernel BBR</h3>
+                    <h3 class="bf-card-title truncate">Kernel BBR</h3>
                     {{ info_tip('Kernel BBR', 'Improves network speed and VPN stability.') }}
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {% if hardening.bbr == 'enabled' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">
+                <span class="{{ 'bf-badge-ok' if hardening.bbr == 'enabled' else 'bf-badge-muted' }} shrink-0">
                     {{ 'Enabled' if hardening.bbr == 'enabled' else hardening.bbr | title }}
                 </span>
             </div>
             <div data-ess-act="enable_bbr,disable_bbr">
                 <div class="ess-normal-btn flex items-center gap-2">
                     {% if hardening.bbr == 'enabled' %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'disable_bbr' }, 'Disabling BBR')" class="flex-1 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Disable BBR</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'disable_bbr' }, 'Disabling BBR')" class="bf-btn-danger flex-1 !h-[38px]">Disable BBR</button>
                     {% else %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling BBR')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Enable BBR</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling BBR')" class="bf-btn-primary flex-1 !h-[38px]">Enable BBR</button>
                     {% endif %}
                 </div>
                 <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
@@ -473,17 +473,17 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <h3 class="text-sm font-bold text-gray-100 truncate">Fail2Ban</h3>
+                    <h3 class="bf-card-title truncate">Fail2Ban</h3>
                     {{ info_tip('Fail2Ban', 'Blocks IPs after too many failed SSH logins.') }}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     {% if hardening.fail2ban == 'active' %}
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-gray-300">Banned: {{ hardening.f2b_banned }}</span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#14331C] text-[#81C995]">Active</span>
+                    <span class="bf-count-pill">Banned: {{ hardening.f2b_banned }}</span>
+                    <span class="bf-badge-ok">Active</span>
                     {% elif hardening.fail2ban == 'inactive' %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#3B1A1A] text-[#F28B82]">Stopped</span>
+                    <span class="bf-badge-err">Stopped</span>
                     {% else %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#2C2C2E] text-gray-400">Not Installed</span>
+                    <span class="bf-badge-muted">Not Installed</span>
                     {% endif %}
                 </div>
             </div>
@@ -491,15 +491,15 @@
             <div data-ess-act="install_fail2ban,config_fail2ban,f2b_start,f2b_stop,f2b_restart,uninstall_fail2ban">
                 <div class="ess-normal-btn flex flex-wrap items-center gap-2">
                     {% if hardening.fail2ban == 'not_installed' %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Installing Fail2Ban')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Install Fail2Ban</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Installing Fail2Ban')" class="bf-btn-primary flex-1 !h-[38px]">Install Fail2Ban</button>
                     {% else %}
                     {% if hardening.fail2ban == 'active' %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'stop' }, 'Stopping Fail2Ban')" class="flex-1 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-100 font-bold text-xs transition">Stop</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'stop' }, 'Stopping Fail2Ban')" class="bf-btn-secondary flex-1 !h-[36px]">Stop</button>
                     {% else %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'start' }, 'Starting Fail2Ban')" class="flex-1 py-2 rounded-xl bg-[#14331C] hover:bg-[#1B4526] text-[#81C995] font-bold text-xs transition">Start</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'toggle_fail2ban', mode: 'start' }, 'Starting Fail2Ban')" class="bf-btn-success flex-1 !h-[36px]">Start</button>
                     {% endif %}
-                    <button type="button" onclick="document.getElementById('f2b-settings-box').classList.toggle('hidden')" class="px-3.5 py-2 rounded-xl bg-[#243B6B] hover:bg-[#2F4C87] text-white font-bold text-xs border border-[#3B5998] transition">Settings</button>
-                    <button type="button" onclick="if(confirm('Remove Fail2Ban?')) triggerEssentialsAction({ action: 'uninstall_fail2ban' }, 'Removing Fail2Ban')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Remove</button>
+                    <button type="button" onclick="document.getElementById('f2b-settings-box').classList.toggle('hidden')" class="bf-btn-secondary !h-[36px] !px-3.5">Settings</button>
+                    <button type="button" onclick="if(confirm('Remove Fail2Ban?')) triggerEssentialsAction({ action: 'uninstall_fail2ban' }, 'Removing Fail2Ban')" class="bf-btn-danger !h-[36px] !px-3.5">Remove</button>
                     {% endif %}
                 </div>
                 <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
@@ -509,20 +509,20 @@
             </div>
 
             {% if hardening.fail2ban != 'not_installed' %}
-            <div id="f2b-settings-box" class="hidden pt-3 border-t border-[#2C2C2E] grid grid-cols-3 gap-2 items-end">
+            <div id="f2b-settings-box" class="hidden pt-3 grid grid-cols-3 gap-2 items-end" style="border-top: 1px solid var(--bf-border);">
                 <div>
-                    <label class="block text-[10px] uppercase text-gray-400 font-semibold mb-1">Max Retries</label>
+                    <label class="block text-[10px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Max Retries</label>
                     <input id="f2b-maxretry" type="number" min="1" max="20" value="{{ hardening.f2b_maxretry }}" class="w-full px-3 py-1.5 rounded-xl text-xs">
                 </div>
                 <div>
-                    <label class="block text-[10px] uppercase text-gray-400 font-semibold mb-1">Ban Time</label>
+                    <label class="block text-[10px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Ban Time</label>
                     <select id="f2b-bantime" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
                         {% for bt in ['10m', '30m', '1h', '6h', '24h', '7d'] %}
                         <option value="{{ bt }}" {% if hardening.f2b_bantime == bt %}selected{% endif %}>{{ bt }}</option>
                         {% endfor %}
                     </select>
                 </div>
-                <button type="button" onclick="triggerEssentialsAction({ action: 'config_fail2ban', maxretry: document.getElementById('f2b-maxretry').value, bantime: document.getElementById('f2b-bantime').value }, 'Updating Fail2Ban')" class="py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition h-[32px]">Save</button>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'config_fail2ban', maxretry: document.getElementById('f2b-maxretry').value, bantime: document.getElementById('f2b-bantime').value }, 'Updating Fail2Ban')" class="bf-btn-primary !h-[32px] !text-xs">Save</button>
             </div>
             {% endif %}
         </div>
@@ -531,15 +531,15 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <h3 class="text-sm font-bold text-gray-100 truncate">UFW Firewall</h3>
+                    <h3 class="bf-card-title truncate">UFW Firewall</h3>
                     {{ info_tip('UFW Firewall', 'Blocks unwanted traffic while keeping SSH, Panel, and VPN ports open.') }}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     {% if hardening.ufw == 'active' %}
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-gray-300">{{ hardening.ufw_rules | length }} Rules</span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#14331C] text-[#81C995]">Active</span>
+                    <span class="bf-count-pill">{{ hardening.ufw_rules | length }} Rules</span>
+                    <span class="bf-badge-ok">Active</span>
                     {% else %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#2C2C2E] text-gray-400">{{ 'Inactive' if hardening.ufw == 'inactive' else 'Not Installed' }}</span>
+                    <span class="bf-badge-muted">{{ 'Inactive' if hardening.ufw == 'inactive' else 'Not Installed' }}</span>
                     {% endif %}
                 </div>
             </div>
@@ -547,11 +547,11 @@
             <div data-ess-act="enable_ufw,disable_ufw,reload_ufw,ufw_allow,ufw_delete">
                 <div class="ess-normal-btn flex flex-wrap items-center gap-2">
                     {% if hardening.ufw == 'active' %}
-                    <button type="button" onclick="if(confirm('Disable UFW firewall?')) triggerEssentialsAction({ action: 'disable_ufw' }, 'Disabling UFW')" class="flex-1 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Disable</button>
-                    <button type="button" onclick="document.getElementById('ufw-rules-box').classList.toggle('hidden')" class="px-3.5 py-2 rounded-xl bg-[#243B6B] hover:bg-[#2F4C87] text-white font-bold text-xs border border-[#3B5998] transition">Rules</button>
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'reload_ufw' }, 'Reloading UFW')" class="px-3.5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 font-bold text-xs transition">Reload</button>
+                    <button type="button" onclick="if(confirm('Disable UFW firewall?')) triggerEssentialsAction({ action: 'disable_ufw' }, 'Disabling UFW')" class="bf-btn-danger flex-1 !h-[36px]">Disable</button>
+                    <button type="button" onclick="document.getElementById('ufw-rules-box').classList.toggle('hidden')" class="bf-btn-secondary !h-[36px] !px-3.5">Rules</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'reload_ufw' }, 'Reloading UFW')" class="bf-btn-secondary !h-[36px] !px-3.5">Reload</button>
                     {% else %}
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Enabling UFW')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">Enable Firewall</button>
+                    <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Enabling UFW')" class="bf-btn-primary flex-1 !h-[38px]">Enable Firewall</button>
                     {% endif %}
                 </div>
                 <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
@@ -561,7 +561,7 @@
             </div>
 
             {% if hardening.ufw == 'active' %}
-            <div id="ufw-rules-box" class="hidden pt-3 border-t border-[#2C2C2E] space-y-3">
+            <div id="ufw-rules-box" class="hidden pt-3 space-y-3" style="border-top: 1px solid var(--bf-border);">
                 <div class="flex items-center gap-2">
                     <input id="ufw-add-port" type="number" min="1" max="65535" placeholder="Port (e.g. 443)" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs">
                     <select id="ufw-add-proto" class="px-2.5 py-1.5 rounded-xl text-xs">
@@ -569,20 +569,20 @@
                         <option value="udp">UDP</option>
                         <option value="any">Both</option>
                     </select>
-                    <button type="button" onclick="allowUfwPort()" class="px-3.5 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition shrink-0">+ Allow</button>
+                    <button type="button" onclick="allowUfwPort()" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs shrink-0">+ Allow</button>
                 </div>
-                <div class="max-h-44 overflow-y-auto divide-y divide-[#2C2C2E] border border-[#2C2C2E] rounded-xl bg-[#151517] text-xs">
+                <div class="max-h-44 overflow-y-auto rounded-xl text-xs" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                     {% for r in hardening.ufw_rules %}
-                    <div class="px-3 py-2 flex items-center justify-between gap-2">
+                    <div class="px-3 py-2 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--bf-border);">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-gray-500">#{{ r.num }}</span>
-                            <span class="font-semibold text-gray-100 truncate">{{ r.to }}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-[#14331C] text-[#81C995] text-[10px] font-semibold">{{ r.action }}</span>
+                            <span style="color: var(--bf-text-dim);">#{{ r.num }}</span>
+                            <span class="font-semibold truncate" style="color: var(--bf-text);">{{ r.to }}</span>
+                            <span class="bf-badge-ok !text-[10px]">{{ r.action }}</span>
                         </div>
                         <button type="button" onclick="if(confirm('Delete UFW rule #{{ r.num }} ({{ r.to }})?')) triggerEssentialsAction({ action: 'ufw_delete', rule_num: '{{ r.num }}' }, 'Deleting rule #{{ r.num }}')" class="text-[#F28B82] hover:underline font-semibold text-[11px] shrink-0">Delete</button>
                     </div>
                     {% else %}
-                    <div class="p-3 text-center text-gray-500">No rules found.</div>
+                    <div class="p-3 text-center" style="color: var(--bf-text-muted);">No rules found.</div>
                     {% endfor %}
                 </div>
             </div>
@@ -595,26 +595,26 @@
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <h3 class="text-sm font-bold text-gray-100 truncate">Swap File</h3>
+                    <h3 class="bf-card-title truncate">Swap File</h3>
                     {{ info_tip('Swap Memory', 'Adds backup disk memory so the server stays stable when RAM fills up.') }}
                     {% if hardening.swap_active %}
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#81C995]">
+                    <span class="bf-count-pill is-ok">
                         <span class="ess-swap-cur-dot"></span>
                         Current: {{ hardening.swap }}
                     </span>
                     {% endif %}
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {{ 'bg-[#14331C] text-[#81C995]' if hardening.swap_active else 'bg-[#2C2C2E] text-gray-400' }}">
+                <span class="{{ 'bf-badge-ok' if hardening.swap_active else 'bf-badge-muted' }} shrink-0">
                     {{ 'Active' if hardening.swap_active else 'Not Active' }}
                 </span>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-center">
                 <!-- Interactive 1–8 GB Slider with Current Indicator -->
-                <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl px-4 py-3 space-y-2">
+                <div class="bf-warp-subpanel space-y-2">
                     <div class="flex items-center justify-between gap-2 text-xs">
-                        <span class="text-gray-400 font-medium">Selected Size: <strong id="swap-slider-val" class="text-gray-100">{{ initial_swap }} GB</strong></span>
-                        <span class="text-[11px] text-gray-500">1 GB – 8 GB</span>
+                        <span class="font-medium" style="color: var(--bf-text-muted);">Selected Size: <strong id="swap-slider-val" style="color: var(--bf-text);">{{ initial_swap }} GB</strong></span>
+                        <span class="text-[11px]" style="color: var(--bf-text-dim);">1 GB – 8 GB</span>
                     </div>
                     <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
                     <div class="ess-swap-ticks">
@@ -631,11 +631,11 @@
 
                 <div data-ess-act="create_swap,remove_swap" class="shrink-0">
                     <div class="ess-normal-btn flex items-center gap-2">
-                        <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="flex-1 lg:flex-none px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition whitespace-nowrap">
+                        <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="bf-btn-primary flex-1 lg:flex-none !px-5 !h-[38px] whitespace-nowrap">
                             {{ 'Resize to ' ~ initial_swap ~ ' GB' if hardening.swap_active else 'Create ' ~ initial_swap ~ ' GB Swap' }}
                         </button>
                         {% if hardening.swap_active %}
-                        <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="px-4 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition whitespace-nowrap">Remove</button>
+                        <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="bf-btn-danger !px-4 !h-[38px] whitespace-nowrap">Remove</button>
                         {% endif %}
                     </div>
                     <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">

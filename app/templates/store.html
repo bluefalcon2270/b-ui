@@ -267,7 +267,7 @@
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     {% if mod.id == 'essentials' %}
-                    <div class="w-10 h-10 rounded-2xl bg-[#1A2B4C]/80 border border-[#2A3B6C] text-[#A8C7FA] flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style="background: var(--bf-accent-soft); border: 1px solid var(--bf-accent-ring); color: var(--bf-accent);">
                         {{ module_icon('essentials', '', 'w-5 h-5') }}
                     </div>
                     {% elif mod.id == 'warp' %}
@@ -297,7 +297,7 @@
                     {% endif %}
 
                     <div class="min-w-0">
-                        <h3 class="text-[15.5px] font-bold text-white tracking-tight truncate leading-snug">{{ short_title }}</h3>
+                        <h3 class="text-[15.5px] font-extrabold tracking-tight truncate leading-snug" style="color: var(--bf-text);">{{ short_title }}</h3>
                         <a href="{{ repo_url }}" target="_blank" rel="noopener noreferrer" class="bf-dev-link mt-0.5" title="{{ mod.name }} — View on GitHub">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
                             <span class="truncate">{{ dev_name }}</span>
@@ -358,12 +358,12 @@
                         <a href="{{ mod.url_prefix }}/" class="bf-gear-btn !w-[34px] !h-[34px]" title="Open {{ short_title }} Settings" aria-label="{{ short_title }} Settings">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                         </a>
-                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="h-[34px] px-3 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition" title="Uninstall {{ short_title }}">Uninstall</button>
+                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="bf-btn-danger !h-[34px] !px-3.5 !text-xs" title="Uninstall {{ short_title }}">Uninstall</button>
                     {% else %}
                         {% if mod.has_plugin %}
                         <a href="{{ mod.url_prefix }}" class="bf-btn-primary !h-[34px] !px-4 !text-xs">Open</a>
                         {% endif %}
-                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="h-[34px] px-3.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-semibold transition">Uninstall</button>
+                        <button type="button" onclick="runModuleAction('{{ mod.id }}', 'uninstall', '{{ mod.name }}')" class="bf-btn-danger !h-[34px] !px-3.5 !text-xs">Uninstall</button>
                     {% endif %}
                 {% elif mod.id not in ['warp', 'openvpn', 'wireguard', 'amneziawg', 'xray'] %}
                     <button type="button" onclick="runModuleAction('{{ mod.id }}', 'install', '{{ mod.name }}')" class="bf-btn-primary !h-[34px] !px-5 !text-xs">Install</button>

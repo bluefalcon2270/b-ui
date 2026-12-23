@@ -181,7 +181,7 @@
                             </button>
                         </td>
                         <td class="py-3 px-3 whitespace-nowrap overflow-hidden">
-                            <div class="font-bold text-gray-100 leading-tight truncate">{{ u.display_name }}</div>
+                            <div class="font-bold leading-tight truncate" style="color: var(--bf-text);">{{ u.display_name }}</div>
                             <div class="flex items-center gap-1 flex-wrap mt-0.5">
                                 {% if u.protocols %}
                                     {% for p in u.protocols %}
@@ -198,8 +198,8 @@
                             </button>
                         </td>
                         <td class="py-3 px-2 text-center whitespace-nowrap">
-                            <span id="uni-status-{{ u.id }}" class="bf-online-pill {% if u.status == 'paused' and u.pause_reason == 'quota' %}bg-[#3B1A1A] text-[#F28B82]{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bg-[#332700] text-[#FDE293]{% elif u.online %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-400{% endif %}">
-                                <span class="w-1.5 h-1.5 rounded-full shrink-0 {% if u.status == 'paused' and u.pause_reason == 'quota' %}bg-[#F28B82]{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bg-[#FDE293]{% elif u.online %}bg-[#81C995]{% else %}bg-gray-500{% endif %}"></span>
+                            <span id="uni-status-{{ u.id }}" class="bf-online-pill {% if u.status == 'paused' and u.pause_reason == 'quota' %}bf-badge-err{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bf-badge-warn{% elif u.online %}bf-badge-ok{% else %}bf-badge-muted{% endif %}">
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 {% if u.status == 'paused' and u.pause_reason == 'quota' %}bg-[#F28B82]{% elif u.status == 'paused' and u.pause_reason == 'expired' %}bg-[#FDE293]{% elif u.online %}bg-[#84D38B]{% else %}bg-gray-500{% endif %}"></span>
                                 {% if u.status == 'paused' and u.pause_reason == 'quota' %}Quota Reached{% elif u.status == 'paused' and u.pause_reason == 'expired' %}Expired{% elif u.online %}Online{% else %}Offline{% endif %}
                             </span>
                         </td>
