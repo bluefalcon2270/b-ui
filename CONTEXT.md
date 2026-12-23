@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.17`
+- **Current Version:** `v1.18`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.17`)
+├── VERSION                  # Single version source of truth (`v1.18`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -71,6 +71,7 @@
 - **Inputs & Buttons:**
   - Inside-box **eye icon** on all password inputs; inside-box **`↻` randomize icon** on port/path/stealth inputs (pre-filled with real random free ports, never literal `"random"`).
   - Always use the word **`User`** (never `Client`).
+  - **General | Advanced Tabs (Global Panel Rule, locked in `v1.18`):** Never use collapsed "Advanced Options" dropdown accordions inside modals or settings forms across the panel — always place advanced parameters in a dedicated **`Advanced`** tab beside **`General`** (or **`Inbounds | Advanced`** for Xray Settings).
   - Once the deployment terminal is hidden, it stays hidden until reopened by the user.
 
 ### Unified Users & User Portal

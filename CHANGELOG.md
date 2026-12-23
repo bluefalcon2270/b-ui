@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.18 (2026.12.23)
+
+- UPDATE - General & Advanced Tabs Across All Tools:
+Replaced collapsed "Advanced Options" dropdowns with clean General | Advanced tabs across OpenVPN, AmneziaWG, Xray Install, and Xray Inbounds (now a global panel rule).
+
+- UPDATE - Cleaner 2-Tab Xray Settings & Dedicated Inbound Modal:
+Simplified Xray Settings to 2 tabs (Inbounds | Advanced) with + Add Inbound in the header opening a dedicated New/Edit Inbound popup with General | Advanced tabs.
+
+- UPDATE - Windows-11 Style Grouped Local SNI Scanner:
+Rebuilt the SNI Scanner into an always-visible grouped table with collapsible region headers, group & row checkboxes, sortable Latency / Jitter / Success / PQ columns, a smart green Start Scan button (progress + red Stop on hover), Use button, and a gear Settings popover for custom SNIs and scan options.
+
 ## v1.17 (2026.12.23)
 
 - UPDATE - Minimal User Configs Title & Bottom Xray Inbound Selector:

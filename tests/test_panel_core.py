@@ -265,14 +265,16 @@ def test_store_catalog_and_validation(authed_client):
     )
     assert awg_bad_stealth.status_code == 400
 
-    # Store UI renders separate WireGuard & AmneziaWG cards with unified Install/Settings modal, unified DNS & collapsed Advanced Options
+    # Store UI renders separate WireGuard & AmneziaWG cards with unified Install/Settings modal, unified DNS & General/Advanced tabs
     assert b"BlueFalcon AmneziaWG Server" in page.data
     assert b"AWG 3.1 (Max Stealth)" in page.data
     assert b"Create Initial Users" not in page.data
     assert b'value="random"' not in page.data
     assert b"rollStorePort(" in page.data
     assert b"buildUnifiedDnsHtml" in page.data
-    assert b"Advanced Options" in page.data
+    assert b'id="tm-tab-general"' in page.data
+    assert b'id="tm-tab-advanced"' in page.data
+    assert b"switchTmModalTab(" in page.data
     assert b"Advanced Stealth Editor" not in page.data
     assert b"Randomize All" in page.data
 
@@ -293,7 +295,8 @@ def test_store_catalog_and_validation(authed_client):
     )
     assert bad_mss.status_code == 400
     assert b"tm-set-conn-limit" in page.data
-    assert b"tm-ovpn-adv-panel" in page.data
+    assert b"tm-ovpn-cipher" in page.data
+    assert b"tm-pane-advanced" in page.data
 
     # Pre-install AmneziaWG stealth randomizer API works cleanly for all stealth modes
     st_rng = authed_client.post("/api/tools/amneziawg/stealth-random", json={"field": "all", "stealth_mode": "awg31"})

@@ -192,11 +192,17 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     c = panel_app.test_client()
     c.post("/setup", data={"server_name": "Berlin", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-    # /xray/ redirects cleanly to /store; Xray card & Settings popup render in /store without a sidebar link
+    # /xray/ redirects cleanly to /store; Xray modals & General/Advanced tabs render cleanly without collapsed accordions
     assert c.get("/xray/", follow_redirects=False).status_code == 302
     store_pg = c.get("/store")
     assert store_pg.status_code == 200
     assert b'id="xray-settings-modal"' in store_pg.data
+    assert b'id="xray-inbound-modal"' in store_pg.data
+    assert b'id="xray-sni-picker-modal"' in store_pg.data
+    assert b'id="tm-modal-tabs"' in store_pg.data
+    assert b'id="sni-table-body"' in store_pg.data
+    assert b'id="sni-scan-btn"' in store_pg.data
+    assert b'bf-adv-toggle' not in store_pg.data
     assert b'href="/xray"' not in store_pg.data
 
     # Store install validation accepts valid Xray config and rejects invalid target
