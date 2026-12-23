@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.25 (2026.12.23)
+
+- UPDATE - Essentials-Style Dedicated VPN Tabs:
+Redesigned Xray, OpenVPN, WireGuard, and AmneziaWG full-page tabs to match Essentials with clean top subtabs, inline Running/Stopped status pills, full-width Inbounds and Remote Nodes tables, inline Saved SSH Identities, and standalone Danger Zone cards.
+
+- FIX - Zero Auto-Assignment for New Protocols, Inbounds & Nodes:
+Existing users never automatically receive newly installed VPN protocols, newly created Xray inbounds, or newly added Remote Nodes; replaced wildcard assignment with explicit inbound checklists and upgraded batch Attach/Detach to merge or remove individual Xray inbounds.
+
 ## v1.24 (2026.12.23)
 
 - UPDATE - Dedicated Sidebar Tabs for All Installed Tools:

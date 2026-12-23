@@ -796,3 +796,132 @@ def test_v124_per_user_xray_inbound_selection_local_and_remote(tmp_path: Path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
+    import threading
+    from app import create_app
+    from engines.xray.core.db import create_node
+    from engines.xray.core.node_agent import create_agent_server
+
+    agent_token = "v125-node-tok"
+    srv, runtime = create_agent_server(
+        "127.0.0.1",
+        0,
+        agent_token,
+        tmp_path / "r_agent.db",
+        tmp_path / "r_xray.json",
+        xray_bin=None,
+        node_name="🇮🇹 Milan 01",
+        public_ip="198.51.100.99",
+    )
+    agent_port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    try:
+        modules_root = tmp_path / "modules"
+        mod_dir = modules_root / "xray"
+        shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+        shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+        (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+        (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+        xray_db = mod_dir / "data" / "xray.db"
+        xray_cfg = tmp_path / "main_xray.json"
+        update_settings(xray_db, is_installed=1, public_ip="203.0.113.50")
+        p1, pub1 = generate_x25519()
+        inb1 = create_inbound({"remark": "Local Apple", "port": 2443, "dest": "www.apple.com:443", "private_key": p1, "public_key": pub1}, db_path=xray_db)
+
+        panel_app = create_app(
+            {
+                "BF_DATA_DIR": tmp_path / "panel_data",
+                "BF_MODULES_ROOT": modules_root,
+                "BF_BIN_DIR": tmp_path / "bin",
+                "BF_CATALOG_FETCH_ENABLED": False,
+                "BF_XRAY_DB_PATH": xray_db,
+                "BF_XRAY_CONFIG": xray_cfg,
+                "TESTING": True,
+            }
+        )
+        c = panel_app.test_client()
+        c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+        # Dedicated Xray tab renders Essentials-style top subtabs, tables, and inline SSH identities
+        xpg = c.get("/xray/")
+        assert xpg.status_code == 200
+        assert b"bf-subtabs" in xpg.data
+        assert b"xr-table" in xpg.data
+        assert b"xray-identities-inline-list" in xpg.data
+
+        # 1) Create user01 when ONLY Inbound #1 exists -> snapshots ["local:1"]
+        u1 = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"]}).get_json()["user"]
+        assert u1["xray_inbounds"] == [f"local:{inb1['id']}"]
+
+        # 2) Create a NEW Local Inbound #2 via API and add a NEW Remote Node AFTER user01 already exists
+        r_inb2 = c.post(
+            "/xray/api/inbounds",
+            json={"remark": "Local MS", "port": 28443, "dest": "www.microsoft.com:443"},
+        )
+        assert r_inb2.status_code == 200
+        inb2 = r_inb2.get_json()["inbound"]
+        rinb = runtime.create_inbound({"remark": "Milan TIM", "port": 29443, "dest": "www.tim.it:443"})
+        node = create_node(
+            {
+                "name": "🇮🇹 Milan 01",
+                "host": "127.0.0.1",
+                "agent_port": agent_port,
+                "api_token": agent_token,
+                "inbounds": [rinb],
+            },
+            db_path=xray_db,
+        )
+        from engines.xray.core.nodes import sync_users_to_all_nodes
+        sync_users_to_all_nodes(db_path=xray_db)
+
+        # Verify ZERO auto-assignment: user01 still ONLY has Inbound #1 (NOT Inbound #2, NOT Remote Milan!)
+        local_cfg = json.loads(xray_cfg.read_text(encoding="utf-8"))
+        assert {x["email"] for x in local_cfg["inbounds"][1]["settings"]["clients"]} == {"user01"}
+        assert {x["email"] for x in local_cfg["inbounds"][2]["settings"]["clients"]} == set()
+        remote_cfg = json.loads((tmp_path / "r_xray.json").read_text(encoding="utf-8"))
+        assert {x["email"] for x in remote_cfg["inbounds"][1]["settings"]["clients"]} == set()
+        u1_cfg = c.get(f"/api/users/{u1['id']}/config").get_json()["configs"][0]
+        assert [lk["port"] for lk in u1_cfg["links"]] == [2443]
+
+        # 3) Batch Attach merges new Xray inbounds onto user01 WITHOUT removing Inbound #1
+        att = c.post(
+            "/api/users/batch",
+            json={
+                "action": "attach_protocols",
+                "ids": [u1["id"]],
+                "protocols": ["xray"],
+                "xray_inbounds": [f"local:{inb2['id']}", f"node:{node['id']}:{rinb['id']}"],
+            },
+        )
+        assert att.status_code == 200
+        local_cfg2 = json.loads(xray_cfg.read_text(encoding="utf-8"))
+        assert {x["email"] for x in local_cfg2["inbounds"][1]["settings"]["clients"]} == {"user01"}
+        assert {x["email"] for x in local_cfg2["inbounds"][2]["settings"]["clients"]} == {"user01"}
+        remote_cfg2 = json.loads((tmp_path / "r_xray.json").read_text(encoding="utf-8"))
+        assert {x["email"] for x in remote_cfg2["inbounds"][1]["settings"]["clients"]} == {"user01"}
+        u1_cfg2 = c.get(f"/api/users/{u1['id']}/config").get_json()["configs"][0]
+        assert {lk["port"] for lk in u1_cfg2["links"]} == {2443, 28443, 29443}
+
+        # 4) Batch Detach removes ONLY Local Inbound #1 while keeping #2 & Remote Milan active
+        det = c.post(
+            "/api/users/batch",
+            json={
+                "action": "detach_protocols",
+                "ids": [u1["id"]],
+                "protocols": ["xray"],
+                "xray_inbounds": [f"local:{inb1['id']}"],
+            },
+        )
+        assert det.status_code == 200
+        local_cfg3 = json.loads(xray_cfg.read_text(encoding="utf-8"))
+        assert {x["email"] for x in local_cfg3["inbounds"][1]["settings"]["clients"]} == set()
+        assert {x["email"] for x in local_cfg3["inbounds"][2]["settings"]["clients"]} == {"user01"}
+        u1_cfg3 = c.get(f"/api/users/{u1['id']}/config").get_json()["configs"][0]
+        assert {lk["port"] for lk in u1_cfg3["links"]} == {28443, 29443}
+    finally:
+        srv.shutdown()
+        srv.server_close()

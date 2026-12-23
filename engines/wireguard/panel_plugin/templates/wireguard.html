@@ -8,56 +8,42 @@
 {% set dns1 = s.dns or '1.1.1.1' %}
 {% set dns2 = '' if (s.dns2 in [None, '', 'None', 'none']) else s.dns2 %}
 <style>
-    .bf-field-lbl {
-        display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
-        text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted, #9CA3AF); margin-bottom: 6px;
-    }
+    .bf-field-lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted, #9CA3AF); margin-bottom: 6px; }
     .bf-port-wrap { position: relative; display: flex; align-items: center; }
     .bf-port-wrap input { padding-right: 40px !important; }
-    .bf-port-roll {
-        position: absolute; right: 6px; width: 30px; height: 30px; border-radius: 9px;
-        display: inline-flex; align-items: center; justify-content: center;
-        background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer;
-    }
+    .bf-port-roll { position: absolute; right: 6px; width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer; }
     .bf-port-roll:hover { color: var(--bf-accent); background: rgba(10, 132, 255, 0.12); }
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Top Status Card -->
-    <div class="material-card p-5 sm:p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 flex-wrap">
-                <h2 class="text-base font-extrabold" style="color: var(--bf-text);">WireGuard Server</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="WireGuard" data-tip="Modern kernel-level UDP VPN tunnel (wg0) with IPv4/IPv6 support. Manage users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">UDP :{{ port }}</span>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ user_count }} user{{ '' if user_count == 1 else 's' }}</span>
+    <div id="wg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+    <!-- Essentials-Style Main Card with Inline Header Status -->
+    <div class="material-card p-5 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">WireGuard Server</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard" data-tip="Modern kernel-level UDP VPN tunnel (wg0) with IPv4/IPv6 support. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <div class="flex items-center gap-2">
-                <a href="/users" class="bf-btn-secondary !h-[36px] !px-3.5 !text-xs">Manage Users</a>
-                <button type="button" onclick="toggleWgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[36px] !px-4 !text-xs">
-                    <span class="bf-st-idle">
-                        <span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span>
-                        <span>{{ 'Running' if running else 'Stopped' }}</span>
-                    </span>
-                    <span class="bf-st-hover">
-                        <span>{{ 'Stop' if running else 'Start' }}</span>
-                    </span>
+            <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">UDP :{{ port }}</span>
+                <span class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ user_count }} user{{ '' if user_count == 1 else 's' }}</span>
+            </div>
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end">
+                <button type="button" onclick="toggleWgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[34px] !px-3.5 !text-xs">
+                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
+                    <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
                 </button>
             </div>
         </div>
-    </div>
 
-    <!-- Settings Card -->
-    <div class="material-card p-5 sm:p-6 space-y-5">
-        <div id="wg-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-
-        <form onsubmit="submitWgSettings(event)" class="space-y-4">
+        <form onsubmit="submitWgSettings(event)" class="space-y-4 pt-1">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                     <label for="wg-port" class="bf-field-lbl">UDP Port</label>
                     <div class="bf-port-wrap">
                         <input id="wg-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                        <button type="button" onclick="document.getElementById('wg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+                        <button type="button" onclick="document.getElementById('wg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
                     </div>
                 </div>
                 <div>
@@ -72,24 +58,19 @@
                     </select>
                 </div>
             </div>
-
             <div id="wg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label class="bf-field-lbl">Primary DNS IP</label>
-                    <input id="wg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                </div>
-                <div>
-                    <label class="bf-field-lbl">Secondary DNS IP (Optional)</label>
-                    <input id="wg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                </div>
+                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="wg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="wg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
             </div>
-
             <div class="flex justify-center pt-1">
                 <button type="submit" id="wg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
             </div>
         </form>
+    </div>
 
-        <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <!-- Standalone Danger Zone Card -->
+    <div class="material-card p-4 sm:p-5">
+        <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 !mt-0">
             <div>
                 <div class="text-xs font-bold text-[#F28B82]">Danger Zone</div>
                 <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove WireGuard service, interface, and configs.</div>
@@ -108,9 +89,7 @@
     })();
 
     async function toggleWgService(running) {
-        const res = await fetch('/wireguard/api/service', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' })
-        });
+        const res = await fetch('/wireguard/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' }) });
         const d = await res.json();
         if (window.bfToast) window.bfToast(d.message || (d.ok ? 'Done' : d.error), d.ok ? 'success' : 'error');
         if (d.ok) setTimeout(() => window.location.reload(), 500);
@@ -118,41 +97,24 @@
 
     async function submitWgSettings(e) {
         e.preventDefault();
-        const err = document.getElementById('wg-err');
-        err?.classList.add('hidden');
+        const err = document.getElementById('wg-err'); err?.classList.add('hidden');
         const preset = document.getElementById('wg-dns-preset').value;
         let dns = '1.1.1.1', dns2 = '1.0.0.1';
-        if (preset === 'manual') {
-            dns = (document.getElementById('wg-dns1').value || '').trim();
-            dns2 = (document.getElementById('wg-dns2').value || '').trim();
-        } else { [dns, dns2] = preset.split('|'); }
-        const btn = document.getElementById('wg-save-btn');
-        if (btn) btn.disabled = true;
-        try {
-            const res = await fetch('/wireguard/api/install', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ port: document.getElementById('wg-port').value, dns, dns2: dns2 || 'None' })
-            });
-            const d = await res.json();
-            if (!res.ok || !d.ok) { err.textContent = d.error || 'Failed to apply.'; err.classList.remove('hidden'); return; }
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            if (window.bfToast) window.bfToast('Applying WireGuard settings…', 'success');
-        } catch (ex) { err.textContent = 'Request failed: ' + ex; err.classList.remove('hidden'); }
-        finally { if (btn) btn.disabled = false; }
+        if (preset === 'manual') { dns = (document.getElementById('wg-dns1').value || '').trim(); dns2 = (document.getElementById('wg-dns2').value || '').trim(); }
+        else { [dns, dns2] = preset.split('|'); }
+        const res = await fetch('/wireguard/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port: document.getElementById('wg-port').value, dns, dns2: dns2 || 'None' }) });
+        const d = await res.json();
+        if (!res.ok || !d.ok) { err.textContent = d.error || 'Failed to apply.'; err.classList.remove('hidden'); return; }
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        if (window.bfToast) window.bfToast('Applying WireGuard settings…', 'success');
     }
 
     async function uninstallWg() {
         if (!confirm('Uninstall WireGuard? This removes its service, interface, and configs.')) return;
-        const res = await fetch('/api/store/action', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ module_id: 'wireguard', action: 'uninstall' })
-        });
+        const res = await fetch('/api/store/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module_id: 'wireguard', action: 'uninstall' }) });
         const d = await res.json();
-        if (d.ok) {
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            if (window.bfToast) window.bfToast('Removing WireGuard…', 'success');
-            setTimeout(() => { window.location.href = '/store'; }, 1200);
-        } else if (window.bfToast) window.bfToast(d.error || 'Uninstall failed.', 'error');
+        if (d.ok) { if (typeof forceOpenTerminal === 'function') forceOpenTerminal(); if (window.bfToast) window.bfToast('Removing WireGuard…', 'success'); setTimeout(() => { window.location.href = '/store'; }, 1200); }
+        else if (window.bfToast) window.bfToast(d.error || 'Uninstall failed.', 'error');
     }
 </script>
 {% endblock %}

@@ -368,12 +368,16 @@ def api_batch_users():
             protos = payload.get("protocols") or []
             if not isinstance(protos, list) or not protos:
                 return jsonify({"ok": False, "error": "Select at least one protocol to attach."}), 400
-            xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
+            raw_xinb = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
             u = get_unified_user(db_path, adapter, uid, include_traffic=False)
             if u:
                 merged = list(dict.fromkeys(list(u["protocols"]) + [str(p) for p in protos]))
+                eff_xinb: Any = raw_xinb
+                if "xray" in protos and isinstance(raw_xinb, list) and "xray" in u["protocols"]:
+                    existing_inbs = u.get("xray_inbounds") or []
+                    eff_xinb = list(dict.fromkeys(list(existing_inbs) + [str(x) for x in raw_xinb]))
                 ok, _, _ = update_unified_user(
-                    db_path, adapter, uid, protocols=merged, xray_inbounds=xray_inbounds
+                    db_path, adapter, uid, protocols=merged, xray_inbounds=eff_xinb
                 )
                 if ok:
                     affected += 1
@@ -382,10 +386,21 @@ def api_batch_users():
             if not isinstance(protos, list) or not protos:
                 return jsonify({"ok": False, "error": "Select at least one protocol to detach."}), 400
             remove_set = {str(p).strip().lower() for p in protos}
+            raw_xinb = payload.get("xray_inbounds") if "xray_inbounds" in payload else None
             u = get_unified_user(db_path, adapter, uid, include_traffic=False)
             if u:
+                eff_xinb_det: Any = ...
+                if "xray" in remove_set and "xray" in u["protocols"] and isinstance(raw_xinb, list) and raw_xinb:
+                    rm_keys = {str(x).strip() for x in raw_xinb}
+                    cur_keys = list(u.get("xray_inbounds") or [])
+                    leftover = [k for k in cur_keys if k not in rm_keys]
+                    if leftover:
+                        remove_set.discard("xray")
+                        eff_xinb_det = leftover
                 kept = [p for p in u["protocols"] if p not in remove_set]
-                ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=kept)
+                ok, _, _ = update_unified_user(
+                    db_path, adapter, uid, protocols=kept, xray_inbounds=eff_xinb_det
+                )
                 if ok:
                     affected += 1
         else:

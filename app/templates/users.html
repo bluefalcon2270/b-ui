@@ -437,10 +437,8 @@
             wrap.classList.add('hidden');
             return;
         }
-        const isCustom = Array.isArray(selectedKeys);
-        const selSet = new Set(isCustom ? selectedKeys : XRAY_INB_CHOICES.map(x => x.key));
+        const selSet = new Set(Array.isArray(selectedKeys) ? selectedKeys : XRAY_INB_CHOICES.map(x => x.key));
 
-        // Group choices by server
         const groups = [];
         const bySrv = {};
         XRAY_INB_CHOICES.forEach(ch => {
@@ -461,37 +459,38 @@
                     ${g.items.map(it => `
                     <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer text-xs" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
                         <span class="truncate font-semibold" style="color: var(--bf-text);">${_escXInb(it.remark)} <span class="font-mono text-[10.5px]" style="color: var(--bf-text-muted);">:${it.port}</span></span>
-                        <input type="checkbox" name="${prefix}_xray_inb" value="${_escXInb(it.key)}" ${selSet.has(it.key) ? 'checked' : ''} class="bf-row-chk shrink-0">
+                        <input type="checkbox" name="${prefix}_xray_inb" value="${_escXInb(it.key)}" ${selSet.has(it.key) ? 'checked' : ''} onchange="updateXrayInbCount('${prefix}')" class="bf-row-chk shrink-0">
                     </label>`).join('')}
                 </div>
             </div>
         `).join('');
 
         wrap.innerHTML = `
-            <div class="rounded-xl p-3 space-y-2.5" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+            <div class="rounded-xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Xray Inbounds</span>
-                    <div class="inline-flex rounded-lg p-0.5 text-[11px] font-bold" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
-                        <button type="button" id="uni-${prefix}-xinb-all" onclick="setXrayInbMode('${prefix}', 'all')" class="px-2.5 py-1 rounded-md transition ${!isCustom ? 'bg-sky-500/20 text-sky-300' : 'text-gray-400'}">All (${XRAY_INB_CHOICES.length})</button>
-                        <button type="button" id="uni-${prefix}-xinb-sel" onclick="setXrayInbMode('${prefix}', 'selected')" class="px-2.5 py-1 rounded-md transition ${isCustom ? 'bg-sky-500/20 text-sky-300' : 'text-gray-400'}">Selected</button>
+                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Xray Inbounds <span id="uni-${prefix}-xinb-cnt" class="font-mono"></span></span>
+                    <div class="flex items-center gap-2.5 text-[11px] font-bold">
+                        <button type="button" onclick="setAllXrayInbs('${prefix}', true)" class="hover:underline" style="color: var(--bf-accent);">Select All</button>
+                        <button type="button" onclick="setAllXrayInbs('${prefix}', false)" class="hover:underline" style="color: var(--bf-text-muted);">Clear</button>
                     </div>
                 </div>
-                <div id="uni-${prefix}-xinb-list" class="${isCustom ? '' : 'hidden'} max-h-40 overflow-y-auto space-y-1.5 pr-0.5">${listHtml}</div>
+                <div id="uni-${prefix}-xinb-list" class="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">${listHtml}</div>
             </div>`;
-        wrap.dataset.mode = isCustom ? 'selected' : 'all';
+        updateXrayInbCount(prefix);
         syncXrayInbPickerVis(prefix);
     }
 
-    function setXrayInbMode(prefix, mode) {
-        const wrap = document.getElementById(`uni-${prefix}-xray-inb-wrap`);
-        if (!wrap) return;
-        const isSel = (mode === 'selected');
-        wrap.dataset.mode = isSel ? 'selected' : 'all';
-        document.getElementById(`uni-${prefix}-xinb-list`)?.classList.toggle('hidden', !isSel);
-        const bAll = document.getElementById(`uni-${prefix}-xinb-all`);
-        const bSel = document.getElementById(`uni-${prefix}-xinb-sel`);
-        if (bAll) bAll.className = `px-2.5 py-1 rounded-md transition ${!isSel ? 'bg-sky-500/20 text-sky-300' : 'text-gray-400'}`;
-        if (bSel) bSel.className = `px-2.5 py-1 rounded-md transition ${isSel ? 'bg-sky-500/20 text-sky-300' : 'text-gray-400'}`;
+    function updateXrayInbCount(prefix) {
+        const el = document.getElementById(`uni-${prefix}-xinb-cnt`);
+        if (!el) return;
+        const cbs = document.querySelectorAll(`input[name="${prefix}_xray_inb"]`);
+        const ch = document.querySelectorAll(`input[name="${prefix}_xray_inb"]:checked`).length;
+        el.textContent = `(${ch}/${cbs.length})`;
+    }
+
+    function setAllXrayInbs(prefix, checked) {
+        document.querySelectorAll(`input[name="${prefix}_xray_inb"]`).forEach(cb => { cb.checked = !!checked; });
+        updateXrayInbCount(prefix);
     }
 
     function toggleXrayInbServerGroup(prefix, gi) {
@@ -500,6 +499,7 @@
         const cbs = Array.from(box.querySelectorAll('input[type="checkbox"]'));
         const allChecked = cbs.every(c => c.checked);
         cbs.forEach(c => { c.checked = !allChecked; });
+        updateXrayInbCount(prefix);
     }
 
     function syncXrayInbPickerVis(prefix) {
@@ -507,16 +507,14 @@
         if (!wrap) return;
         if (!XRAY_INB_CHOICES.length) { wrap.classList.add('hidden'); return; }
         const xrayChk = document.querySelector(`input[name="${prefix}_proto"][value="xray"]`);
-        const show = !!(xrayChk && xrayChk.checked && !(prefix === 'batch' && uniBatchProtoMode === 'detach'));
+        const show = !!(xrayChk && xrayChk.checked);
         wrap.classList.toggle('hidden', !show);
     }
 
     function collectXrayInboundsSelection(prefix) {
         const wrap = document.getElementById(`uni-${prefix}-xray-inb-wrap`);
-        if (!wrap || wrap.classList.contains('hidden')) return 'all';
-        if (wrap.dataset.mode !== 'selected') return 'all';
-        const checked = Array.from(document.querySelectorAll(`input[name="${prefix}_xray_inb"]:checked`)).map(c => c.value);
-        return checked;
+        if (!wrap || wrap.classList.contains('hidden')) return [];
+        return Array.from(document.querySelectorAll(`input[name="${prefix}_xray_inb"]:checked`)).map(c => c.value);
     }
 
     let uniActiveFilter = 'all';
@@ -797,10 +795,10 @@
         const protos = Array.from(document.querySelectorAll('input[name="batch_proto"]:checked')).map(c => c.value);
         if (!protos.length) { showUniAlert('Select at least one protocol.', true); return; }
         const extra = { protocols: protos };
-        if (uniBatchProtoMode === 'attach' && protos.includes('xray')) {
+        if (protos.includes('xray') && XRAY_INB_CHOICES.length > 0) {
             const xrayInbs = collectXrayInboundsSelection('batch');
-            if (Array.isArray(xrayInbs) && xrayInbs.length === 0) {
-                showUniAlert('Select at least one Xray inbound (or switch back to All).', true);
+            if (xrayInbs.length === 0) {
+                showUniAlert('Select at least one Xray inbound.', true);
                 return;
             }
             extra.xray_inbounds = xrayInbs;

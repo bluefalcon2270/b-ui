@@ -151,6 +151,19 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
         ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "allowed_inbounds" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN allowed_inbounds TEXT NOT NULL DEFAULT ''")
+        # Snapshot any legacy wildcard ('') users onto current inbounds so future new inbounds/nodes never auto-assign
+        legacy_cnt = conn.execute("SELECT COUNT(*) FROM users WHERE allowed_inbounds = ''").fetchone()[0]
+        if legacy_cnt:
+            cur_keys = [f"local:{r[0]}" for r in conn.execute("SELECT id FROM inbounds ORDER BY id ASC").fetchall()]
+            for nr in conn.execute("SELECT id, inbounds_cache FROM nodes ORDER BY id ASC").fetchall():
+                try:
+                    for ni in json.loads(nr[1] or "[]"):
+                        if isinstance(ni, dict) and ni.get("id"):
+                            cur_keys.append(f"node:{nr[0]}:{int(ni['id'])}")
+                except Exception:
+                    pass
+            if cur_keys:
+                conn.execute("UPDATE users SET allowed_inbounds = ? WHERE allowed_inbounds = ''", (json.dumps(cur_keys),))
         conn.commit()
     finally:
         conn.close()
@@ -567,15 +580,28 @@ def get_peer_by_sub_token(sub_token: str, db_path: Path = DEFAULT_DB_PATH) -> di
         conn.close()
 
 
-def normalize_allowed_inbounds(raw: Any) -> str:
-    """Normalize per-user allowed inbound keys. Empty string means 'All Inbounds'."""
+def list_all_inbound_keys(db_path: Path = DEFAULT_DB_PATH) -> list[str]:
+    """Return concrete inbound keys for all currently existing Local + Remote Node inbounds."""
+    keys = [f"local:{int(i['id'])}" for i in list_inbounds(db_path)]
+    for node in list_nodes(db_path):
+        nid = int(node["id"])
+        for ni in node.get("inbounds") or []:
+            if isinstance(ni, dict) and ni.get("id"):
+                keys.append(f"node:{nid}:{int(ni['id'])}")
+    return keys
+
+
+def normalize_allowed_inbounds(raw: Any, db_path: Path | None = None) -> str:
+    """Normalize per-user allowed inbound keys into a concrete JSON list (never wildcard auto-assign)."""
     if raw is None or raw == "" or raw == "all":
-        return ""
+        snap = list_all_inbound_keys(db_path) if db_path is not None else []
+        return json.dumps(snap)
     items: list[Any]
     if isinstance(raw, str):
         s = raw.strip()
         if not s or s.lower() == "all":
-            return ""
+            snap = list_all_inbound_keys(db_path) if db_path is not None else []
+            return json.dumps(snap)
         try:
             parsed = json.loads(s)
             items = parsed if isinstance(parsed, list) else [s]
@@ -584,9 +610,11 @@ def normalize_allowed_inbounds(raw: Any) -> str:
     elif isinstance(raw, (list, tuple, set)):
         items = list(raw)
     else:
-        return ""
+        snap = list_all_inbound_keys(db_path) if db_path is not None else []
+        return json.dumps(snap)
     if any(str(x).strip().lower() == "all" for x in items):
-        return ""
+        snap = list_all_inbound_keys(db_path) if db_path is not None else []
+        return json.dumps(snap)
     clean: list[str] = []
     seen: set[str] = set()
     for item in items:
@@ -599,7 +627,7 @@ def normalize_allowed_inbounds(raw: Any) -> str:
 
 
 def parse_allowed_inbounds(raw: Any) -> list[str] | None:
-    """Return None when user has access to All Inbounds, or a list of allowed inbound keys."""
+    """Return list of allowed inbound keys, or None only for legacy unset rows."""
     if raw is None:
         return None
     if isinstance(raw, (list, tuple, set)):
@@ -638,7 +666,7 @@ def add_peer(
     limit_bytes = int(round(max(0.0, float(data_limit_gb or 0)) * 1024 * 1024 * 1024))
     u_uuid = str(uuid.uuid4())
     sub_tok = secrets.token_urlsafe(16)
-    allowed_str = normalize_allowed_inbounds(allowed_inbounds)
+    allowed_str = normalize_allowed_inbounds(allowed_inbounds, db_path=db_path)
 
     conn = get_connection(db_path)
     try:
@@ -668,7 +696,7 @@ def set_peer_allowed_inbounds(
     db_path: Path = DEFAULT_DB_PATH,
 ) -> str:
     init_db(db_path)
-    allowed_str = normalize_allowed_inbounds(allowed_inbounds)
+    allowed_str = normalize_allowed_inbounds(allowed_inbounds, db_path=db_path)
     conn = get_connection(db_path)
     try:
         conn.execute(

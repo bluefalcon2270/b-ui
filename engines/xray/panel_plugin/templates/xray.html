@@ -17,6 +17,32 @@
     }
     .bf-port-roll:hover { color: var(--bf-accent); background: rgba(10, 132, 255, 0.12); }
 
+    /* Essentials-style inline stat pills */
+    .xr-stat-pair { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .xr-stat-pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        height: 30px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; user-select: none;
+    }
+    .xr-stat-pill.is-ok { background: rgba(20, 83, 45, 0.36); border: 1px solid rgba(52, 211, 153, 0.38); color: #A7F3D0; }
+    .xr-stat-pill.is-err { background: rgba(127, 29, 29, 0.34); border: 1px solid rgba(248, 113, 113, 0.38); color: #FECACA; }
+    .xr-stat-pill.is-neutral { background: var(--bf-surface-2, rgba(255, 255, 255, 0.04)); border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.12)); color: var(--bf-text-muted, #A1A1AA); }
+    html[data-mode="light"] .xr-stat-pill.is-ok { background: #DCFCE7; border-color: #86EFAC; color: #166534; }
+    html[data-mode="light"] .xr-stat-pill.is-err { background: #FEE2E2; border-color: #FCA5A5; color: #991B1B; }
+
+    /* Clean Essentials-style Data Table */
+    .xr-table-wrap { border-radius: 14px; border: 1px solid var(--bf-border); overflow-x: auto; }
+    .xr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
+    .xr-table thead th {
+        padding: 10px 14px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+        color: var(--bf-text-muted); border-bottom: 1px solid var(--bf-border); background: var(--bf-surface-2); white-space: nowrap;
+    }
+    .xr-table tbody tr { border-bottom: 1px solid var(--bf-border); transition: background-color 0.12s ease; }
+    .xr-table tbody tr:last-child { border-bottom: none; }
+    .xr-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .xr-table tbody tr:hover { background: rgba(15, 23, 42, 0.025); }
+    .xr-table tbody td { padding: 11px 14px; vertical-align: middle; }
+
+    /* SNI Scanner Styles */
     .bf-scan-btn {
         position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
         min-width: 158px; height: 38px; padding: 0 18px; border-radius: 12px; font-size: 12.5px; font-weight: 700;
@@ -24,7 +50,6 @@
         transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease; user-select: none;
     }
     .bf-scan-btn:hover { background: #15803D; }
-    .bf-scan-btn:active { transform: scale(0.98); }
     .bf-scan-btn.is-scanning { background: rgba(14, 165, 233, 0.18); border-color: rgba(56, 189, 248, 0.45); color: #7DD3FC; }
     html[data-mode="light"] .bf-scan-btn.is-scanning { background: rgba(2, 132, 199, 0.12); color: #0369A1; border-color: rgba(2, 132, 199, 0.38); }
     .bf-scan-btn .bf-scan-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: rgba(56, 189, 248, 0.22); transition: width 0.18s ease; pointer-events: none; }
@@ -35,179 +60,200 @@
     .bf-scan-btn.is-scanning:hover .bf-scan-lbl-idle { display: none; }
     .bf-scan-btn.is-scanning:hover .bf-scan-lbl-hover { display: inline-flex; }
 
-    .bf-sni-pop-wrap { position: relative; }
-    .bf-sni-popover {
-        position: absolute; right: 0; top: calc(100% + 8px); width: 285px; max-width: calc(100vw - 32px); z-index: 60;
-        padding: 14px; border-radius: 16px; background: var(--bf-surface-1, #141418);
-        border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16)); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-    }
-    html[data-mode="light"] .bf-sni-popover { background: #FFFFFF; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18); }
-
-    .bf-reg-dd-wrap { position: relative; }
-    .bf-reg-dd-menu {
-        position: absolute; left: 0; top: calc(100% + 6px); width: 280px; max-width: calc(100vw - 32px); z-index: 65;
-        padding: 10px; border-radius: 15px; background: var(--bf-surface-1, #141418);
-        border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16)); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-    }
-    html[data-mode="light"] .bf-reg-dd-menu { background: #FFFFFF; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18); }
+    .bf-sni-pop-wrap, .bf-reg-dd-wrap { position: relative; }
+    .bf-sni-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 285px; max-width: calc(100vw - 32px); z-index: 60; padding: 14px; border-radius: 16px; background: var(--bf-surface-1, #141418); border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16)); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+    .bf-reg-dd-menu { position: absolute; left: 0; top: calc(100% + 6px); width: 280px; max-width: calc(100vw - 32px); z-index: 65; padding: 10px; border-radius: 15px; background: var(--bf-surface-1, #141418); border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16)); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+    html[data-mode="light"] .bf-sni-popover, html[data-mode="light"] .bf-reg-dd-menu { background: #FFFFFF; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18); }
     .bf-reg-dd-list { max-height: 240px; overflow-y: auto; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
-    .bf-reg-dd-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 9px; font-size: 12px; cursor: pointer; transition: background-color 0.12s ease; }
+    .bf-reg-dd-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 9px; font-size: 12px; cursor: pointer; }
     .bf-reg-dd-item:hover { background: rgba(255, 255, 255, 0.06); }
     html[data-mode="light"] .bf-reg-dd-item:hover { background: rgba(15, 23, 42, 0.05); }
 
     .bf-sni-table-wrap { border-radius: 14px; border: 1px solid var(--bf-border); background: var(--bf-surface-2); overflow: auto; flex: 1 1 auto; min-height: 240px; }
     .bf-sni-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
-    .bf-sni-table thead th {
-        position: sticky; top: 0; z-index: 3; background: var(--bf-surface-1, #111114);
-        border-bottom: 1px solid var(--bf-border); padding: 9px 10px; font-size: 10.5px; font-weight: 700;
-        text-transform: uppercase; letter-spacing: 0.05em; color: var(--bf-text-muted); white-space: nowrap; user-select: none;
-    }
+    .bf-sni-table thead th { position: sticky; top: 0; z-index: 3; background: var(--bf-surface-1, #111114); border-bottom: 1px solid var(--bf-border); padding: 9px 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bf-text-muted); white-space: nowrap; user-select: none; }
     html[data-mode="light"] .bf-sni-table thead th { background: #F4F5F8; }
-    .bf-sni-th-sort { cursor: pointer; transition: color 0.14s ease; }
+    .bf-sni-th-sort { cursor: pointer; }
     .bf-sni-th-sort:hover { color: var(--bf-text); }
-    .bf-sni-item-row { border-bottom: 1px solid rgba(255, 255, 255, 0.04); cursor: pointer; transition: background-color 0.12s ease; }
+    .bf-sni-item-row { border-bottom: 1px solid rgba(255, 255, 255, 0.04); cursor: pointer; }
     html[data-mode="light"] .bf-sni-item-row { border-bottom-color: rgba(15, 23, 42, 0.06); }
     .bf-sni-item-row:hover { background: rgba(255, 255, 255, 0.04); }
-    html[data-mode="light"] .bf-sni-item-row:hover { background: rgba(15, 23, 42, 0.035); }
     .bf-sni-item-row.is-selected { background: rgba(10, 132, 255, 0.09); }
     .bf-sni-item-row td { padding: 7px 10px; vertical-align: middle; white-space: nowrap; }
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Top Live Status Bar -->
-    <div class="material-card p-5 sm:p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 flex-wrap">
-                <h2 class="text-base font-extrabold" style="color: var(--bf-text);">Xray Engine</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="Xray Engine" data-tip="Manage VLESS + REALITY inbounds, zero-panel Remote Nodes, and global DNS/routing rules. Assign users and per-user inbounds under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                <span id="xray-live-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">Loading…</span>
-            </div>
-            <div class="flex items-center gap-2">
-                <a href="/users" class="bf-btn-secondary !h-[36px] !px-3.5 !text-xs">Manage Users</a>
-                <button type="button" id="xray-svc-toggle-btn" onclick="toggleXrayPageService()" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[36px] !px-4 !text-xs">
-                    <span class="bf-st-idle">
-                        <span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span>
-                        <span id="xray-svc-lbl">{{ 'Running' if running else 'Stopped' }}</span>
-                    </span>
-                    <span class="bf-st-hover">
-                        <span id="xray-svc-hover-lbl">{{ 'Stop' if running else 'Start' }}</span>
-                    </span>
-                </button>
-            </div>
+    <!-- Essentials-Style Sub-Navigation Tabs -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn transition font-semibold bg-[#1A2B4C] text-[#A8C7FA]">Inbounds</button>
+            <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]">Nodes <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300">0</span></button>
+            <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]">Advanced</button>
         </div>
     </div>
 
-    <!-- Main Full-Page Workspace Card (3 Tabs: Inbounds · Nodes · Advanced) -->
-    <div class="material-card p-5 sm:p-6 space-y-5">
-        <div class="bf-seg-switch">
-            <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-seg-btn active">Inbounds</button>
-            <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-seg-btn">Nodes <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300">0</span></button>
-            <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-seg-btn">Advanced</button>
-        </div>
+    <div id="xray-set-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-        <div id="xray-set-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+    <!-- ====================================================================== -->
+    <!-- TAB 1: INBOUNDS (Essentials-Style 3-Part Header + Clean Full Table)    -->
+    <!-- ====================================================================== -->
+    <div id="xset-pane-inbounds" class="material-card p-5 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Inbounds</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="Xray Inbounds" data-tip="VLESS + REALITY listeners across your Local VPS and Remote Nodes. New inbounds are never auto-assigned — assign them to users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
 
-        <!-- Tab 1: Inbounds (Local + All Remote Nodes) -->
-        <div id="xset-pane-inbounds" class="space-y-4">
-            <div id="xray-inbounds-server-filter" class="hidden flex items-center gap-1.5 overflow-x-auto pb-1"></div>
-            <div id="xray-inbounds-list" class="space-y-2.5"></div>
-            <div class="flex justify-center pt-1">
-                <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">+ Add Inbound</button>
+            <div class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
+                <button type="button" id="xray-svc-toggle-btn" onclick="toggleXrayPageService()" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }} !h-[30px] !px-3 !text-[11.5px]">
+                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span id="xray-svc-lbl">{{ 'Running' if running else 'Stopped' }}</span></span>
+                    <span class="bf-st-hover"><span id="xray-svc-hover-lbl">{{ 'Stop' if running else 'Start' }}</span></span>
+                </button>
+                <span id="xray-inb-count-pill" class="xr-stat-pill is-neutral">0 Active</span>
+            </div>
+
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2">
+                <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary !h-[34px] !px-4 !text-xs w-full sm:w-auto">+ Add Inbound</button>
             </div>
         </div>
 
-        <!-- Tab 2: Remote Nodes -->
-        <div id="xset-pane-nodes" class="hidden space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[36px] !px-3.5 !text-xs">+ Add Server(s)</button>
-                    <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[36px] !px-3 !text-xs">SSH Identities</button>
+        <div id="xray-inbounds-server-filter" class="hidden flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+        <div id="xray-inbounds-list"></div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 2: NODES + SAVED SSH IDENTITIES (2 Clean Essentials Cards)         -->
+    <!-- ====================================================================== -->
+    <div id="xset-pane-nodes" class="hidden space-y-5">
+        <!-- Card 1: Remote Nodes -->
+        <div class="material-card p-5 space-y-4">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Remote Nodes</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Zero-Panel Remote Nodes" data-tip="Add one or more remote VPSes over SSH. BlueFalcon installs only Xray + a lightweight Agent (~15 MB RAM, no full panel) and manages everything from here."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
-                <button type="button" id="xnodes-refresh-btn" onclick="refreshAllXrayNodes()" class="bf-btn-secondary !h-[36px] !px-3 !text-xs">Refresh All</button>
+
+                <div id="xnodes-stat-pair" class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
+                    <span id="xnodes-online-pill" class="xr-stat-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Online 0</span></span>
+                    <span id="xnodes-offline-pill" class="xr-stat-pill is-neutral"><span>Offline 0</span></span>
+                </div>
+
+                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2">
+                    <button type="button" id="xnodes-refresh-btn" onclick="refreshAllXrayNodes()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs">Refresh</button>
+                    <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs">+ Add Server(s)</button>
+                </div>
             </div>
-            <div id="xray-nodes-list" class="space-y-2.5"></div>
+
+            <div id="xray-nodes-list"></div>
         </div>
 
-        <!-- Tab 3: Advanced (Global Xray Settings & Server DNS) -->
-        <div id="xset-pane-advanced" class="hidden space-y-4">
-            <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label class="bf-field-lbl">Share Address (Optional) <button type="button" class="bf-info-tip" data-tip-title="Share Address" data-tip="Custom IP or domain used in user links. Leave blank to use your VPS public IP."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
-                        <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                    <div>
-                        <label class="bf-field-lbl">Subscription Title (Optional)</label>
-                        <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    </div>
+        <!-- Card 2: Saved SSH Identities (Inline Essentials Card — no nested modal hop needed) -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">Saved SSH Identities</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="SSH Identities" data-tip="Reusable encrypted SSH usernames, passwords, or private keys for 1-click quick-fill when deploying new remote servers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
-                <div class="space-y-2.5">
-                    <div>
-                        <label class="bf-field-lbl">Server DNS <button type="button" class="bf-info-tip" data-tip-title="Xray Server DNS" data-tip="DNS resolver used by Xray on your VPS and synced to Remote Nodes. Pick AdGuard to block ads automatically, or Cloudflare for speed."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
-                        <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                            <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                            <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                            <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                            <option value="system|">System Default (VPS)</option>
-                            <option value="manual">Manual</option>
-                        </select>
+                <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">+ New Identity</button>
+            </div>
+            <div id="xray-identities-inline-list"></div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 3: ADVANCED (2 Essentials Cards + Standalone Danger Zone Card)     -->
+    <!-- ====================================================================== -->
+    <div id="xset-pane-advanced" class="hidden space-y-5">
+        <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)" class="space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- Card 1: Connection & Server DNS -->
+                <div class="material-card p-5 space-y-4">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Connection &amp; Server DNS</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Connection & DNS" data-tip="Configure share address, subscription title, and the DNS resolver used by Xray on Main and Remote Nodes."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>
-                    <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div class="space-y-3.5">
                         <div>
-                            <label class="bf-field-lbl">Primary DNS IP</label>
-                            <input id="xset-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <label class="bf-field-lbl">Share Address (Optional)</label>
+                            <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                         </div>
                         <div>
-                            <label class="bf-field-lbl">Secondary DNS IP (Optional)</label>
-                            <input id="xset-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <label class="bf-field-lbl">Subscription Title (Optional)</label>
+                            <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label class="bf-field-lbl">Server DNS</label>
+                            <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                                <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                <option value="system|">System Default (VPS)</option>
+                                <option value="manual">Manual</option>
+                            </select>
+                        </div>
+                        <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label class="bf-field-lbl">Primary DNS IP</label><input id="xset-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
+                            <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="xset-dns2" type="text" placeholder="Optional" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
                         </div>
                     </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
-                        <input id="xset-block-priv" type="checkbox" checked class="bf-row-chk">
-                    </label>
-                    <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent / P2P</span>
-                        <input id="xset-block-bt" type="checkbox" checked class="bf-row-chk">
-                    </label>
-                    <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads &amp; Trackers</span>
-                        <input id="xset-block-ads" type="checkbox" class="bf-row-chk">
-                    </label>
-                    <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Route Outbound via WARP</span>
-                        <input id="xset-warp-out" type="checkbox" class="bf-row-chk">
-                    </label>
-                </div>
-                <div class="flex justify-center pt-1">
-                    <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-                </div>
-            </form>
-        </div>
 
-        <!-- Shared Danger Zone (visible across all tabs) -->
-        <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div>
-                <div class="text-xs font-bold text-[#F28B82]">Danger Zone</div>
-                <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove local Xray service, inbounds, and configs.</div>
+                <!-- Card 2: Routing & Safety -->
+                <div class="material-card p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Routing &amp; Safety</h2>
+                            <button type="button" class="bf-info-tip" data-tip-title="Routing & Safety" data-tip="Protect your VPS from abuse complaints, block ads, or route Xray outbound traffic through Cloudflare WARP."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        </div>
+                        <div class="space-y-2.5">
+                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
+                                <input id="xset-block-priv" type="checkbox" checked class="bf-row-chk">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent / P2P</span>
+                                <input id="xset-block-bt" type="checkbox" checked class="bf-row-chk">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads &amp; Trackers</span>
+                                <input id="xset-block-ads" type="checkbox" class="bf-row-chk">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Route Outbound via WARP</span>
+                                <input id="xset-warp-out" type="checkbox" class="bf-row-chk">
+                            </label>
+                        </div>
+                    </div>
+                    <div class="flex justify-center pt-1">
+                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+                    </div>
+                </div>
             </div>
-            <button type="button" onclick="uninstallXrayPage()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Uninstall</button>
+        </form>
+
+        <!-- Standalone Danger Zone Card -->
+        <div class="material-card p-4 sm:p-5">
+            <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 !mt-0">
+                <div>
+                    <div class="text-xs font-bold text-[#F28B82]">Danger Zone</div>
+                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Remove local Xray service, inbounds, and configs.</div>
+                </div>
+                <button type="button" onclick="uninstallXrayPage()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition text-center">Uninstall</button>
+            </div>
         </div>
     </div>
 </div>
 
-<!-- Dedicated Add / Edit Xray Inbound Modal (General · Advanced Tabs) -->
+<!-- Add / Edit Xray Inbound Modal -->
 <div id="xray-inbound-modal" class="fixed inset-0 z-[45] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeXrayInboundModal()">
     <div class="material-card max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
                 <h3 id="xinb-modal-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">New Inbound</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="VLESS Inbound" data-tip="Each inbound listens on its own port and SNI disguise, and syncs live to assigned Xray users."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <button type="button" class="bf-info-tip" data-tip-title="VLESS Inbound" data-tip="Each inbound listens on its own port and SNI disguise. Assign new inbounds to users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <button type="button" onclick="closeXrayInboundModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <button type="button" onclick="closeXrayInboundModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="bf-seg-switch shrink-0">
             <button type="button" id="xinb-tab-general" onclick="switchXinbModalTab('general')" class="bf-seg-btn active">General</button>
@@ -247,7 +293,7 @@
                         <div class="pt-1" style="border-top: 1px solid var(--bf-border);"><button type="button" onclick="clearSniScanResults()" class="bf-btn-secondary w-full !h-[32px] !text-xs">Reset Scan Results</button></div>
                     </div>
                 </div>
-                <button type="button" onclick="closeXraySniPicker()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                <button type="button" onclick="closeXraySniPicker()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -290,10 +336,7 @@
 <!-- Add Custom SNI Mini-Popup -->
 <div id="sni-add-modal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeSniAddModal()">
     <div class="material-card max-w-md w-full p-5 space-y-3.5 shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add Custom SNI</h3>
-            <button type="button" onclick="closeSniAddModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
+        <div class="flex items-center justify-between gap-3"><h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add Custom SNI</h3><button type="button" onclick="closeSniAddModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <p class="text-xs" style="color: var(--bf-text-muted);">Enter one or multiple domains separated by spaces, commas, or new lines.</p>
         <textarea id="sni-add-textarea" rows="4" placeholder="www.amazon.nl, www.example.de&#10;cdn.cloudflare.net" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"></textarea>
         <div class="flex justify-center pt-1"><button type="button" onclick="submitSniAddModal()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[150px] h-[38px]">Add SNIs</button></div>
@@ -306,7 +349,7 @@
         <div class="flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
                 <h3 class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Add Remote Server(s)</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="Zero-Panel Xray Nodes" data-tip="Enter SSH logins for one or more servers. BlueFalcon installs only Xray + a tiny Agent (no full panel), picks each server's country SNIs, and syncs all users automatically."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <button type="button" class="bf-info-tip" data-tip-title="Zero-Panel Xray Nodes" data-tip="Enter SSH logins for one or more servers. BlueFalcon installs only Xray + a tiny Agent (no full panel), picks each server's country SNIs, and adds it as a Node."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
             <button type="button" onclick="closeXrayAddNodesModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
@@ -370,14 +413,12 @@
 <div id="xray-identities-modal" class="fixed inset-0 z-[52] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeXrayIdentitiesModal()">
     <div class="material-card max-w-lg w-full p-5 space-y-4 max-h-[86vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3 shrink-0">
-            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Saved SSH Identities</h3>
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add SSH Identity</h3>
             <button type="button" onclick="closeXrayIdentitiesModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div id="xident-err" class="hidden shrink-0 px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
         <div class="overflow-y-auto flex-1 space-y-4 pr-0.5">
-            <div id="xident-list" class="space-y-2"></div>
-            <form id="xident-form" onsubmit="submitNewSshIdentity(event)" class="rounded-2xl p-3.5 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="text-xs font-bold" style="color: var(--bf-text);">Add New Identity</div>
+            <form id="xident-form" onsubmit="submitNewSshIdentity(event)" class="space-y-3">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div><label class="bf-field-lbl">Label</label><input id="xident-label" type="text" required placeholder="e.g. Hetzner Root Key" class="w-full px-3 py-2 rounded-xl text-xs"></div>
                     <div><label class="bf-field-lbl">Username</label><input id="xident-user" type="text" value="root" required autocapitalize="none" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
@@ -388,7 +429,7 @@
                     <div><label class="bf-field-lbl">SSH Private Key</label><textarea id="xident-key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;..." class="w-full px-3 py-2 rounded-xl text-[11px] font-mono"></textarea></div>
                     <div><label class="bf-field-lbl">Key Passphrase (Optional)</label><input id="xident-passphrase" type="password" placeholder="Leave blank if none" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
                 </div>
-                <div class="flex justify-end"><button type="submit" class="bf-btn-primary !h-[34px] !px-4 !text-xs">Save Identity</button></div>
+                <div class="flex justify-end"><button type="submit" class="bf-btn-primary !h-[36px] !px-4 !text-xs">Save Identity</button></div>
             </form>
         </div>
     </div>
@@ -429,45 +470,25 @@
     const XRAY_SNI_CATALOG = {{ (xray_sni_catalog or []) | tojson }};
     const ROLL_SVG = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>';
 
-    function escAttr(s) {
-        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-    function tipBtnHtml(title, tip) {
-        return `<button type="button" class="bf-info-tip" data-tip-title="${escAttr(title)}" data-tip="${escAttr(tip)}" aria-label="Info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>`;
-    }
-    function showStoreAlert(msg, isErr) {
-        if (typeof window.bfToast === 'function') window.bfToast(msg, isErr ? 'error' : 'success');
-    }
-    function rollStorePort(id) {
-        const inp = document.getElementById(id);
-        if (inp) inp.value = String(10000 + Math.floor(Math.random() * 45000));
-    }
+    function escAttr(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function tipBtnHtml(title, tip) { return `<button type="button" class="bf-info-tip" data-tip-title="${escAttr(title)}" data-tip="${escAttr(tip)}" aria-label="Info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>`; }
+    function showStoreAlert(msg, isErr) { if (typeof window.bfToast === 'function') window.bfToast(msg, isErr ? 'error' : 'success'); }
+    function rollStorePort(id) { const inp = document.getElementById(id); if (inp) inp.value = String(10000 + Math.floor(Math.random() * 45000)); }
     function rollMultiPorts(portInputId, countInputId) {
-        const inp = document.getElementById(portInputId);
-        if (!inp) return;
-        const cntEl = countInputId ? document.getElementById(countInputId) : null;
-        const cnt = Math.max(1, Math.min(25, parseInt(cntEl?.value || '1', 10) || 1));
-        const used = new Set();
-        const picked = [];
+        const inp = document.getElementById(portInputId); if (!inp) return;
+        const cnt = Math.max(1, Math.min(25, parseInt(document.getElementById(countInputId)?.value || '1', 10) || 1));
+        const used = new Set(), picked = [];
         for (let i = 0; i < cnt; i++) {
             let p = 10000 + Math.floor(Math.random() * 45000);
             while (used.has(p) || (p >= 51820 && p <= 51830)) p = 10000 + Math.floor(Math.random() * 45000);
-            used.add(p);
-            picked.push(p);
+            used.add(p); picked.push(p);
         }
         inp.value = picked.join(' ');
     }
-    function onXrayDnsPresetChange(prefix) {
-        const sel = document.getElementById(prefix + '-dns-preset');
-        document.getElementById(prefix + '-dns-manual-wrap')?.classList.toggle('hidden', !sel || sel.value !== 'manual');
-    }
+    function onXrayDnsPresetChange(prefix) { const sel = document.getElementById(prefix + '-dns-preset'); document.getElementById(prefix + '-dns-manual-wrap')?.classList.toggle('hidden', !sel || sel.value !== 'manual'); }
     function applyXrayDnsToControls(prefix, dns1, dns2) {
-        const sel = document.getElementById(prefix + '-dns-preset');
-        const i1 = document.getElementById(prefix + '-dns1');
-        const i2 = document.getElementById(prefix + '-dns2');
-        const d1 = String(dns1 || '1.1.1.1').trim();
-        const d2 = (d1 === 'system') ? '' : String(dns2 || '').trim();
-        const key = `${d1}|${d2}`;
+        const sel = document.getElementById(prefix + '-dns-preset'), i1 = document.getElementById(prefix + '-dns1'), i2 = document.getElementById(prefix + '-dns2');
+        const d1 = String(dns1 || '1.1.1.1').trim(), d2 = (d1 === 'system') ? '' : String(dns2 || '').trim(), key = `${d1}|${d2}`;
         if (sel) {
             const opts = Array.from(sel.options).map(o => o.value);
             if (opts.includes(key)) sel.value = key;
@@ -477,74 +498,52 @@
         onXrayDnsPresetChange(prefix);
     }
     function collectXrayDns(prefix) {
-        const sel = document.getElementById(prefix + '-dns-preset');
-        if (!sel) return { dns: '1.1.1.1', dns2: '1.0.0.1' };
-        if (sel.value === 'manual') {
-            return {
-                dns: (document.getElementById(prefix + '-dns1')?.value || '').trim() || '1.1.1.1',
-                dns2: (document.getElementById(prefix + '-dns2')?.value || '').trim(),
-            };
-        }
-        const [d1, d2] = sel.value.split('|');
-        return { dns: d1 || '1.1.1.1', dns2: d2 || '' };
+        const sel = document.getElementById(prefix + '-dns-preset'); if (!sel) return { dns: '1.1.1.1', dns2: '1.0.0.1' };
+        if (sel.value === 'manual') return { dns: (document.getElementById(prefix + '-dns1')?.value || '').trim() || '1.1.1.1', dns2: (document.getElementById(prefix + '-dns2')?.value || '').trim() };
+        const [d1, d2] = sel.value.split('|'); return { dns: d1 || '1.1.1.1', dns2: d2 || '' };
     }
 
     let xrayRunningState = {{ 'true' if running else 'false' }};
-    let xrayInboundsCache = [];
-    let xrayNodesCache = [];
-    let xrayIdentitiesCache = [];
-    let xraySettingsCache = {};
-    let xrayInboundsServerFilter = 'all';
-    let xrayEditingId = null;
-    let xrayEditingNodeId = null;
-    let xraySniTargetInputId = null;
-    let xraySniCountInputId = null;
-    let xraySniVerifyNodeId = null;
+    let xrayInboundsCache = [], xrayNodesCache = [], xrayIdentitiesCache = [], xraySettingsCache = {};
+    let xrayInboundsServerFilter = 'all', xrayEditingId = null, xrayEditingNodeId = null;
+    let xraySniTargetInputId = null, xraySniCountInputId = null, xraySniVerifyNodeId = null;
 
-    function showXraySetErr(msg) {
-        const el = document.getElementById('xray-set-err');
-        if (!el) return;
-        if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; }
-        el.textContent = msg; el.classList.remove('hidden');
-    }
-    function showXinbModalErr(msg) {
-        const el = document.getElementById('xinb-modal-err');
-        if (!el) return;
-        if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; }
-        el.textContent = msg; el.classList.remove('hidden');
-    }
-    function switchXraySettingsTab(tab) {
+    function showXraySetErr(msg) { const el = document.getElementById('xray-set-err'); if (!el) return; if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; } el.textContent = msg; el.classList.remove('hidden'); }
+    function showXinbModalErr(msg) { const el = document.getElementById('xinb-modal-err'); if (!el) return; if (!msg) { el.textContent = ''; el.classList.add('hidden'); return; } el.textContent = msg; el.classList.remove('hidden'); }
+
+    function switchXraySettingsTab(tab, updateUrl = true) {
         showXraySetErr('');
-        const isInb = (tab === 'inbounds'), isNodes = (tab === 'nodes'), isAdv = (tab === 'advanced');
-        document.getElementById('xset-tab-inbounds')?.classList.toggle('active', isInb);
-        document.getElementById('xset-tab-nodes')?.classList.toggle('active', isNodes);
-        document.getElementById('xset-tab-advanced')?.classList.toggle('active', isAdv);
-        document.getElementById('xset-pane-inbounds')?.classList.toggle('hidden', !isInb);
-        document.getElementById('xset-pane-nodes')?.classList.toggle('hidden', !isNodes);
-        document.getElementById('xset-pane-advanced')?.classList.toggle('hidden', !isAdv);
+        const onCls = 'bf-subtab-btn transition font-semibold bg-[#1A2B4C] text-[#A8C7FA]';
+        const offCls = 'bf-subtab-btn transition font-medium text-gray-400 hover:bg-[#1F1F22]';
+        ['inbounds', 'nodes', 'advanced'].forEach(k => {
+            const btn = document.getElementById('xset-tab-' + k);
+            const pane = document.getElementById('xset-pane-' + k);
+            if (btn) btn.className = (tab === k) ? onCls : offCls;
+            if (pane) pane.classList.toggle('hidden', tab !== k);
+        });
+        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${tab}`);
     }
+
     function _syncNodesBadge() {
         const b = document.getElementById('xset-nodes-badge');
         if (!b) return;
         if (xrayNodesCache.length > 0) { b.textContent = String(xrayNodesCache.length); b.classList.remove('hidden'); }
         else b.classList.add('hidden');
     }
+
     async function toggleXrayPageService() {
-        const action = xrayRunningState ? 'stop' : 'start';
-        const res = await fetch('/xray/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+        const res = await fetch('/xray/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: xrayRunningState ? 'stop' : 'start' }) });
         const d = await res.json();
         showStoreAlert(d.message || (d.ok ? 'Done' : d.error), !d.ok);
         if (d.ok) await loadXraySettingsData();
     }
+
     async function uninstallXrayPage() {
         if (!confirm('Uninstall Xray? This removes local Xray service, inbounds, and configs.')) return;
         const res = await fetch('/api/store/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module_id: 'xray', action: 'uninstall' }) });
         const d = await res.json();
-        if (d.ok) {
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            showStoreAlert('Removing Xray…', false);
-            setTimeout(() => { window.location.href = '/store'; }, 1200);
-        } else showStoreAlert(d.error || 'Uninstall failed.', true);
+        if (d.ok) { if (typeof forceOpenTerminal === 'function') forceOpenTerminal(); showStoreAlert('Removing Xray…', false); setTimeout(() => { window.location.href = '/store'; }, 1200); }
+        else showStoreAlert(d.error || 'Uninstall failed.', true);
     }
 
     async function loadXraySettingsData() {
@@ -565,20 +564,14 @@
                 const dot = svcBtn.querySelector('.bf-pulse-dot');
                 if (dot) { dot.classList.toggle('is-live', xrayRunningState); dot.classList.toggle('is-off', !xrayRunningState); }
             }
-            const sl = document.getElementById('xray-svc-lbl');
-            const sh = document.getElementById('xray-svc-hover-lbl');
+            const sl = document.getElementById('xray-svc-lbl'), sh = document.getElementById('xray-svc-hover-lbl');
             if (sl) sl.textContent = xrayRunningState ? 'Running' : 'Stopped';
             if (sh) sh.textContent = xrayRunningState ? 'Stop' : 'Start';
 
-            const livePill = document.getElementById('xray-live-pill');
-            if (livePill) {
-                const ucnt = Number(data.active_users || 0);
-                const totInbs = xrayInboundsCache.length + xrayNodesCache.reduce((a, n) => a + (n.inbounds || []).length, 0);
-                livePill.textContent = `${ucnt} user${ucnt === 1 ? '' : 's'} · ${totInbs} inbound${totInbs === 1 ? '' : 's'}${xrayNodesCache.length ? ` · ${xrayNodesCache.length} node${xrayNodesCache.length === 1 ? '' : 's'}` : ''}`;
-            }
             _syncNodesBadge();
             renderXrayInboundsList();
             renderXrayNodesList();
+            renderXrayIdentitiesInline();
             const st = xraySettingsCache;
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
             const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!Number(v); };
@@ -594,45 +587,25 @@
 
     function setXrayInboundsServerFilter(val) { xrayInboundsServerFilter = val; renderXrayInboundsList(); }
 
-    function _renderInboundCardHtml(inb, nodeObj) {
-        const on = !!Number(inb.enabled);
-        const tTag = (inb.transport || 'raw').toUpperCase();
-        const sTag = (inb.security || 'reality').toUpperCase();
-        const pqTag = Number(inb.mldsa65_enabled) ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300">ML-DSA-65</span>' : '';
-        const encTag = (inb.vless_enc_mode && inb.vless_enc_mode !== 'none') ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300">${escAttr(inb.vless_enc_mode.toUpperCase())}</span>` : '';
-        const exTag = Number(inb.exclude_sub) ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300">Hidden in Sub</span>' : '';
-        const srvTag = nodeObj
-            ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-violet-500/20 text-violet-300">${escAttr(nodeObj.name)}</span>`
-            : (xrayNodesCache.length > 0 ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">Local</span>' : '');
-        const nidArg = nodeObj ? String(nodeObj.id) : 'null';
-        return `<div class="rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-            <div class="min-w-0 space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="w-2 h-2 rounded-full ${on ? 'bg-emerald-400' : 'bg-zinc-500'}"></span>
-                    <span class="text-sm font-bold truncate" style="color: var(--bf-text);">${escAttr(inb.remark)}</span>
-                    ${srvTag}
-                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">:${inb.port}</span>
-                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-300">${tTag} · ${sTag}</span>
-                    ${pqTag}${encTag}${exTag}
-                </div>
-                <div class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">SNI: ${escAttr(inb.dest)} · uTLS: ${escAttr(inb.utls || 'chrome')}${nodeObj ? ` · ${escAttr(nodeObj.host)}` : ''}</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="toggleXrayInbound(${inb.id}, ${on ? 0 : 1}, ${nidArg})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
-                <button type="button" onclick="openXrayInboundModal(${inb.id}, ${nidArg})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">Edit</button>
-                <button type="button" onclick="deleteXrayInbound(${inb.id}, '${escAttr(inb.remark)}', ${nidArg})" class="h-[30px] px-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold transition">Delete</button>
-            </div>
-        </div>`;
-    }
-
     function renderXrayInboundsList() {
         const listEl = document.getElementById('xray-inbounds-list');
         const filterEl = document.getElementById('xray-inbounds-server-filter');
         if (!listEl) return;
+
+        const allRows = [];
+        xrayInboundsCache.forEach(inb => allRows.push({ inb, node: null }));
+        xrayNodesCache.forEach(node => (node.inbounds || []).forEach(inb => allRows.push({ inb, node })));
+        const activeCnt = allRows.filter(x => !!Number(x.inb.enabled)).length;
+        const cntPill = document.getElementById('xray-inb-count-pill');
+        if (cntPill) {
+            cntPill.textContent = `${activeCnt} / ${allRows.length} Active`;
+            cntPill.className = 'xr-stat-pill ' + (activeCnt > 0 ? 'is-ok' : 'is-neutral');
+        }
+
         if (filterEl) {
             if (xrayNodesCache.length > 0) {
                 const pills = [
-                    { id: 'all', label: 'All Servers' },
+                    { id: 'all', label: `All Servers (${allRows.length})` },
                     { id: 'local', label: `Local (${xrayInboundsCache.length})` },
                     ...xrayNodesCache.map(n => ({ id: String(n.id), label: `${n.name} (${(n.inbounds || []).length})` })),
                 ];
@@ -644,70 +617,138 @@
                 filterEl.classList.remove('hidden');
             } else { filterEl.classList.add('hidden'); xrayInboundsServerFilter = 'all'; }
         }
-        const cards = [];
-        if (xrayInboundsServerFilter === 'all' || xrayInboundsServerFilter === 'local') {
-            xrayInboundsCache.forEach(inb => cards.push(_renderInboundCardHtml(inb, null)));
-        }
-        xrayNodesCache.forEach(node => {
-            if (xrayInboundsServerFilter === 'all' || xrayInboundsServerFilter === String(node.id)) {
-                (node.inbounds || []).forEach(inb => cards.push(_renderInboundCardHtml(inb, node)));
-            }
+
+        const filtered = allRows.filter(({ node }) => {
+            if (xrayInboundsServerFilter === 'all') return true;
+            if (xrayInboundsServerFilter === 'local') return !node;
+            return node && String(node.id) === xrayInboundsServerFilter;
         });
-        listEl.innerHTML = cards.length
-            ? cards.join('')
-            : '<div class="text-xs py-6 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No inbounds yet. Click "+ Add Inbound" to create one.</div>';
+
+        if (!filtered.length) {
+            listEl.innerHTML = '<div class="text-xs py-8 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No inbounds yet. Click <strong>+ Add Inbound</strong> to create one.</div>';
+            return;
+        }
+
+        const hasNodes = xrayNodesCache.length > 0;
+        const trs = filtered.map(({ inb, node }) => {
+            const on = !!Number(inb.enabled);
+            const tTag = (inb.transport || 'raw').toUpperCase();
+            const sTag = (inb.security || 'reality').toUpperCase();
+            const pqTag = Number(inb.mldsa65_enabled) ? ' <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-500/20 text-indigo-300">ML-DSA</span>' : '';
+            const nidArg = node ? String(node.id) : 'null';
+            const srvCell = node
+                ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-violet-500/15 text-violet-300 whitespace-nowrap">${escAttr(node.name)}</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">Local</span>`;
+            const hostClean = String(inb.dest || '').replace(/:443$/, '');
+            return `<tr>
+                <td>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full shrink-0 ${on ? 'bg-emerald-400' : 'bg-zinc-500'}"></span>
+                        <span class="font-bold" style="color: var(--bf-text);">${escAttr(inb.remark)}</span>
+                    </div>
+                </td>
+                ${hasNodes ? `<td>${srvCell}</td>` : ''}
+                <td class="font-mono font-bold" style="color: var(--bf-text-muted);">:${inb.port}</td>
+                <td><span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-sky-500/15 text-sky-300 whitespace-nowrap">${tTag} · ${sTag}</span>${pqTag}</td>
+                <td class="font-mono text-xs" style="color: var(--bf-text-muted);">${escAttr(hostClean)}</td>
+                <td class="text-right">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" onclick="toggleXrayInbound(${inb.id}, ${on ? 0 : 1}, ${nidArg})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
+                        <button type="button" onclick="openXrayInboundModal(${inb.id}, ${nidArg})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Edit</button>
+                        <button type="button" onclick="deleteXrayInbound(${inb.id}, '${escAttr(inb.remark)}', ${nidArg})" class="h-[28px] px-2.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold transition">Delete</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+
+        listEl.innerHTML = `<div class="xr-table-wrap"><table class="xr-table">
+            <thead><tr>
+                <th>Inbound</th>
+                ${hasNodes ? '<th>Server</th>' : ''}
+                <th>Port</th>
+                <th>Protocol</th>
+                <th>SNI</th>
+                <th class="text-right">Actions</th>
+            </tr></thead>
+            <tbody>${trs}</tbody>
+        </table></div>`;
     }
 
     function renderXrayNodesList() {
         const listEl = document.getElementById('xray-nodes-list');
         if (!listEl) return;
+        const onCnt = xrayNodesCache.filter(n => !!Number(n.enabled) && n.status === 'online').length;
+        const offCnt = xrayNodesCache.length - onCnt;
+        const onPill = document.getElementById('xnodes-online-pill');
+        const offPill = document.getElementById('xnodes-offline-pill');
+        if (onPill) onPill.innerHTML = `<span class="bf-pulse-dot is-live"></span><span>Online ${onCnt}</span>`;
+        if (offPill) {
+            offPill.className = 'xr-stat-pill ' + (offCnt > 0 ? 'is-err' : 'is-neutral');
+            offPill.innerHTML = `<span>Offline ${offCnt}</span>`;
+        }
+
         if (!xrayNodesCache.length) {
-            listEl.innerHTML = `<div class="text-xs py-8 px-4 text-center rounded-2xl space-y-2" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">
-                <div class="font-bold text-sm" style="color: var(--bf-text);">No Remote Servers Yet</div>
-                <div>Click <strong>+ Add Server(s)</strong> to enter SSH logins for 1 or more VPSes. BlueFalcon installs only Xray + a lightweight Agent (no full panel) and merges them into your users' live subscription link.</div>
+            listEl.innerHTML = `<div class="text-xs py-8 px-4 text-center rounded-xl space-y-1.5" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">
+                <div class="font-bold text-sm" style="color: var(--bf-text);">No Remote Nodes Added</div>
+                <div>Click <strong>+ Add Server(s)</strong> to connect 1 or more VPSes via SSH (installs only Xray + lightweight Agent, no full panel).</div>
             </div>`;
             return;
         }
-        listEl.innerHTML = xrayNodesCache.map(n => {
-            const on = !!Number(n.enabled);
-            const isOnline = (n.status === 'online');
-            const dotCls = !on ? 'bg-zinc-500' : (isOnline ? 'bg-emerald-400' : 'bg-red-400');
-            const stBadge = !on ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-zinc-500/20 text-zinc-400">Paused</span>'
-                : (isOnline ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>'
-                : '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-red-500/20 text-red-400">Offline</span>');
+        const trs = xrayNodesCache.map(n => {
+            const on = !!Number(n.enabled), isOnline = (n.status === 'online');
+            const stBadge = !on ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-zinc-500/20 text-zinc-400">Paused</span>'
+                : (isOnline ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>'
+                : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/20 text-red-400" title="${escAttr(n.last_error || '')}">Offline</span>`);
             const locTxt = [n.city, n.country].filter(Boolean).join(', ') || n.region || 'Global';
-            const errTxt = (!isOnline && n.last_error) ? ` · <span class="text-red-400">${escAttr(n.last_error)}</span>` : '';
-            return `<div class="rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="min-w-0 space-y-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="w-2 h-2 rounded-full ${dotCls}"></span>
-                        <span class="text-sm font-bold truncate" style="color: var(--bf-text);">${escAttr(n.name)}</span>
-                        ${stBadge}
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">${escAttr(n.host)}</span>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-300">${Number(n.inbound_count || 0)} inbound${Number(n.inbound_count || 0) === 1 ? '' : 's'}</span>
+            return `<tr>
+                <td class="font-bold whitespace-nowrap" style="color: var(--bf-text);">${escAttr(n.name)}</td>
+                <td class="font-mono text-xs" style="color: var(--bf-text-muted);">${escAttr(n.host)}</td>
+                <td class="text-xs" style="color: var(--bf-text-muted);">${escAttr(locTxt)}</td>
+                <td class="font-mono text-xs" style="color: var(--bf-text);">${Number(n.inbound_count || 0)}</td>
+                <td>${stBadge}</td>
+                <td class="text-right">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" onclick="syncXrayNode(${n.id}, this)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync</button>
+                        <button type="button" onclick="toggleXrayNodeEnabled(${n.id}, ${on ? 0 : 1})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
+                        <button type="button" onclick="openXrayNodeEditModal(${n.id})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Edit</button>
+                        <button type="button" onclick="openXrayNodeDelModal(${n.id})" class="h-[28px] px-2.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold transition">Delete</button>
                     </div>
-                    <div class="text-[11px] truncate" style="color: var(--bf-text-muted);">${escAttr(locTxt)} · Agent :${Number(n.agent_port || 2096)}${errTxt}</div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                    <button type="button" onclick="syncXrayNode(${n.id}, this)" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">Sync</button>
-                    <button type="button" onclick="toggleXrayNodeEnabled(${n.id}, ${on ? 0 : 1})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
-                    <button type="button" onclick="openXrayNodeEditModal(${n.id})" class="bf-btn-secondary !h-[30px] !px-2.5 !text-[11px]">Edit</button>
-                    <button type="button" onclick="openXrayNodeDelModal(${n.id})" class="h-[30px] px-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold transition">Delete</button>
-                </div>
-            </div>`;
+                </td>
+            </tr>`;
         }).join('');
+        listEl.innerHTML = `<div class="xr-table-wrap"><table class="xr-table">
+            <thead><tr><th>Node</th><th>Host</th><th>Location</th><th>Inbounds</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+            <tbody>${trs}</tbody>
+        </table></div>`;
+    }
+
+    function renderXrayIdentitiesInline() {
+        const el = document.getElementById('xray-identities-inline-list');
+        if (!el) return;
+        if (!xrayIdentitiesCache.length) {
+            el.innerHTML = '<div class="text-xs py-4 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No saved SSH identities yet. Click <strong>+ New Identity</strong> to store reusable SSH logins for quick-fill.</div>';
+            return;
+        }
+        el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">` + xrayIdentitiesCache.map(id => `
+            <div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="min-w-0">
+                    <div class="text-xs font-bold truncate" style="color: var(--bf-text);">🔑 ${escAttr(id.label)}</div>
+                    <div class="text-[11px] font-mono" style="color: var(--bf-text-muted);">${escAttr(id.username)} · ${id.auth_type === 'key' ? 'SSH Key' : 'Password'}</div>
+                </div>
+                <button type="button" onclick="deleteSshIdentity(${id.id}, '${escAttr(id.label)}')" class="h-[26px] px-2.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold shrink-0">Delete</button>
+            </div>
+        `).join('') + `</div>`;
     }
 
     async function refreshAllXrayNodes() {
-        const btn = document.getElementById('xnodes-refresh-btn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+        const btn = document.getElementById('xnodes-refresh-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
         showXraySetErr('');
         try {
             const res = await fetch('/xray/api/nodes?refresh=1', { cache: 'no-store' });
             const d = await res.json();
             if (d.ok) { xrayNodesCache = d.nodes || []; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); showStoreAlert('Refreshed all nodes.', false); }
         } catch (err) { showXraySetErr('Refresh failed: ' + err); }
-        finally { if (btn) { btn.disabled = false; btn.textContent = 'Refresh All'; } }
+        finally { if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; } }
     }
     async function syncXrayNode(nodeId, btnEl) {
         if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Syncing…'; }
@@ -723,8 +764,7 @@
     }
     async function toggleXrayNodeEnabled(nodeId, nextVal) {
         const res = await fetch(`/xray/api/nodes/${nodeId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: nextVal }) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Update failed.'); return; }
+        const d = await res.json(); if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Update failed.'); return; }
         xrayNodesCache = d.nodes || []; renderXrayNodesList(); renderXrayInboundsList();
     }
     function openXrayNodeEditModal(nodeId) {
@@ -740,14 +780,13 @@
         e.preventDefault();
         const id = parseInt(document.getElementById('xnode-edit-id').value, 10);
         const res = await fetch(`/xray/api/nodes/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: document.getElementById('xnode-edit-name').value.trim(), host: document.getElementById('xnode-edit-host').value.trim(), agent_port: parseInt(document.getElementById('xnode-edit-port').value, 10) }) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Could not update node.'); return; }
+        const d = await res.json(); if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Could not update node.'); return; }
         xrayNodesCache = d.nodes || []; closeXrayNodeEditModal(); renderXrayNodesList(); renderXrayInboundsList(); showStoreAlert('Node updated.', false);
     }
     function openXrayNodeDelModal(nodeId) {
         const n = xrayNodesCache.find(x => x.id === nodeId); if (!n) return;
         document.getElementById('xnode-del-id').value = String(n.id);
-        document.getElementById('xnode-del-msg').textContent = `Remove "${n.name}" (${n.host}) from BlueFalcon UI? Users' subscriptions will stop including this server.`;
+        document.getElementById('xnode-del-msg').textContent = `Remove "${n.name}" (${n.host}) from BlueFalcon UI?`;
         document.getElementById('xnode-del-uninstall').checked = false;
         document.getElementById('xnode-del-ssh-wrap')?.classList.add('hidden');
         document.getElementById('xnode-del-ident').innerHTML = `<option value="">One-time root password below</option>` + xrayIdentitiesCache.map(id => `<option value="${id.id}" ${Number(n.identity_id) === id.id ? 'selected' : ''}>${escAttr(id.label)} (${escAttr(id.username)} · ${id.auth_type})</option>`).join('');
@@ -760,52 +799,41 @@
         const uninstall = !!document.getElementById('xnode-del-uninstall')?.checked;
         const body = { uninstall_remote: uninstall };
         if (uninstall) {
-            const identId = document.getElementById('xnode-del-ident')?.value || '';
-            if (identId) body.identity_id = parseInt(identId, 10);
-            const pass = document.getElementById('xnode-del-pass')?.value || '';
-            if (pass) { body.username = 'root'; body.auth_type = 'password'; body.secret = pass; }
+            const identId = document.getElementById('xnode-del-ident')?.value || ''; if (identId) body.identity_id = parseInt(identId, 10);
+            const pass = document.getElementById('xnode-del-pass')?.value || ''; if (pass) { body.username = 'root'; body.auth_type = 'password'; body.secret = pass; }
         }
-        const btn = document.getElementById('xnode-del-confirm-btn');
-        if (btn) { btn.disabled = true; btn.textContent = uninstall ? 'Uninstalling…' : 'Removing…'; }
+        const btn = document.getElementById('xnode-del-confirm-btn'); if (btn) { btn.disabled = true; btn.textContent = uninstall ? 'Uninstalling…' : 'Removing…'; }
         try {
             const res = await fetch(`/xray/api/nodes/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            const d = await res.json();
-            if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Could not remove node.'); return; }
+            const d = await res.json(); if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Could not remove node.'); return; }
             xrayNodesCache = d.nodes || []; _syncNodesBadge(); closeXrayNodeDelModal(); renderXrayNodesList(); renderXrayInboundsList(); showStoreAlert(d.message || 'Node removed.', false);
         } finally { if (btn) { btn.disabled = false; btn.textContent = 'Remove Node'; } }
     }
 
-    function openXrayIdentitiesModal() { document.getElementById('xident-err')?.classList.add('hidden'); renderXrayIdentitiesList(); const m = document.getElementById('xray-identities-modal'); m?.classList.remove('hidden'); m?.classList.add('flex'); }
+    function openXrayIdentitiesModal() { document.getElementById('xident-err')?.classList.add('hidden'); const m = document.getElementById('xray-identities-modal'); m?.classList.remove('hidden'); m?.classList.add('flex'); }
     function closeXrayIdentitiesModal() { const m = document.getElementById('xray-identities-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
     function toggleXidentAuthType() { const isKey = (document.getElementById('xident-type')?.value === 'key'); document.getElementById('xident-pass-wrap')?.classList.toggle('hidden', isKey); document.getElementById('xident-key-wrap')?.classList.toggle('hidden', !isKey); }
-    function renderXrayIdentitiesList() {
-        const listEl = document.getElementById('xident-list'); if (!listEl) return;
-        listEl.innerHTML = xrayIdentitiesCache.length
-            ? xrayIdentitiesCache.map(id => `<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><div class="min-w-0"><div class="text-xs font-bold truncate" style="color: var(--bf-text);">${escAttr(id.label)}</div><div class="text-[11px] font-mono" style="color: var(--bf-text-muted);">${escAttr(id.username)} · ${id.auth_type === 'key' ? 'SSH Key' : 'Password'}</div></div><button type="button" onclick="deleteSshIdentity(${id.id}, '${escAttr(id.label)}')" class="h-[28px] px-2.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold shrink-0">Delete</button></div>`).join('')
-            : '<div class="text-xs py-3 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No saved identities yet. Add one below for 1-click quick-fill.</div>';
-    }
     async function submitNewSshIdentity(e) {
-        e.preventDefault();
-        const err = document.getElementById('xident-err'); err?.classList.add('hidden');
+        e.preventDefault(); const err = document.getElementById('xident-err'); err?.classList.add('hidden');
         const authType = document.getElementById('xident-type')?.value || 'password';
         const secret = authType === 'key' ? (document.getElementById('xident-key')?.value || '') : (document.getElementById('xident-pass')?.value || '');
         const res = await fetch('/xray/api/identities', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ label: document.getElementById('xident-label').value.trim(), username: document.getElementById('xident-user').value.trim(), auth_type: authType, secret, passphrase: authType === 'key' ? (document.getElementById('xident-passphrase')?.value || '') : '' }) });
         const d = await res.json();
         if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not save.'; err.classList.remove('hidden'); } return; }
-        xrayIdentitiesCache = d.identities || []; document.getElementById('xident-form')?.reset(); document.getElementById('xident-user').value = 'root'; toggleXidentAuthType(); renderXrayIdentitiesList(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
+        xrayIdentitiesCache = d.identities || []; document.getElementById('xident-form')?.reset(); document.getElementById('xident-user').value = 'root'; toggleXidentAuthType();
+        closeXrayIdentitiesModal(); renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
     }
     async function deleteSshIdentity(id, label) {
         if (!confirm(`Delete SSH Identity "${label}"?`)) return;
         const res = await fetch(`/xray/api/identities/${id}`, { method: 'DELETE' });
         const d = await res.json();
-        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesList(); renderXrayNodeWizardRows(); }
+        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); }
     }
 
     let xnodeWizRows = [], xnodeWizSeq = 1, xnodeDeployPollTimer = null;
     function _newWizardRow(seed) { return { uid: xnodeWizSeq++, name: '', host: '', ssh_port: 22, identity_id: '', username: 'root', auth_type: 'password', secret: '', passphrase: '', status: 'idle', status_label: 'Not Checked', error: '', ...(seed || {}) }; }
     function openXrayAddNodesModal() {
-        document.getElementById('xnode-wiz-err')?.classList.add('hidden');
-        document.getElementById('xnode-deploy-progress')?.classList.add('hidden');
+        document.getElementById('xnode-wiz-err')?.classList.add('hidden'); document.getElementById('xnode-deploy-progress')?.classList.add('hidden');
         const btn = document.getElementById('xnode-deploy-btn'); if (btn) { btn.disabled = false; btn.textContent = 'Deploy & Add Nodes'; }
         if (!xnodeWizRows.length) xnodeWizRows = [_newWizardRow()];
         renderXrayNodeWizardRows();
@@ -911,9 +939,7 @@
     }
     function openXrayInboundModal(inbId, nodeId = null) {
         showXinbModalErr('');
-        const modal = document.getElementById('xray-inbound-modal');
-        const form = document.getElementById('xray-inbound-form');
-        const titleEl = document.getElementById('xinb-modal-title');
+        const modal = document.getElementById('xray-inbound-modal'), form = document.getElementById('xray-inbound-form'), titleEl = document.getElementById('xinb-modal-title');
         if (!modal || !form) return;
         xrayEditingId = inbId; xrayEditingNodeId = nodeId;
         const editNode = nodeId ? xrayNodesCache.find(n => n.id === nodeId) : null;
@@ -926,7 +952,6 @@
         const serverPickerHtml = (!inb && xrayNodesCache.length > 0) ? `<div><label class="bf-field-lbl">Target Server</label><select id="xinb-target-node" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="local" ${xrayInboundsServerFilter === 'local' ? 'selected' : ''}>Local VPS (Main)</option><option value="all">All Servers (Local + All Enabled Nodes)</option>${xrayNodesCache.map(n => `<option value="${n.id}" ${xrayInboundsServerFilter === String(n.id) ? 'selected' : ''}>${escAttr(n.name)} (${escAttr(n.host)})</option>`).join('')}</select></div>` : '';
         const topRowHtml = !inb ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI.')}</label><input id="xinb-remark" type="text" value="" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm"></div><div><label class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs.')}</label><input id="xinb-count" type="number" value="1" min="1" max="25" required oninput="syncXinbSubmitLabel()" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono"></div></div>` : `<div><label class="bf-field-lbl">Remark</label><input id="xinb-remark" type="text" value="${escAttr(inb.remark || '')}" class="w-full px-3.5 py-2.5 rounded-xl text-sm"></div>`;
         const portFieldHtml = !inb ? `<div><label class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds get random free ports.')}</label><div class="bf-port-wrap"><input id="xinb-port" type="text" value="${escAttr(portDef)}" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono"><button type="button" onclick="rollMultiPorts('xinb-port', 'xinb-count', this)" class="bf-port-roll" title="Randomize port(s)">${ROLL_SVG}</button></div></div>` : `<div><label class="bf-field-lbl">TCP Port</label><div class="bf-port-wrap"><input id="xinb-port" type="number" value="${escAttr(portDef)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono"><button type="button" onclick="rollStorePort('xinb-port', this)" class="bf-port-roll" title="Random port">${ROLL_SVG}</button></div></div>`;
-
         form.innerHTML = `
             <div id="xinb-pane-general" class="space-y-3.5">
                 ${serverPickerHtml}${topRowHtml}
@@ -980,11 +1005,7 @@
         if (!xrayEditingId) { const sel = document.getElementById('xinb-target-node')?.value || 'local'; nodeId = /^\d+$/.test(sel) ? parseInt(sel, 10) : null; }
         openXraySniPicker('xinb-dest', xrayEditingId ? null : 'xinb-count', nodeId);
     }
-    function syncXinbSubmitLabel() {
-        const btn = document.getElementById('xinb-submit-btn'); if (!btn || xrayEditingId) return;
-        const cnt = Math.max(1, Math.min(25, parseInt(document.getElementById('xinb-count')?.value || '1', 10) || 1));
-        btn.textContent = cnt > 1 ? `Create ${cnt} Inbounds` : 'Create Inbound';
-    }
+    function syncXinbSubmitLabel() { const btn = document.getElementById('xinb-submit-btn'); if (!btn || xrayEditingId) return; const cnt = Math.max(1, Math.min(25, parseInt(document.getElementById('xinb-count')?.value || '1', 10) || 1)); btn.textContent = cnt > 1 ? `Create ${cnt} Inbounds` : 'Create Inbound'; }
     function closeXrayInboundModal() { const m = document.getElementById('xray-inbound-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); xrayEditingId = null; xrayEditingNodeId = null; }
     function onXinbTransportChange() { document.getElementById('xinb-xhttp-wrap')?.classList.toggle('hidden', (document.getElementById('xinb-transport')?.value || 'raw') !== 'xhttp'); }
     async function xrayKeygen(kind) {
@@ -999,9 +1020,7 @@
     }
     async function submitXrayInboundForm(e) {
         e.preventDefault(); showXinbModalErr('');
-        const remark = (document.getElementById('xinb-remark')?.value || '').trim();
-        const portsRaw = (document.getElementById('xinb-port')?.value || '').trim();
-        const destRaw = (document.getElementById('xinb-dest')?.value || '').trim();
+        const remark = (document.getElementById('xinb-remark')?.value || '').trim(), portsRaw = (document.getElementById('xinb-port')?.value || '').trim(), destRaw = (document.getElementById('xinb-dest')?.value || '').trim();
         const sniTokens = destRaw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
         const targetNode = !xrayEditingId ? (document.getElementById('xinb-target-node')?.value || 'local') : 'local';
         const reqCount = !xrayEditingId ? Math.max(1, Math.min(25, parseInt(document.getElementById('xinb-count')?.value || '1', 10) || 1)) : 1;
@@ -1013,10 +1032,9 @@
             if (btn) btn.disabled = true;
             try {
                 const res = await fetch('/xray/api/inbounds/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-                const data = await res.json();
-                if (!res.ok || !data.ok) { showXinbModalErr(data.error || 'Could not create inbounds.'); return; }
+                const data = await res.json(); if (!res.ok || !data.ok) { showXinbModalErr(data.error || 'Could not create inbounds.'); return; }
                 if (data.inbounds) xrayInboundsCache = data.inbounds; if (data.nodes) xrayNodesCache = data.nodes;
-                closeXrayInboundModal(); renderXrayInboundsList(); renderXrayNodesList(); showStoreAlert(`Created ${data.count || effectiveCount} inbound(s) & applied.`, false);
+                closeXrayInboundModal(); renderXrayInboundsList(); renderXrayNodesList(); showStoreAlert(`Created ${data.count || effectiveCount} inbound(s). Assign to users in Users tab.`, false);
             } finally { if (btn) btn.disabled = false; }
             return;
         }
@@ -1028,10 +1046,9 @@
             const wasEdit = !!xrayEditingId;
             const url = xrayEditingId ? (xrayEditingNodeId ? `/xray/api/nodes/${xrayEditingNodeId}/inbounds/${xrayEditingId}` : `/xray/api/inbounds/${xrayEditingId}`) : '/xray/api/inbounds';
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-            const data = await res.json();
-            if (!res.ok || !data.ok) { showXinbModalErr(data.error || 'Could not save inbound.'); return; }
+            const data = await res.json(); if (!res.ok || !data.ok) { showXinbModalErr(data.error || 'Could not save inbound.'); return; }
             if (data.inbounds) xrayInboundsCache = data.inbounds; if (data.nodes) xrayNodesCache = data.nodes;
-            closeXrayInboundModal(); renderXrayInboundsList(); renderXrayNodesList(); showStoreAlert(wasEdit ? 'Inbound updated & applied.' : 'Inbound added & applied.', false);
+            closeXrayInboundModal(); renderXrayInboundsList(); renderXrayNodesList(); showStoreAlert(wasEdit ? 'Inbound updated & applied.' : 'Inbound created. Assign to users in Users tab.', false);
         } finally { if (btn) btn.disabled = false; }
     }
     async function toggleXrayInbound(id, nextEnabled, nodeId = null) {
@@ -1099,8 +1116,7 @@
     function _syncSniToolbarAndCheckboxes() {
         const visible = _getVisibleSniItems(), visSel = visible.filter(x => sniState.selected.has(x.host)).length;
         const m = document.getElementById('sni-chk-all'); if (m) { m.checked = (visible.length > 0 && visSel === visible.length); m.indeterminate = (visSel > 0 && visSel < visible.length); }
-        const rl = document.getElementById('sni-reg-btn-lbl');
-        if (rl) { const regs = Array.from(sniState.activeRegions); rl.textContent = !regs.length ? 'Regions: None' : regs.length <= 2 ? `${regs.join(', ')} (${visible.length})` : `${regs.length} Regions (${visible.length})`; }
+        const rl = document.getElementById('sni-reg-btn-lbl'); if (rl) { const regs = Array.from(sniState.activeRegions); rl.textContent = !regs.length ? 'Regions: None' : regs.length <= 2 ? `${regs.join(', ')} (${visible.length})` : `${regs.length} Regions (${visible.length})`; }
         const ub = document.getElementById('sni-use-btn'); if (ub) { ub.disabled = (visSel === 0); ub.textContent = visSel > 0 ? `Use (${visSel})` : 'Use'; }
         if (!sniState.running) { const il = document.getElementById('sni-scan-idle'); const tc = visSel > 0 ? visSel : visible.length; if (il) il.textContent = tc > 0 ? `Start Scan (${tc})` : 'Start Scan'; }
         ['host','latency','jitter','success','vps','pq'].forEach(k => { const el = document.getElementById('sni-sort-' + k); if (el) el.textContent = sniState.sortKey === k ? (sniState.sortAsc ? '▲' : '▼') : ''; });
@@ -1168,8 +1184,7 @@
     function openXraySniPicker(targetInputId, countInputId, verifyNodeId = null) {
         xraySniTargetInputId = targetInputId; xraySniCountInputId = countInputId || null; xraySniVerifyNodeId = verifyNodeId || null;
         document.getElementById('sni-cfg-popover')?.classList.add('hidden'); document.getElementById('sni-reg-menu')?.classList.add('hidden');
-        const pill = document.getElementById('sni-vps-loc-pill');
-        const remoteNode = xraySniVerifyNodeId ? xrayNodesCache.find(n => n.id === xraySniVerifyNodeId) : null;
+        const pill = document.getElementById('sni-vps-loc-pill'), remoteNode = xraySniVerifyNodeId ? xrayNodesCache.find(n => n.id === xraySniVerifyNodeId) : null;
         if (remoteNode) {
             if (pill) { pill.textContent = `Node: ${remoteNode.name}`; pill.style.color = '#A78BFA'; pill.style.borderColor = 'rgba(139,92,246,0.4)'; }
             if (remoteNode.region && sniState.items.some(x => x.region === remoteNode.region)) sniState.activeRegions = new Set([remoteNode.region]);
@@ -1273,6 +1288,10 @@
         if (regMenu && !regMenu.classList.contains('hidden') && !regMenu.contains(e.target) && (!regBtn || !regBtn.contains(e.target))) regMenu.classList.add('hidden');
     });
 
-    loadXraySettingsData();
+    (function initXrayPage() {
+        const qTab = new URLSearchParams(window.location.search).get('tab');
+        if (qTab && ['inbounds', 'nodes', 'advanced'].includes(qTab)) switchXraySettingsTab(qTab, false);
+        loadXraySettingsData();
+    })();
 </script>
 {% endblock %}
