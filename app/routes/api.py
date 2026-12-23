@@ -499,18 +499,38 @@ def _validate_store_install_config(
         return env_out, None, 200
 
     if module_id == "xray":
-        port_raw = str(config.get("port") or "443").strip()
         try:
-            p_int = int(port_raw)
-            if not (1 <= p_int <= 65535):
+            inb_count = int(config.get("count") or 1)
+            if not (1 <= inb_count <= 25):
                 raise ValueError
-        except ValueError:
-            return None, "Xray port must be between 1 and 65535.", 400
-        conflict = check_module_port_conflict(
-            "xray", "tcp", p_int, modules_root=modules_root, panel_port=panel_port
-        )
-        if conflict:
-            return None, conflict, 409
+        except (TypeError, ValueError):
+            return None, "Xray inbound count must be between 1 and 25.", 400
+
+        ports_raw = str(config.get("ports") if config.get("ports") is not None else (config.get("port") or "443")).strip()
+        port_tokens = [tok for tok in re.split(r"[\s,;]+", ports_raw) if tok]
+        parsed_ports: list[int] = []
+        for tok in port_tokens[:inb_count]:
+            try:
+                p_int = int(tok)
+                if not (1 <= p_int <= 65535):
+                    raise ValueError
+            except ValueError:
+                return None, f"Invalid Xray port '{tok}' (must be between 1 and 65535).", 400
+            if p_int in parsed_ports:
+                return None, f"Duplicate Xray port: {p_int}.", 400
+            conflict = check_module_port_conflict(
+                "xray", "tcp", p_int, modules_root=modules_root, panel_port=panel_port
+            )
+            if conflict:
+                return None, conflict, 409
+            parsed_ports.append(p_int)
+        if not parsed_ports:
+            parsed_ports = [443]
+            conflict = check_module_port_conflict(
+                "xray", "tcp", 443, modules_root=modules_root, panel_port=panel_port
+            )
+            if conflict:
+                return None, conflict, 409
 
         transport = str(config.get("transport") or "raw").strip().lower()
         if transport not in {"raw", "xhttp"}:
@@ -528,12 +548,17 @@ def _validate_store_install_config(
         if security not in {"reality", "tls"}:
             security = "reality"
 
-        dest = str(config.get("dest") or "www.microsoft.com:443").strip()
-        dest_host = dest.split(":")[0].strip()
-        if not DOMAIN_RE.match(dest_host):
-            return None, "Target / SNI must be a valid domain (e.g. www.microsoft.com:443).", 400
-        if ":" not in dest:
-            dest = f"{dest_host}:443"
+        dests_raw = str(config.get("dests") if config.get("dests") is not None else (config.get("dest") or "www.microsoft.com:443")).strip()
+        dest_tokens = [tok.strip() for tok in re.split(r"[\s,;]+", dests_raw) if tok.strip()]
+        if not dest_tokens:
+            return None, "SNI must be a valid domain (e.g. www.microsoft.com).", 400
+        cleaned_dests: list[str] = []
+        for dt in dest_tokens:
+            clean_t = re.sub(r"^https?://", "", dt, flags=re.IGNORECASE).split("/")[0].strip()
+            d_host = clean_t.split(":")[0].strip()
+            if not DOMAIN_RE.match(d_host):
+                return None, f"SNI '{dt}' must be a valid domain (e.g. www.microsoft.com).", 400
+            cleaned_dests.append(clean_t if ":" in clean_t else f"{d_host}:443")
 
         utls = str(config.get("utls") or "chrome").strip().lower()
         if utls not in {"chrome", "randomized", "firefox", "safari", "ios", "android", "edge", "random"}:
@@ -544,6 +569,18 @@ def _validate_store_install_config(
         if vless_enc not in {"none", "x25519", "mlkem768"}:
             vless_enc = "none"
 
+        dns1 = str(config.get("dns") if config.get("dns") is not None else "1.1.1.1").strip() or "system"
+        dns2_raw = str(config.get("dns2") if config.get("dns2") is not None else "1.0.0.1").strip()
+        if dns1.lower() in {"system", "localhost"}:
+            dns1, dns2 = "system", ""
+        else:
+            if not _is_valid_ipv4(dns1):
+                return None, "Primary DNS must be a valid IPv4 address or System Default.", 400
+            dns2 = "" if (not dns2_raw or dns2_raw.lower() in {"none", "system"}) else dns2_raw
+            if dns2 and not _is_valid_ipv4(dns2):
+                return None, "Secondary DNS must be a valid IPv4 address or left blank.", 400
+
+        remark = str(config.get("remark") or "").strip()[:64]
         block_priv = "0" if str(config.get("block_private", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
         block_bt = "0" if str(config.get("block_bittorrent", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
         block_ads = "1" if str(config.get("block_ads") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
@@ -551,9 +588,15 @@ def _validate_store_install_config(
 
         return {
             "BF_NONINTERACTIVE": "1",
-            "BF_XRAY_PORT": str(p_int),
+            "BF_XRAY_COUNT": str(inb_count),
+            "BF_XRAY_PORT": str(parsed_ports[0]),
+            "BF_XRAY_PORTS": ",".join(str(p) for p in parsed_ports),
             "BF_XRAY_TRANSPORT": transport,
-            "BF_XRAY_DEST": dest,
+            "BF_XRAY_DEST": cleaned_dests[0],
+            "BF_XRAY_DESTS": ",".join(cleaned_dests),
+            "BF_XRAY_REMARK": remark,
+            "BF_XRAY_DNS": dns1,
+            "BF_XRAY_DNS2": dns2,
             "BF_XRAY_UTLS": utls,
             "BF_XRAY_MLDSA65": mldsa65,
             "BF_XRAY_VLESS_ENC": vless_enc,

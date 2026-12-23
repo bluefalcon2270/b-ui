@@ -423,3 +423,100 @@ def test_v121_flag_naming_bulk_inbounds_attach_detach_and_reinstall_cleanup(tmp_
     det = c.post("/api/users/batch", json={"ids": [u2], "action": "detach_protocols", "protocols": ["xray"]})
     assert det.status_code == 200 and det.get_json()["affected"] == 1
     assert c.get(f"/api/users/{u2}/config").get_json()["configs"] == []
+
+
+def test_v122_ordered_ports_multi_install_and_xray_dns(tmp_path: Path):
+    from app import create_app
+    from app.routes.api import _validate_store_install_config
+
+    # 1) Ordered ports + random extra fill + auto SNI fill in /xray/api/inbounds/bulk
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    xray_db = mod_dir / "data" / "xray.db"
+    xray_cfg = tmp_path / "etc_xray" / "config.json"
+    update_settings(xray_db, is_installed=1, public_ip="198.51.100.9")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": xray_cfg,
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Berlin", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    # Request 4 inbounds with 3 explicit ports and 1 explicit SNI -> 4th port random free, 3 extra SNIs auto-filled
+    b4 = c.post(
+        "/xray/api/inbounds/bulk",
+        json={"count": 4, "ports": "25001 25002 25003", "targets": "www.apple.com"},
+    )
+    assert b4.status_code == 200, b4.get_json()
+    created4 = b4.get_json()["created"]
+    assert len(created4) == 4
+    assert [x["port"] for x in created4[:3]] == [25001, 25002, 25003]
+    assert 10000 <= created4[3]["port"] <= 65000
+    assert created4[3]["port"] not in {25001, 25002, 25003}
+    assert created4[0]["dest"] == "www.apple.com:443"
+    assert len({x["dest"] for x in created4}) == 4
+
+    # Request 2 inbounds with 3 explicit ports -> uses first 2 ports in order
+    b2 = c.post(
+        "/xray/api/inbounds/bulk",
+        json={"count": 2, "ports": "26001 26002 26003", "targets": "www.microsoft.com, www.github.com"},
+    )
+    assert b2.status_code == 200, b2.get_json()
+    created2 = b2.get_json()["created"]
+    assert [x["port"] for x in created2] == [26001, 26002]
+
+    # 2) Xray Server DNS setting persistence & native config.json generation
+    s_res = c.post("/xray/api/settings", json={"dns": "94.140.14.14", "dns2": "94.140.15.15"})
+    assert s_res.status_code == 200 and s_res.get_json()["ok"] is True
+    st = get_settings(xray_db)
+    assert st["dns"] == "94.140.14.14" and st["dns2"] == "94.140.15.15"
+    cfg = build_xray_config(st, list_inbounds(xray_db), [])
+    assert cfg["dns"]["servers"] == ["94.140.14.14", "94.140.15.15", "localhost"]
+
+    # System DNS omits native "dns" block
+    s_sys = c.post("/xray/api/settings", json={"dns": "system", "dns2": ""})
+    assert s_sys.status_code == 200
+    cfg_sys = build_xray_config(get_settings(xray_db), list_inbounds(xray_db), [])
+    assert "dns" not in cfg_sys
+
+    # 3) Store install validation for multi-inbound + ordered ports + DNS
+    env_out, err, code = _validate_store_install_config(
+        "xray",
+        {
+            "count": "3",
+            "port": "24431 24432",
+            "dest": "www.apple.com, www.microsoft.com",
+            "remark": "DE Fast",
+            "dns": "94.140.14.14",
+            "dns2": "94.140.15.15",
+        },
+        modules_root=tmp_path / "empty_mods",
+        panel_port=2020,
+    )
+    assert err is None and code == 200
+    assert env_out["BF_XRAY_COUNT"] == "3"
+    assert env_out["BF_XRAY_PORTS"] == "24431,24432"
+    assert env_out["BF_XRAY_DESTS"] == "www.apple.com:443,www.microsoft.com:443"
+    assert env_out["BF_XRAY_REMARK"] == "DE Fast"
+    assert env_out["BF_XRAY_DNS"] == "94.140.14.14"
+
+    # 4) Store UI contains unified controls and removes old broken toggle & duplicate SNIs box
+    pg = c.get("/store").data
+    assert b"tm-xray-count" in pg
+    assert b"xset-dns-preset" in pg
+    assert b"rollMultiPorts" in pg
+    assert b"xinb-bulk-toggle" not in pg
+    assert b'id="xinb-snis"' not in pg

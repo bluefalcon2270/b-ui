@@ -473,6 +473,29 @@
                                 <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2 rounded-xl text-sm">
                             </div>
                         </div>
+                        <div class="space-y-2.5">
+                            <div>
+                                <label class="bf-field-lbl">Server DNS <button type="button" class="bf-info-tip" data-tip-title="Xray Server DNS" data-tip="DNS resolver used by Xray on your VPS. Pick AdGuard to block ads for all users, or Cloudflare for fast lookups."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
+                                <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                                    <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                    <option value="system|">System Default (VPS)</option>
+                                    <option value="manual">Manual</option>
+                                </select>
+                            </div>
+                            <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="bf-field-lbl">Primary DNS IP</label>
+                                    <input id="xset-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                                </div>
+                                <div>
+                                    <label class="bf-field-lbl">Secondary DNS IP (Optional)</label>
+                                    <input id="xset-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                                </div>
+                            </div>
+                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                                 <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
@@ -705,6 +728,76 @@
             void btn.offsetWidth;
             btn.classList.add('is-rolling');
             setTimeout(() => btn.classList.remove('is-rolling'), 460);
+        }
+    }
+
+    function rollMultiPorts(portInputId, countInputId, btn) {
+        const cntEl = countInputId ? document.getElementById(countInputId) : null;
+        const n = Math.max(1, Math.min(25, parseInt(cntEl?.value || '1', 10) || 1));
+        const used = new Set((xrayInboundsCache || []).map(x => Number(x.port)));
+        const picked = [];
+        let guard = 0;
+        while (picked.length < n && guard < 500) {
+            guard++;
+            const p = 10000 + Math.floor(Math.random() * 49000);
+            if (!used.has(p) && !(p >= 51820 && p <= 51830)) {
+                used.add(p);
+                picked.push(p);
+            }
+        }
+        const el = document.getElementById(portInputId);
+        if (el) el.value = picked.join(' ');
+        if (btn) {
+            btn.classList.remove('is-rolling');
+            void btn.offsetWidth;
+            btn.classList.add('is-rolling');
+            setTimeout(() => btn.classList.remove('is-rolling'), 460);
+        }
+    }
+
+    function onXrayDnsPresetChange(prefix) {
+        const sel = document.getElementById(`${prefix}-dns-preset`);
+        const wrap = document.getElementById(`${prefix}-dns-manual-wrap`);
+        if (wrap) wrap.classList.toggle('hidden', !sel || sel.value !== 'manual');
+    }
+
+    function collectXrayDns(prefix) {
+        const sel = document.getElementById(`${prefix}-dns-preset`);
+        const v = sel?.value || '1.1.1.1|1.0.0.1';
+        if (v === 'manual') {
+            return {
+                dns: (document.getElementById(`${prefix}-dns1`)?.value || '').trim(),
+                dns2: (document.getElementById(`${prefix}-dns2`)?.value || '').trim(),
+            };
+        }
+        const [d1, d2] = v.split('|');
+        return { dns: d1 || 'system', dns2: d2 || '' };
+    }
+
+    function applyXrayDnsToControls(prefix, d1Raw, d2Raw) {
+        const sel = document.getElementById(`${prefix}-dns-preset`);
+        const wrap = document.getElementById(`${prefix}-dns-manual-wrap`);
+        const i1 = document.getElementById(`${prefix}-dns1`);
+        const i2 = document.getElementById(`${prefix}-dns2`);
+        if (!sel) return;
+        const d1 = String(d1Raw || '1.1.1.1').trim();
+        const d2 = String(d2Raw || '').trim();
+        if (d1.toLowerCase() === 'system' || d1.toLowerCase() === 'localhost' || !d1) {
+            sel.value = 'system|';
+            wrap?.classList.add('hidden');
+            return;
+        }
+        const pair = `${d1}|${d2}`;
+        const opts = Array.from(sel.options).map(o => o.value);
+        const match = opts.find(o => o === pair || (o !== 'manual' && o !== 'system|' && o.split('|')[0] === d1 && !d2));
+        if (match) {
+            sel.value = match;
+            wrap?.classList.add('hidden');
+        } else {
+            sel.value = 'manual';
+            if (i1) i1.value = d1;
+            if (i2) i2.value = d2;
+            wrap?.classList.remove('hidden');
         }
     }
 
@@ -1098,8 +1191,18 @@
             const port = RANDOM_PORTS.xray || 443;
             const randPath = '/' + Math.random().toString(16).slice(2, 10);
             return `
-                <div id="tm-pane-general" class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div id="tm-pane-general" class="space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="tm-xray-remark" class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI (e.g. 🇫🇷 Paris - Apple).')}</label>
+                            <input id="tm-xray-remark" type="text" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label for="tm-xray-count" class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs; missing ports are auto-filled randomly.')}</label>
+                            <input id="tm-xray-count" type="number" value="1" min="1" max="25" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label for="tm-xray-transport" class="bf-field-lbl">Transport ${tipBtnHtml('Transport', 'RAW (Vision) is fastest for direct TCP. XHTTP mimics modern HTTP/2–3 web requests for strict networks.')}</label>
                             <select id="tm-xray-transport" onchange="onTmXrayTransportChange()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
@@ -1108,31 +1211,17 @@
                             </select>
                         </div>
                         <div>
-                            <label for="tm-port" class="bf-field-lbl">TCP Port ${tipBtnHtml('TCP Port', 'Port 443 blends in best as normal HTTPS. Use ↻ for a random high port.')}</label>
-                            <div class="bf-port-wrap">
-                                <input id="tm-port" type="number" value="${port}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                                <button type="button" onclick="rollStorePort('tm-port', this)" class="bf-port-roll" title="Generate random port" aria-label="Random port">${ROLL_SVG}</button>
-                            </div>
+                            <label for="tm-xray-security" class="bf-field-lbl">Security</label>
+                            <select id="tm-xray-security" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="reality" selected>REALITY (No Domain)</option>
+                                <option value="tls">TLS (Own Domain / CDN)</option>
+                            </select>
                         </div>
                     </div>
-                    <div>
-                        <label for="tm-xray-dest" class="bf-field-lbl">Target / SNI ${tipBtnHtml('Target / SNI', 'Trusted TLS 1.3 website your server disguises itself as. Scan from your local ISP to pick the fastest one.')}</label>
-                        <div class="flex flex-col sm:flex-row gap-2">
-                            <input id="tm-xray-dest" type="text" value="www.microsoft.com:443" required placeholder="www.microsoft.com:443" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                            <div class="flex gap-2 shrink-0">
-                                <button type="button" onclick="openXraySniPicker('tm-xray-dest')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
-                                <button type="button" onclick="verifyXraySniInput('tm-xray-dest', 'tm-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
-                            </div>
-                        </div>
-                        <div id="tm-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
-                    </div>
-                </div>
-
-                <div id="tm-pane-advanced" class="hidden space-y-3.5">
                     <div id="tm-xray-xhttp-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label for="tm-xray-xhttp-mode" class="bf-field-lbl">XHTTP Mode</label>
-                            <select id="tm-xray-xhttp-mode" class="w-full px-3 py-2 rounded-xl text-xs">
+                            <select id="tm-xray-xhttp-mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
                                 <option value="auto" selected>auto (Recommended)</option>
                                 <option value="packet-up">packet-up (Max CDN compat)</option>
                                 <option value="stream-up">stream-up (Low overhead)</option>
@@ -1141,10 +1230,54 @@
                         </div>
                         <div>
                             <label for="tm-xray-xhttp-path" class="bf-field-lbl">XHTTP Path</label>
-                            <input id="tm-xray-xhttp-path" type="text" value="${randPath}" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                            <input id="tm-xray-xhttp-path" type="text" value="${randPath}" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="tm-port" class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds automatically get random free ports.')}</label>
+                        <div class="bf-port-wrap">
+                            <input id="tm-port" type="text" value="${port}" required placeholder="e.g. 443 or 443 8443 2053" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="rollMultiPorts('tm-port', 'tm-xray-count', this)" class="bf-port-roll" title="Randomize port(s)" aria-label="Random port">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="tm-xray-dest" class="bf-field-lbl">SNI ${tipBtnHtml('SNI', 'Trusted TLS 1.3 website(s) your server disguises itself as. Separate multiple SNIs with spaces or commas, or click Scan SNIs.')}</label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="tm-xray-dest" type="text" value="www.microsoft.com" required placeholder="www.microsoft.com" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <div class="flex gap-2 shrink-0">
+                                <button type="button" onclick="openXraySniPicker('tm-xray-dest', 'tm-xray-count')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                                <button type="button" onclick="verifyXraySniInput('tm-xray-dest', 'tm-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                            </div>
+                        </div>
+                        <div id="tm-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
+                    </div>
+                </div>
+
+                <div id="tm-pane-advanced" class="hidden space-y-3.5">
+                    <div class="space-y-2.5">
+                        <div>
+                            <label for="tm-xray-dns-preset" class="bf-field-lbl">Server DNS ${tipBtnHtml('Xray Server DNS', 'DNS resolver used by Xray on your VPS. Pick AdGuard to block ads automatically, or Cloudflare for speed.')}</label>
+                            <select id="tm-xray-dns-preset" onchange="onXrayDnsPresetChange('tm-xray')" class="w-full px-3 py-2 rounded-xl text-xs">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare (1.1.1.1)</option>
+                                <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                <option value="system|">System Default (VPS)</option>
+                                <option value="manual">Manual</option>
+                            </select>
+                        </div>
+                        <div id="tm-xray-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="bf-field-lbl">Primary DNS IP</label>
+                                <input id="tm-xray-dns1" type="text" placeholder="e.g. 1.1.1.1" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                            </div>
+                            <div>
+                                <label class="bf-field-lbl">Secondary DNS IP</label>
+                                <input id="tm-xray-dns2" type="text" placeholder="Optional" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                             <label for="tm-xray-utls" class="bf-field-lbl">uTLS Fingerprint</label>
                             <select id="tm-xray-utls" class="w-full px-3 py-2 rounded-xl text-xs">
@@ -1157,25 +1290,18 @@
                             </select>
                         </div>
                         <div>
-                            <label for="tm-xray-security" class="bf-field-lbl">Security Mode</label>
-                            <select id="tm-xray-security" class="w-full px-3 py-2 rounded-xl text-xs">
-                                <option value="reality" selected>REALITY (No Domain Needed)</option>
-                                <option value="tls">TLS (CDN / Own Domain)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="tm-xray-mldsa" class="bf-field-lbl">Post-Quantum ML-DSA-65 ${tipBtnHtml('ML-DSA-65', 'Quantum-safe REALITY verification. Needs a PQ-ready SNI and modern app (Happ / Hiddify / v2rayNG).')}</label>
+                            <label for="tm-xray-mldsa" class="bf-field-lbl">Quantum (ML-DSA-65) ${tipBtnHtml('Quantum (ML-DSA-65)', 'Post-Quantum REALITY verification. Needs a Quantum-ready SNI and modern app.')}</label>
                             <select id="tm-xray-mldsa" class="w-full px-3 py-2 rounded-xl text-xs">
                                 <option value="0" selected>Off (Max Compatibility)</option>
                                 <option value="1">On (Post-Quantum)</option>
                             </select>
                         </div>
                         <div>
-                            <label for="tm-xray-venc" class="bf-field-lbl">VLESS Encryption ${tipBtnHtml('VLESS Encryption', 'Optional native inner VLESS encryption (X25519 or ML-KEM-768 post-quantum). Keep None for maximum app support.')}</label>
+                            <label for="tm-xray-venc" class="bf-field-lbl">VLESS Encryption ${tipBtnHtml('VLESS Encryption', 'Optional inner VLESS encryption (X25519 or ML-KEM-768). Keep None for maximum app support.')}</label>
                             <select id="tm-xray-venc" class="w-full px-3 py-2 rounded-xl text-xs">
                                 <option value="none" selected>None (Standard)</option>
                                 <option value="x25519">X25519 Native</option>
-                                <option value="mlkem768">ML-KEM-768 (Post-Quantum)</option>
+                                <option value="mlkem768">ML-KEM-768 (Quantum)</option>
                             </select>
                         </div>
                     </div>
@@ -1293,9 +1419,16 @@
             payload.target = document.getElementById('tm-warp-target')?.value || '3';
             payload.license = (document.getElementById('tm-warp-license')?.value || '').trim();
         } else if (toolId === 'xray') {
-            payload.port = document.getElementById('tm-port')?.value || '443';
+            payload.count = parseInt(document.getElementById('tm-xray-count')?.value || '1', 10) || 1;
+            payload.remark = (document.getElementById('tm-xray-remark')?.value || '').trim();
+            payload.ports = (document.getElementById('tm-port')?.value || '443').trim();
+            payload.port = payload.ports.split(/[\s,;]+/)[0] || '443';
             payload.transport = document.getElementById('tm-xray-transport')?.value || 'raw';
-            payload.dest = (document.getElementById('tm-xray-dest')?.value || 'www.microsoft.com:443').trim();
+            payload.dests = (document.getElementById('tm-xray-dest')?.value || 'www.microsoft.com').trim();
+            payload.dest = payload.dests.split(/[\s,;]+/)[0] || 'www.microsoft.com';
+            const xdns = collectXrayDns('tm-xray');
+            payload.dns = xdns.dns;
+            payload.dns2 = xdns.dns2;
             payload.utls = document.getElementById('tm-xray-utls')?.value || 'chrome';
             payload.security = document.getElementById('tm-xray-security')?.value || 'reality';
             payload.mldsa65_enabled = document.getElementById('tm-xray-mldsa')?.value || '0';
@@ -1536,6 +1669,7 @@
     let xraySettingsCache = {};
     let xrayEditingId = null;
     let xraySniTargetInputId = null;
+    let xraySniCountInputId = null;
 
     function showXraySetErr(msg) {
         const el = document.getElementById('xray-set-err');
@@ -1604,6 +1738,7 @@
             const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!Number(v); };
             setVal('xset-share-addr', st.share_address);
             setVal('xset-sub-title', st.sub_title);
+            applyXrayDnsToControls('xset', st.dns ?? '1.1.1.1', st.dns2 ?? '1.0.0.1');
             setChk('xset-block-priv', st.block_private ?? 1);
             setChk('xset-block-bt', st.block_bittorrent ?? 1);
             setChk('xset-block-ads', st.block_ads ?? 0);
@@ -1667,58 +1802,50 @@
         const inb = inbId ? xrayInboundsCache.find(x => x.id === inbId) : null;
         if (titleEl) titleEl.textContent = inb ? 'Edit Inbound' : 'New Inbound';
 
-        const portDef = inb ? inb.port : (10000 + Math.floor(Math.random() * 45000));
+        const portDef = inb ? String(inb.port) : String(10000 + Math.floor(Math.random() * 45000));
         const tr = inb ? (inb.transport || 'raw') : 'raw';
         const sec = inb ? (inb.security || 'reality') : 'reality';
         const mldsaOn = inb ? Number(inb.mldsa65_enabled) : 0;
         const venc = inb ? (inb.vless_enc_mode || 'none') : 'none';
+        const destDef = inb
+            ? (inb.dest && inb.dest.endsWith(':443') ? inb.dest.slice(0, -4) : (inb.dest || 'www.microsoft.com'))
+            : 'www.microsoft.com';
 
-        const bulkToggleHtml = !inb ? `
-            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="text-xs font-bold" style="color: var(--bf-text);">Bulk Create</span>
-                    ${tipBtnHtml('Bulk Create Inbounds', 'Create multiple inbounds at once (1 per SNI) with unique ports, keys, and auto country-flag names.')}
+        const topRowHtml = !inb ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI (e.g. 🇫🇷 Paris - Apple).')}</label>
+                    <input id="xinb-remark" type="text" value="" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
                 </div>
-                <button type="button" id="xinb-bulk-toggle" onclick="toggleXinbBulkMode()" class="bf-toggle-switch off" aria-label="Toggle Bulk Create"><span class="bf-toggle-knob"></span></button>
-            </div>` : '';
+                <div>
+                    <label class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs; missing ports are auto-filled randomly.')}</label>
+                    <input id="xinb-count" type="number" value="1" min="1" max="25" required oninput="syncXinbSubmitLabel()" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                </div>
+            </div>` : `
+            <div>
+                <label class="bf-field-lbl">Remark</label>
+                <input id="xinb-remark" type="text" value="${escAttr(inb.remark || '')}" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+            </div>`;
+
+        const portFieldHtml = !inb ? `
+            <div>
+                <label class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds automatically get random free ports.')}</label>
+                <div class="bf-port-wrap">
+                    <input id="xinb-port" type="text" value="${escAttr(portDef)}" required placeholder="e.g. 443 or 443 8443 2053" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    <button type="button" onclick="rollMultiPorts('xinb-port', 'xinb-count', this)" class="bf-port-roll" title="Randomize port(s)">${ROLL_SVG}</button>
+                </div>
+            </div>` : `
+            <div>
+                <label class="bf-field-lbl">TCP Port</label>
+                <div class="bf-port-wrap">
+                    <input id="xinb-port" type="number" value="${escAttr(portDef)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    <button type="button" onclick="rollStorePort('xinb-port', this)" class="bf-port-roll" title="Random port">${ROLL_SVG}</button>
+                </div>
+            </div>`;
 
         form.innerHTML = `
             <div id="xinb-pane-general" class="space-y-3.5">
-                ${bulkToggleHtml}
-
-                <div id="xinb-single-top" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="bf-field-lbl">Remark</label>
-                        <input id="xinb-remark" type="text" value="${escAttr(inb ? inb.remark : '')}" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    </div>
-                    <div>
-                        <label class="bf-field-lbl">TCP Port</label>
-                        <div class="bf-port-wrap">
-                            <input id="xinb-port" type="number" value="${portDef}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                            <button type="button" onclick="rollStorePort('xinb-port', this)" class="bf-port-roll" title="Random port">${ROLL_SVG}</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div id="xinb-bulk-top" class="hidden space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="bf-field-lbl">Port Assignment</label>
-                            <select id="xinb-bulk-port-mode" onchange="document.getElementById('xinb-bulk-start-wrap')?.classList.toggle('hidden', this.value !== 'sequential')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="auto" selected>Random Free Ports</option>
-                                <option value="sequential">Sequential (Starting Port)</option>
-                            </select>
-                        </div>
-                        <div id="xinb-bulk-start-wrap" class="hidden">
-                            <label class="bf-field-lbl">Starting Port</label>
-                            <input id="xinb-bulk-start-port" type="number" value="${portDef}" min="1" max="65535" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        </div>
-                        <div id="xinb-bulk-prefix-wrap">
-                            <label class="bf-field-lbl">Remark Prefix (Optional)</label>
-                            <input id="xinb-bulk-prefix" type="text" placeholder="Auto: 🇫🇷 Paris - <SNI>" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        </div>
-                    </div>
-                </div>
+                ${topRowHtml}
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -1752,30 +1879,18 @@
                     </div>
                 </div>
 
-                <div id="xinb-single-sni-wrap" class="space-y-3">
-                    <div>
-                        <label class="bf-field-lbl">Target / SNI</label>
-                        <div class="flex flex-col sm:flex-row gap-2">
-                            <input id="xinb-dest" type="text" value="${escAttr(inb?.dest || 'www.microsoft.com:443')}" required class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                            <div class="flex gap-2 shrink-0">
-                                <button type="button" onclick="openXraySniPicker('xinb-dest')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
-                                <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
-                            </div>
-                        </div>
-                        <div id="xinb-sni-msg" class="hidden text-[11px] mt-1.5"></div>
-                    </div>
-                    <div>
-                        <label class="bf-field-lbl">SNIs (comma-separated)</label>
-                        <input id="xinb-snis" type="text" value="${escAttr(inb?.snis || '')}" placeholder="Leave blank to match Target host" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                </div>
+                ${portFieldHtml}
 
-                <div id="xinb-bulk-sni-wrap" class="hidden space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <label class="bf-field-lbl !mb-0">Target SNIs (1 Inbound Per SNI)</label>
-                        <button type="button" onclick="openXraySniPicker('xinb-bulk-targets')" class="bf-btn-secondary !h-[30px] !px-3 !text-[11px]">Scan &amp; Pick SNIs</button>
+                <div>
+                    <label class="bf-field-lbl">SNI ${tipBtnHtml('SNI', 'Trusted TLS 1.3 website(s) your server disguises itself as. Separate multiple SNIs with spaces or commas, or click Scan SNIs.')}</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="xinb-dest" type="text" value="${escAttr(destDef)}" required placeholder="www.microsoft.com" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        <div class="flex gap-2 shrink-0">
+                            <button type="button" onclick="openXraySniPicker('xinb-dest', ${inb ? 'null' : "'xinb-count'"})" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                            <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                        </div>
                     </div>
-                    <textarea id="xinb-bulk-targets" rows="4" oninput="syncXinbBulkSubmitLabel()" placeholder="www.apple.com&#10;www.microsoft.com&#10;www.scaleway.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"></textarea>
+                    <div id="xinb-sni-msg" class="hidden text-[11px] mt-1.5"></div>
                 </div>
             </div>
 
@@ -1852,36 +1967,17 @@
                 <button type="submit" id="xinb-submit-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">${inb ? 'Save Inbound' : 'Create Inbound'}</button>
             </div>
         `;
-        xinbBulkMode = false;
         switchXinbModalTab('general');
+        syncXinbSubmitLabel();
         modal.classList.remove('hidden');
         modal.classList.add('flex');
     }
 
-    let xinbBulkMode = false;
-    function toggleXinbBulkMode() {
-        xinbBulkMode = !xinbBulkMode;
-        const sw = document.getElementById('xinb-bulk-toggle');
-        sw?.classList.toggle('on', xinbBulkMode);
-        sw?.classList.toggle('off', !xinbBulkMode);
-        document.getElementById('xinb-single-top')?.classList.toggle('hidden', xinbBulkMode);
-        document.getElementById('xinb-single-sni-wrap')?.classList.toggle('hidden', xinbBulkMode);
-        document.getElementById('xinb-bulk-top')?.classList.toggle('hidden', !xinbBulkMode);
-        document.getElementById('xinb-bulk-sni-wrap')?.classList.toggle('hidden', !xinbBulkMode);
-        const portInp = document.getElementById('xinb-port');
-        const destInp = document.getElementById('xinb-dest');
-        if (portInp) portInp.required = !xinbBulkMode;
-        if (destInp) destInp.required = !xinbBulkMode;
-        syncXinbBulkSubmitLabel();
-    }
-
-    function syncXinbBulkSubmitLabel() {
+    function syncXinbSubmitLabel() {
         const btn = document.getElementById('xinb-submit-btn');
         if (!btn || xrayEditingId) return;
-        if (!xinbBulkMode) { btn.textContent = 'Create Inbound'; return; }
-        const raw = (document.getElementById('xinb-bulk-targets')?.value || '').trim();
-        const cnt = raw ? raw.split(/[\s,;]+/).filter(s => s.includes('.')).length : 0;
-        btn.textContent = cnt > 0 ? `Create ${cnt} Inbound${cnt === 1 ? '' : 's'}` : 'Create Inbounds';
+        const cnt = Math.max(1, Math.min(25, parseInt(document.getElementById('xinb-count')?.value || '1', 10) || 1));
+        btn.textContent = cnt > 1 ? `Create ${cnt} Inbounds` : 'Create Inbound';
     }
 
     function closeXrayInboundModal() {
@@ -1921,28 +2017,36 @@
     async function submitXrayInboundForm(e) {
         e.preventDefault();
         showXinbModalErr('');
-        if (!xrayEditingId && xinbBulkMode) {
-            const raw = (document.getElementById('xinb-bulk-targets')?.value || '').trim();
-            const targets = raw.split(/[\s,;]+/).map(s => s.trim()).filter(s => s.includes('.'));
-            if (!targets.length) {
-                showXinbModalErr('Enter or pick at least one SNI target.');
+        const remark = (document.getElementById('xinb-remark')?.value || '').trim();
+        const portsRaw = (document.getElementById('xinb-port')?.value || '').trim();
+        const destRaw = (document.getElementById('xinb-dest')?.value || '').trim();
+        const sniTokens = destRaw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+        const reqCount = !xrayEditingId
+            ? Math.max(1, Math.min(25, parseInt(document.getElementById('xinb-count')?.value || '1', 10) || 1))
+            : 1;
+        const effectiveCount = (!xrayEditingId && reqCount === 1 && sniTokens.length > 1) ? sniTokens.length : reqCount;
+        const btn = document.getElementById('xinb-submit-btn');
+
+        if (!xrayEditingId && effectiveCount > 1) {
+            if (!sniTokens.length) {
+                showXinbModalErr('Enter or scan at least one SNI.');
                 return;
             }
             const body = {
-                targets,
-                port_mode: document.getElementById('xinb-bulk-port-mode')?.value || 'auto',
-                start_port: parseInt(document.getElementById('xinb-bulk-start-port')?.value || '10443', 10),
-                remark_prefix: (document.getElementById('xinb-bulk-prefix')?.value || '').trim(),
+                count: effectiveCount,
+                ports: portsRaw,
+                targets: destRaw,
+                remark,
                 transport: document.getElementById('xinb-transport')?.value || 'raw',
                 security: document.getElementById('xinb-security')?.value || 'reality',
                 xhttp_mode: document.getElementById('xinb-xhttp-mode')?.value || 'auto',
+                xhttp_path: (document.getElementById('xinb-xhttp-path')?.value || '/api').trim(),
                 utls: document.getElementById('xinb-utls')?.value || 'chrome',
                 mldsa65_enabled: document.getElementById('xinb-mldsa')?.value || '0',
                 vless_enc_mode: document.getElementById('xinb-venc')?.value || 'none',
                 sniffing: document.getElementById('xinb-sniff')?.checked ? 1 : 0,
                 exclude_sub: document.getElementById('xinb-exsub')?.checked ? 1 : 0,
             };
-            const btn = document.getElementById('xinb-submit-btn');
             if (btn) btn.disabled = true;
             try {
                 const res = await fetch('/xray/api/inbounds/bulk', {
@@ -1958,7 +2062,7 @@
                 xrayInboundsCache = data.inbounds || [];
                 closeXrayInboundModal();
                 renderXrayInboundsList();
-                showStoreAlert(`Created ${data.count || targets.length} inbounds & applied.`, false);
+                showStoreAlert(`Created ${data.count || effectiveCount} inbounds & applied.`, false);
             } catch (err) {
                 showXinbModalErr('Failed: ' + err);
             } finally {
@@ -1966,15 +2070,22 @@
             }
             return;
         }
+
+        const firstPort = parseInt((portsRaw.split(/[\s,;]+/).filter(Boolean)[0] || ''), 10);
+        if (!Number.isInteger(firstPort) || firstPort < 1 || firstPort > 65535) {
+            showXinbModalErr('TCP Port must be a number between 1 and 65535.');
+            return;
+        }
+        const singleDest = sniTokens[0] || 'www.microsoft.com:443';
         const body = {
-            remark: (document.getElementById('xinb-remark')?.value || '').trim(),
-            port: parseInt(document.getElementById('xinb-port')?.value || '443', 10),
+            remark,
+            port: firstPort,
             transport: document.getElementById('xinb-transport')?.value || 'raw',
             security: document.getElementById('xinb-security')?.value || 'reality',
             xhttp_mode: document.getElementById('xinb-xhttp-mode')?.value || 'auto',
             xhttp_path: (document.getElementById('xinb-xhttp-path')?.value || '/api').trim(),
-            dest: (document.getElementById('xinb-dest')?.value || 'www.microsoft.com:443').trim(),
-            snis: (document.getElementById('xinb-snis')?.value || '').trim(),
+            dest: singleDest,
+            snis: '',
             utls: document.getElementById('xinb-utls')?.value || 'chrome',
             short_id: (document.getElementById('xinb-sid')?.value || '').trim(),
             spider_x: (document.getElementById('xinb-spx')?.value || '').trim(),
@@ -1986,6 +2097,7 @@
             sniffing: document.getElementById('xinb-sniff')?.checked ? 1 : 0,
             exclude_sub: document.getElementById('xinb-exsub')?.checked ? 1 : 0,
         };
+        if (btn) btn.disabled = true;
         try {
             const wasEdit = !!xrayEditingId;
             const url = xrayEditingId ? `/xray/api/inbounds/${xrayEditingId}` : '/xray/api/inbounds';
@@ -2005,6 +2117,8 @@
             showStoreAlert(wasEdit ? 'Inbound updated & applied.' : 'Inbound added & applied.', false);
         } catch (err) {
             showXinbModalErr('Failed: ' + err);
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 
@@ -2039,9 +2153,12 @@
     async function submitXrayRoutingSettings(e) {
         e.preventDefault();
         showXraySetErr('');
+        const dnsCfg = collectXrayDns('xset');
         const body = {
             share_address: (document.getElementById('xset-share-addr')?.value || '').trim(),
             sub_title: (document.getElementById('xset-sub-title')?.value || '').trim(),
+            dns: dnsCfg.dns,
+            dns2: dnsCfg.dns2,
             block_private: document.getElementById('xset-block-priv')?.checked ? 1 : 0,
             block_bittorrent: document.getElementById('xset-block-bt')?.checked ? 1 : 0,
             block_ads: document.getElementById('xset-block-ads')?.checked ? 1 : 0,
@@ -2065,10 +2182,11 @@
     }
 
     async function verifyXraySniInput(inputId, msgId) {
-        const target = (document.getElementById(inputId)?.value || '').trim();
+        const raw = (document.getElementById(inputId)?.value || '').trim();
+        const target = raw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)[0] || '';
         const msgEl = document.getElementById(msgId);
         if (!target || !msgEl) return;
-        msgEl.textContent = 'Checking TLS 1.3 + HTTP/2 from server…';
+        msgEl.textContent = `Checking ${target} (TLS 1.3 + HTTP/2) from server…`;
         msgEl.className = 'text-[11px] mt-1.5 text-sky-400';
         try {
             const res = await fetch('/api/tools/xray/verify-sni', {
@@ -2478,8 +2596,42 @@
         }
     }
 
-    function openXraySniPicker(targetInputId) {
+    function _getTargetInboundCount() {
+        if (!xraySniCountInputId) return 1;
+        const raw = parseInt(document.getElementById(xraySniCountInputId)?.value || '1', 10);
+        return Number.isInteger(raw) ? Math.max(1, Math.min(25, raw)) : 1;
+    }
+
+    function _rankSniHosts(hosts) {
+        return [...hosts].sort((a, b) => {
+            const va = sniState.vpsResults[a];
+            const vb = sniState.vpsResults[b];
+            const vTierA = va ? (va.ok ? 0 : 2) : 1;
+            const vTierB = vb ? (vb.ok ? 0 : 2) : 1;
+            if (vTierA !== vTierB) return vTierA - vTierB;
+            const ra = sniState.results[a];
+            const rb = sniState.results[b];
+            const rTierA = ra ? (ra.ok ? 0 : 2) : 1;
+            const rTierB = rb ? (rb.ok ? 0 : 2) : 1;
+            if (rTierA !== rTierB) return rTierA - rTierB;
+            const prA = ra ? ra.passRate : -1;
+            const prB = rb ? rb.passRate : -1;
+            if (prA !== prB) return prB - prA;
+            const latA = (ra && ra.ok) ? ra.median : 99999;
+            const latB = (rb && rb.ok) ? rb.median : 99999;
+            if (latA !== latB) return latA - latB;
+            const vLatA = (va && va.ok && va.latency_ms != null) ? va.latency_ms : 99999;
+            const vLatB = (vb && vb.ok && vb.latency_ms != null) ? vb.latency_ms : 99999;
+            if (vLatA !== vLatB) return vLatA - vLatB;
+            const jitA = (ra && ra.ok) ? ra.jitter : 99999;
+            const jitB = (rb && rb.ok) ? rb.jitter : 99999;
+            return jitA - jitB;
+        });
+    }
+
+    function openXraySniPicker(targetInputId, countInputId) {
         xraySniTargetInputId = targetInputId;
+        xraySniCountInputId = countInputId || null;
         document.getElementById('sni-cfg-popover')?.classList.add('hidden');
         document.getElementById('sni-reg-menu')?.classList.add('hidden');
         renderSniFlatTable();
@@ -2500,40 +2652,47 @@
     }
 
     function applySelectedSnis() {
-        const visibleSet = new Set(_getVisibleSniItems().map(x => x.host));
-        const chosen = Array.from(sniState.selected).filter(h => visibleSet.has(h));
+        const visible = _getVisibleSniItems();
+        const visibleSet = new Set(visible.map(x => x.host));
+        let chosen = _rankSniHosts(Array.from(sniState.selected).filter(h => visibleSet.has(h)));
         if (!chosen.length) return;
-        // Put best proven (VPS TLS 1.3 OK + fastest Local Ping) SNI first as Target
-        chosen.sort((a, b) => {
-            const va = sniState.vpsResults[a];
-            const vb = sniState.vpsResults[b];
-            const vOkA = va ? (va.ok ? 0 : 1) : 0;
-            const vOkB = vb ? (vb.ok ? 0 : 1) : 0;
-            if (vOkA !== vOkB) return vOkA - vOkB;
-            const ra = sniState.results[a];
-            const rb = sniState.results[b];
-            const ma = (ra && ra.ok) ? ra.median : 99999;
-            const mb = (rb && rb.ok) ? rb.median : 99999;
-            return ma - mb;
-        });
-        const primary = chosen[0];
+
+        const countEl = xraySniCountInputId ? document.getElementById(xraySniCountInputId) : null;
+        const needCount = _getTargetInboundCount();
+        let note = '';
+
+        if (countEl) {
+            if (chosen.length > needCount) {
+                const capped = Math.min(25, chosen.length);
+                chosen = chosen.slice(0, capped);
+                countEl.value = String(capped);
+                if (xraySniCountInputId === 'xinb-count') syncXinbSubmitLabel();
+                note = ` (Inbounds updated to ${capped})`;
+            } else if (chosen.length < needCount) {
+                const chosenSet = new Set(chosen);
+                const poolHosts = _rankSniHosts(visible.map(x => x.host).filter(h => !chosenSet.has(h)));
+                const fallbackHosts = poolHosts.length < (needCount - chosen.length)
+                    ? _rankSniHosts(sniState.items.map(x => x.host).filter(h => !chosenSet.has(h) && !poolHosts.includes(h)))
+                    : [];
+                const extras = [...poolHosts, ...fallbackHosts].slice(0, needCount - chosen.length);
+                chosen = [...chosen, ...extras];
+                if (extras.length > 0) {
+                    note = ` (+${extras.length} best SNI${extras.length === 1 ? '' : 's'} auto-filled)`;
+                }
+            }
+        } else {
+            chosen = chosen.slice(0, 1);
+        }
+
         const targetId = xraySniTargetInputId || 'xinb-dest';
         const inp = document.getElementById(targetId);
-        if (targetId === 'xinb-bulk-targets' && inp) {
-            const existing = (inp.value || '').trim();
-            const merged = Array.from(new Set([...(existing ? existing.split(/[\s,;]+/).filter(Boolean) : []), ...chosen]));
-            inp.value = merged.join('\n');
-            syncXinbBulkSubmitLabel();
-            showStoreAlert(`Added ${chosen.length} SNI${chosen.length === 1 ? '' : 's'} to Bulk Create.`, false);
-            closeXraySniPicker();
-            return;
-        }
-        if (inp) inp.value = `${primary}:443`;
-        if (targetId === 'xinb-dest') {
-            const sniInp = document.getElementById('xinb-snis');
-            if (sniInp) sniInp.value = chosen.join(', ');
-        }
-        showStoreAlert(`Applied ${chosen.length === 1 ? primary : `${chosen.length} SNIs (Primary: ${primary})`}.`, false);
+        if (inp) inp.value = chosen.join(', ');
+        showStoreAlert(
+            chosen.length === 1
+                ? `Applied ${chosen[0]}${note}.`
+                : `Applied ${chosen.length} SNIs${note}.`,
+            false
+        );
         closeXraySniPicker();
     }
 
@@ -2682,9 +2841,18 @@
         sniState.stopFlag = false;
         btn?.classList.remove('is-scanning');
         if (fill) fill.style.width = '0%';
-        if (!wasStopped && !sniState.sortKey) {
-            sniState.sortKey = 'latency';
-            sniState.sortAsc = true;
+        if (!wasStopped) {
+            // Auto-check the top N best SNIs matching the caller's Inbounds count (user can still adjust freely)
+            const needCount = _getTargetInboundCount();
+            const ranked = _rankSniHosts(pool.map(x => x.host));
+            const topBest = ranked.slice(0, needCount);
+            if (topBest.length) {
+                sniState.selected = new Set(topBest);
+            }
+            if (!sniState.sortKey) {
+                sniState.sortKey = 'latency';
+                sniState.sortAsc = true;
+            }
         }
         renderSniFlatTable();
     }

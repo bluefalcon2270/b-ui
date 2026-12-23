@@ -49,7 +49,9 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 block_bittorrent INTEGER NOT NULL DEFAULT 1,
                 block_ads INTEGER NOT NULL DEFAULT 0,
                 warp_outbound INTEGER NOT NULL DEFAULT 0,
-                stats_port INTEGER NOT NULL DEFAULT 10085
+                stats_port INTEGER NOT NULL DEFAULT 10085,
+                dns TEXT NOT NULL DEFAULT '1.1.1.1',
+                dns2 TEXT NOT NULL DEFAULT '1.0.0.1'
             );
             INSERT OR IGNORE INTO settings (id) VALUES (1);
 
@@ -103,6 +105,12 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             );
             """
         )
+        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "dns" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
+        if "dns2" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
         conn.commit()
     finally:
         conn.close()
@@ -146,6 +154,8 @@ def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str,
         "block_ads",
         "warp_outbound",
         "stats_port",
+        "dns",
+        "dns2",
     }
     updates = {k: v for k, v in kwargs.items() if k in allowed}
     if not updates:
@@ -569,6 +579,12 @@ def set_peer_status(
             "UPDATE users SET status = ?, pause_reason = ? WHERE LOWER(system_name) = ?",
             (clean, reason, system_name.lower()),
         )
+        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "dns" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
+        if "dns2" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
         conn.commit()
     finally:
         conn.close()
@@ -600,6 +616,12 @@ def update_peer_limits(
             "UPDATE users SET data_limit_bytes = ?, exp_ts = ?, total_days = ? WHERE id = ?",
             (new_limit, new_exp, new_days, peer["id"]),
         )
+        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "dns" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
+        if "dns2" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
         conn.commit()
     finally:
         conn.close()
@@ -625,6 +647,12 @@ def add_peer_traffic_deltas(
                 "UPDATE users SET rx = rx + ?, tx = tx + ? WHERE LOWER(system_name) = ?",
                 (max(0, int(up_b)), max(0, int(down_b)), sys_name.lower()),
             )
+        # Auto-migrate existing xray.db settings table with dns / dns2 columns
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "dns" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns TEXT NOT NULL DEFAULT '1.1.1.1'")
+        if "dns2" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN dns2 TEXT NOT NULL DEFAULT '1.0.0.1'")
         conn.commit()
     finally:
         conn.close()
@@ -682,6 +710,11 @@ def _cli_main(argv: list[str]) -> int:
             for k, v in st.items():
                 print(f"{k}={v}")
         return 0
+    if cmd == "list-ports":
+        for inb in list_inbounds():
+            if int(inb.get("enabled", 1)):
+                print(inb["port"])
+        return 0
     if cmd == "set-install":
         pub_ip = argv[2] if len(argv) > 2 else ""
         installed = int(argv[3]) if len(argv) > 3 else 1
@@ -694,17 +727,24 @@ def _cli_main(argv: list[str]) -> int:
             extra["block_ads"] = 1 if argv[6] in {"1", "true", "on"} else 0
         if len(argv) > 7 and argv[7] != "":
             extra["warp_outbound"] = 1 if argv[7] in {"1", "true", "on"} else 0
+        dns1 = (argv[8] if len(argv) > 8 else os.environ.get("BF_XRAY_DNS", "")).strip()
+        dns2 = (argv[9] if len(argv) > 9 else os.environ.get("BF_XRAY_DNS2", "")).strip()
+        if dns1:
+            extra["dns"] = dns1
+        if dns2 or dns1:
+            extra["dns2"] = "" if dns2.lower() in {"none", "system"} else dns2
         update_settings(public_ip=pub_ip, is_installed=installed, **extra)
         return 0
     if cmd == "ensure-default":
-        from .service import generate_mldsa65, generate_vless_encryption, generate_x25519
+        import random
+        from .service import generate_mldsa65, generate_vless_encryption, generate_x25519, generate_xhttp_path
+        from .sni_catalog import SNI_CATALOG, detect_vps_location
 
         inbs = list_inbounds()
         if not inbs:
             port_s = argv[2] if len(argv) > 2 and argv[2] else "443"
-            port = int(port_s) if port_s.isdigit() else 443
             transport = argv[3] if len(argv) > 3 and argv[3] else "raw"
-            dest = argv[4] if len(argv) > 4 and argv[4] else DEFAULT_TARGET
+            dest_s = argv[4] if len(argv) > 4 and argv[4] else DEFAULT_TARGET
             utls = argv[5] if len(argv) > 5 and argv[5] else "chrome"
             mldsa_on = (argv[6] == "1") if len(argv) > 6 else False
             venc_mode = argv[7] if len(argv) > 7 and argv[7] else "none"
@@ -712,28 +752,76 @@ def _cli_main(argv: list[str]) -> int:
             xhttp_path = argv[9] if len(argv) > 9 and argv[9] else f"/{secrets.token_hex(4)}"
             security = argv[10] if len(argv) > 10 and argv[10] else "reality"
 
-            priv, pub = generate_x25519()
-            seed, verify = generate_mldsa65() if mldsa_on else ("", "")
-            dec, enc = generate_vless_encryption(venc_mode) if venc_mode != "none" else ("none", "none")
-            create_inbound(
-                {
-                    "port": port,
-                    "transport": transport,
-                    "xhttp_mode": xhttp_mode,
-                    "xhttp_path": xhttp_path,
-                    "security": security,
-                    "dest": dest,
-                    "utls": utls,
-                    "public_key": pub,
-                    "private_key": priv,
-                    "mldsa65_enabled": 1 if mldsa_on else 0,
-                    "mldsa65_seed": seed,
-                    "mldsa65_verify": verify,
-                    "vless_enc_mode": venc_mode,
-                    "vless_decryption": dec,
-                    "vless_encryption": enc,
-                }
-            )
+            try:
+                count = max(1, min(25, int(os.environ.get("BF_XRAY_COUNT", "1") or "1")))
+            except ValueError:
+                count = 1
+            raw_ports = os.environ.get("BF_XRAY_PORTS", "") or port_s
+            parsed_ports = [int(x) for x in re.split(r"[\s,;]+", raw_ports) if x.isdigit() and 1 <= int(x) <= 65535]
+            raw_dests = os.environ.get("BF_XRAY_DESTS", "") or dest_s
+            parsed_dests = [sanitize_target(x) for x in re.split(r"[\s,;]+", raw_dests) if "." in x]
+            if not parsed_dests:
+                parsed_dests = [DEFAULT_TARGET]
+            remark_base = os.environ.get("BF_XRAY_REMARK", "").strip()
+
+            st_cur = get_settings()
+            vps_loc = detect_vps_location(public_ip=str(st_cur.get("public_ip") or ""))
+            vps_reg = str(vps_loc.get("region") or "Global")
+            fallback_pool = [
+                f"{e['host']}:443"
+                for e in SNI_CATALOG
+                if e["region"] in {vps_reg, "Global"}
+            ]
+
+            used_ports: set[int] = set()
+            used_hosts = {d.split(":")[0] for d in parsed_dests}
+            for idx in range(count):
+                if idx < len(parsed_ports) and parsed_ports[idx] not in used_ports:
+                    port = parsed_ports[idx]
+                else:
+                    port = 0
+                    for _ in range(200):
+                        cand = random.randint(10000, 59999)
+                        if cand not in used_ports and not (51820 <= cand <= 51830):
+                            port = cand
+                            break
+                    port = port or (10443 + idx)
+                used_ports.add(port)
+
+                if idx < len(parsed_dests):
+                    dest = parsed_dests[idx]
+                else:
+                    dest = next((f for f in fallback_pool if f.split(":")[0] not in used_hosts), DEFAULT_TARGET)
+                    used_hosts.add(dest.split(":")[0])
+
+                priv, pub = generate_x25519()
+                seed, verify = generate_mldsa65() if mldsa_on else ("", "")
+                dec, enc = generate_vless_encryption(venc_mode) if venc_mode != "none" else ("none", "none")
+                item_remark = ""
+                if remark_base:
+                    item_remark = remark_base if count == 1 else f"{remark_base} - {sni_short_name(dest)}"
+                create_inbound(
+                    {
+                        "remark": item_remark,
+                        "port": port,
+                        "transport": transport,
+                        "xhttp_mode": xhttp_mode,
+                        "xhttp_path": xhttp_path if idx == 0 else generate_xhttp_path(),
+                        "security": security,
+                        "dest": dest,
+                        "snis": dest.split(":")[0],
+                        "utls": utls,
+                        "public_key": pub,
+                        "private_key": priv,
+                        "mldsa65_enabled": 1 if mldsa_on else 0,
+                        "mldsa65_seed": seed,
+                        "mldsa65_verify": verify,
+                        "vless_enc_mode": venc_mode,
+                        "vless_decryption": dec,
+                        "vless_encryption": enc,
+                        "_vps_loc": vps_loc,
+                    }
+                )
         return 0
     if cmd == "repair-keys":
         from .service import repair_reality_public_keys

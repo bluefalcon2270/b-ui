@@ -144,7 +144,7 @@ def build_xray_config(
     if int(settings.get("block_ads", 0)):
         rules.append({"type": "field", "domain": ["geosite:category-ads-all"], "outboundTag": "block"})
 
-    return {
+    cfg: dict[str, Any] = {
         "log": {"loglevel": "warning"},
         "stats": {},
         "api": {
@@ -170,6 +170,17 @@ def build_xray_config(
             "rules": rules,
         },
     }
+
+    dns1 = str(settings.get("dns") or "").strip()
+    dns2 = str(settings.get("dns2") or "").strip()
+    if dns1 and dns1.lower() not in {"system", "localhost", "none"}:
+        servers: list[str] = [dns1]
+        if dns2 and dns2.lower() not in {"system", "localhost", "none"} and dns2 != dns1:
+            servers.append(dns2)
+        servers.append("localhost")
+        cfg["dns"] = {"servers": servers, "queryStrategy": "UseIP"}
+
+    return cfg
 
 
 def build_vless_uri(

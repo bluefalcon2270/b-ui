@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Xray Server — Official Xray-core VLESS + REALITY Engine Installer
-# Version: v1.21
+# Version: v1.22
 # Usage: setup_server.sh [port] [transport] [dest] [utls] [mldsa65] [vless_enc] [xhttp_mode] [xhttp_path] [security] [block_priv] [block_bt] [block_ads] [warp]
 # ==============================================================================
 
@@ -105,8 +105,8 @@ if [[ -n "${ETH}" ]]; then
 fi
 PUBLIC_IP="${PUBLIC_IP:-127.0.0.1}"
 
-echo -e "${CYAN}[*]${NC} Initializing Xray SQLite database & default VLESS REALITY inbound..."
-(cd "${MODULE_DIR}" && python3 -m core.db set-install "${PUBLIC_IP}" 1 "${BLOCK_PRIV}" "${BLOCK_BT}" "${BLOCK_ADS}" "${WARP_OUT}")
+echo -e "${CYAN}[*]${NC} Initializing Xray SQLite database & VLESS REALITY inbound(s)..."
+(cd "${MODULE_DIR}" && python3 -m core.db set-install "${PUBLIC_IP}" 1 "${BLOCK_PRIV}" "${BLOCK_BT}" "${BLOCK_ADS}" "${WARP_OUT}" "${BF_XRAY_DNS:-1.1.1.1}" "${BF_XRAY_DNS2:-1.0.0.1}")
 (cd "${MODULE_DIR}" && python3 -m core.db ensure-default "${PORT}" "${TRANSPORT}" "${DEST}" "${UTLS}" "${MLDSA65}" "${VLESS_ENC}" "${XHTTP_MODE}" "${XHTTP_PATH}" "${SECURITY}")
 (cd "${MODULE_DIR}" && python3 -m core.db render-config "${XRAY_CONF}")
 
@@ -142,7 +142,9 @@ WantedBy=multi-user.target
 EOF_SVC
 
 if command -v ufw >/dev/null 2>&1; then
-    ufw allow "${PORT}/tcp" >/dev/null 2>&1 || true
+    while IFS= read -r p_open; do
+        [[ -n "${p_open}" ]] && ufw allow "${p_open}/tcp" >/dev/null 2>&1 || true
+    done < <(cd "${MODULE_DIR}" && python3 -m core.db list-ports 2>/dev/null || echo "${PORT}")
 fi
 
 systemctl daemon-reload

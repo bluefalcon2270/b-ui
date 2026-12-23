@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.22 (2026.12.23)
+
+- UPDATE - Unified Xray Install & New Inbound Layout:
+Matched Install Xray and New Inbound with one clean General order (Remark, Inbounds 1–25, Transport, Security, TCP Port(s), single SNI) and removed the broken Bulk Create toggle and duplicate SNIs field.
+
+- ADD - Smart Ordered Ports & SNI Auto-Selection:
+Type one or several ports in order (e.g. 443 8443 2053) with extra inbounds auto-filled randomly; finishing an SNI scan auto-checks the best N SNIs, expands Inbounds if you pick more, or auto-fills remaining slots with the next best SNIs.
+
+- ADD - Xray Server DNS Settings:
+Added a Server DNS selector (Cloudflare, Google, Quad9, AdGuard Ad-Block, System Default, or Manual) in both Install Xray -> Advanced and Xray Settings -> Advanced.
+
 ## v1.21 (2026.12.23)
 
 - UPDATE - Country Flag & City Default Inbound Names:

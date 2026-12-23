@@ -102,17 +102,45 @@ def create_blueprint(app: Any) -> Blueprint:
     @login_required
     def api_inbounds_bulk():
         import random
+        import re
 
         payload = request.get_json(silent=True) or {}
-        raw_targets = payload.get("targets") or []
+        raw_targets = payload.get("targets") if payload.get("targets") is not None else payload.get("dest")
         if isinstance(raw_targets, str):
-            raw_targets = [t.strip() for t in raw_targets.replace(",", "\n").splitlines() if t.strip()]
-        if not isinstance(raw_targets, list) or not raw_targets:
-            return jsonify({"ok": False, "error": "Provide at least one SNI target for Bulk Create."}), 400
-        if len(raw_targets) > 25:
-            return jsonify({"ok": False, "error": "Create up to 25 inbounds at once."}), 400
+            raw_targets = [t.strip() for t in re.split(r"[\s,;]+", raw_targets) if "." in t]
+        elif isinstance(raw_targets, list):
+            raw_targets = [str(t).strip() for t in raw_targets if "." in str(t)]
+        else:
+            raw_targets = []
 
-        port_mode = str(payload.get("port_mode") or "random").strip().lower()
+        try:
+            count = int(payload.get("count") or len(raw_targets) or 1)
+        except (TypeError, ValueError):
+            count = len(raw_targets) or 1
+        if not (1 <= count <= 25):
+            return jsonify({"ok": False, "error": "Inbound count must be between 1 and 25."}), 400
+        if not raw_targets:
+            return jsonify({"ok": False, "error": "Provide at least one SNI target."}), 400
+
+        # Parse optional ordered ports (e.g. "443 234 6464"); extras beyond count are ignored, missing ones get random free ports
+        raw_ports = payload.get("ports") if payload.get("ports") is not None else payload.get("port")
+        ordered_ports: list[int] = []
+        if isinstance(raw_ports, list):
+            port_tokens = [str(x).strip() for x in raw_ports if str(x).strip()]
+        elif raw_ports is not None:
+            port_tokens = [x.strip() for x in re.split(r"[\s,;]+", str(raw_ports)) if x.strip()]
+        else:
+            port_tokens = []
+        for tok in port_tokens:
+            try:
+                p_int = int(tok)
+                if not (1 <= p_int <= 65535):
+                    raise ValueError
+                ordered_ports.append(p_int)
+            except ValueError:
+                return jsonify({"ok": False, "error": f"Invalid TCP port: '{tok}' (must be 1–65535)."}), 400
+
+        port_mode = str(payload.get("port_mode") or "auto").strip().lower()
         try:
             start_port = int(payload.get("start_port") or 10443)
             if not (1 <= start_port <= 65535):
@@ -123,8 +151,20 @@ def create_blueprint(app: Any) -> Blueprint:
         used_ports = {int(x["port"]) for x in db_mod.list_inbounds(db_path)}
         st_cur = db_mod.get_settings(db_path)
         vps_loc = sni_mod.detect_vps_location(public_ip=str(st_cur.get("public_ip") or ""))
+        vps_reg = str(vps_loc.get("region") or "Global")
+        fallback_snis = [
+            f"{e['host']}:443"
+            for e in sni_mod.SNI_CATALOG
+            if e["region"] in {vps_reg, "Global"}
+        ]
 
-        def _alloc_port(seq_hint: int) -> tuple[int, int]:
+        def _alloc_port(idx: int, seq_hint: int) -> tuple[int, int]:
+            if idx < len(ordered_ports):
+                p = ordered_ports[idx]
+                if p in used_ports:
+                    raise ValueError(f"Port {p} is already used by another Xray inbound.")
+                used_ports.add(p)
+                return p, seq_hint
             if port_mode == "sequential":
                 p = seq_hint
                 while p <= 65535 and p in used_ports:
@@ -133,7 +173,7 @@ def create_blueprint(app: Any) -> Blueprint:
                     raise ValueError("No free sequential ports available.")
                 used_ports.add(p)
                 return p, p + 1
-            for _ in range(200):
+            for _ in range(250):
                 p = random.randint(10000, 59999)
                 if p not in used_ports and not (51820 <= p <= 51830):
                     used_ports.add(p)
@@ -144,17 +184,25 @@ def create_blueprint(app: Any) -> Blueprint:
         seq_cursor = start_port
         mldsa_on = str(payload.get("mldsa65_enabled") or "0").lower() in {"1", "true", "yes", "on"}
         venc = str(payload.get("vless_enc_mode") or "none").strip().lower()
-        remark_prefix = str(payload.get("remark_prefix") or "").strip()
+        remark_prefix = str(payload.get("remark_prefix") or payload.get("remark") or "").strip()
+        used_hosts = {sni_mod.sanitize_target(t).split(":")[0] for t in raw_targets}
 
         try:
-            for raw_t in raw_targets:
-                dest = sni_mod.sanitize_target(str(raw_t))
+            for idx in range(count):
+                if idx < len(raw_targets):
+                    dest = sni_mod.sanitize_target(raw_targets[idx])
+                else:
+                    dest = next((f for f in fallback_snis if f.split(":")[0] not in used_hosts), sni_mod.DEFAULT_TARGET)
+                    used_hosts.add(dest.split(":")[0])
                 host = dest.split(":")[0]
-                port, seq_cursor = _alloc_port(seq_cursor)
+                port, seq_cursor = _alloc_port(idx, seq_cursor)
                 priv, pub = svc_mod.generate_x25519()
                 seed, verify = svc_mod.generate_mldsa65() if mldsa_on else ("", "")
                 dec, enc = svc_mod.generate_vless_encryption(venc) if venc in {"x25519", "mlkem768"} else ("none", "none")
-                item_remark = f"{remark_prefix} - {sni_mod.sni_short_name(dest)}" if remark_prefix else ""
+                if remark_prefix:
+                    item_remark = remark_prefix if count == 1 else f"{remark_prefix} - {sni_mod.sni_short_name(dest)}"
+                else:
+                    item_remark = ""
                 inb = db_mod.create_inbound(
                     {
                         "remark": item_remark,
@@ -162,7 +210,7 @@ def create_blueprint(app: Any) -> Blueprint:
                         "transport": payload.get("transport") or "raw",
                         "security": payload.get("security") or "reality",
                         "xhttp_mode": payload.get("xhttp_mode") or "auto",
-                        "xhttp_path": svc_mod.generate_xhttp_path(),
+                        "xhttp_path": (payload.get("xhttp_path") or svc_mod.generate_xhttp_path()) if idx == 0 else svc_mod.generate_xhttp_path(),
                         "dest": dest,
                         "snis": host,
                         "utls": payload.get("utls") or "chrome",
@@ -244,6 +292,28 @@ def create_blueprint(app: Any) -> Blueprint:
             updates["share_address"] = str(payload["share_address"] or "").strip()[:128]
         if "sub_title" in payload:
             updates["sub_title"] = str(payload["sub_title"] or "").strip()[:64]
+        if "dns" in payload:
+            import ipaddress
+
+            d1 = str(payload.get("dns") or "").strip()
+            d2 = str(payload.get("dns2") or "").strip()
+            if d1.lower() in {"", "system", "localhost"}:
+                updates["dns"] = "system"
+                updates["dns2"] = ""
+            else:
+                try:
+                    ipaddress.ip_address(d1)
+                except ValueError:
+                    return jsonify({"ok": False, "error": "Primary DNS must be a valid IP address or System Default."}), 400
+                if d2 and d2.lower() not in {"none", "system"}:
+                    try:
+                        ipaddress.ip_address(d2)
+                    except ValueError:
+                        return jsonify({"ok": False, "error": "Secondary DNS must be a valid IP address or blank."}), 400
+                    updates["dns2"] = d2
+                else:
+                    updates["dns2"] = ""
+                updates["dns"] = d1
         st = db_mod.update_settings(db_path, **updates)
         ok, msg = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
         if not ok:
