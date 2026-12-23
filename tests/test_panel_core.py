@@ -538,6 +538,7 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     assert b"--bf-accent: #3B82F6;" in glass_css.data
     assert b"bf-adv-link" in common_css.data
     assert b"bf-count-pill" in common_css.data
+    assert b"bf-table-shell" in common_css.data
     assert b"background-position: right 14px center" in common_css.data
 
     # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & no Shell picker

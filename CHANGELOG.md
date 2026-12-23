@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.30 (2026.12.23)
+
+- UPDATE - Panel-Wide Custom Checkboxes:
+Replaced raw browser checkboxes across Users, Xray, SNI Scanner, and modals with one unified rounded Royal Cobalt Blue checkbox (18px, centered in table cells, with white checkmark and indeterminate dash — identical to Essentials).
+
+- UPDATE - Unified Framed Tables & Capsule Filters:
+Aligned the Users table card to match Essentials and Xray with balanced outer padding, a framed recessed-header table shell, subtle selection row highlights, dark bordered Config/Edit icon buttons, and a Royal Cobalt Blue capsule filter bar (`All | Online | Paused`).
+
 ## v1.29 (2026.12.23)
 
 - UPDATE - Essentials Master Table Checkbox:

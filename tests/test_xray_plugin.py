@@ -747,9 +747,10 @@ def test_v124_per_user_xray_inbound_selection_local_and_remote(tmp_path: Path):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # Users page renders Xray inbound picker choices
+        # Users page renders unified framed table & Xray inbound picker choices
         upg = c.get("/users")
         assert upg.status_code == 200
+        assert b"bf-table-shell" in upg.data
         assert b"XRAY_INB_CHOICES" in upg.data
         assert b"uni-add-xray-inb-wrap" in upg.data
         assert b"uni-edit-xray-inb-wrap" in upg.data

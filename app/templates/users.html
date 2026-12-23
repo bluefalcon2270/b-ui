@@ -117,9 +117,9 @@
 <div class="w-full space-y-5">
     <div id="uni-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
-    <!-- Unified Users Card (Desktop 9-Column Table + Compact Mobile Cards) -->
-    <div class="material-card overflow-visible" id="unified-users-card">
-        <div class="px-4 sm:px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-2.5 flex-wrap">
+    <!-- Unified Users Card (Matches Essentials & Xray Padded Framed Table Layout) -->
+    <div class="material-card p-5 sm:p-6 space-y-4 overflow-visible" id="unified-users-card">
+        <div class="flex items-center justify-between gap-2.5 flex-wrap">
             <div class="flex items-center gap-2.5 min-w-0">
                 <h2 class="bf-card-title">Users</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="Unified Users" data-tip="One user can access multiple VPNs with a shared data limit and expiry." aria-label="Info about Unified Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
@@ -159,15 +159,15 @@
 
         {{ vpn_user_filter_bar('uni', 'Uni', 'Search users or protocol...', 'Search unified users') }}
 
-        <!-- Unified 9-Column Table (auto-transforms to compact cards on phone via common.css) -->
-        <div class="overflow-x-auto">
+        <!-- Unified 9-Column Framed Table (auto-transforms to compact cards on phone via common.css) -->
+        <div class="bf-table-shell overflow-x-auto">
             <table class="bf-users-table text-left text-xs">
                 {{ vpn_users_table_head('uni') }}
-                <tbody class="divide-y divide-[#2C2C2E]" id="uni-users-tbody">
+                <tbody id="uni-users-tbody">
                     {% for u in users %}
                     {% set vis_pct = (2.0 if (u.data_limit_bytes > 0 and u.total_bytes > 0 and u.pct < 2.0) else u.pct) %}
-                    <tr class="hover:bg-[#1F1F22]/70 transition-colors" data-user-id="{{ u.id }}" data-name="{{ u.display_name | lower }}" data-protos="{{ u.protocols | join(',') }}" data-status="{{ u.status }}" data-online="{{ '1' if u.online else '0' }}">
-                        <td class="py-3 px-2 text-center">
+                    <tr data-user-id="{{ u.id }}" data-name="{{ u.display_name | lower }}" data-protos="{{ u.protocols | join(',') }}" data-status="{{ u.status }}" data-online="{{ '1' if u.online else '0' }}">
+                        <td class="py-3 px-3 text-center">
                             <input type="checkbox" class="bf-row-chk uni-row-chk" value="{{ u.id }}" onchange="syncUniSelection()" aria-label="Select {{ u.display_name }}">
                         </td>
                         <td class="py-3 px-1.5 text-center">
@@ -571,7 +571,14 @@
     }
 
     function syncUniSelection() {
+        const allCbs = Array.from(document.querySelectorAll('.uni-row-chk'));
+        allCbs.forEach(cb => { cb.closest('tr')?.classList.toggle('is-selected', cb.checked); });
         const ids = getUniSelectedIds();
+        const master = document.getElementById('uni-chk-all');
+        if (master) {
+            master.checked = allCbs.length > 0 && ids.length === allCbs.length;
+            master.indeterminate = ids.length > 0 && ids.length < allCbs.length;
+        }
         const lbl = document.getElementById('uni-bulk-label');
         if (lbl) lbl.textContent = ids.length ? `Actions (${ids.length})` : 'Actions';
         const attBtn = document.getElementById('uni-attach-btn');
