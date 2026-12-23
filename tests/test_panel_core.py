@@ -221,7 +221,12 @@ def test_fault_isolated_plugin_autodiscovery(isolated_env):
     assert b"simulated plugin crash" in err_page.data
 
 
-def test_store_catalog_and_validation(authed_client):
+def test_store_catalog_and_validation(authed_client, app):
+    # Ensure main panel CLI `b-ui` in bin_dir never falsely marks telegram as installed
+    bin_dir = Path(app.config["BF_BIN_DIR"])
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    (bin_dir / "b-ui").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+
     page = authed_client.get("/store")
     assert page.status_code == 200
     assert b"BlueFalcon Server Essentials" in page.data
@@ -232,6 +237,9 @@ def test_store_catalog_and_validation(authed_client):
     data = res.get_json()
     ids = [m["id"] for m in data["modules"]]
     assert ids == ["essentials", "warp", "telegram", "openvpn", "wireguard", "amneziawg", "xray"]
+    tg_mod = next(m for m in data["modules"] if m["id"] == "telegram")
+    assert tg_mod["installed"] is False
+    assert tg_mod["shortcut"] == "bf-telegram"
     assert b"BlueFalcon Xray Server" in page.data
 
     # Reject invalid action & unknown module

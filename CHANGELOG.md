@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.34 (2026.12.23)
+
+- FIX - Telegram Bot False-Installed Status in Tools Management:
+Changed Telegram Bot's module shortcut from `b-ui` to `bf-telegram` and hardened catalog detection so empty shortcuts or the main `b-ui` CLI never falsely mark a tool as installed before installation.
+
 ## v1.33 (2026.12.23)
 
 - ADD - Dedicated Telegram Bot & VPN Store Engine:

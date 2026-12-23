@@ -4,6 +4,6 @@
   "icon": "telegram",
   "order": 25,
   "url_prefix": "/telegram",
-  "shortcut": "b-ui",
+  "shortcut": "bf-telegram",
   "description": "Bilingual Telegram VPN Store, Wallet & Receipt Approvals, Self-Service Configs, Trials, Referrals, Alerts & Auto-Backups"
 }

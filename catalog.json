@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "suite_version": "v1.33",
+  "suite_version": "v1.34",
   "github_org": "bluefalcon2270",
   "panel": {
     "id": "panel",
@@ -55,7 +55,7 @@
       "developer_url": "https://github.com/bluefalcon2270",
       "repo": "b-ui",
       "install_dir": "/opt/b-ui/engines/telegram",
-      "shortcut": "b-ui",
+      "shortcut": "bf-telegram",
       "icon": "telegram",
       "order": 25,
       "category": "system",

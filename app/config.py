@@ -46,7 +46,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.33",
+    "suite_version": "v1.34",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -101,7 +101,7 @@ FALLBACK_CATALOG: dict = {
             "developer_url": "https://github.com/bluefalcon2270",
             "repo": "b-ui",
             "install_dir": "/opt/b-ui/engines/telegram",
-            "shortcut": "b-ui",
+            "shortcut": "bf-telegram",
             "icon": "telegram",
             "order": 25,
             "category": "system",

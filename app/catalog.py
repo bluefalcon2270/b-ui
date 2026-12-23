@@ -816,11 +816,11 @@ def fetch_catalog(
 
 def _resolve_module_paths(
     entry: dict[str, Any], modules_root: Path, bin_dir: Path
-) -> tuple[Path, Path]:
+) -> tuple[Path, Path | None]:
     mod_id = str(entry.get("id", "")).strip()
     shortcut = str(entry.get("shortcut", "")).strip()
     install_dir = modules_root / mod_id
-    shortcut_path = bin_dir / shortcut if shortcut else Path("")
+    shortcut_path = (bin_dir / shortcut) if (shortcut and shortcut != "b-ui") else None
     return install_dir, shortcut_path
 
 
@@ -844,7 +844,7 @@ def get_enriched_catalog(
         install_dir, shortcut_path = _resolve_module_paths(item, modules_root, bin_dir)
         installed = bool(
             (install_dir / "data" / ".installed").is_file()
-            or (shortcut_path and shortcut_path.exists())
+            or (shortcut_path is not None and shortcut_path.exists())
             or (mod_id in loaded_plugin_ids)
         )
         version = ""
