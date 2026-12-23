@@ -1,6 +1,6 @@
 # 🦅 BlueFalcon UI (`b-ui`)
 
-![Version](https://img.shields.io/badge/Version-v1.39-007AFF?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.40-007AFF?style=flat-square)
 ![Platform](https://img.shields.io/badge/OS-Ubuntu%2022.04%2F24.04%20%7C%20Debian%2011%2F12%2F13-1E293B?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.40 (2026.12.23)
+
+- FIX - Telegram Xray Subscription URL Showing `127.0.0.1`:
+Fixed `_detect_public_ip()` and `_public_origin()` in the Telegram bot to read `public_ip` from nested VPN tool settings (`ov["settings"]["public_ip"]`), honor the panel's real HTTPS keys (`panel_domain` / `panel_ssl_enabled`), and fall back to live public IPv4 auto-detection so Xray subscription links always use your reachable VPS IP or domain.
+
 ## v1.39 (2026.12.23)
 
 - UPDATE - Telegram Bot Colored Buttons & Blockquote Info Cards:

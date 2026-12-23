@@ -558,3 +558,30 @@ def test_v139_colored_buttons_blockquote_cards_and_direct_support_link(tmp_path:
     link_msg = next(m for m in bot.sent if m["method"] in ("editMessageText", "sendMessage"))
     cancel_btn = link_msg["payload"]["reply_markup"]["inline_keyboard"][0][0]
     assert cancel_btn["style"] == "danger"
+
+
+def test_v140_public_origin_uses_nested_tool_public_ip_and_panel_ssl_domain(tmp_path: Path, monkeypatch):
+    from app.db import set_setting
+
+    app, _client, panel_db, bot_db = _setup_app_with_telegram(tmp_path)
+    adapter = app.extensions["bluefalcon"]["unified_adapter"]
+    bot = _CaptureBot(panel_db, tmp_path / "engines", adapter, bot_db)
+
+    # 1. Reads nested settings.public_ip from get_tool_overview (never falls back to 127.0.0.1)
+    monkeypatch.setattr(
+        adapter,
+        "get_tool_overview",
+        lambda proto: {"id": proto, "installed": True, "settings": {"public_ip": "185.181.112.137"}} if proto == "xray" else {"id": proto, "installed": False, "settings": {}},
+    )
+    assert bot._public_origin() == "http://185.181.112.137:2020"
+
+    # 2. Respects panel_domain + panel_ssl_enabled when HTTPS is enabled
+    set_setting(panel_db, "panel_domain", "panel.example.com")
+    set_setting(panel_db, "panel_ssl_enabled", "1")
+    assert bot._public_origin() == "https://panel.example.com:2020"
+    set_setting(panel_db, "panel_port", "443")
+    assert bot._public_origin() == "https://panel.example.com"
+
+    # 3. Explicit Telegram public_origin overrides everything
+    update_store_settings(bot_db, {"public_origin": "https://sub.custom.io/"})
+    assert bot._public_origin() == "https://sub.custom.io"

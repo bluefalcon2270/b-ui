@@ -162,6 +162,7 @@ class TelegramStoreBot:
         self._thread: threading.Thread | None = None
         self._offset = 0
         self._bot_username_cache = ""
+        self._detected_ip_cache = ""
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -394,23 +395,39 @@ class TelegramStoreBot:
         if origin:
             return origin
         ps = get_settings(self.panel_db_path)
-        domain = (ps.get("ssl_domain") or "").strip()
+        domain = (ps.get("panel_domain") or ps.get("ssl_domain") or "").strip()
+        ssl_on = (ps.get("panel_ssl_enabled") == "1" or ps.get("ssl_enabled") == "1")
         port = str(ps.get("panel_port") or "2020").strip()
-        if domain and ps.get("ssl_enabled") == "1":
+        if domain and ssl_on:
             return f"https://{domain}" if port == "443" else f"https://{domain}:{port}"
         ip = self._detect_public_ip()
         return f"http://{ip}:{port}" if ip else f"http://127.0.0.1:{port}"
 
     def _detect_public_ip(self) -> str:
-        # Try Xray or OpenVPN saved public_ip first
+        # 1. Check saved public_ip inside installed VPN tool settings (preferred for panel port)
         for proto in ("xray", "openvpn", "wireguard", "amneziawg"):
             try:
-                ov = self.adapter.get_tool_overview(proto)
-                ip = str(ov.get("public_ip") or "").strip()
-                if ip:
-                    return ip
+                ov = self.adapter.get_tool_overview(proto) or {}
+                st = ov.get("settings") if isinstance(ov.get("settings"), dict) else {}
+                for cand in (st.get("public_ip"), ov.get("public_ip"), st.get("share_address")):
+                    host = str(cand or "").strip()
+                    if host and host not in ("127.0.0.1", "localhost", "0.0.0.0", "::1"):
+                        return host
             except Exception:
                 pass
+        # 2. Cached external public IPv4 lookup fallback
+        if self._detected_ip_cache:
+            return self._detected_ip_cache
+        for url in ("https://api.ipify.org", "https://icanhazip.com"):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "BlueFalconPanel/1.0"})
+                with urllib.request.urlopen(req, timeout=2.5) as resp:
+                    ip = resp.read().decode("utf-8", errors="ignore").strip()
+                    if ip and len(ip) <= 45 and ip not in ("127.0.0.1", "0.0.0.0", "::1") and " " not in ip:
+                        self._detected_ip_cache = ip
+                        return ip
+            except Exception:
+                continue
         return ""
 
     def _kb(self, rows: list[list[Any]]) -> dict[str, Any]:
