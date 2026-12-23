@@ -197,11 +197,10 @@
 </style>
 
 <div id="pref-root" class="w-full space-y-4">
-    <!-- Clean Single-Row Sub-Tabs Bar (General + Telegram + Logs + Report Bug + About) -->
+    <!-- Clean Single-Row Sub-Tabs Bar (General + Logs + Report Bug + About) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
             <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn is-active">General</button>
-            <button type="button" onclick="switchTab('telegram')" id="tab-btn-telegram" class="pref-tab bf-subtab-btn">Telegram</button>
             <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn">Logs</button>
             <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn">Report Bug</button>
             <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn">About</button>
@@ -442,95 +441,6 @@
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
                             <span>Changelogs</span>
                         </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Telegram Tab (Optional Alerts & Scheduled Auto-Backup) -->
-    {% set tg_on = settings.get('tg_enabled', '0') == '1' %}
-    {% set tg_sec = settings.get('tg_alert_security', '1') == '1' %}
-    {% set tg_svc = settings.get('tg_alert_service', '1') == '1' %}
-    {% set tg_res = settings.get('tg_alert_resources', '1') == '1' %}
-    {% set tg_sched = settings.get('tg_auto_backup', 'off') %}
-    <section id="tab-telegram" class="pref-panel hidden w-full">
-        <div class="bf-pref-stack">
-            <div class="material-card bf-pref-card" id="panel-telegram-card">
-                <div class="bf-pref-head">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <h2 class="text-sm font-bold truncate" style="color: var(--bf-text);">Telegram</h2>
-                        <button type="button" class="bf-info-tip" data-tip-title="Telegram" data-tip="Create a bot in @BotFather, paste its token, press Start in the bot, then click Auto-Detect." aria-label="Info about Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    </div>
-                    <button type="button" id="tg-enabled-toggle" role="switch" aria-checked="{{ 'true' if tg_on else 'false' }}" onclick="toggleTelegramCard()" class="scroll-toggle {{ 'on' if tg_on else 'off' }} shrink-0" aria-label="Enable Telegram">
-                        <span class="thumb"></span>
-                    </button>
-                </div>
-
-                <div id="tg-body" class="{{ '' if tg_on else 'hidden' }} space-y-3.5">
-                    <div class="space-y-3">
-                        <div>
-                            <label for="tg-bot-token" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Bot Token</label>
-                            <div class="bf-pw-wrap">
-                                <input id="tg-bot-token" type="password" value="" autocomplete="off" placeholder="{{ 'Saved (leave blank to keep current token)' if tg_token_set else '123456789:AAH...' }}" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
-                                <button type="button" onclick="togglePrefPwEye('tg-bot-token', this)" class="bf-pw-eye" title="Show or hide Bot Token" aria-label="Toggle Bot Token visibility">
-                                    <svg class="eye-open w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                                    <svg class="eye-closed w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a3 3 0 004.24 4.24M9.88 5.09A9.77 9.77 0 0112 4.75c6 0 9.75 6.75 9.75 6.75a18.3 18.3 0 01-3.15 3.92M6.53 6.53A18.2 18.2 0 002.25 12s3.75 6.75 9.75 6.75c1.56 0 3.01-.37 4.32-1"/></svg>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label for="tg-chat-id" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Chat ID</label>
-                            <div class="flex flex-col sm:flex-row gap-2">
-                                <input id="tg-chat-id" type="text" value="{{ settings.get('tg_chat_id', '') }}" placeholder="e.g. 123456789" class="flex-1 px-3.5 py-2 rounded-xl text-sm font-mono">
-                                <button type="button" id="tg-detect-btn" onclick="detectTelegramChatId()" class="bf-btn-secondary h-[38px]">Auto-Detect Chat ID</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bf-sec-divider space-y-2.5">
-                        <div class="flex items-center justify-between gap-3 py-1">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Security Alerts</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="Security Alerts" data-tip="Alert when an IP is blocked after 5 failed logins." aria-label="Info about Security Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <button type="button" id="tg-alert-security" role="switch" aria-checked="{{ 'true' if tg_sec else 'false' }}" onclick="toggleTgSwitch('tg-alert-security')" class="scroll-toggle {{ 'on' if tg_sec else '' }} shrink-0"><span class="thumb"></span></button>
-                        </div>
-
-                        <div class="flex items-center justify-between gap-3 py-1">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Service Down Alerts</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="Service Down Alerts" data-tip="Alert if a VPN service stops unexpectedly." aria-label="Info about Service Down Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <button type="button" id="tg-alert-service" role="switch" aria-checked="{{ 'true' if tg_svc else 'false' }}" onclick="toggleTgSwitch('tg-alert-service')" class="scroll-toggle {{ 'on' if tg_svc else '' }} shrink-0"><span class="thumb"></span></button>
-                        </div>
-
-                        <div class="flex items-center justify-between gap-3 py-1">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">High Disk / RAM Alerts</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="High Disk / RAM Alerts" data-tip="Alert when Disk or RAM reaches 90%." aria-label="Info about High Disk / RAM Alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <button type="button" id="tg-alert-resources" role="switch" aria-checked="{{ 'true' if tg_res else 'false' }}" onclick="toggleTgSwitch('tg-alert-resources')" class="scroll-toggle {{ 'on' if tg_res else '' }} shrink-0"><span class="thumb"></span></button>
-                        </div>
-
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold" style="color: var(--bf-text);">Scheduled Auto-Backup</span>
-                                <button type="button" class="bf-info-tip" data-tip-title="Scheduled Auto-Backup" data-tip="Send a full backup file to your Telegram chat automatically." aria-label="Info about Scheduled Auto-Backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <select id="tg-auto-backup" class="w-full sm:w-44 px-3.5 py-2 rounded-xl text-xs font-semibold">
-                                <option value="off" {{ 'selected' if tg_sched == 'off' else '' }}>Off</option>
-                                <option value="daily" {{ 'selected' if tg_sched == 'daily' else '' }}>Daily (every 24h)</option>
-                                <option value="weekly" {{ 'selected' if tg_sched == 'weekly' else '' }}>Weekly (every 7d)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:flex sm:flex-wrap sm:justify-center items-center gap-2.5 pt-1">
-                        <button type="button" onclick="saveTelegramSettings()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[144px] h-[38px]">Save</button>
-                        <button type="button" onclick="sendTelegramTest()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[148px] h-[38px]">Send Test</button>
-                        <button type="button" id="tg-backup-now-btn" onclick="sendTelegramBackupNow()" class="bf-btn-success w-full sm:w-auto sm:min-w-[152px] h-[38px]">Send Backup Now</button>
                     </div>
                 </div>
             </div>
@@ -1582,122 +1492,6 @@
         } finally {
             inputEl.value = '';
             if (btn) btn.disabled = false;
-        }
-    }
-
-    /* ---------- Telegram Alerts & Auto-Backup (3-Zone Card) ---------- */
-    let tgSavedEnabled = {{ 'true' if settings.get('tg_enabled', '0') == '1' else 'false' }};
-    async function toggleTelegramCard() {
-        const el = document.getElementById('tg-enabled-toggle');
-        const body = document.getElementById('tg-body');
-        if (!el || !body) return;
-        const next = !el.classList.contains('on');
-        el.classList.toggle('on', next);
-        el.setAttribute('aria-checked', next ? 'true' : 'false');
-        body.classList.toggle('hidden', !next);
-        if (!next && tgSavedEnabled) {
-            await saveTelegramSettings();
-        }
-    }
-
-    function toggleTgSwitch(id) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const next = !el.classList.contains('on');
-        el.classList.toggle('on', next);
-        el.setAttribute('aria-checked', next ? 'true' : 'false');
-    }
-
-    function _tgIsOn(id) {
-        const el = document.getElementById(id);
-        return !!(el && el.classList.contains('on'));
-    }
-
-    async function detectTelegramChatId() {
-        const btn = document.getElementById('tg-detect-btn');
-        const token = (document.getElementById('tg-bot-token').value || '').trim();
-        if (btn) { btn.disabled = true; btn.textContent = 'Detecting...'; }
-        try {
-            const res = await fetch('/api/preferences/telegram/detect', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ bot_token: token })
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showPrefAlert(data.error || 'Could not detect Chat ID.', true);
-                return;
-            }
-            const inp = document.getElementById('tg-chat-id');
-            if (inp) inp.value = data.chat_id || '';
-            showPrefAlert(`Detected chat: ${data.name || data.chat_id}`, false);
-        } catch (err) {
-            showPrefAlert('Auto-detect failed: ' + err, true);
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Auto-Detect Chat ID'; }
-        }
-    }
-
-    async function saveTelegramSettings() {
-        const payload = {
-            enabled: _tgIsOn('tg-enabled-toggle'),
-            bot_token: (document.getElementById('tg-bot-token').value || '').trim(),
-            chat_id: (document.getElementById('tg-chat-id').value || '').trim(),
-            alert_security: _tgIsOn('tg-alert-security'),
-            alert_service: _tgIsOn('tg-alert-service'),
-            alert_resources: _tgIsOn('tg-alert-resources'),
-            auto_backup: document.getElementById('tg-auto-backup').value || 'off'
-        };
-        try {
-            const res = await fetch('/api/preferences/telegram', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showPrefAlert(data.error || 'Could not save Telegram settings.', true);
-                return;
-            }
-            tgSavedEnabled = !!data.enabled;
-            const tokInp = document.getElementById('tg-bot-token');
-            if (tokInp && payload.bot_token) {
-                tokInp.value = '';
-                tokInp.placeholder = 'Saved (leave blank to keep current token)';
-            }
-            showPrefAlert(data.message || 'Telegram settings saved.', false);
-        } catch (err) {
-            showPrefAlert('Save failed: ' + err, true);
-        }
-    }
-
-    async function sendTelegramTest() {
-        const token = (document.getElementById('tg-bot-token').value || '').trim();
-        const chatId = (document.getElementById('tg-chat-id').value || '').trim();
-        try {
-            const res = await fetch('/api/preferences/telegram/test', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ bot_token: token, chat_id: chatId })
-            });
-            const data = await res.json();
-            showPrefAlert(data.message || data.error || 'Done.', !res.ok || !data.ok);
-        } catch (err) {
-            showPrefAlert('Test failed: ' + err, true);
-        }
-    }
-
-    async function sendTelegramBackupNow() {
-        const btn = document.getElementById('tg-backup-now-btn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
-        try {
-            const res = await fetch('/api/preferences/telegram/backup-now', { method: 'POST' });
-            const data = await res.json();
-            showPrefAlert(data.message || data.error || 'Done.', !res.ok || !data.ok);
-        } catch (err) {
-            showPrefAlert('Backup upload failed: ' + err, true);
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Send Backup Now'; }
         }
     }
 

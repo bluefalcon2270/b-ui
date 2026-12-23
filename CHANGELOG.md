@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.33 (2026.12.23)
+
+- ADD - Dedicated Telegram Bot & VPN Store Engine:
+Added a full native Telegram VPN Store & Self-Service Bot (`engines/telegram/`, zero external pip packages) with its own Tools Management card and dedicated sidebar tab (`Setup & Alerts`, `Plans & Add-Ons`, `Payments`, `Customers`), removing the duplicate Telegram subtab from Preferences.
+
+- ADD - Bilingual (EN / فارسی) & Dual-Currency (تومان / USD) Customer Store:
+First-time `/start` lets customers pick Language and Currency (changeable anytime in Settings), browse Plans & Extra GB/Days Add-Ons, top up via Card/Bank/Crypto receipt screenshots with 1-tap Admin Approve/Reject in Telegram, claim optional 1-time Free Trials, earn Referral Invite bonuses, and receive live Xray subscriptions, QR photos, and `.ovpn`/`.conf` files directly in Telegram.
+
+- ADD - Custom/Random VPN Accounts & Account Link / Transfer:
+Customers can own multiple VPN accounts, choose Random or Custom Username & Password (validated against all protocols), view/rename/change passwords inside Telegram, unlink accounts without deleting them, and link existing panel accounts via username + password.
+
+- ADD - In-Telegram Admin Panel:
+Admins get 1-tap receipt approval (plus custom-amount approval and rejection), live store & server stats, customer/VPN search with balance adjustment and pause/enable toggles, and broadcast messaging.
+
 ## v1.32 (2026.12.23)
 
 - UPDATE - Minimal Users Header & Unified Bulk Edit Modal:

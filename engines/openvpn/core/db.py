@@ -457,6 +457,43 @@ def add_client_traffic(
         conn.close()
 
 
+def rename_client(
+    old_system_name: str,
+    new_system_name: str,
+    db_path: Path = DEFAULT_DB_PATH,
+    users_db_path: Path = DEFAULT_USERS_DB,
+) -> dict[str, Any] | None:
+    """Rename an OpenVPN client cleanly and sync users.db."""
+    init_db(db_path)
+    clean = (new_system_name or "").strip()
+    if not clean:
+        return None
+    conn = get_connection(db_path)
+    try:
+        cur_row = conn.execute(
+            "SELECT * FROM clients WHERE system_name = ?",
+            (old_system_name,),
+        ).fetchone()
+        if not cur_row:
+            return None
+        if clean.lower() != old_system_name.lower():
+            dup = conn.execute(
+                "SELECT id FROM clients WHERE LOWER(system_name) = ? AND id != ?",
+                (clean.lower(), cur_row["id"]),
+            ).fetchone()
+            if dup:
+                return None
+        conn.execute(
+            "UPDATE clients SET system_name = ?, display_name = ? WHERE id = ?",
+            (clean, clean, cur_row["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    sync_auth_users_file(db_path, users_db_path)
+    return get_client(clean, db_path=db_path)
+
+
 def reset_all_clients(
     db_path: Path = DEFAULT_DB_PATH,
     users_db_path: Path = DEFAULT_USERS_DB,

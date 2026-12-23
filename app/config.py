@@ -46,7 +46,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.32",
+    "suite_version": "v1.33",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",
@@ -92,6 +92,21 @@ FALLBACK_CATALOG: dict = {
             "category": "network",
             "description": "Cloudflare WARP routes your server's outbound internet through Cloudflare's IP so websites see a clean IP and IPv4/IPv6 sites stay accessible. BlueFalcon sets it up with smart anti-lockout rules so SSH and all your VPN tools keep working normally.",
             "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/install.sh",
+        },
+        {
+            "id": "telegram",
+            "name": "BlueFalcon Telegram Bot",
+            "short_name": "Telegram Bot",
+            "developer": "BlueFalcon",
+            "developer_url": "https://github.com/bluefalcon2270",
+            "repo": "b-ui",
+            "install_dir": "/opt/b-ui/engines/telegram",
+            "shortcut": "b-ui",
+            "icon": "telegram",
+            "order": 25,
+            "category": "system",
+            "description": "Bilingual (EN / فارسی) Telegram VPN Store & Self-Service Bot with Wallet & receipt approvals, custom/random VPN accounts, live usage & config delivery, trials, referrals, alerts, and auto-backups.",
+            "installer_url": "https://raw.githubusercontent.com/bluefalcon2270/b-ui/main/engines/telegram/install.sh",
         },
         {
             "id": "openvpn",

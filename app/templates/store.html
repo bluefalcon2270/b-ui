@@ -274,6 +274,10 @@
                     <div class="w-10 h-10 rounded-2xl bg-purple-950/60 border border-purple-500/30 text-purple-300 flex items-center justify-center shrink-0">
                         {{ module_icon('warp', '', 'w-5 h-5') }}
                     </div>
+                    {% elif mod.id == 'telegram' %}
+                    <div class="w-10 h-10 rounded-2xl bg-sky-950/60 border border-sky-500/35 text-sky-300 flex items-center justify-center shrink-0">
+                        {{ module_icon('telegram', '', 'w-5 h-5') }}
+                    </div>
                     {% elif mod.id == 'openvpn' %}
                     <div class="w-10 h-10 rounded-2xl bg-orange-950/60 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
                         {{ module_icon('openvpn', '', 'w-5 h-5') }}

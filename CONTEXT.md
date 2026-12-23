@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.32`
+- **Current Version:** `v1.33`
 
 ### Directory Layout
 ```text
@@ -23,6 +23,7 @@
 ├── engines/                 # Modular, fault-isolated service & VPN engines
 │   ├── essentials/          # System updates, packages, SSH hardening, UFW, Fail2Ban, BBR, Swap
 │   ├── warp/                # Cloudflare WARP dual-stack policy routing
+│   ├── telegram/            # Dedicated Bilingual (EN/FA) & Dual-Currency (IRT/USD) Telegram VPN Store, Wallet, Trials, Referrals, Alerts & Backups
 │   ├── openvpn/             # OpenVPN server engine (unified users + API-only; /openvpn/ redirects to /store)
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
 │   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
@@ -32,7 +33,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.32`)
+├── VERSION                  # Single version source of truth (`v1.33`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -102,7 +103,8 @@
 - **WARP:** IP Overview on top (with centered `Routing` & `Plan` chips), Cloudflare WARP toggle + unified single-form `⚙ Settings` modal (`Routing Mode` + `WARP+ Key (Optional)` + Danger Zone) matching Tools Management Install.
 - **OpenVPN (`v1.7`–`v1.12`):** 1 shared client cert (`bui-client`) + per-user embedded `<auth-user-pass>` + `username-as-common-name` (`auth-user-pass-verify /etc/openvpn/server/auth/verify.sh via-file`, syncing to `/etc/openvpn/server/auth/users.db` and rebuilding `.ovpn` on password edits), `Connection Limit` (`Unlimited` or `Custom` `1–50`, enforced live via `verify.sh` + `max_conn`), plus collapsed-by-default **Advanced Options** (`Cipher`: `AES-256-GCM` / `AES-128-GCM` / `CHACHA20-POLY1305`, `MTU / MSSFix`: `1200–1450`, `IPv6 Support`, `Client-to-Client`) in both Install and Settings.
 - **AmneziaWG (`v1.8`):** `AWG 3.1` (default) / `AWG 2.0` / `AWG 1.5`, with collapsed-by-default **Advanced Options** directly inside both Install and Settings popups (`I1 Decoy Packet` + full editable Stealth Parameters `Jc`, `Jmin`, `Jmax`, `S1–S4`, `H1–H4`, `HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`, per-field `↻` randomize, and `Randomize All` via `/api/tools/amneziawg/stealth-random`).
-- **Xray (`v1.13`):** Native official `xray-core` engine (`b-ui-xray` systemd service, loopback gRPC Stats API `127.0.0.1:10085`, `xray run -test` pre-reload validation), managed entirely inside **Tools Management** (Install modal + tabbed `⚙ Settings` popup: **Inbounds**, **57-SNI Local-ISP Device Scanner**, and **Routing & Safety** + Danger Zone). Supports **VLESS** over `RAW` (`xtls-rprx-vision`) and `XHTTP` (`auto`/`packet-up`/`stream-up`/`stream-one`), `REALITY` + `TLS`, optional Post-Quantum **ML-DSA-65** and **Native VLESS Encryption (`X25519` / `ML-KEM-768`)**, and public live subscription links (`GET /sub/<token>` for Happ/Hiddify/v2rayNG + `?format=bui` multi-protocol JSON).
+- **Xray (`v1.13`):** Native official `xray-core` engine (`b-ui-xray` systemd service, loopback gRPC Stats API `127.0.0.1:10085`, `xray run -test` pre-reload validation), managed via its dedicated `/xray/` sidebar tab and Tools Management. Supports **VLESS** over `RAW` (`xtls-rprx-vision`) and `XHTTP` (`auto`/`packet-up`/`stream-up`/`stream-one`), `REALITY` + `TLS`, optional Post-Quantum **ML-DSA-65** and **Native VLESS Encryption (`X25519` / `ML-KEM-768`)**, Worldwide 250+ SNI scanner, Zero-Panel Remote Nodes via SSH, and public live subscription links (`GET /sub/<token>`).
+- **Telegram Bot & VPN Store (`v1.33`):** Dedicated modular engine (`engines/telegram/`, `/telegram/` sidebar tab with `Setup & Alerts`, `Plans & Add-Ons`, `Payments`, `Customers` — duplicate Preferences tab removed). Zero-dependency long-polling bilingual (`EN` / `فارسی`) & dual-currency (`تومان` / `USD`) VPN store with first-time onboarding + Settings switcher, Wallet & receipt screenshot approvals (1-tap Approve / Custom Amount / Reject in Telegram or Web Panel), custom/random VPN account creation synced with Unified Users, View/Rename/Change Password/Unlink/Link-Existing account transfer, live status & config/QR delivery, Extra GB / Days add-ons, optional 1-time Free Trial, Referral invite bonus, and Admin Panel + Broadcast inside Telegram.
 
 ---
 

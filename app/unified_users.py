@@ -148,6 +148,24 @@ def sanitize_username(raw: str) -> str:
     return cleaned[:32]
 
 
+def generate_qr_png(content: str) -> bytes | None:
+    if not content or not shutil.which("qrencode"):
+        return None
+    try:
+        res = subprocess.run(
+            ["qrencode", "-t", "PNG", "-s", "8", "-m", "2", "-o", "-"],
+            input=content.encode("utf-8"),
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout and res.stdout.startswith(b"\x89PNG"):
+            return res.stdout
+    except Exception:
+        pass
+    return None
+
+
 def generate_qr_svg(content: str) -> str | None:
     if not content or not shutil.which("qrencode"):
         return None
@@ -513,6 +531,44 @@ class ProtocolAdapter:
                     )
         except Exception:
             pass
+
+    def rename_openvpn_client(self, old_system_name: str, new_system_name: str) -> str | None:
+        mods = self._load_core("openvpn")
+        if not mods:
+            return None
+        db_mod, _ = mods
+        db_path = self._db_path("openvpn")
+        if not db_path.is_file() or not hasattr(db_mod, "rename_client"):
+            return None
+        mod_dir = self._module_dir("openvpn")
+        users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
+        try:
+            updated = db_mod.rename_client(
+                old_system_name,
+                new_system_name,
+                db_path=db_path,
+                users_db_path=users_db_path,
+            )
+            if not updated:
+                return None
+            new_sname = str(updated["system_name"])
+            client_ops = mod_dir / "core" / "client_ops.sh"
+            if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file() and updated.get("password"):
+                subprocess.run(
+                    ["bash", str(client_ops), "build_client", new_sname, updated["password"]],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            old_conf = self._configs_dir("openvpn") / f"{old_system_name}.ovpn"
+            if old_sname_diff := (old_system_name != new_sname and old_conf.is_file()):
+                try:
+                    old_conf.unlink()
+                except OSError:
+                    pass
+            return new_sname
+        except Exception:
+            return None
 
     def reset_peer_traffic(self, proto: str, system_name: str) -> None:
         mods = self._load_core(proto)
@@ -1254,6 +1310,60 @@ def update_unified_user(
             within_time = refreshed["expires_at"] == 0 or now < refreshed["expires_at"]
             if within_quota and within_time:
                 set_unified_user_status(db_path, adapter, user_id, active=True)
+
+    return True, get_unified_user(db_path, adapter, user_id), ""
+
+
+def rename_unified_user(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    user_id: int,
+    new_username: str,
+) -> tuple[bool, dict[str, Any] | None, str]:
+    """Rename a unified user cleanly with full protocol validation & OpenVPN auth sync."""
+    clean = (new_username or "").strip()
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT * FROM unified_users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return False, None, "User not found."
+        links = {
+            str(r["protocol"]): str(r["system_name"])
+            for r in conn.execute(
+                "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        }
+        u_err = validate_username_for_protocols(clean, list(links.keys()))
+        if u_err:
+            return False, None, u_err
+        dup = conn.execute(
+            "SELECT id FROM unified_users WHERE LOWER(username) = ? AND id != ?",
+            (clean.lower(), user_id),
+        ).fetchone()
+        if dup:
+            return False, None, f"Username '{clean}' is already taken."
+    finally:
+        conn.close()
+
+    ovpn_new_sname: str | None = None
+    if "openvpn" in links and links["openvpn"].lower() != clean.lower():
+        ovpn_new_sname = adapter.rename_openvpn_client(links["openvpn"], clean)
+
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            "UPDATE unified_users SET username = ?, display_name = ? WHERE id = ?",
+            (clean, clean, user_id),
+        )
+        if ovpn_new_sname:
+            conn.execute(
+                "UPDATE unified_user_protocols SET system_name = ? WHERE user_id = ? AND protocol = 'openvpn'",
+                (ovpn_new_sname, user_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
     return True, get_unified_user(db_path, adapter, user_id), ""
 

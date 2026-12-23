@@ -231,7 +231,7 @@ def test_store_catalog_and_validation(authed_client):
     assert res.status_code == 200
     data = res.get_json()
     ids = [m["id"] for m in data["modules"]]
-    assert ids == ["essentials", "warp", "openvpn", "wireguard", "amneziawg", "xray"]
+    assert ids == ["essentials", "warp", "telegram", "openvpn", "wireguard", "amneziawg", "xray"]
     assert b"BlueFalcon Xray Server" in page.data
 
     # Reject invalid action & unknown module
@@ -1045,11 +1045,10 @@ def test_phase2_update_all_backup_restore_and_telegram(isolated_env, tmp_path, m
     bkn = c.post("/api/preferences/telegram/backup-now")
     assert bkn.status_code == 200 and bkn.get_json()["ok"] is True
 
-    # Preferences UI renders Backup card and Telegram tab
+    # Preferences UI renders Backup card (Telegram lives in its dedicated /telegram/ tool tab)
     pref_html = c.get("/preferences").data
     assert b'id="panel-backup-card"' in pref_html
-    assert b'id="tab-btn-telegram"' in pref_html
-    assert b'id="panel-telegram-card"' in pref_html
+    assert b'id="tab-btn-telegram"' not in pref_html
 
     # Dashboard stays clean (no tools strip), while tools status API remains healthy
     dash_html = c.get("/dashboard").data
