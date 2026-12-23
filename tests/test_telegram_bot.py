@@ -504,3 +504,57 @@ def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_
     r6 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={})
     assert r6["resumed"] == [uid]
     assert get_unified_user(panel_db, adapter, uid, include_traffic=False)["status"] == "active"
+
+
+def test_v139_colored_buttons_blockquote_cards_and_direct_support_link(tmp_path: Path):
+    app, client, panel_db, bot_db = _setup_app_with_telegram(tmp_path)
+    adapter = app.extensions["bluefalcon"]["unified_adapter"]
+
+    client.post(
+        "/telegram/api/setup",
+        json={
+            "tg_enabled": True,
+            "tg_bot_token": "123456:TESTTOKEN",
+            "tg_chat_id": "999000",
+            "store_enabled": True,
+            "ref_enabled": True,
+            "support_username": "@bf_help",
+        },
+    )
+    bot = _CaptureBot(panel_db, tmp_path / "engines", adapter, bot_db)
+
+    # 1. Home menu uses Dante-style button colors and UNLOQ-style <blockquote> account card
+    bot.handle_update(_msg_update(4004, "/start", "dante", "Blue Blade"))
+    bot.handle_update(_cb_update(4004, "lang:en:1", "dante", "Blue Blade"))
+    bot.sent.clear()
+    bot.handle_update(_cb_update(4004, "cur:USD:1", "dante", "Blue Blade"))
+
+    home_msg = next(m for m in bot.sent if m["method"] in ("editMessageText", "sendMessage"))
+    home_text = home_msg["payload"]["text"]
+    assert "<blockquote>" in home_text and "</blockquote>" in home_text
+    assert "Blue Blade" in home_text
+    assert "4004" in home_text
+
+    kb = home_msg["payload"]["reply_markup"]["inline_keyboard"]
+    assert kb[0][0]["text"] == "🛒 Products" and kb[0][0]["style"] == "success"
+    assert kb[1][0]["text"] == "💰 Wallet" and kb[1][0]["style"] == "success"
+    assert kb[1][1]["text"] == "📊 My Services" and kb[1][1]["style"] == "primary"
+    assert "style" not in kb[2][0] and "style" not in kb[2][1]
+
+    # 2. Settings renders direct Support external URL button (↗ badge) with primary style + blockquote card
+    bot.sent.clear()
+    bot.handle_update(_cb_update(4004, "settings", "dante", "Blue Blade"))
+    set_msg = next(m for m in bot.sent if m["method"] in ("editMessageText", "sendMessage"))
+    assert "<blockquote>" in set_msg["payload"]["text"]
+    set_btns = [btn for row in set_msg["payload"]["reply_markup"]["inline_keyboard"] for btn in row]
+    sup_btn = next(b for b in set_btns if b["text"] == "💬 Support")
+    assert sup_btn["url"] == "https://t.me/bf_help"
+    assert sup_btn["style"] == "primary"
+    assert "callback_data" not in sup_btn
+
+    # 3. Cancel buttons use danger (red) style
+    bot.sent.clear()
+    bot.handle_update(_cb_update(4004, "link", "dante", "Blue Blade"))
+    link_msg = next(m for m in bot.sent if m["method"] in ("editMessageText", "sendMessage"))
+    cancel_btn = link_msg["payload"]["reply_markup"]["inline_keyboard"][0][0]
+    assert cancel_btn["style"] == "danger"

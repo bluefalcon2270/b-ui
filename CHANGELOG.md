@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.39 (2026.12.23)
+
+- UPDATE - Telegram Bot Colored Buttons & Blockquote Info Cards:
+Upgraded the entire Telegram bot with native Bot API button colors (Green `Products`, `Wallet`, `Top Up`, `Auto Account`, `Get Configs`, `Approve`; Blue `My Services`, protocols, plans, add-ons; Red `Cancel`, `Unlink`, `Reject`; Dark navigation) and sleek `<blockquote>` summary cards across Home, Products, Services, Wallet, Referrals, Settings, and Admin.
+
+- UPDATE - One-Tap External Support Link (`↗`):
+Turned the Settings `Support` button into a direct blue `url` button (`https://t.me/<support>`) with Telegram's native `↗` external link arrow.
+
 ## v1.38 (2026.12.23)
 
 - UPDATE - Crisp Minimal Telegram Bot Copy & Exact Main Menu Layout:

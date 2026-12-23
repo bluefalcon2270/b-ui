@@ -413,14 +413,35 @@ class TelegramStoreBot:
                 pass
         return ""
 
-    def _kb(self, rows: list[list[tuple[str, str]]]) -> dict[str, Any]:
-        return {
-            "inline_keyboard": [
-                [{"text": lbl, "callback_data": cb} for (lbl, cb) in row]
-                for row in rows
-                if row
-            ]
-        }
+    def _kb(self, rows: list[list[Any]]) -> dict[str, Any]:
+        keyboard: list[list[dict[str, Any]]] = []
+        for row in rows:
+            if not row:
+                continue
+            built_row: list[dict[str, Any]] = []
+            for item in row:
+                if isinstance(item, dict):
+                    btn = dict(item)
+                elif len(item) >= 3:
+                    lbl, cb, style = item[0], item[1], item[2]
+                    btn = {"text": str(lbl), "callback_data": str(cb)}
+                    if style in ("primary", "success", "danger"):
+                        btn["style"] = style
+                else:
+                    lbl, cb = item[0], item[1]
+                    btn = {"text": str(lbl), "callback_data": str(cb)}
+                built_row.append(btn)
+            if built_row:
+                keyboard.append(built_row)
+        return {"inline_keyboard": keyboard}
+
+    def _support_url(self, settings: dict[str, str]) -> str:
+        raw = (settings.get("support_username") or "").strip()
+        if not raw:
+            return ""
+        if raw.startswith(("http://", "https://")):
+            return raw
+        return f"https://t.me/{raw.lstrip('@')}"
 
     def _generate_random_credentials(self, cust: dict[str, Any], protocols: list[str]) -> tuple[str, str]:
         existing = {
@@ -618,7 +639,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_custom_user"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "buy")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "buy", "danger")]]),
             )
             return
 
@@ -665,7 +686,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_custom_user"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"buyproto:{proto}")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"buyproto:{proto}", "danger")]]),
             )
             return
 
@@ -688,7 +709,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_custom_user"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home", "danger")]]),
             )
             return
 
@@ -728,7 +749,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_new_user", username=_esc(u["username"])),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"svccreds:{uid}")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"svccreds:{uid}", "danger")]]),
             )
             return
         if data.startswith("svcpw:"):
@@ -743,7 +764,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_new_pass", username=_esc(u["username"])),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"svccreds:{uid}")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"svccreds:{uid}", "danger")]]),
             )
             return
         if data.startswith("svcunlink:"):
@@ -755,7 +776,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "unlinked_ok", username=_esc(uname)),
-                reply_markup=self._kb([[(tr(lang, "btn_services"), "services"), (tr(lang, "btn_home"), "home")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_services"), "services", "primary"), (tr(lang, "btn_home"), "home")]]),
             )
             return
 
@@ -766,7 +787,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_link_user"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home", "danger")]]),
             )
             return
 
@@ -790,7 +811,7 @@ class TelegramStoreBot:
                 tg_id,
                 msg_id,
                 tr(lang, "ask_topup_amount", cur_unit=cur_unit, min_amt=min_amt),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "wallet")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "wallet", "danger")]]),
             )
             return
 
@@ -852,7 +873,7 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "ask_custom_pass"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home", "danger")]]),
             )
             return
 
@@ -948,7 +969,7 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "ask_link_pass", username=_esc(text)),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "home", "danger")]]),
             )
             return
 
@@ -960,7 +981,7 @@ class TelegramStoreBot:
                 self.send_message(
                     tg_id,
                     tr(lang, "link_fail"),
-                    reply_markup=self._kb([[(tr(lang, "btn_link"), "link"), (tr(lang, "btn_home"), "home")]]),
+                    reply_markup=self._kb([[(tr(lang, "btn_link"), "link", "primary"), (tr(lang, "btn_home"), "home")]]),
                 )
                 return
             uid = int(auth_u["id"])
@@ -968,7 +989,7 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "link_ok", username=_esc(auth_u["display_name"])),
-                reply_markup=self._kb([[(f"📊 {auth_u['display_name']}", f"svc:{uid}"), (tr(lang, "btn_home"), "home")]]),
+                reply_markup=self._kb([[(f"📊 {auth_u['display_name']}", f"svc:{uid}", "primary"), (tr(lang, "btn_home"), "home")]]),
             )
             return
 
@@ -1003,7 +1024,7 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "pass_changed", username=_esc(updated["display_name"])),
-                reply_markup=self._kb([[(tr(lang, "btn_get_configs"), f"svccfg:{uid}"), (tr(lang, "btn_creds"), f"svccreds:{uid}")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_get_configs"), f"svccfg:{uid}", "success"), (tr(lang, "btn_creds"), f"svccreds:{uid}")]]),
             )
             return
 
@@ -1034,7 +1055,7 @@ class TelegramStoreBot:
                 self.send_message(
                     tg_id,
                     tr(lang, "need_photo"),
-                    reply_markup=self._kb([[(tr(lang, "btn_cancel"), "wallet")]]),
+                    reply_markup=self._kb([[(tr(lang, "btn_cancel"), "wallet", "danger")]]),
                 )
                 return
             amt_toman = int(sdata.get("amount_toman") or 0)
@@ -1113,7 +1134,7 @@ class TelegramStoreBot:
     # ------------------------------------------------------------------
     def _show_lang_picker(self, tg_id: int, *, onboarding: bool, edit_msg_id: int = 0) -> None:
         flag = "1" if onboarding else "0"
-        kb = self._kb([[("🇬🇧 English", f"lang:en:{flag}"), ("🇮🇷 فارسی", f"lang:fa:{flag}")]])
+        kb = self._kb([[("🇬🇧 English", f"lang:en:{flag}", "primary"), ("🇮🇷 فارسی", f"lang:fa:{flag}", "primary")]])
         txt = tr("en", "choose_lang")
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1124,7 +1145,7 @@ class TelegramStoreBot:
         flag = "1" if onboarding else "0"
         toman_lbl = "🇮🇷 تومان" if lang == "fa" else "🇮🇷 Toman"
         usd_lbl = "🇺🇸 دلار ($)" if lang == "fa" else "🇺🇸 USD ($)"
-        kb = self._kb([[(toman_lbl, f"cur:IRT:{flag}"), (usd_lbl, f"cur:USD:{flag}")]])
+        kb = self._kb([[(toman_lbl, f"cur:IRT:{flag}", "primary"), (usd_lbl, f"cur:USD:{flag}", "primary")]])
         txt = tr(lang, "choose_currency")
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1138,15 +1159,17 @@ class TelegramStoreBot:
         welcome = settings.get("welcome_fa" if lang == "fa" else "welcome_en") or "BlueFalcon VPN"
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         linked = get_linked_user_ids(self.bot_db_path, tg_id)
+        ref_cnt, _ = count_referrals(self.bot_db_path, tg_id)
+        display_name = (cust.get("full_name") or cust.get("tg_username") or ("دوست عزیز" if lang == "fa" else "Friend")).strip()
 
-        # Exact Main Menu rows:
-        # Row 1: Products (full width)
-        # Row 2: Wallet | My Services
-        # Row 3: Refer Friend | Settings (or Settings alone if Referral off)
-        # Row 4: Admin (admin only)
-        rows: list[list[tuple[str, str]]] = [
-            [(tr(lang, "btn_buy"), "buy")],
-            [(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_services"), "services")],
+        # Exact Main Menu rows & Dante-style colors:
+        # Row 1: Products (Green / full width)
+        # Row 2: Wallet (Green) | My Services (Blue)
+        # Row 3: Refer Friend (Dark) | Settings (Dark)
+        # Row 4: Admin (Dark, admin only)
+        rows: list[list[Any]] = [
+            [(tr(lang, "btn_buy"), "buy", "success")],
+            [(tr(lang, "btn_wallet"), "wallet", "success"), (tr(lang, "btn_services"), "services", "primary")],
         ]
         if settings.get("ref_enabled") == "1":
             rows.append([(tr(lang, "btn_referral"), "referral"), (tr(lang, "btn_settings"), "settings")])
@@ -1155,7 +1178,16 @@ class TelegramStoreBot:
         if self._is_admin(tg_id):
             rows.append([(tr(lang, "btn_admin"), "admin")])
 
-        txt = tr(lang, "menu_header", welcome=_esc(welcome), balance=bal, vpn_count=len(linked))
+        txt = tr(
+            lang,
+            "menu_header",
+            welcome=_esc(welcome),
+            name=_esc(display_name),
+            tg_id=tg_id,
+            balance=bal,
+            vpn_count=len(linked),
+            referrals=ref_cnt,
+        )
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
         else:
@@ -1167,11 +1199,12 @@ class TelegramStoreBot:
         settings = get_store_settings(self.bot_db_path)
         cur_lbl = "USD ($)" if cur == "USD" else ("تومان" if lang == "fa" else "Toman")
         txt = tr(lang, "settings_panel", currency=cur_lbl)
-        rows: list[list[tuple[str, str]]] = [
+        rows: list[list[Any]] = [
             [(tr(lang, "btn_set_lang"), "set_lang"), (tr(lang, "btn_set_cur"), "set_cur")],
         ]
-        if (settings.get("support_username") or "").strip():
-            rows.append([(tr(lang, "btn_support"), "support")])
+        sup_url = self._support_url(settings)
+        if sup_url:
+            rows.append([{"text": tr(lang, "btn_support"), "url": sup_url, "style": "primary"}])
         rows.append([(tr(lang, "btn_home"), "home")])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
@@ -1225,12 +1258,12 @@ class TelegramStoreBot:
             return
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         single_cats = [c for c in cats if c != "bundle"]
-        proto_items = [(self._category_label(c, lang), f"buyproto:{c}") for c in single_cats]
-        rows: list[list[tuple[str, str]]] = [proto_items[i : i + 2] for i in range(0, len(proto_items), 2)]
+        proto_items = [(self._category_label(c, lang), f"buyproto:{c}", "primary") for c in single_cats]
+        rows: list[list[Any]] = [proto_items[i : i + 2] for i in range(0, len(proto_items), 2)]
         if "bundle" in cats:
-            rows.append([(self._category_label("bundle", lang), "buyproto:bundle")])
+            rows.append([(self._category_label("bundle", lang), "buyproto:bundle", "primary")])
         if show_trial:
-            rows.append([(tr(lang, "btn_trial"), "trial")])
+            rows.append([(tr(lang, "btn_trial"), "trial", "success")])
         rows.append([(tr(lang, "btn_home"), "home")])
         txt = tr(lang, "select_protocol", balance=bal)
         if edit_msg_id:
@@ -1258,13 +1291,13 @@ class TelegramStoreBot:
             c_protos = []
         custom_ok = settings.get("custom_enabled") == "1" and cat in c_protos
 
-        rows: list[list[tuple[str, str]]] = []
+        rows: list[list[Any]] = []
         for p in plans:
             price = fmt_item_price(p["price_toman"], p["price_usd"], cur, settings, lang)
             lbl = f"{item_name(p, lang)} · {price}"
-            rows.append([(lbl, f"plan:{p['id']}")])
+            rows.append([(lbl, f"plan:{p['id']}", "primary")])
         if custom_ok:
-            rows.append([(tr(lang, "btn_custom_plan"), f"custstart:{cat}")])
+            rows.append([(tr(lang, "btn_custom_plan"), f"custstart:{cat}", "success")])
         if single_cat:
             rows.append([(tr(lang, "btn_home"), "home")])
         else:
@@ -1284,7 +1317,7 @@ class TelegramStoreBot:
         if not presets:
             presets = [min_gb, max_gb] if min_gb != max_gb else [min_gb]
         set_customer_state(self.bot_db_path, tg_id, "custom_plan_gb", {"proto": proto})
-        btn_items = [(fmt_data_gb(g, lang), f"custgb:{proto}:{g}") for g in presets]
+        btn_items = [(fmt_data_gb(g, lang), f"custgb:{proto}:{g}", "primary") for g in presets]
         rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
         rows.append([(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")])
         txt = tr(lang, "custom_pick_gb", proto=self._category_label(proto, lang), min_gb=min_gb, max_gb=max_gb)
@@ -1302,7 +1335,7 @@ class TelegramStoreBot:
         if not presets:
             presets = [min_d]
         set_customer_state(self.bot_db_path, tg_id, "custom_plan_days", {"proto": proto, "gb": gb})
-        btn_items = [(fmt_duration(d, lang), f"custdays:{proto}:{gb:g}:{d}") for d in presets]
+        btn_items = [(fmt_duration(d, lang), f"custdays:{proto}:{gb:g}:{d}", "primary") for d in presets]
         rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
         rows.append([(tr(lang, "btn_back"), f"custstart:{proto}"), (tr(lang, "btn_home"), "home")])
         txt = tr(
@@ -1321,7 +1354,7 @@ class TelegramStoreBot:
     def _custom_pick_devices(self, tg_id: int, cust: dict[str, Any], proto: str, gb: float, days: int, edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
         set_customer_state(self.bot_db_path, tg_id, "custom_plan_devices", {"proto": proto, "gb": gb, "days": days})
-        btn_items = [(fmt_devices(n, lang), f"custdev:{proto}:{gb:g}:{days}:{n}") for n in (1, 2, 3, 4)]
+        btn_items = [(fmt_devices(n, lang), f"custdev:{proto}:{gb:g}:{days}:{n}", "primary") for n in (1, 2, 3, 4)]
         rows = [btn_items[:2], btn_items[2:], [(tr(lang, "btn_back"), f"custgb:{proto}:{gb:g}"), (tr(lang, "btn_home"), "home")]]
         txt = tr(
             lang,
@@ -1363,8 +1396,8 @@ class TelegramStoreBot:
         )
         tag = f"{proto}:{gb:g}:{days}:{devices}"
         kb = self._kb([
-            [(tr(lang, "btn_random_cred"), f"custbuyrand:{tag}")],
-            [(tr(lang, "btn_custom_cred"), f"custbuycust:{tag}")],
+            [(tr(lang, "btn_random_cred"), f"custbuyrand:{tag}", "success")],
+            [(tr(lang, "btn_custom_cred"), f"custbuycust:{tag}", "primary")],
             [(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
@@ -1441,8 +1474,8 @@ class TelegramStoreBot:
             balance=fmt_money(new_bal, cur, settings, lang),
         )
         kb = self._kb([
-            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}")],
-            [(tr(lang, "btn_services"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}", "success")],
+            [(tr(lang, "btn_services"), f"svc:{uid}", "primary"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1475,8 +1508,8 @@ class TelegramStoreBot:
             balance=bal,
         )
         kb = self._kb([
-            [(tr(lang, "btn_random_cred"), f"buyrand:{plan_id}")],
-            [(tr(lang, "btn_custom_cred"), f"buycust:{plan_id}")],
+            [(tr(lang, "btn_random_cred"), f"buyrand:{plan_id}", "success")],
+            [(tr(lang, "btn_custom_cred"), f"buycust:{plan_id}", "primary")],
             [(tr(lang, "btn_back"), f"buyproto:{cat}"), (tr(lang, "btn_home"), "home")],
         ])
         self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1491,7 +1524,7 @@ class TelegramStoreBot:
             need=fmt_money(need_toman, cur, settings, lang),
             have=fmt_money(cust.get("balance_toman") or 0, cur, settings, lang),
         )
-        kb = self._kb([[(tr(lang, "btn_topup"), "topup")], [(tr(lang, "btn_home"), "home")]])
+        kb = self._kb([[(tr(lang, "btn_topup"), "topup", "success")], [(tr(lang, "btn_home"), "home")]])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
         else:
@@ -1569,8 +1602,8 @@ class TelegramStoreBot:
             balance=fmt_money(new_bal, cur, settings, lang),
         )
         kb = self._kb([
-            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}")],
-            [(tr(lang, "btn_services"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}", "success")],
+            [(tr(lang, "btn_services"), f"svc:{uid}", "primary"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1595,8 +1628,8 @@ class TelegramStoreBot:
             protos=_esc(self._format_protos(protos)),
         )
         kb = self._kb([
-            [(tr(lang, "btn_random_cred"), "trialrand")],
-            [(tr(lang, "btn_custom_cred"), "trialcust")],
+            [(tr(lang, "btn_random_cred"), "trialrand", "success")],
+            [(tr(lang, "btn_custom_cred"), "trialcust", "primary")],
             [(tr(lang, "btn_home"), "home")],
         ])
         self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1657,8 +1690,8 @@ class TelegramStoreBot:
             balance=fmt_money(fresh.get("balance_toman") or 0, cur, settings, lang),
         )
         kb = self._kb([
-            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}")],
-            [(tr(lang, "btn_services"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}", "success")],
+            [(tr(lang, "btn_services"), f"svc:{uid}", "primary"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1677,16 +1710,16 @@ class TelegramStoreBot:
                 prune_stale_link(self.bot_db_path, uid)
         if not valid_users:
             kb = self._kb([
-                [(tr(lang, "btn_buy"), "buy"), (tr(lang, "btn_link"), "link")],
+                [(tr(lang, "btn_buy"), "buy", "success"), (tr(lang, "btn_link"), "link", "primary")],
                 [(tr(lang, "btn_home"), "home")],
             ])
             self.edit_message(tg_id, edit_msg_id, tr(lang, "no_services"), reply_markup=kb)
             return
-        rows: list[list[tuple[str, str]]] = []
+        rows: list[list[Any]] = []
         for u in valid_users:
             dot = "🟢" if u.get("online") else ("🔵" if u.get("status") == "active" else "🔴")
             lbl = f"{dot} {u['display_name']} · {u['total_fmt']}/{u['limit_fmt']}"
-            rows.append([(lbl, f"svc:{u['id']}")])
+            rows.append([(lbl, f"svc:{u['id']}", "primary")])
         rows.append([(tr(lang, "btn_link"), "link"), (tr(lang, "btn_home"), "home")])
         self.edit_message(
             tg_id,
@@ -1740,8 +1773,8 @@ class TelegramStoreBot:
             time_left=t_left,
         )
         kb = self._kb([
-            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}")],
-            [(tr(lang, "btn_add_gb"), f"svcgb:{uid}"), (tr(lang, "btn_add_days"), f"svcdays:{uid}")],
+            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}", "success")],
+            [(tr(lang, "btn_add_gb"), f"svcgb:{uid}", "primary"), (tr(lang, "btn_add_days"), f"svcdays:{uid}", "primary")],
             [(tr(lang, "btn_creds"), f"svccreds:{uid}"), (tr(lang, "btn_refresh"), f"svc:{uid}")],
             [(tr(lang, "btn_back"), "services"), (tr(lang, "btn_home"), "home")],
         ])
@@ -1823,8 +1856,8 @@ class TelegramStoreBot:
         pw = get_unified_user_vpn_password(self.panel_db_path, uid) or "—"
         txt = tr(lang, "creds_panel", username=_esc(u["display_name"]), password=_esc(pw))
         kb = self._kb([
-            [(tr(lang, "btn_change_user"), f"svcren:{uid}"), (tr(lang, "btn_change_pass"), f"svcpw:{uid}")],
-            [(tr(lang, "btn_unlink"), f"svcunlink:{uid}")],
+            [(tr(lang, "btn_change_user"), f"svcren:{uid}", "primary"), (tr(lang, "btn_change_pass"), f"svcpw:{uid}", "primary")],
+            [(tr(lang, "btn_unlink"), f"svcunlink:{uid}", "danger")],
             [(tr(lang, "btn_back"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")],
         ])
         self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1841,8 +1874,8 @@ class TelegramStoreBot:
             self.edit_message(tg_id, edit_msg_id, tr(lang, "no_addons"), reply_markup=self._kb([[(tr(lang, "btn_back"), f"svc:{uid}")]]))
             return
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        rows = [
-            [(f"{item_name(a, lang)} · {fmt_item_price(a['price_toman'], a['price_usd'], cur, settings, lang)}", f"buyaddon:{uid}:{a['id']}")]
+        rows: list[list[Any]] = [
+            [(f"{item_name(a, lang)} · {fmt_item_price(a['price_toman'], a['price_usd'], cur, settings, lang)}", f"buyaddon:{uid}:{a['id']}", "success")]
             for a in packs
         ]
         rows.append([(tr(lang, "btn_back"), f"svc:{uid}")])
@@ -1932,7 +1965,7 @@ class TelegramStoreBot:
             balance=fmt_money(fresh.get("balance_toman") or 0, cur, settings, lang),
             history=history,
         )
-        kb = self._kb([[(tr(lang, "btn_topup"), "topup")], [(tr(lang, "btn_home"), "home")]])
+        kb = self._kb([[(tr(lang, "btn_topup"), "topup", "success")], [(tr(lang, "btn_home"), "home")]])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
         else:
@@ -1942,21 +1975,21 @@ class TelegramStoreBot:
         lang = cust.get("lang") or "en"
         cur = cust.get("currency") or "IRT"
         if cur == "USD":
-            quick = [("$2", "tuamt:2"), ("$5", "tuamt:5"), ("$10", "tuamt:10"), ("$20", "tuamt:20")]
+            quick = [("$2", "tuamt:2", "success"), ("$5", "tuamt:5", "success"), ("$10", "tuamt:10", "success"), ("$20", "tuamt:20", "success")]
             unit = "USD"
         else:
             u = "تومان" if lang == "fa" else "Toman"
             quick = [
-                (f"50,000 {u}", "tuamt:50000"),
-                (f"100,000 {u}", "tuamt:100000"),
-                (f"200,000 {u}", "tuamt:200000"),
-                (f"500,000 {u}", "tuamt:500000"),
+                (f"50,000 {u}", "tuamt:50000", "success"),
+                (f"100,000 {u}", "tuamt:100000", "success"),
+                (f"200,000 {u}", "tuamt:200000", "success"),
+                (f"500,000 {u}", "tuamt:500000", "success"),
             ]
             unit = u
         kb = self._kb([
             quick[:2],
             quick[2:],
-            [(tr(lang, "btn_custom_amount"), "tucust")],
+            [(tr(lang, "btn_custom_amount"), "tucust", "primary")],
             [(tr(lang, "btn_back"), "wallet")],
         ])
         self.edit_message(tg_id, edit_msg_id, tr(lang, "topup_choose", cur_unit=unit), reply_markup=kb)
@@ -2013,7 +2046,7 @@ class TelegramStoreBot:
             {"amount_toman": amt_toman, "display_amount": disp, "currency": cur},
         )
         txt = tr(lang, "topup_instructions", amount=disp, pay_info=pay_info_html)
-        kb = self._kb([[(tr(lang, "btn_cancel"), "wallet")]])
+        kb = self._kb([[(tr(lang, "btn_cancel"), "wallet", "danger")]])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
         else:
@@ -2059,12 +2092,12 @@ class TelegramStoreBot:
             who += f" (@{_esc(cust['tg_username'])})"
         caption = (
             f"💳 <b>New Top-Up Receipt #{pay['id']}</b>\n"
-            f"👤 <b>User:</b> {who} (<code>{cust['tg_id']}</code>)\n"
-            f"💰 <b>Amount:</b> {_esc(pay['display_amount'])} ({pay['amount_toman']:,} Toman)"
+            f"<blockquote>👤 User · {who} (<code>{cust['tg_id']}</code>)\n"
+            f"💰 Amount · <b>{_esc(pay['display_amount'])}</b> ({pay['amount_toman']:,} Toman)</blockquote>"
         )
         kb = self._kb([
-            [("✅ Approve", f"admappr:{pay['id']}"), ("❌ Reject", f"admrej:{pay['id']}")],
-            [("✏️ Approve Custom Amount", f"admcappr:{pay['id']}")],
+            [("✅ Approve", f"admappr:{pay['id']}", "success"), ("❌ Reject", f"admrej:{pay['id']}", "danger")],
+            [("✏️ Approve Custom Amount", f"admcappr:{pay['id']}", "primary")],
         ])
         if pay.get("receipt_file_id"):
             res = self.send_photo_file_id(admin_cid, pay["receipt_file_id"], caption=caption, reply_markup=kb)
@@ -2107,13 +2140,13 @@ class TelegramStoreBot:
                         amount=fmt_money(pay["amount_toman"], c_cur, settings, c_lang),
                         balance=fmt_money(cust["balance_toman"], c_cur, settings, c_lang),
                     ),
-                    reply_markup=self._kb([[(tr(c_lang, "btn_buy"), "buy"), (tr(c_lang, "btn_home"), "home")]]),
+                    reply_markup=self._kb([[(tr(c_lang, "btn_buy"), "buy", "success"), (tr(c_lang, "btn_home"), "home")]]),
                 )
             else:
                 self.send_message(
                     cust["tg_id"],
                     tr(c_lang, "payment_rejected_user", pid=pay["id"], note=_esc(admin_note or "")),
-                    reply_markup=self._kb([[(tr(c_lang, "btn_wallet"), "wallet")]]),
+                    reply_markup=self._kb([[(tr(c_lang, "btn_wallet"), "wallet", "primary")]]),
                 )
 
         if ref_bonus:
@@ -2170,8 +2203,9 @@ class TelegramStoreBot:
                 cpu=cpu,
                 ram=ram,
             )
+            pend_style = "primary" if int(st["pending_payments"] or 0) > 0 else None
             kb = self._kb([
-                [(tr(lang, "btn_admin_pending", n=st["pending_payments"]), "adm_pending")],
+                [(tr(lang, "btn_admin_pending", n=st["pending_payments"]), "adm_pending", pend_style)],
                 [(tr(lang, "btn_admin_find"), "adm_find"), (tr(lang, "btn_admin_broadcast"), "adm_broadcast")],
                 [(tr(lang, "btn_home"), "home")],
             ])
@@ -2187,12 +2221,12 @@ class TelegramStoreBot:
                 who = p.get("full_name") or p.get("tg_username") or str(p["tg_id"])
                 cap = (
                     f"⏳ <b>Pending Receipt #{p['id']}</b>\n"
-                    f"👤 {_esc(who)} (<code>{p['tg_id']}</code>)\n"
-                    f"💰 {_esc(p['display_amount'])} ({p['amount_toman']:,} Toman)"
+                    f"<blockquote>👤 {_esc(who)} (<code>{p['tg_id']}</code>)\n"
+                    f"💰 <b>{_esc(p['display_amount'])}</b> ({p['amount_toman']:,} Toman)</blockquote>"
                 )
                 kb = self._kb([
-                    [("✅ Approve", f"admappr:{p['id']}"), ("❌ Reject", f"admrej:{p['id']}")],
-                    [("✏️ Custom Amount", f"admcappr:{p['id']}")],
+                    [("✅ Approve", f"admappr:{p['id']}", "success"), ("❌ Reject", f"admrej:{p['id']}", "danger")],
+                    [("✏️ Custom Amount", f"admcappr:{p['id']}", "primary")],
                 ])
                 if p.get("receipt_file_id"):
                     self.send_photo_file_id(tg_id, p["receipt_file_id"], caption=cap, reply_markup=kb)
@@ -2219,18 +2253,18 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "admin_ask_custom_approve", pid=pid, cur=f"{pay['amount_toman']:,}"),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin", "danger")]]),
             )
             return
 
         if data == "adm_find":
             set_customer_state(self.bot_db_path, tg_id, "adm_find", {})
-            self.edit_message(tg_id, msg_id, tr(lang, "admin_ask_find"), reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin")]]))
+            self.edit_message(tg_id, msg_id, tr(lang, "admin_ask_find"), reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin", "danger")]]))
             return
 
         if data == "adm_broadcast":
             set_customer_state(self.bot_db_path, tg_id, "adm_broadcast", {})
-            self.edit_message(tg_id, msg_id, tr(lang, "admin_ask_broadcast"), reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin")]]))
+            self.edit_message(tg_id, msg_id, tr(lang, "admin_ask_broadcast"), reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin", "danger")]]))
             return
 
         if data.startswith("admbal:"):
@@ -2239,7 +2273,7 @@ class TelegramStoreBot:
             self.send_message(
                 tg_id,
                 tr(lang, "admin_ask_bal_delta", tg_id=target_id),
-                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin")]]),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), "admin", "danger")]]),
             )
             return
 
@@ -2267,16 +2301,17 @@ class TelegramStoreBot:
             bal = fmt_money(found_c["balance_toman"], cur, settings, lang)
             lines = [
                 f"👤 <b>{_esc(found_c.get('full_name') or 'Customer')}</b> (@{_esc(found_c.get('tg_username') or '—')})",
-                f"🆔 <code>{found_c['tg_id']}</code>",
-                f"💰 <b>Balance:</b> {bal}",
-                f"🔗 <b>Linked VPNs:</b> {len(found_c.get('linked_user_ids') or [])}",
+                f"<blockquote>🆔 ID · <code>{found_c['tg_id']}</code>",
+                f"💰 Balance · <b>{bal}</b>",
+                f"🔗 Linked VPNs · <b>{len(found_c.get('linked_user_ids') or [])}</b></blockquote>",
             ]
-            rows: list[list[tuple[str, str]]] = [[("💰 Adjust Balance", f"admbal:{found_c['tg_id']}")]]
+            rows: list[list[Any]] = [[("💰 Adjust Balance", f"admbal:{found_c['tg_id']}", "success")]]
             for uid in (found_c.get("linked_user_ids") or [])[:5]:
                 u = get_unified_user(self.panel_db_path, self.adapter, uid, include_traffic=False)
                 if u:
-                    lbl = f"{'⏸ Pause' if u['status'] == 'active' else '▶️ Enable'} {u['display_name']}"
-                    rows.append([(lbl, f"admtog:{uid}")])
+                    is_act = u["status"] == "active"
+                    lbl = f"{'⏸ Pause' if is_act else '▶️ Enable'} {u['display_name']}"
+                    rows.append([(lbl, f"admtog:{uid}", "danger" if is_act else "success")])
             rows.append([(tr(lang, "btn_admin"), "admin")])
             self.send_message(tg_id, "\n".join(lines), reply_markup=self._kb(rows))
             return
@@ -2284,13 +2319,14 @@ class TelegramStoreBot:
         # Fallback: search Unified VPN Users directly
         for u in list_unified_users(self.panel_db_path, self.adapter, include_traffic=True):
             if u["username"].lower() == q:
-                lbl = f"{'⏸ Pause' if u['status'] == 'active' else '▶️ Enable'} {u['display_name']}"
+                is_act = u["status"] == "active"
+                lbl = f"{'⏸ Pause' if is_act else '▶️ Enable'} {u['display_name']}"
                 self.send_message(
                     tg_id,
                     f"👤 <b>{_esc(u['display_name'])}</b>\n"
-                    f"Status: <b>{u['status']}</b>\n"
-                    f"Traffic: <b>{u['total_fmt']} / {u['limit_fmt']}</b>",
-                    reply_markup=self._kb([[(lbl, f"admtog:{u['id']}")], [(tr(lang, "btn_admin"), "admin")]]),
+                    f"<blockquote>Status · <b>{u['status']}</b>\n"
+                    f"Traffic · <b>{u['total_fmt']} / {u['limit_fmt']}</b></blockquote>",
+                    reply_markup=self._kb([[(lbl, f"admtog:{u['id']}", "danger" if is_act else "success")], [(tr(lang, "btn_admin"), "admin")]]),
                 )
                 return
 

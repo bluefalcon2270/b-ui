@@ -125,8 +125,6 @@ def progress_bar(pct: float, width: int = 10) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
-SEP = "━━━━━━━━━━━━━━"
-
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "choose_lang": "🌐 <b>Language / زبان</b>\n\nChoose your language:\nزبان خود را انتخاب کنید:",
@@ -147,65 +145,59 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_home": "🏠 Menu",
         "btn_custom_plan": "🎛️ Custom Plan",
         "menu_header": (
-            "⚡ <b>{welcome}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>\n"
-            "📦 Services: <b>{vpn_count}</b>"
+            "🦅 <b>{welcome}</b>\n\n"
+            "Hi, <b>{name}</b>!\n"
+            "<blockquote>💰 Balance · <b>{balance}</b>\n"
+            "🪪 Telegram ID · <code>{tg_id}</code>\n"
+            "📦 Services · <b>{vpn_count}</b>\n"
+            "🤝 Referrals · <b>{referrals}</b></blockquote>"
         ),
         "no_plans": "😕 <b>No plans available yet.</b>",
         "select_protocol": (
             "🛒 <b>Products</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>\n\n"
+            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>\n\n"
             "Choose a protocol:"
         ),
         "proto_bundle": "✨ All-in-One",
         "select_plan": (
             "<b>{title}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            f"{SEP}\n"
-            "🔌 Protocol: <b>{protos}</b>\n"
-            "📊 Data: <b>{data}</b>\n"
-            "⏳ Duration: <b>{days}</b>\n"
-            "📱 Devices: <b>{devices}</b>\n"
-            "💵 Price: <b>{price}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>🔌 Protocol · <b>{protos}</b>\n"
+            "📊 Data · <b>{data}</b>\n"
+            "⏳ Duration · <b>{days}</b>\n"
+            "📱 Devices · <b>{devices}</b>\n"
+            "💵 Price · <b>{price}</b></blockquote>\n\n"
+            "💰 Balance · <b>{balance}</b>"
         ),
         "custom_pick_gb": (
             "🎛️ <b>Custom Plan · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 <b>Step 1/3 — Data</b>\n\n"
+            "<blockquote>📊 <b>Step 1/3 — Data</b></blockquote>\n\n"
             "Pick below or type (<code>{min_gb}–{max_gb} GB</code>):"
         ),
         "custom_pick_days": (
             "🎛️ <b>Custom Plan · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 Data: <b>{data}</b>\n"
-            "⏳ <b>Step 2/3 — Duration</b>\n\n"
+            "<blockquote>📊 Data · <b>{data}</b>\n"
+            "⏳ <b>Step 2/3 — Duration</b></blockquote>\n\n"
             "Pick below or type (<code>{min_d}–{max_d} days</code>):"
         ),
         "custom_pick_devices": (
             "🎛️ <b>Custom Plan · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 Data: <b>{data}</b> · ⏳ <b>{days}</b>\n"
-            "📱 <b>Step 3/3 — Devices</b>\n\n"
+            "<blockquote>📊 Data · <b>{data}</b>\n"
+            "⏳ Duration · <b>{days}</b>\n"
+            "📱 <b>Step 3/3 — Devices</b></blockquote>\n\n"
             "Pick below or type (<code>1–10</code>):"
         ),
         "custom_summary": (
             "🎛️ <b>Custom Plan</b>\n"
-            f"{SEP}\n"
-            "🔌 Protocol: <b>{proto}</b>\n"
-            "📊 Data: <b>{data}</b>\n"
-            "⏳ Duration: <b>{days}</b>\n"
-            "📱 Devices: <b>{devices}</b>\n"
-            "💵 Price: <b>{price}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>🔌 Protocol · <b>{proto}</b>\n"
+            "📊 Data · <b>{data}</b>\n"
+            "⏳ Duration · <b>{days}</b>\n"
+            "📱 Devices · <b>{devices}</b>\n"
+            "💵 Price · <b>{price}</b></blockquote>\n\n"
+            "💰 Balance · <b>{balance}</b>"
         ),
         "unlimited": "Unlimited",
         "days_fmt": "{n} Days",
@@ -214,47 +206,41 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_custom_cred": "✏️ Custom Login",
         "insufficient_balance": (
             "❌ <b>Low Balance</b>\n"
-            f"{SEP}\n"
-            "💵 Needed: <b>{need}</b>\n"
-            "💰 Balance: <b>{have}</b>"
+            "<blockquote>💵 Needed · <b>{need}</b>\n"
+            "💰 Balance · <b>{have}</b></blockquote>"
         ),
         "ask_custom_user": "👤 Send <b>Username</b> (e.g. <code>blue22</code>):",
         "ask_custom_pass": "🔐 Send <b>Password</b>:",
         "purchase_ok": (
             "✅ <b>Account Ready!</b>\n"
-            f"{SEP}\n"
-            "👤 User: <code>{username}</code>\n"
-            "🔐 Pass: <tg-spoiler>{password}</tg-spoiler>\n"
-            "📦 Plan: <b>{plan}</b>\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>👤 User · <code>{username}</code>\n"
+            "🔐 Pass · <tg-spoiler>{password}</tg-spoiler>\n"
+            "📦 Plan · <b>{plan}</b>\n"
+            "💰 Balance · <b>{balance}</b></blockquote>"
         ),
         "trial_used": "⚠️ Free Trial already claimed.",
         "trial_disabled": "⚠️ Free Trial is currently off.",
         "trial_intro": (
             "🎁 <b>Free Trial</b>\n"
-            f"{SEP}\n"
-            "📊 Data: <b>{mb} MB</b>\n"
-            "⏳ Duration: <b>{days} Day(s)</b>\n"
-            "🔌 Protocol: <b>{protos}</b>"
+            "<blockquote>📊 Data · <b>{mb} MB</b>\n"
+            "⏳ Duration · <b>{days} Day(s)</b>\n"
+            "🔌 Protocol · <b>{protos}</b></blockquote>"
         ),
         "no_services": (
             "📭 <b>No Services Yet</b>\n"
-            f"{SEP}\n"
-            "Buy a plan or link an existing account."
+            "<blockquote>Buy a plan or link an existing account.</blockquote>"
         ),
         "services_list": (
-            "📊 <b>My Services ({count})</b>\n"
-            f"{SEP}\n"
+            "📊 <b>My Services ({count})</b>\n\n"
             "Tap an account to manage:"
         ),
         "service_detail": (
             "👤 <b>{username}</b> · {status_badge}\n"
-            f"{SEP}\n"
-            "🔌 Protocol: <b>{protos}</b>\n"
-            "📱 Devices: <b>{devices}</b>\n"
-            "⏳ Left: <b>{time_left}</b>\n\n"
+            "<blockquote>🔌 Protocol · <b>{protos}</b>\n"
+            "📱 Devices · <b>{devices}</b>\n"
+            "⏳ Left · <b>{time_left}</b>\n"
             "📊 <b>{used} / {limit}</b>\n"
-            "<code>[{bar}] {pct:.0f}%</code>"
+            "<code>[{bar}] {pct:.0f}%</code></blockquote>"
         ),
         "status_online": "🟢 Online",
         "status_active": "🔵 Active",
@@ -273,9 +259,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "xray_links_header": "🔗 <b>Xray Direct · {username}</b>\n",
         "creds_panel": (
             "🔑 <b>Account Login</b>\n"
-            f"{SEP}\n"
-            "👤 User: <code>{username}</code>\n"
-            "🔐 Pass: <tg-spoiler>{password}</tg-spoiler>"
+            "<blockquote>👤 User · <code>{username}</code>\n"
+            "🔐 Pass · <tg-spoiler>{password}</tg-spoiler></blockquote>"
         ),
         "btn_change_user": "✏️ Username",
         "btn_change_pass": "🔐 Password",
@@ -292,27 +277,23 @@ STRINGS: dict[str, dict[str, str]] = {
         "no_addons": "😕 No packs available yet.",
         "select_addon_gb": (
             "➕ <b>Add Data · {username}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>"
         ),
         "select_addon_days": (
             "⏳ <b>Add Time · {username}</b>\n"
-            f"{SEP}\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>💰 Balance · <b>{balance}</b></blockquote>"
         ),
-        "addon_ok_gb": "✅ Added <b>+{amount:g}GB</b> to <code>{username}</code>!\n💰 Balance: <b>{balance}</b>",
-        "addon_ok_days": "✅ Added <b>+{amount} Day(s)</b> to <code>{username}</code>!\n💰 Balance: <b>{balance}</b>",
+        "addon_ok_gb": "✅ Added <b>+{amount:g}GB</b> to <code>{username}</code>!\n💰 Balance · <b>{balance}</b>",
+        "addon_ok_days": "✅ Added <b>+{amount} Day(s)</b> to <code>{username}</code>!\n💰 Balance · <b>{balance}</b>",
         "wallet_panel": (
             "💰 <b>Wallet</b>\n"
-            f"{SEP}\n"
-            "Balance: <b>{balance}</b>\n\n"
+            "<blockquote>💵 Balance · <b>{balance}</b></blockquote>\n\n"
             "<b>Recent:</b>\n{history}"
         ),
         "wallet_empty": "<i>No activity yet.</i>",
         "btn_topup": "➕ Top Up",
         "topup_choose": (
-            "💳 <b>Top Up</b>\n"
-            f"{SEP}\n"
+            "💳 <b>Top Up</b>\n\n"
             "Pick an amount ({cur_unit}):"
         ),
         "btn_custom_amount": "✏️ Custom Amount",
@@ -320,53 +301,46 @@ STRINGS: dict[str, dict[str, str]] = {
         "invalid_amount": "❌ Enter a valid number (min <b>{min_amt}</b>).",
         "topup_instructions": (
             "💳 <b>Top Up · {amount}</b>\n"
-            f"{SEP}\n"
-            "{pay_info}\n"
-            f"{SEP}\n"
+            "<blockquote>{pay_info}</blockquote>\n\n"
             "📸 Send your <b>receipt photo</b> now."
         ),
         "no_pay_info": "⚠️ Payment methods not set yet. Contact support.",
         "need_photo": "📸 Please send a <b>receipt photo</b>.",
         "receipt_submitted": (
             "⏳ <b>Receipt #{pid} Sent</b>\n"
-            f"{SEP}\n"
-            "💵 Amount: <b>{amount}</b>\n"
-            "Waiting for approval."
+            "<blockquote>💵 Amount · <b>{amount}</b>\n"
+            "Waiting for approval.</blockquote>"
         ),
         "payment_approved_user": (
             "✅ <b>Approved (#{pid})</b>\n"
-            f"{SEP}\n"
-            "➕ Added: <b>{amount}</b>\n"
-            "💰 Balance: <b>{balance}</b>"
+            "<blockquote>➕ Added · <b>{amount}</b>\n"
+            "💰 Balance · <b>{balance}</b></blockquote>"
         ),
         "payment_rejected_user": "❌ <b>Rejected (#{pid})</b>\n{note}",
         "referral_panel": (
             "🤝 <b>Refer Friend</b>\n"
-            f"{SEP}\n"
-            "🎁 Reward: <b>{reward}</b>\n"
-            "👥 Invited: <b>{count}</b>\n"
-            "💰 Earned: <b>{earned}</b>\n\n"
+            "<blockquote>🎁 Reward · <b>{reward}</b>\n"
+            "👥 Invited · <b>{count}</b>\n"
+            "💰 Earned · <b>{earned}</b></blockquote>\n\n"
             "🔗 Your link:\n<code>{link}</code>"
         ),
-        "referral_earned_user": "🎉 <b>Referral Bonus!</b>\n➕ Earned: <b>+{bonus}</b>",
+        "referral_earned_user": "🎉 <b>Referral Bonus!</b>\n➕ Earned · <b>+{bonus}</b>",
         "settings_panel": (
             "⚙️ <b>Settings</b>\n"
-            f"{SEP}\n"
-            "🌐 Language: <b>English</b>\n"
-            "💱 Currency: <b>{currency}</b>"
+            "<blockquote>🌐 Language · <b>English</b>\n"
+            "💱 Currency · <b>{currency}</b></blockquote>"
         ),
         "btn_set_lang": "🌐 Language",
         "btn_set_cur": "💱 Currency",
-        "support_msg": f"💬 <b>Support</b>\n{SEP}\nContact: {{contact}}",
+        "support_msg": "💬 <b>Support</b>\n<blockquote>Contact · {contact}</blockquote>",
         "support_none": "💬 Support not configured yet.",
         "admin_panel": (
             "👑 <b>Admin</b>\n"
-            f"{SEP}\n"
-            "👥 Customers: <b>{customers}</b> · 🔗 VPNs: <b>{vpns}</b>\n"
-            "⏳ Pending: <b>{pending}</b>\n"
-            "💵 Top-Ups: <b>{topups}</b>\n"
-            "🛒 Sales: <b>{sales}</b>\n"
-            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
+            "<blockquote>👥 Customers · <b>{customers}</b> · 🔗 VPNs · <b>{vpns}</b>\n"
+            "⏳ Pending · <b>{pending}</b>\n"
+            "💵 Top-Ups · <b>{topups}</b>\n"
+            "🛒 Sales · <b>{sales}</b>\n"
+            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b></blockquote>"
         ),
         "btn_admin_pending": "⏳ Pending ({n})",
         "btn_admin_find": "🔍 Find User",
@@ -400,65 +374,59 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_home": "🏠 منو",
         "btn_custom_plan": "🎛️ پلن دلخواه",
         "menu_header": (
-            "⚡ <b>{welcome}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>\n"
-            "📦 سرویس‌ها: <b>{vpn_count}</b>"
+            "🦅 <b>{welcome}</b>\n\n"
+            "سلام <b>{name}</b>!\n"
+            "<blockquote>💰 موجودی · <b>{balance}</b>\n"
+            "🪪 آیدی عددی · <code>{tg_id}</code>\n"
+            "📦 سرویس‌ها · <b>{vpn_count}</b>\n"
+            "🤝 دعوت‌ها · <b>{referrals}</b></blockquote>"
         ),
         "no_plans": "😕 <b>هنوز پلنی تعریف نشده است.</b>",
         "select_protocol": (
             "🛒 <b>محصولات</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>\n\n"
+            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>\n\n"
             "پروتکل را انتخاب کنید:"
         ),
         "proto_bundle": "✨ همه‌کاره",
         "select_plan": (
             "<b>{title}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            f"{SEP}\n"
-            "🔌 پروتکل: <b>{protos}</b>\n"
-            "📊 حجم: <b>{data}</b>\n"
-            "⏳ مدت: <b>{days}</b>\n"
-            "📱 کاربر: <b>{devices}</b>\n"
-            "💵 قیمت: <b>{price}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>🔌 پروتکل · <b>{protos}</b>\n"
+            "📊 حجم · <b>{data}</b>\n"
+            "⏳ مدت · <b>{days}</b>\n"
+            "📱 کاربر · <b>{devices}</b>\n"
+            "💵 قیمت · <b>{price}</b></blockquote>\n\n"
+            "💰 موجودی · <b>{balance}</b>"
         ),
         "custom_pick_gb": (
             "🎛️ <b>پلن دلخواه · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 <b>مرحله ۱ از ۳ — حجم</b>\n\n"
+            "<blockquote>📊 <b>مرحله ۱ از ۳ — حجم</b></blockquote>\n\n"
             "انتخاب کنید یا عدد بفرستید (<code>{min_gb}–{max_gb}</code> گیگ):"
         ),
         "custom_pick_days": (
             "🎛️ <b>پلن دلخواه · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 حجم: <b>{data}</b>\n"
-            "⏳ <b>مرحله ۲ از ۳ — مدت</b>\n\n"
+            "<blockquote>📊 حجم · <b>{data}</b>\n"
+            "⏳ <b>مرحله ۲ از ۳ — مدت</b></blockquote>\n\n"
             "انتخاب کنید یا تعداد روز بفرستید (<code>{min_d}–{max_d}</code>):"
         ),
         "custom_pick_devices": (
             "🎛️ <b>پلن دلخواه · {proto}</b>\n"
-            f"{SEP}\n"
-            "📊 حجم: <b>{data}</b> · ⏳ <b>{days}</b>\n"
-            "📱 <b>مرحله ۳ از ۳ — تعداد کاربر</b>\n\n"
+            "<blockquote>📊 حجم · <b>{data}</b>\n"
+            "⏳ مدت · <b>{days}</b>\n"
+            "📱 <b>مرحله ۳ از ۳ — تعداد کاربر</b></blockquote>\n\n"
             "انتخاب کنید یا عدد بفرستید (<code>1–10</code>):"
         ),
         "custom_summary": (
             "🎛️ <b>پلن دلخواه</b>\n"
-            f"{SEP}\n"
-            "🔌 پروتکل: <b>{proto}</b>\n"
-            "📊 حجم: <b>{data}</b>\n"
-            "⏳ مدت: <b>{days}</b>\n"
-            "📱 کاربر: <b>{devices}</b>\n"
-            "💵 قیمت: <b>{price}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>🔌 پروتکل · <b>{proto}</b>\n"
+            "📊 حجم · <b>{data}</b>\n"
+            "⏳ مدت · <b>{days}</b>\n"
+            "📱 کاربر · <b>{devices}</b>\n"
+            "💵 قیمت · <b>{price}</b></blockquote>\n\n"
+            "💰 موجودی · <b>{balance}</b>"
         ),
         "unlimited": "نامحدود",
         "days_fmt": "{n} روز",
@@ -467,47 +435,41 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_custom_cred": "✏️ نام کاربری دلخواه",
         "insufficient_balance": (
             "❌ <b>موجودی ناکافی</b>\n"
-            f"{SEP}\n"
-            "💵 مورد نیاز: <b>{need}</b>\n"
-            "💰 موجودی: <b>{have}</b>"
+            "<blockquote>💵 مورد نیاز · <b>{need}</b>\n"
+            "💰 موجودی · <b>{have}</b></blockquote>"
         ),
         "ask_custom_user": "👤 <b>نام کاربری</b> را بفرستید (مثلاً <code>blue22</code>):",
         "ask_custom_pass": "🔐 <b>رمز عبور</b> را بفرستید:",
         "purchase_ok": (
             "✅ <b>اکانت شما آماده شد!</b>\n"
-            f"{SEP}\n"
-            "👤 نام کاربری: <code>{username}</code>\n"
-            "🔐 رمز عبور: <tg-spoiler>{password}</tg-spoiler>\n"
-            "📦 پلن: <b>{plan}</b>\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>👤 نام کاربری · <code>{username}</code>\n"
+            "🔐 رمز عبور · <tg-spoiler>{password}</tg-spoiler>\n"
+            "📦 پلن · <b>{plan}</b>\n"
+            "💰 موجودی · <b>{balance}</b></blockquote>"
         ),
         "trial_used": "⚠️ تست رایگان قبلاً استفاده شده است.",
         "trial_disabled": "⚠️ تست رایگان غیرفعال است.",
         "trial_intro": (
             "🎁 <b>تست رایگان</b>\n"
-            f"{SEP}\n"
-            "📊 حجم: <b>{mb} مگابایت</b>\n"
-            "⏳ مدت: <b>{days} روز</b>\n"
-            "🔌 پروتکل: <b>{protos}</b>"
+            "<blockquote>📊 حجم · <b>{mb} مگابایت</b>\n"
+            "⏳ مدت · <b>{days} روز</b>\n"
+            "🔌 پروتکل · <b>{protos}</b></blockquote>"
         ),
         "no_services": (
             "📭 <b>هنوز سرویسی ندارید</b>\n"
-            f"{SEP}\n"
-            "یک پلن بخرید یا اکانت موجود را متصل کنید."
+            "<blockquote>یک پلن بخرید یا اکانت موجود را متصل کنید.</blockquote>"
         ),
         "services_list": (
-            "📊 <b>سرویس‌های من ({count})</b>\n"
-            f"{SEP}\n"
+            "📊 <b>سرویس‌های من ({count})</b>\n\n"
             "برای مدیریت روی اکانت بزنید:"
         ),
         "service_detail": (
             "👤 <b>{username}</b> · {status_badge}\n"
-            f"{SEP}\n"
-            "🔌 پروتکل: <b>{protos}</b>\n"
-            "📱 کاربر: <b>{devices}</b>\n"
-            "⏳ باقی‌مانده: <b>{time_left}</b>\n\n"
+            "<blockquote>🔌 پروتکل · <b>{protos}</b>\n"
+            "📱 کاربر · <b>{devices}</b>\n"
+            "⏳ باقی‌مانده · <b>{time_left}</b>\n"
             "📊 <b>{used} از {limit}</b>\n"
-            "<code>[{bar}] {pct:.0f}%</code>"
+            "<code>[{bar}] {pct:.0f}%</code></blockquote>"
         ),
         "status_online": "🟢 آنلاین",
         "status_active": "🔵 فعال",
@@ -526,9 +488,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "xray_links_header": "🔗 <b>لینک‌های مستقیم Xray · {username}</b>\n",
         "creds_panel": (
             "🔑 <b>مشخصات ورود</b>\n"
-            f"{SEP}\n"
-            "👤 نام کاربری: <code>{username}</code>\n"
-            "🔐 رمز عبور: <tg-spoiler>{password}</tg-spoiler>"
+            "<blockquote>👤 نام کاربری · <code>{username}</code>\n"
+            "🔐 رمز عبور · <tg-spoiler>{password}</tg-spoiler></blockquote>"
         ),
         "btn_change_user": "✏️ تغییر نام کاربری",
         "btn_change_pass": "🔐 تغییر رمز",
@@ -545,27 +506,23 @@ STRINGS: dict[str, dict[str, str]] = {
         "no_addons": "😕 بسته‌ای تعریف نشده است.",
         "select_addon_gb": (
             "➕ <b>خرید حجم · {username}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>"
         ),
         "select_addon_days": (
             "⏳ <b>تمدید زمان · {username}</b>\n"
-            f"{SEP}\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>💰 موجودی · <b>{balance}</b></blockquote>"
         ),
-        "addon_ok_gb": "✅ <b>+{amount:g} گیگ</b> به <code>{username}</code> اضافه شد!\n💰 موجودی: <b>{balance}</b>",
-        "addon_ok_days": "✅ <b>+{amount} روز</b> به <code>{username}</code> اضافه شد!\n💰 موجودی: <b>{balance}</b>",
+        "addon_ok_gb": "✅ <b>+{amount:g} گیگ</b> به <code>{username}</code> اضافه شد!\n💰 موجودی · <b>{balance}</b>",
+        "addon_ok_days": "✅ <b>+{amount} روز</b> به <code>{username}</code> اضافه شد!\n💰 موجودی · <b>{balance}</b>",
         "wallet_panel": (
             "💰 <b>کیف پول</b>\n"
-            f"{SEP}\n"
-            "موجودی: <b>{balance}</b>\n\n"
+            "<blockquote>💵 موجودی · <b>{balance}</b></blockquote>\n\n"
             "<b>آخرین تراکنش‌ها:</b>\n{history}"
         ),
         "wallet_empty": "<i>هنوز تراکنشی ثبت نشده است.</i>",
         "btn_topup": "➕ شارژ کیف پول",
         "topup_choose": (
-            "💳 <b>شارژ کیف پول</b>\n"
-            f"{SEP}\n"
+            "💳 <b>شارژ کیف پول</b>\n\n"
             "مبلغ را انتخاب کنید ({cur_unit}):"
         ),
         "btn_custom_amount": "✏️ مبلغ دلخواه",
@@ -573,53 +530,46 @@ STRINGS: dict[str, dict[str, str]] = {
         "invalid_amount": "❌ عدد معتبر بفرستید (حداقل <b>{min_amt}</b>).",
         "topup_instructions": (
             "💳 <b>شارژ کیف پول · {amount}</b>\n"
-            f"{SEP}\n"
-            "{pay_info}\n"
-            f"{SEP}\n"
+            "<blockquote>{pay_info}</blockquote>\n\n"
             "📸 حالا <b>عکس رسید</b> را بفرستید."
         ),
         "no_pay_info": "⚠️ روش پرداختی ثبت نشده است. با پشتیبانی تماس بگیرید.",
         "need_photo": "📸 لطفاً <b>عکس رسید</b> را بفرستید.",
         "receipt_submitted": (
             "⏳ <b>رسید #{pid} ثبت شد</b>\n"
-            f"{SEP}\n"
-            "💵 مبلغ: <b>{amount}</b>\n"
-            "در انتظار تایید ادمین."
+            "<blockquote>💵 مبلغ · <b>{amount}</b>\n"
+            "در انتظار تایید ادمین.</blockquote>"
         ),
         "payment_approved_user": (
             "✅ <b>تایید شد (#{pid})</b>\n"
-            f"{SEP}\n"
-            "➕ واریز: <b>{amount}</b>\n"
-            "💰 موجودی: <b>{balance}</b>"
+            "<blockquote>➕ واریز · <b>{amount}</b>\n"
+            "💰 موجودی · <b>{balance}</b></blockquote>"
         ),
         "payment_rejected_user": "❌ <b>رد شد (#{pid})</b>\n{note}",
         "referral_panel": (
             "🤝 <b>دعوت دوستان</b>\n"
-            f"{SEP}\n"
-            "🎁 پاداش: <b>{reward}</b>\n"
-            "👥 دعوت‌ها: <b>{count}</b>\n"
-            "💰 درآمد: <b>{earned}</b>\n\n"
+            "<blockquote>🎁 پاداش · <b>{reward}</b>\n"
+            "👥 دعوت‌ها · <b>{count}</b>\n"
+            "💰 درآمد · <b>{earned}</b></blockquote>\n\n"
             "🔗 لینک شما:\n<code>{link}</code>"
         ),
-        "referral_earned_user": "🎉 <b>پاداش دعوت!</b>\n➕ واریز: <b>+{bonus}</b>",
+        "referral_earned_user": "🎉 <b>پاداش دعوت!</b>\n➕ واریز · <b>+{bonus}</b>",
         "settings_panel": (
             "⚙️ <b>تنظیمات</b>\n"
-            f"{SEP}\n"
-            "🌐 زبان: <b>فارسی</b>\n"
-            "💱 واحد پول: <b>{currency}</b>"
+            "<blockquote>🌐 زبان · <b>فارسی</b>\n"
+            "💱 واحد پول · <b>{currency}</b></blockquote>"
         ),
         "btn_set_lang": "🌐 زبان",
         "btn_set_cur": "💱 واحد پول",
-        "support_msg": f"💬 <b>پشتیبانی</b>\n{SEP}\nتماس: {{contact}}",
+        "support_msg": "💬 <b>پشتیبانی</b>\n<blockquote>تماس · {contact}</blockquote>",
         "support_none": "💬 پشتیبانی تنظیم نشده است.",
         "admin_panel": (
             "👑 <b>مدیریت</b>\n"
-            f"{SEP}\n"
-            "👥 کاربران: <b>{customers}</b> · 🔗 سرویس‌ها: <b>{vpns}</b>\n"
-            "⏳ در انتظار: <b>{pending}</b>\n"
-            "💵 شارژها: <b>{topups}</b>\n"
-            "🛒 فروش: <b>{sales}</b>\n"
-            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
+            "<blockquote>👥 کاربران · <b>{customers}</b> · 🔗 سرویس‌ها · <b>{vpns}</b>\n"
+            "⏳ در انتظار · <b>{pending}</b>\n"
+            "💵 شارژها · <b>{topups}</b>\n"
+            "🛒 فروش · <b>{sales}</b>\n"
+            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b></blockquote>"
         ),
         "btn_admin_pending": "⏳ در انتظار ({n})",
         "btn_admin_find": "🔍 جستجو",
