@@ -33,6 +33,7 @@ from app.unified_users import (
     create_unified_user,
     generate_qr_png,
     get_unified_user,
+    get_unified_user_vpn_password,
     list_unified_users,
     rename_unified_user,
     set_unified_user_status,
@@ -45,6 +46,7 @@ from app.unified_users import (
 from .db import (
     DEFAULT_DB_PATH,
     adjust_customer_balance,
+    calc_custom_plan_price_toman,
     count_referrals,
     create_payment,
     decide_payment,
@@ -62,6 +64,7 @@ from .db import (
     list_addons,
     list_customer_orders,
     list_customers,
+    list_payment_methods,
     list_payments,
     list_plans,
     mark_trial_used,
@@ -74,7 +77,18 @@ from .db import (
     upsert_customer,
     usd_to_toman_int,
 )
-from .i18n import fmt_data_gb, fmt_duration, fmt_item_price, fmt_money, fmt_usd, item_name, progress_bar, tr
+from .i18n import (
+    auto_plan_name,
+    fmt_data_gb,
+    fmt_devices,
+    fmt_duration,
+    fmt_item_price,
+    fmt_money,
+    fmt_usd,
+    item_name,
+    progress_bar,
+    tr,
+)
 
 
 def _esc(val: Any) -> str:
@@ -574,9 +588,14 @@ class TelegramStoreBot:
             self.edit_message(tg_id, msg_id, txt, reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
             return
 
-        # Buy VPN Plans
+        # Buy VPN Plans (Protocol-First Store + Custom Plan Builder)
         if data == "buy":
-            self._show_plans(tg_id, cust, edit_msg_id=msg_id)
+            set_customer_state(self.bot_db_path, tg_id, "", {})
+            self._show_products_root(tg_id, cust, edit_msg_id=msg_id)
+            return
+        if data.startswith("buyproto:"):
+            set_customer_state(self.bot_db_path, tg_id, "", {})
+            self._show_plans_for_category(tg_id, cust, data.split(":", 1)[1], edit_msg_id=msg_id)
             return
         if data.startswith("plan:"):
             self._show_plan_detail(tg_id, cust, int(data.split(":")[1]), edit_msg_id=msg_id)
@@ -588,7 +607,7 @@ class TelegramStoreBot:
             pid = int(data.split(":")[1])
             plan = get_plan(self.bot_db_path, pid)
             if not plan:
-                self._show_plans(tg_id, cust, edit_msg_id=msg_id)
+                self._show_products_root(tg_id, cust, edit_msg_id=msg_id)
                 return
             price_toman = effective_price_toman(plan["price_toman"], plan["price_usd"], cur, settings)
             if int(cust["balance_toman"]) < price_toman:
@@ -600,6 +619,53 @@ class TelegramStoreBot:
                 msg_id,
                 tr(lang, "ask_custom_user"),
                 reply_markup=self._kb([[(tr(lang, "btn_cancel"), "buy")]]),
+            )
+            return
+
+        # Custom Plan Builder
+        if data.startswith("custstart:"):
+            proto = data.split(":", 1)[1]
+            self._custom_pick_gb(tg_id, cust, proto, edit_msg_id=msg_id)
+            return
+        if data.startswith("custgb:"):
+            _, proto, gb_s = data.split(":")
+            self._custom_pick_days(tg_id, cust, proto, float(gb_s), edit_msg_id=msg_id)
+            return
+        if data.startswith("custdays:"):
+            _, proto, gb_s, d_s = data.split(":")
+            gb_v = float(gb_s)
+            d_v = int(d_s)
+            if proto in ("wireguard", "amneziawg"):
+                self._custom_show_summary(tg_id, cust, proto, gb_v, d_v, 1, edit_msg_id=msg_id)
+            else:
+                self._custom_pick_devices(tg_id, cust, proto, gb_v, d_v, edit_msg_id=msg_id)
+            return
+        if data.startswith("custdev:"):
+            _, proto, gb_s, d_s, dev_s = data.split(":")
+            self._custom_show_summary(tg_id, cust, proto, float(gb_s), int(d_s), int(dev_s), edit_msg_id=msg_id)
+            return
+        if data.startswith("custbuyrand:"):
+            _, proto, gb_s, d_s, dev_s = data.split(":")
+            self._complete_custom_purchase(tg_id, cust, proto, float(gb_s), int(d_s), int(dev_s), custom_creds=None, edit_msg_id=msg_id)
+            return
+        if data.startswith("custbuycust:"):
+            _, proto, gb_s, d_s, dev_s = data.split(":")
+            gb_v, d_v, dev_v = float(gb_s), int(d_s), int(dev_s)
+            price_toman = calc_custom_plan_price_toman(gb_v, d_v, dev_v, settings)
+            if int(cust["balance_toman"]) < price_toman:
+                self._show_insufficient(tg_id, cust, price_toman, edit_msg_id=msg_id)
+                return
+            set_customer_state(
+                self.bot_db_path,
+                tg_id,
+                "custom_plan_user",
+                {"proto": proto, "gb": gb_v, "days": d_v, "devices": dev_v},
+            )
+            self.edit_message(
+                tg_id,
+                msg_id,
+                tr(lang, "ask_custom_user"),
+                reply_markup=self._kb([[(tr(lang, "btn_cancel"), f"buyproto:{proto}")]]),
             )
             return
 
@@ -755,10 +821,16 @@ class TelegramStoreBot:
         settings = get_store_settings(self.bot_db_path)
         text = str(msg.get("text") or "").strip()
 
-        # 1. Custom Username & Password on Plan Purchase or Trial
-        if state in ("buy_custom_user", "trial_custom_user"):
-            plan = get_plan(self.bot_db_path, int(sdata.get("plan_id") or 0)) if state == "buy_custom_user" else None
-            protos = (plan["protocols"] if plan else json.loads(settings.get("trial_protocols") or "[]"))
+        # 1. Custom Username & Password on Plan Purchase, Custom Plan, or Trial
+        if state in ("buy_custom_user", "trial_custom_user", "custom_plan_user"):
+            if state == "buy_custom_user":
+                plan = get_plan(self.bot_db_path, int(sdata.get("plan_id") or 0))
+                protos = plan["protocols"] if plan else []
+            elif state == "custom_plan_user":
+                p_one = str(sdata.get("proto") or "")
+                protos = [p_one] if p_one and p_one != "bundle" else json.loads(settings.get("custom_protocols") or "[]")
+            else:
+                protos = json.loads(settings.get("trial_protocols") or "[]")
             err = validate_username_for_protocols(text, protos)
             if err:
                 self.send_message(tg_id, f"❌ {_esc(err)}\n\n{tr(lang, 'ask_custom_user')}")
@@ -770,7 +842,11 @@ class TelegramStoreBot:
             if text.lower() in existing:
                 self.send_message(tg_id, f"❌ Username <code>{_esc(text)}</code> is already taken.\n\n{tr(lang, 'ask_custom_user')}")
                 return
-            next_state = "buy_custom_pass" if state == "buy_custom_user" else "trial_custom_pass"
+            next_state = (
+                "buy_custom_pass"
+                if state == "buy_custom_user"
+                else ("custom_plan_pass" if state == "custom_plan_user" else "trial_custom_pass")
+            )
             sdata["username"] = text
             set_customer_state(self.bot_db_path, tg_id, next_state, sdata)
             self.send_message(
@@ -780,9 +856,15 @@ class TelegramStoreBot:
             )
             return
 
-        if state in ("buy_custom_pass", "trial_custom_pass"):
-            plan = get_plan(self.bot_db_path, int(sdata.get("plan_id") or 0)) if state == "buy_custom_pass" else None
-            protos = (plan["protocols"] if plan else json.loads(settings.get("trial_protocols") or "[]"))
+        if state in ("buy_custom_pass", "trial_custom_pass", "custom_plan_pass"):
+            if state == "buy_custom_pass":
+                plan = get_plan(self.bot_db_path, int(sdata.get("plan_id") or 0))
+                protos = plan["protocols"] if plan else []
+            elif state == "custom_plan_pass":
+                p_one = str(sdata.get("proto") or "")
+                protos = [p_one] if p_one and p_one != "bundle" else json.loads(settings.get("custom_protocols") or "[]")
+            else:
+                protos = json.loads(settings.get("trial_protocols") or "[]")
             err = validate_password_for_protocols(text, protos, required=True)
             if err:
                 self.send_message(tg_id, f"❌ {_esc(err)}\n\n{tr(lang, 'ask_custom_pass')}")
@@ -791,8 +873,54 @@ class TelegramStoreBot:
             creds = (str(sdata.get("username") or ""), text)
             if state == "buy_custom_pass":
                 self._complete_plan_purchase(tg_id, cust, int(sdata.get("plan_id") or 0), custom_creds=creds)
+            elif state == "custom_plan_pass":
+                self._complete_custom_purchase(
+                    tg_id,
+                    cust,
+                    str(sdata.get("proto") or ""),
+                    float(sdata.get("gb") or 50),
+                    int(sdata.get("days") or 30),
+                    int(sdata.get("devices") or 1),
+                    custom_creds=creds,
+                )
             else:
                 self._complete_trial(tg_id, cust, custom_creds=creds)
+            return
+
+        # 1b. Custom Plan Builder numeric GB / Days input
+        if state == "custom_plan_gb":
+            proto = str(sdata.get("proto") or "")
+            min_gb = max(1.0, float(settings.get("custom_min_gb") or 10))
+            max_gb = max(min_gb, float(settings.get("custom_max_gb") or 500))
+            try:
+                val = float(text.replace(",", "").strip())
+            except ValueError:
+                self.send_message(tg_id, f"❌ Enter a valid number ({min_gb:g}–{max_gb:g} GB).")
+                return
+            if val < min_gb or val > max_gb:
+                self.send_message(tg_id, f"❌ Choose between {min_gb:g} and {max_gb:g} GB.")
+                return
+            self._custom_pick_days(tg_id, cust, proto, val)
+            return
+
+        if state == "custom_plan_days":
+            proto = str(sdata.get("proto") or "")
+            gb_v = float(sdata.get("gb") or 50)
+            min_d = max(1, int(settings.get("custom_min_days") or 7))
+            max_d = max(min_d, int(settings.get("custom_max_days") or 365))
+            try:
+                val = int(round(float(text.replace(",", "").strip())))
+            except ValueError:
+                self.send_message(tg_id, f"❌ Enter a valid number of days ({min_d}–{max_d}).")
+                return
+            if val < min_d or val > max_d:
+                self.send_message(tg_id, f"❌ Choose between {min_d} and {max_d} days.")
+                return
+            set_customer_state(self.bot_db_path, tg_id, "", {})
+            if proto in ("wireguard", "amneziawg"):
+                self._custom_show_summary(tg_id, cust, proto, gb_v, val, 1)
+            else:
+                self._custom_pick_devices(tg_id, cust, proto, gb_v, val)
             return
 
         # 2. Link Existing VPN Account
@@ -994,21 +1122,15 @@ class TelegramStoreBot:
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         linked = get_linked_user_ids(self.bot_db_path, tg_id)
 
+        # Ultra-minimal main menu: Products | My Services | Wallet | Refer Friend | Settings | Admin
         rows: list[list[tuple[str, str]]] = [
             [(tr(lang, "btn_buy"), "buy"), (tr(lang, "btn_services"), "services")],
-            [(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_link"), "link")],
         ]
-        extras: list[tuple[str, str]] = []
-        if settings.get("trial_enabled") == "1" and not int(cust.get("trial_used") or 0):
-            extras.append((tr(lang, "btn_trial"), "trial"))
         if settings.get("ref_enabled") == "1":
-            extras.append((tr(lang, "btn_referral"), "referral"))
-        if extras:
-            rows.append(extras)
-        bottom: list[tuple[str, str]] = [(tr(lang, "btn_settings"), "settings")]
-        if (settings.get("support_username") or "").strip():
-            bottom.append((tr(lang, "btn_support"), "support"))
-        rows.append(bottom)
+            rows.append([(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_referral"), "referral")])
+            rows.append([(tr(lang, "btn_settings"), "settings")])
+        else:
+            rows.append([(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_settings"), "settings")])
         if self._is_admin(tg_id):
             rows.append([(tr(lang, "btn_admin"), "admin")])
 
@@ -1021,37 +1143,286 @@ class TelegramStoreBot:
     def _show_settings(self, tg_id: int, cust: dict[str, Any], edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
         cur = cust.get("currency") or "IRT"
+        settings = get_store_settings(self.bot_db_path)
         cur_lbl = "USD ($)" if cur == "USD" else ("تومان" if lang == "fa" else "Toman")
         txt = tr(lang, "settings_panel", currency=cur_lbl)
-        kb = self._kb([
+        rows: list[list[tuple[str, str]]] = [
             [(tr(lang, "btn_set_lang"), "set_lang"), (tr(lang, "btn_set_cur"), "set_cur")],
-            [(tr(lang, "btn_home"), "home")],
+        ]
+        if (settings.get("support_username") or "").strip():
+            rows.append([(tr(lang, "btn_support"), "support")])
+        rows.append([(tr(lang, "btn_home"), "home")])
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _plan_category(self, plan: dict[str, Any]) -> str:
+        protos = plan.get("protocols") or []
+        if len(protos) == 1:
+            return str(protos[0]).lower()
+        return "bundle"
+
+    def _category_label(self, cat: str, lang: str) -> str:
+        icons = {
+            "xray": "🌐 Xray",
+            "openvpn": "🛡️ OpenVPN",
+            "wireguard": "⚡ WireGuard",
+            "amneziawg": "🔒 AmneziaWG",
+            "bundle": tr(lang, "proto_bundle"),
+        }
+        return icons.get(cat, PROTOCOL_LABELS.get(cat, cat.title()))
+
+    def _available_categories(self, settings: dict[str, str]) -> list[str]:
+        plans = list_plans(self.bot_db_path, only_enabled=True)
+        cats: list[str] = []
+        order = ("xray", "openvpn", "wireguard", "amneziawg", "bundle")
+        found = {self._plan_category(p) for p in plans}
+        if settings.get("custom_enabled") == "1":
+            try:
+                c_protos = json.loads(settings.get("custom_protocols") or "[]")
+            except Exception:
+                c_protos = []
+            for p in c_protos:
+                found.add(str(p).lower())
+        for c in order:
+            if c in found:
+                cats.append(c)
+        return cats
+
+    def _show_products_root(self, tg_id: int, cust: dict[str, Any], edit_msg_id: int = 0) -> None:
+        lang = cust.get("lang") or "en"
+        cur = cust.get("currency") or "IRT"
+        settings = get_store_settings(self.bot_db_path)
+        cats = self._available_categories(settings)
+        show_trial = settings.get("trial_enabled") == "1" and not int(cust.get("trial_used") or 0)
+        if not cats and not show_trial:
+            self.edit_message(tg_id, edit_msg_id, tr(lang, "no_plans"), reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
+            return
+        if len(cats) == 1 and not show_trial:
+            self._show_plans_for_category(tg_id, cust, cats[0], edit_msg_id=edit_msg_id, single_cat=True)
+            return
+        bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
+        rows: list[list[tuple[str, str]]] = [[(self._category_label(c, lang), f"buyproto:{c}")] for c in cats]
+        if show_trial:
+            rows.append([(tr(lang, "btn_trial"), "trial")])
+        rows.append([(tr(lang, "btn_home"), "home")])
+        txt = tr(lang, "select_protocol", balance=bal)
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _show_plans_for_category(
+        self,
+        tg_id: int,
+        cust: dict[str, Any],
+        cat: str,
+        edit_msg_id: int = 0,
+        *,
+        single_cat: bool = False,
+    ) -> None:
+        lang = cust.get("lang") or "en"
+        cur = cust.get("currency") or "IRT"
+        settings = get_store_settings(self.bot_db_path)
+        plans = [p for p in list_plans(self.bot_db_path, only_enabled=True) if self._plan_category(p) == cat]
+        bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
+        try:
+            c_protos = [str(x).lower() for x in json.loads(settings.get("custom_protocols") or "[]")]
+        except Exception:
+            c_protos = []
+        custom_ok = settings.get("custom_enabled") == "1" and cat in c_protos
+
+        rows: list[list[tuple[str, str]]] = []
+        for p in plans:
+            price = fmt_item_price(p["price_toman"], p["price_usd"], cur, settings, lang)
+            lbl = f"{item_name(p, lang)} · {price}"
+            rows.append([(lbl, f"plan:{p['id']}")])
+        if custom_ok:
+            rows.append([(tr(lang, "btn_custom_plan"), f"custstart:{cat}")])
+        if single_cat:
+            rows.append([(tr(lang, "btn_home"), "home")])
+        else:
+            rows.append([(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")])
+        txt = tr(lang, "select_plan", title=self._category_label(cat, lang), balance=bal)
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _custom_pick_gb(self, tg_id: int, cust: dict[str, Any], proto: str, edit_msg_id: int = 0) -> None:
+        lang = cust.get("lang") or "en"
+        settings = get_store_settings(self.bot_db_path)
+        min_gb = max(1, int(float(settings.get("custom_min_gb") or 10)))
+        max_gb = max(min_gb, int(float(settings.get("custom_max_gb") or 500)))
+        presets = [g for g in (20, 50, 100, 200) if min_gb <= g <= max_gb]
+        if not presets:
+            presets = [min_gb, max_gb] if min_gb != max_gb else [min_gb]
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_gb", {"proto": proto})
+        btn_items = [(fmt_data_gb(g, lang), f"custgb:{proto}:{g}") for g in presets]
+        rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
+        rows.append([(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")])
+        txt = tr(lang, "custom_pick_gb", proto=self._category_label(proto, lang), min_gb=min_gb, max_gb=max_gb)
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _custom_pick_days(self, tg_id: int, cust: dict[str, Any], proto: str, gb: float, edit_msg_id: int = 0) -> None:
+        lang = cust.get("lang") or "en"
+        settings = get_store_settings(self.bot_db_path)
+        min_d = max(1, int(settings.get("custom_min_days") or 7))
+        max_d = max(min_d, int(settings.get("custom_max_days") or 365))
+        presets = [d for d in (30, 60, 90, 180, 365) if min_d <= d <= max_d]
+        if not presets:
+            presets = [min_d]
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_days", {"proto": proto, "gb": gb})
+        btn_items = [(fmt_duration(d, lang), f"custdays:{proto}:{gb:g}:{d}") for d in presets]
+        rows = [btn_items[i : i + 2] for i in range(0, len(btn_items), 2)]
+        rows.append([(tr(lang, "btn_back"), f"custstart:{proto}"), (tr(lang, "btn_home"), "home")])
+        txt = tr(
+            lang,
+            "custom_pick_days",
+            proto=self._category_label(proto, lang),
+            data=fmt_data_gb(gb, lang),
+            min_d=min_d,
+            max_d=max_d,
+        )
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _custom_pick_devices(self, tg_id: int, cust: dict[str, Any], proto: str, gb: float, days: int, edit_msg_id: int = 0) -> None:
+        lang = cust.get("lang") or "en"
+        set_customer_state(self.bot_db_path, tg_id, "", {})
+        btn_items = [(fmt_devices(n, lang), f"custdev:{proto}:{gb:g}:{days}:{n}") for n in (1, 2, 3, 4)]
+        rows = [btn_items[:2], btn_items[2:], [(tr(lang, "btn_back"), f"custgb:{proto}:{gb:g}"), (tr(lang, "btn_home"), "home")]]
+        txt = tr(
+            lang,
+            "custom_pick_devices",
+            proto=self._category_label(proto, lang),
+            data=fmt_data_gb(gb, lang),
+            days=fmt_duration(days, lang),
+        )
+        if edit_msg_id:
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+        else:
+            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+
+    def _custom_show_summary(
+        self,
+        tg_id: int,
+        cust: dict[str, Any],
+        proto: str,
+        gb: float,
+        days: int,
+        devices: int,
+        edit_msg_id: int = 0,
+    ) -> None:
+        lang = cust.get("lang") or "en"
+        cur = cust.get("currency") or "IRT"
+        settings = get_store_settings(self.bot_db_path)
+        price_toman = calc_custom_plan_price_toman(gb, days, devices, settings)
+        price_txt = fmt_money(price_toman, cur, settings, lang)
+        bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
+        txt = tr(
+            lang,
+            "custom_summary",
+            proto=self._category_label(proto, lang),
+            data=fmt_data_gb(gb, lang),
+            days=fmt_duration(days, lang),
+            devices=fmt_devices(devices, lang),
+            price=price_txt,
+            balance=bal,
+        )
+        tag = f"{proto}:{gb:g}:{days}:{devices}"
+        kb = self._kb([
+            [(tr(lang, "btn_random_cred"), f"custbuyrand:{tag}")],
+            [(tr(lang, "btn_custom_cred"), f"custbuycust:{tag}")],
+            [(tr(lang, "btn_back"), f"buyproto:{proto}"), (tr(lang, "btn_home"), "home")],
         ])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
         else:
             self.send_message(tg_id, txt, reply_markup=kb)
 
-    def _show_plans(self, tg_id: int, cust: dict[str, Any], edit_msg_id: int = 0) -> None:
+    def _complete_custom_purchase(
+        self,
+        tg_id: int,
+        cust: dict[str, Any],
+        proto: str,
+        gb: float,
+        days: int,
+        devices: int,
+        *,
+        custom_creds: tuple[str, str] | None = None,
+        edit_msg_id: int = 0,
+    ) -> None:
         lang = cust.get("lang") or "en"
         cur = cust.get("currency") or "IRT"
         settings = get_store_settings(self.bot_db_path)
-        plans = list_plans(self.bot_db_path, only_enabled=True)
-        bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        if not plans:
-            self.edit_message(tg_id, edit_msg_id, tr(lang, "no_plans"), reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
+        price_toman = calc_custom_plan_price_toman(gb, days, devices, settings)
+        fresh = get_customer(self.bot_db_path, tg_id) or cust
+        if int(fresh["balance_toman"]) < price_toman:
+            self._show_insufficient(tg_id, fresh, price_toman, edit_msg_id=edit_msg_id)
             return
-        rows: list[list[tuple[str, str]]] = []
-        for p in plans:
-            price = fmt_item_price(p["price_toman"], p["price_usd"], cur, settings, lang)
-            lbl = f"{item_name(p, lang)} · {price}"
-            rows.append([(lbl, f"plan:{p['id']}")])
-        rows.append([(tr(lang, "btn_home"), "home")])
-        txt = tr(lang, "select_plan", balance=bal)
+
+        protos = [proto] if proto and proto != "bundle" else json.loads(settings.get("custom_protocols") or "[]")
+        xinb = json.loads(settings.get("custom_xray_inbounds") or "[]") if "xray" in protos else None
+        uname, pw = custom_creds if custom_creds else self._generate_random_credentials(fresh, protos)
+        ok, user, err = create_unified_user(
+            self.panel_db_path,
+            self.adapter,
+            username=uname,
+            password=pw,
+            protocols=protos,
+            data_limit_gb=gb,
+            exp_days=days,
+            max_devices=devices,
+            xray_inbounds=(xinb if xinb else None),
+        )
+        if not ok or not user:
+            msg = f"❌ {_esc(err or 'Could not create VPN user.')}"
+            if edit_msg_id:
+                self.edit_message(tg_id, edit_msg_id, msg, reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
+            else:
+                self.send_message(tg_id, msg, reply_markup=self._kb([[(tr(lang, "btn_home"), "home")]]))
+            return
+
+        uid = int(user["id"])
+        plan_lbl_en = auto_plan_name(gb, days, "en", devices)
+        plan_lbl = auto_plan_name(gb, days, lang, devices)
+        ok_bal, new_bal = adjust_customer_balance(
+            self.bot_db_path,
+            tg_id,
+            -price_toman,
+            order_kind="plan",
+            item_name=f"Custom {plan_lbl_en} ({uname})",
+            unified_user_id=uid,
+            require_sufficient=True,
+        )
+        if not ok_bal:
+            self._show_insufficient(tg_id, fresh, price_toman, edit_msg_id=edit_msg_id)
+            return
+
+        link_vpn_account(self.bot_db_path, tg_id, uid)
+        txt = tr(
+            lang,
+            "purchase_ok",
+            username=_esc(user["display_name"]),
+            password=_esc(pw),
+            plan=_esc(plan_lbl),
+            balance=fmt_money(new_bal, cur, settings, lang),
+        )
+        kb = self._kb([
+            [(tr(lang, "btn_get_configs"), f"svccfg:{uid}")],
+            [(tr(lang, "btn_services"), f"svc:{uid}"), (tr(lang, "btn_home"), "home")],
+        ])
         if edit_msg_id:
-            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=self._kb(rows))
+            self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
         else:
-            self.send_message(tg_id, txt, reply_markup=self._kb(rows))
+            self.send_message(tg_id, txt, reply_markup=kb)
 
     def _show_plan_detail(self, tg_id: int, cust: dict[str, Any], plan_id: int, edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
@@ -1059,18 +1430,21 @@ class TelegramStoreBot:
         settings = get_store_settings(self.bot_db_path)
         plan = get_plan(self.bot_db_path, plan_id)
         if not plan or not plan["enabled"]:
-            self._show_plans(tg_id, cust, edit_msg_id=edit_msg_id)
+            self._show_products_root(tg_id, cust, edit_msg_id=edit_msg_id)
             return
         price = fmt_item_price(plan["price_toman"], plan["price_usd"], cur, settings, lang)
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         data_txt = fmt_data_gb(float(plan["data_gb"] or 0), lang)
         days_txt = fmt_duration(int(plan["days"] or 0), lang)
+        dev_txt = fmt_devices(int(plan.get("max_devices") or 0), lang)
+        cat = self._plan_category(plan)
         txt = tr(
             lang,
             "plan_detail",
             name=_esc(item_name(plan, lang)),
             data=data_txt,
             days=days_txt,
+            devices=dev_txt,
             protos=_esc(self._format_protos(plan["protocols"])),
             price=price,
             balance=bal,
@@ -1078,7 +1452,7 @@ class TelegramStoreBot:
         kb = self._kb([
             [(tr(lang, "btn_random_cred"), f"buyrand:{plan_id}")],
             [(tr(lang, "btn_custom_cred"), f"buycust:{plan_id}")],
-            [(tr(lang, "btn_back"), "buy"), (tr(lang, "btn_home"), "home")],
+            [(tr(lang, "btn_back"), f"buyproto:{cat}"), (tr(lang, "btn_home"), "home")],
         ])
         self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
 
@@ -1112,7 +1486,7 @@ class TelegramStoreBot:
         settings = get_store_settings(self.bot_db_path)
         plan = get_plan(self.bot_db_path, plan_id)
         if not plan or not plan["enabled"]:
-            self._show_plans(tg_id, cust, edit_msg_id=edit_msg_id)
+            self._show_products_root(tg_id, cust, edit_msg_id=edit_msg_id)
             return
         price_toman = effective_price_toman(plan["price_toman"], plan["price_usd"], cur, settings)
         fresh = get_customer(self.bot_db_path, tg_id) or cust
@@ -1135,6 +1509,7 @@ class TelegramStoreBot:
             protocols=protos,
             data_limit_gb=float(plan["data_gb"] or 0),
             exp_days=int(plan["days"] or 0),
+            max_devices=int(plan.get("max_devices") or 0),
             xray_inbounds=xinb,
         )
         if not ok or not user:
@@ -1309,6 +1684,8 @@ class TelegramStoreBot:
             st_badge = tr(lang, "status_quota")
         elif u["status"] == "paused" and u.get("pause_reason") == "expired":
             st_badge = tr(lang, "status_expired")
+        elif u["status"] == "paused" and u.get("pause_reason") == "devices":
+            st_badge = tr(lang, "status_devices")
         elif u["status"] == "paused":
             st_badge = tr(lang, "status_paused")
         elif u.get("online"):
@@ -1330,6 +1707,7 @@ class TelegramStoreBot:
             username=_esc(u["display_name"]),
             status_badge=st_badge,
             protos=_esc(self._format_protos(u.get("protocols") or [])),
+            devices=fmt_devices(int(u.get("max_devices") or 0), lang),
             used=u["total_fmt"],
             limit=u["limit_fmt"],
             bar=progress_bar(pct),
@@ -1417,7 +1795,7 @@ class TelegramStoreBot:
         u = get_unified_user(self.panel_db_path, self.adapter, uid, include_traffic=False)
         if not u:
             return
-        pw = str(u.get("vpn_password") or "—")
+        pw = get_unified_user_vpn_password(self.panel_db_path, uid) or "—"
         txt = tr(lang, "creds_panel", username=_esc(u["display_name"]), password=_esc(pw))
         kb = self._kb([
             [(tr(lang, "btn_change_user"), f"svcren:{uid}"), (tr(lang, "btn_change_pass"), f"svcpw:{uid}")],
@@ -1558,14 +1936,36 @@ class TelegramStoreBot:
         ])
         self.edit_message(tg_id, edit_msg_id, tr(lang, "topup_choose", cur_unit=unit), reply_markup=kb)
 
+    def _format_payment_methods_html(self, cur: str, lang: str, settings: dict[str, str]) -> str:
+        methods = list_payment_methods(self.bot_db_path, currency=cur, only_enabled=True)
+        if not methods:
+            methods = list_payment_methods(self.bot_db_path, only_enabled=True)
+        if methods:
+            blocks: list[str] = []
+            for m in methods:
+                icon = "💳" if m["method_type"] == "card" else "🪙"
+                lines = [f"{icon} <b>{_esc(m['title'])}</b>"]
+                if m.get("account_number"):
+                    acc_lbl = ("شماره کارت" if lang == "fa" else "Card") if m["method_type"] == "card" else ("آدرس" if lang == "fa" else "Address")
+                    lines.append(f"• {acc_lbl}: <code>{_esc(m['account_number'])}</code>")
+                if m.get("owner_name"):
+                    own_lbl = "به نام" if lang == "fa" else "Owner"
+                    lines.append(f"• {own_lbl}: <b>{_esc(m['owner_name'])}</b>")
+                if m.get("note"):
+                    lines.append(f"• {_esc(m['note'])}")
+                blocks.append("\n".join(lines))
+            return "\n\n".join(blocks)
+        legacy = (settings.get("payment_info_usd" if cur == "USD" else "payment_info_irt") or "").strip()
+        if not legacy:
+            legacy = (settings.get("payment_info_irt") or settings.get("payment_info_usd") or "").strip()
+        return _esc(legacy) if legacy else ""
+
     def _start_topup_receipt(self, tg_id: int, cust: dict[str, Any], raw_amt: float, edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
         cur = cust.get("currency") or "IRT"
         settings = get_store_settings(self.bot_db_path)
-        pay_info = (settings.get("payment_info_usd" if cur == "USD" else "payment_info_irt") or "").strip()
-        if not pay_info:
-            pay_info = (settings.get("payment_info_irt") or settings.get("payment_info_usd") or "").strip()
-        if not pay_info:
+        pay_info_html = self._format_payment_methods_html(cur, lang, settings)
+        if not pay_info_html:
             txt = tr(lang, "no_pay_info")
             kb = self._kb([[(tr(lang, "btn_back"), "wallet")]])
             if edit_msg_id:
@@ -1587,7 +1987,7 @@ class TelegramStoreBot:
             "topup_wait_receipt",
             {"amount_toman": amt_toman, "display_amount": disp, "currency": cur},
         )
-        txt = tr(lang, "topup_instructions", amount=disp, pay_info=_esc(pay_info))
+        txt = tr(lang, "topup_instructions", amount=disp, pay_info=pay_info_html)
         kb = self._kb([[(tr(lang, "btn_cancel"), "wallet")]])
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)

@@ -80,6 +80,7 @@ def _ensure_client_columns(conn: sqlite3.Connection) -> None:
         ("live_tx", "INTEGER NOT NULL DEFAULT 0"),
         ("pause_reason", "TEXT NOT NULL DEFAULT ''"),
         ("total_days", "INTEGER NOT NULL DEFAULT 0"),
+        ("max_devices", "INTEGER NOT NULL DEFAULT 0"),
     ]
     for col, ddl in migrations:
         if col not in cols:
@@ -292,10 +293,11 @@ def update_client_limits(
     add_data_gb: float | int | None = None,
     exp_days: int | None = None,
     password: str | None = None,
+    max_devices: int | None = None,
     db_path: Path = DEFAULT_DB_PATH,
     users_db_path: Path = DEFAULT_USERS_DB,
 ) -> dict[str, Any]:
-    """Update a user's traffic quota, expiry, and/or password."""
+    """Update a user's traffic quota, expiry, password, and/or max simultaneous devices."""
     init_db(db_path)
     client = get_client(system_name, db_path)
     if not client:
@@ -304,6 +306,9 @@ def update_client_limits(
     new_exp = int(client.get("exp_ts") or 0)
     new_total_days = int(client.get("total_days") or 0)
     new_pw = str(client.get("password") or "")
+    new_max_dev = int(client.get("max_devices") or 0)
+    if max_devices is not None:
+        new_max_dev = max(0, min(50, int(max_devices)))
     if data_limit_gb is not None:
         new_limit = gb_to_bytes(data_limit_gb)
     if add_data_gb is not None:
@@ -330,8 +335,8 @@ def update_client_limits(
     conn = get_connection(db_path)
     try:
         conn.execute(
-            "UPDATE clients SET data_limit_bytes = ?, exp_ts = ?, total_days = ?, password = ?, pause_reason = ? WHERE system_name = ?",
-            (new_limit, new_exp, new_total_days, new_pw, reason, system_name),
+            "UPDATE clients SET data_limit_bytes = ?, exp_ts = ?, total_days = ?, password = ?, pause_reason = ?, max_devices = ? WHERE system_name = ?",
+            (new_limit, new_exp, new_total_days, new_pw, reason, new_max_dev, system_name),
         )
         conn.commit()
     finally:
@@ -518,7 +523,7 @@ def sync_auth_users_file(
         users_db_path.parent.mkdir(parents=True, exist_ok=True)
         clients = list_clients(db_path)
         lines = [
-            f"{c['system_name']}:{c['password']}:{c['exp_ts']}:{c['status']}\n"
+            f"{c['system_name']}:{c['password']}:{c['exp_ts']}:{c['status']}:{int(c.get('max_devices') or 0)}\n"
             for c in clients
         ]
         users_db_path.write_text("".join(lines), encoding="utf-8")

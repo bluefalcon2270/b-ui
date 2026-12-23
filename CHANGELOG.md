@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.37 (2026.12.23)
+
+- UPDATE - Minimal Telegram Main Menu & Sticky Panel Sub-Tabs:
+Simplified the bot Main Menu to `Products | My Services | Wallet | Refer Friend | Settings | Admin` (moving `Link Account` inside `My Services`, `Free Trial` inside `Products`, and `Support` inside `Settings`), and made Telegram Panel sub-tabs sticky across saves and reloads.
+
+- ADD - Structured Payment Methods (Card-to-Card & Crypto/USD):
+Replaced plain payment text boxes with a full Payment Methods table (`+ Add Method`, `Edit`, `Active/Hidden`, `Delete`) with dedicated Card Number + Owner Name and Crypto Wallet Address + Memo fields displayed with tap-to-copy formatting in Telegram.
+
+- ADD - Per-User Max Devices Limit (OpenVPN + Overlap-Only Xray Monitor):
+Added `Max Devices` across Unified Users (`Add`, `Edit`, `Bulk Edit`) and Telegram Plans, with instant login-time enforcement in OpenVPN `verify.sh` and a zero-false-positive overlap-only IP monitor for Xray/multi-VPN (`Auto-Pause 5 min` or `Warn Only`).
+
+- ADD - Protocol-First Telegram Store & Custom Plan Builder:
+Grouped `Products` by active VPN protocol (`Xray`, `OpenVPN`, `WireGuard`, `AmneziaWG`, optional `All-in-One`) and added a toggleable Custom Plan Builder letting customers choose GB, Days, and Devices with automatic pricing.
+
 ## v1.36 (2026.12.23)
 
 - UPDATE - Smart Auto-Named Telegram Plans & Clean Buttons:

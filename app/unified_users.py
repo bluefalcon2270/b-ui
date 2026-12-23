@@ -503,6 +503,26 @@ class ProtocolAdapter:
         except Exception:
             return False
 
+    def update_openvpn_max_devices(self, system_name: str, max_devices: int) -> None:
+        mods = self._load_core("openvpn")
+        if not mods:
+            return
+        db_mod, _ = mods
+        db_path = self._db_path("openvpn")
+        if not db_path.is_file():
+            return
+        users_db_path = Path(self.app_config.get("BF_OVPN_USERS_DB") or db_mod.DEFAULT_USERS_DB)
+        try:
+            if db_mod.get_client(system_name, db_path=db_path):
+                db_mod.update_client_limits(
+                    system_name,
+                    max_devices=max(0, min(50, int(max_devices))),
+                    db_path=db_path,
+                    users_db_path=users_db_path,
+                )
+        except Exception:
+            pass
+
     def update_openvpn_password(self, system_name: str, new_password: str) -> None:
         mods = self._load_core("openvpn")
         if not mods:
@@ -1041,6 +1061,8 @@ def list_unified_users(
             "total_days": int(u.get("total_days") or 0),
             "rem_days": rem_days,
             "is_expired": is_expired,
+            "max_devices": int(u.get("max_devices") or 0),
+            "device_pause_until": int(u.get("device_pause_until") or 0),
             "online": online,
             "rx_bps": rx_bps,
             "tx_bps": tx_bps,
@@ -1090,6 +1112,16 @@ def verify_portal_user(db_path: Path, username: str, password: str) -> dict[str,
         conn.close()
 
 
+def get_unified_user_vpn_password(db_path: Path, user_id: int) -> str:
+    """Return the stored VPN password for a unified user (used by Telegram Credentials view)."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute("SELECT vpn_password FROM unified_users WHERE id = ?", (int(user_id),)).fetchone()
+        return str(row["vpn_password"] or "") if row else ""
+    finally:
+        conn.close()
+
+
 def create_unified_user(
     db_path: Path,
     adapter: ProtocolAdapter,
@@ -1099,6 +1131,7 @@ def create_unified_user(
     protocols: list[str] | None = None,
     data_limit_gb: float = 0.0,
     exp_days: int = 0,
+    max_devices: int = 0,
     xray_inbounds: Any = None,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     clean = (username or "").strip()
@@ -1115,6 +1148,7 @@ def create_unified_user(
     now = int(time.time())
     limit_bytes = gb_to_bytes(data_limit_gb)
     days = max(0, int(exp_days or 0))
+    m_dev = max(0, min(50, int(max_devices or 0)))
     expires_at = (now + days * 86400) if days > 0 else 0
     pw_hash = generate_password_hash(password) if password else ""
 
@@ -1132,10 +1166,10 @@ def create_unified_user(
             INSERT INTO unified_users (
                 username, display_name, password_hash, vpn_password,
                 status, pause_reason, data_limit_bytes, archived_bytes,
-                expires_at, total_days, created_at
-            ) VALUES (?, ?, ?, ?, 'active', '', ?, 0, ?, ?, ?)
+                expires_at, total_days, max_devices, device_pause_until, created_at
+            ) VALUES (?, ?, ?, ?, 'active', '', ?, 0, ?, ?, ?, 0, ?)
             """,
-            (clean, clean, pw_hash, password, limit_bytes, expires_at, days, now),
+            (clean, clean, pw_hash, password, limit_bytes, expires_at, days, m_dev, now),
         )
         user_id = int(cur.lastrowid)
         conn.commit()
@@ -1176,6 +1210,10 @@ def create_unified_user(
             conn.commit()
         finally:
             conn.close()
+        if m_dev > 0:
+            for proto, sys_name in provisioned:
+                if proto == "openvpn":
+                    adapter.update_openvpn_max_devices(sys_name, m_dev)
 
     return True, get_unified_user(db_path, adapter, user_id), ""
 
@@ -1189,6 +1227,7 @@ def update_unified_user(
     protocols: list[str] | None = None,
     data_limit_gb: float | None = None,
     exp_days: int | None = None,
+    max_devices: int | None = None,
     xray_inbounds: Any = ...,
 ) -> tuple[bool, dict[str, Any] | None, str]:
     conn = get_connection(db_path)
@@ -1245,6 +1284,10 @@ def update_unified_user(
         new_total_days = d
         new_exp = (now + d * 86400) if d > 0 else 0
 
+    new_max_devices = int(u.get("max_devices") or 0)
+    if max_devices is not None:
+        new_max_devices = max(0, min(50, int(max_devices)))
+
     archived_delta = 0
     is_paused = u["status"] == "paused"
     updated_links = dict(links)
@@ -1276,9 +1319,11 @@ def update_unified_user(
     if xray_inbounds is not ... and "xray" in updated_links:
         adapter.set_xray_user_inbounds(updated_links["xray"], xray_inbounds)
 
-    # Sync updated OpenVPN password if linked
+    # Sync updated OpenVPN password & max_devices if linked
     if password is not None and password != "" and "openvpn" in updated_links:
         adapter.update_openvpn_password(updated_links["openvpn"], new_pw)
+    if "openvpn" in updated_links and (max_devices is not None or (protocols is not None and "openvpn" not in links)):
+        adapter.update_openvpn_max_devices(updated_links["openvpn"], new_max_devices)
 
     conn = get_connection(db_path)
     try:
@@ -1287,10 +1332,11 @@ def update_unified_user(
             """
             UPDATE unified_users
             SET password_hash = ?, vpn_password = ?, data_limit_bytes = ?,
-                archived_bytes = archived_bytes + ?, expires_at = ?, total_days = ?
+                archived_bytes = archived_bytes + ?, expires_at = ?, total_days = ?,
+                max_devices = ?
             WHERE id = ?
             """,
-            (new_pw_hash, new_pw, new_limit, archived_delta, new_exp, new_total_days, user_id),
+            (new_pw_hash, new_pw, new_limit, archived_delta, new_exp, new_total_days, new_max_devices, user_id),
         )
         conn.execute("DELETE FROM unified_user_protocols WHERE user_id = ?", (user_id,))
         for proto, sname in updated_links.items():
@@ -1469,13 +1515,191 @@ def enforce_unified_quotas(db_path: Path, adapter: ProtocolAdapter) -> list[int]
     return paused_ids
 
 
+def collect_active_ips_by_user(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+) -> dict[int, set[str]]:
+    """Collect currently active source IPs per unified user across OpenVPN, WG/AWG, and Xray."""
+    users = list_unified_users(db_path, adapter, include_traffic=False)
+    by_proto_sname: dict[tuple[str, str], int] = {}
+    for u in users:
+        uid = int(u["id"])
+        for proto, sname in (u.get("protocol_map") or {}).items():
+            by_proto_sname[(proto, sname.lower())] = uid
+
+    active: dict[int, set[str]] = {}
+
+    # 1. OpenVPN status.log
+    ovpn_log = Path(adapter.app_config.get("BF_OVPN_STATUS_LOG") or "/var/log/openvpn/status.log")
+    if ovpn_log.is_file():
+        try:
+            for line in ovpn_log.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line.startswith("CLIENT_LIST,"):
+                    continue
+                parts = line.split(",")
+                if len(parts) < 3:
+                    continue
+                cn = parts[1].strip().lower()
+                real_addr = parts[2].strip()
+                ip = real_addr.rsplit(":", 1)[0].strip("[]")
+                uid = by_proto_sname.get(("openvpn", cn))
+                if uid and ip:
+                    active.setdefault(uid, set()).add(ip)
+        except OSError:
+            pass
+
+    # 2. Xray journald access log (last 45 seconds)
+    if shutil.which("journalctl") and any(p == "xray" for (p, _) in by_proto_sname):
+        try:
+            res = subprocess.run(
+                ["journalctl", "-u", "b-ui-xray", "--since", "-45 seconds", "--no-pager", "-q"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            rx = re.compile(r"from\s+(?:tcp:|udp:)?(\[?[0-9a-fA-F:.]+\]?):\d+\s+accepted.*?\bemail:\s*([A-Za-z0-9_.-]+)")
+            for line in (res.stdout or "").splitlines():
+                m = rx.search(line)
+                if not m:
+                    continue
+                ip = m.group(1).strip("[]")
+                if ip in ("127.0.0.1", "::1"):
+                    continue
+                email = m.group(2).strip().lower()
+                uid = by_proto_sname.get(("xray", email))
+                if uid and ip:
+                    active.setdefault(uid, set()).add(ip)
+        except Exception:
+            pass
+
+    return active
+
+
+class DeviceLimitTracker:
+    """Overlap-only device limit tracker: prevents false triggers on Wi-Fi <-> LTE IP switches."""
+
+    def __init__(self, pause_seconds: int = 300, warn_cooldown: int = 600):
+        self.pause_seconds = max(30, int(pause_seconds))
+        self.warn_cooldown = max(60, int(warn_cooldown))
+        self._prev_ips: dict[int, set[str]] = {}
+        self._last_warn: dict[int, float] = {}
+
+    def evaluate(self, user_id: int, max_devices: int, current_ips: set[str]) -> bool:
+        """Return True ONLY if > max_devices IPs overlap across 2 consecutive checks."""
+        if max_devices <= 0:
+            self._prev_ips.pop(user_id, None)
+            return False
+        prev = self._prev_ips.get(user_id, set())
+        self._prev_ips[user_id] = set(current_ips)
+        if len(current_ips) <= max_devices:
+            return False
+        # True simultaneous overlap: at least 2 distinct IPs were actively seen in BOTH consecutive checks
+        persistent = current_ips & prev
+        return len(persistent) > max_devices
+
+    def can_warn(self, user_id: int, now: float) -> bool:
+        last = self._last_warn.get(user_id, 0.0)
+        if (now - last) >= self.warn_cooldown:
+            self._last_warn[user_id] = now
+            return True
+        return False
+
+
+def enforce_device_limits(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    tracker: DeviceLimitTracker,
+    *,
+    active_ips_override: dict[int, set[str]] | None = None,
+    action_override: str | None = None,
+    on_violation: Any = None,
+) -> dict[str, list[int]]:
+    """Enforce per-user max_devices using true overlap detection + auto-resume after pause."""
+    now = int(time.time())
+    paused: list[int] = []
+    warned: list[int] = []
+    resumed: list[int] = []
+
+    conn = get_connection(db_path)
+    try:
+        action = action_override
+        if not action:
+            r = conn.execute("SELECT value FROM settings WHERE key = 'device_limit_action'").fetchone()
+            action = str(r["value"]).strip().lower() if r else "pause"
+    finally:
+        conn.close()
+    if action not in ("pause", "warn"):
+        action = "pause"
+
+    users = list_unified_users(db_path, adapter, include_traffic=False)
+
+    # 1. Auto-resume users whose temporary device pause has expired
+    for u in users:
+        if (
+            u["status"] == "paused"
+            and u.get("pause_reason") == "devices"
+            and int(u.get("device_pause_until") or 0) > 0
+            and now >= int(u["device_pause_until"])
+        ):
+            set_unified_user_status(db_path, adapter, u["id"], active=True)
+            conn = get_connection(db_path)
+            try:
+                conn.execute("UPDATE unified_users SET device_pause_until = 0 WHERE id = ?", (u["id"],))
+                conn.commit()
+            finally:
+                conn.close()
+            resumed.append(u["id"])
+
+    # 2. Check active users with max_devices > 0
+    limited = [u for u in users if u["status"] == "active" and int(u.get("max_devices") or 0) > 0]
+    if not limited:
+        return {"paused": paused, "warned": warned, "resumed": resumed}
+
+    ip_map = active_ips_override if active_ips_override is not None else collect_active_ips_by_user(db_path, adapter)
+    for u in limited:
+        uid = int(u["id"])
+        mdev = int(u["max_devices"])
+        ips = ip_map.get(uid, set())
+        if not tracker.evaluate(uid, mdev, ips):
+            continue
+        if action == "pause":
+            set_unified_user_status(db_path, adapter, uid, active=False, reason="devices")
+            conn = get_connection(db_path)
+            try:
+                conn.execute(
+                    "UPDATE unified_users SET device_pause_until = ? WHERE id = ?",
+                    (now + tracker.pause_seconds, uid),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            paused.append(uid)
+            if callable(on_violation):
+                try:
+                    on_violation(u, len(ips), "pause")
+                except Exception:
+                    pass
+        else:
+            if tracker.can_warn(uid, float(now)):
+                warned.append(uid)
+                if callable(on_violation):
+                    try:
+                        on_violation(u, len(ips), "warn")
+                    except Exception:
+                        pass
+
+    return {"paused": paused, "warned": warned, "resumed": resumed}
+
+
 class UnifiedQuotaDaemon:
-    """Background daemon enforcing shared multi-protocol quotas & expirations every 20 seconds."""
+    """Background daemon enforcing shared multi-protocol quotas, expirations & device limits every 20s."""
 
     def __init__(self, db_path: Path, adapter: ProtocolAdapter, interval: float = 20.0):
         self.db_path = db_path
         self.adapter = adapter
         self.interval = interval
+        self.device_tracker = DeviceLimitTracker()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -1492,6 +1716,7 @@ class UnifiedQuotaDaemon:
         while not self._stop.is_set():
             try:
                 enforce_unified_quotas(self.db_path, self.adapter)
+                enforce_device_limits(self.db_path, self.adapter, self.device_tracker)
             except Exception:
                 pass
             self._stop.wait(self.interval)

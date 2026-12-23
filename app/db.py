@@ -99,10 +99,17 @@ def init_db(
                 archived_bytes INTEGER NOT NULL DEFAULT 0,
                 expires_at INTEGER NOT NULL DEFAULT 0,
                 total_days INTEGER NOT NULL DEFAULT 0,
+                max_devices INTEGER NOT NULL DEFAULT 0,
+                device_pause_until INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        u_cols = {r["name"] for r in conn.execute("PRAGMA table_info(unified_users)").fetchall()}
+        if "max_devices" not in u_cols:
+            conn.execute("ALTER TABLE unified_users ADD COLUMN max_devices INTEGER NOT NULL DEFAULT 0")
+        if "device_pause_until" not in u_cols:
+            conn.execute("ALTER TABLE unified_users ADD COLUMN device_pause_until INTEGER NOT NULL DEFAULT 0")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS unified_user_protocols (
@@ -134,6 +141,7 @@ def init_db(
             "tg_alert_resources": "1",
             "tg_auto_backup": "off",
             "tg_last_backup_ts": "0",
+            "device_limit_action": "pause",
         }
         for key, value in defaults.items():
             conn.execute(

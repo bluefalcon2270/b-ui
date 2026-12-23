@@ -33,6 +33,16 @@ DEFAULT_STORE_SETTINGS: dict[str, str] = {
     "ref_enabled": "0",
     "ref_percent": "10",
     "ref_fixed_toman": "0",
+    "custom_enabled": "0",
+    "custom_protocols": "[]",
+    "custom_xray_inbounds": "[]",
+    "custom_price_per_gb": "1000",
+    "custom_price_per_day": "1000",
+    "custom_extra_device_pct": "50",
+    "custom_min_gb": "10",
+    "custom_max_gb": "500",
+    "custom_min_days": "7",
+    "custom_max_days": "365",
     "bot_username": "",
     "last_update_id": "0",
     "public_origin": "",
@@ -91,10 +101,24 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 name_fa TEXT NOT NULL DEFAULT '',
                 data_gb REAL NOT NULL DEFAULT 0,
                 days INTEGER NOT NULL DEFAULT 30,
+                max_devices INTEGER NOT NULL DEFAULT 0,
                 price_toman INTEGER NOT NULL DEFAULT 0,
                 price_usd REAL NOT NULL DEFAULT 0,
                 protocols TEXT NOT NULL DEFAULT '[]',
                 xray_inbounds TEXT NOT NULL DEFAULT '[]',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS tg_payment_methods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                method_type TEXT NOT NULL DEFAULT 'card',
+                currency TEXT NOT NULL DEFAULT 'IRT',
+                title TEXT NOT NULL DEFAULT '',
+                account_number TEXT NOT NULL DEFAULT '',
+                owner_name TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
                 enabled INTEGER NOT NULL DEFAULT 1,
                 sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL DEFAULT 0
@@ -140,6 +164,9 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             CREATE INDEX IF NOT EXISTS idx_tg_orders_tg ON tg_orders(tg_id, created_at DESC);
             """
         )
+        p_cols = {r["name"] for r in conn.execute("PRAGMA table_info(tg_plans)").fetchall()}
+        if "max_devices" not in p_cols:
+            conn.execute("ALTER TABLE tg_plans ADD COLUMN max_devices INTEGER NOT NULL DEFAULT 0")
         for k, v in DEFAULT_STORE_SETTINGS.items():
             conn.execute(
                 "INSERT OR IGNORE INTO tg_settings (key, value) VALUES (?, ?)",
@@ -599,6 +626,7 @@ def save_plan(db_path: Path, data: dict[str, Any], plan_id: int | None = None) -
     name_fa = str(data.get("name_fa") or "").strip()
     data_gb = max(0.0, float(data.get("data_gb") or 0))
     days = max(0, int(data.get("days") or 0))
+    max_devices = max(0, min(50, int(data.get("max_devices") or 0)))
     price_toman = max(0, int(round(float(data.get("price_toman") or 0))))
     price_usd = max(0.0, round(float(data.get("price_usd") or 0), 2))
     protos = _decode_json_list(data.get("protocols"))
@@ -612,13 +640,13 @@ def save_plan(db_path: Path, data: dict[str, Any], plan_id: int | None = None) -
             conn.execute(
                 """
                 UPDATE tg_plans
-                SET name_en = ?, name_fa = ?, data_gb = ?, days = ?,
+                SET name_en = ?, name_fa = ?, data_gb = ?, days = ?, max_devices = ?,
                     price_toman = ?, price_usd = ?, protocols = ?, xray_inbounds = ?,
                     enabled = ?, sort_order = ?
                 WHERE id = ?
                 """,
                 (
-                    name_en, name_fa, data_gb, days, price_toman, price_usd,
+                    name_en, name_fa, data_gb, days, max_devices, price_toman, price_usd,
                     json.dumps(protos), json.dumps(xinb), enabled, sort_order, int(plan_id),
                 ),
             )
@@ -627,12 +655,12 @@ def save_plan(db_path: Path, data: dict[str, Any], plan_id: int | None = None) -
             cur = conn.execute(
                 """
                 INSERT INTO tg_plans (
-                    name_en, name_fa, data_gb, days, price_toman, price_usd,
+                    name_en, name_fa, data_gb, days, max_devices, price_toman, price_usd,
                     protocols, xray_inbounds, enabled, sort_order, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    name_en, name_fa, data_gb, days, price_toman, price_usd,
+                    name_en, name_fa, data_gb, days, max_devices, price_toman, price_usd,
                     json.dumps(protos), json.dumps(xinb), enabled, sort_order, int(time.time()),
                 ),
             )
@@ -641,6 +669,124 @@ def save_plan(db_path: Path, data: dict[str, Any], plan_id: int | None = None) -
     finally:
         conn.close()
     return get_plan(db_path, pid) or {}
+
+
+def calc_custom_plan_price_toman(gb: float, days: int, devices: int, settings: dict[str, str]) -> int:
+    """Compute custom plan price in integer Toman from panel rates."""
+    try:
+        p_gb = max(0.0, float(settings.get("custom_price_per_gb") or 0))
+    except (TypeError, ValueError):
+        p_gb = 0.0
+    try:
+        p_day = max(0.0, float(settings.get("custom_price_per_day") or 0))
+    except (TypeError, ValueError):
+        p_day = 0.0
+    try:
+        ext_pct = max(0.0, float(settings.get("custom_extra_device_pct") or 0))
+    except (TypeError, ValueError):
+        ext_pct = 0.0
+    base = max(0.0, float(gb)) * p_gb + max(0, int(days)) * p_day
+    mult = 1.0 + max(0, int(devices) - 1) * (ext_pct / 100.0)
+    return max(0, int(round(base * mult)))
+
+
+# ---------------------------------------------------------------------------
+# Structured Payment Methods (Card-to-Card / Crypto / USD)
+# ---------------------------------------------------------------------------
+def list_payment_methods(
+    db_path: Path = DEFAULT_DB_PATH,
+    *,
+    currency: str | None = None,
+    only_enabled: bool = False,
+) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if currency in ("IRT", "USD"):
+            clauses.append("currency = ?")
+            params.append(currency)
+        if only_enabled:
+            clauses.append("enabled = 1")
+        q = "SELECT * FROM tg_payment_methods"
+        if clauses:
+            q += " WHERE " + " AND ".join(clauses)
+        q += " ORDER BY currency ASC, sort_order ASC, id ASC"
+        out: list[dict[str, Any]] = []
+        for r in conn.execute(q, params).fetchall():
+            d = dict(r)
+            d["enabled"] = bool(d.get("enabled"))
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def get_payment_method(db_path: Path, method_id: int) -> dict[str, Any] | None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        r = conn.execute("SELECT * FROM tg_payment_methods WHERE id = ?", (int(method_id),)).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        d["enabled"] = bool(d.get("enabled"))
+        return d
+    finally:
+        conn.close()
+
+
+def save_payment_method(db_path: Path, data: dict[str, Any], method_id: int | None = None) -> dict[str, Any]:
+    init_db(db_path)
+    mtype = "crypto" if str(data.get("method_type") or "").strip().lower() == "crypto" else "card"
+    cur_val = "USD" if str(data.get("currency") or "").strip().upper() == "USD" else ("USD" if mtype == "crypto" else "IRT")
+    title = str(data.get("title") or "").strip() or ("Card-to-Card" if mtype == "card" else "Crypto / USD")
+    account_number = str(data.get("account_number") or "").strip()
+    owner_name = str(data.get("owner_name") or "").strip()
+    note = str(data.get("note") or "").strip()
+    enabled = 1 if data.get("enabled", True) else 0
+    sort_order = int(data.get("sort_order") or 0)
+
+    conn = get_connection(db_path)
+    try:
+        if method_id:
+            conn.execute(
+                """
+                UPDATE tg_payment_methods
+                SET method_type = ?, currency = ?, title = ?, account_number = ?,
+                    owner_name = ?, note = ?, enabled = ?, sort_order = ?
+                WHERE id = ?
+                """,
+                (mtype, cur_val, title, account_number, owner_name, note, enabled, sort_order, int(method_id)),
+            )
+            mid = int(method_id)
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO tg_payment_methods (
+                    method_type, currency, title, account_number, owner_name,
+                    note, enabled, sort_order, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (mtype, cur_val, title, account_number, owner_name, note, enabled, sort_order, int(time.time())),
+            )
+            mid = int(cur.lastrowid)
+        conn.commit()
+    finally:
+        conn.close()
+    return get_payment_method(db_path, mid) or {}
+
+
+def delete_payment_method(db_path: Path, method_id: int) -> bool:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute("DELETE FROM tg_payment_methods WHERE id = ?", (int(method_id),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
 
 
 def delete_plan(db_path: Path, plan_id: int) -> bool:

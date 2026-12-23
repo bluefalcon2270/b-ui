@@ -54,7 +54,7 @@ def test_isolated_db_and_expiry_and_status_parser(tmp_path: Path):
 
     # Toggle pause & resume
     assert toggle_client_status("Alice", db_path=db_path, users_db_path=users_db) == "paused"
-    assert ":paused\n" in users_db.read_text(encoding="utf-8")
+    assert ":paused:0\n" in users_db.read_text(encoding="utf-8")
     assert toggle_client_status("Alice", db_path=db_path, users_db_path=users_db) == "active"
 
     # Traffic accumulation + live status.log v2 parsing

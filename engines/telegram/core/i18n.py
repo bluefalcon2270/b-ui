@@ -74,8 +74,20 @@ def fmt_data_gb(data_gb: float, lang: str = "en") -> str:
     return f"{gb:g} گیگ" if lang == "fa" else f"{gb:g}GB"
 
 
-def auto_plan_name(data_gb: float, days: int, lang: str = "en") -> str:
-    return f"{fmt_duration(days, lang)} · {fmt_data_gb(data_gb, lang)}"
+def fmt_devices(max_devices: int, lang: str = "en") -> str:
+    n = int(max_devices or 0)
+    if n <= 0:
+        return "نامحدود" if lang == "fa" else "Unlimited"
+    if lang == "fa":
+        return f"{n} کاربره"
+    return "1 Device" if n == 1 else f"{n} Devices"
+
+
+def auto_plan_name(data_gb: float, days: int, lang: str = "en", max_devices: int = 0) -> str:
+    parts = [fmt_duration(days, lang), fmt_data_gb(data_gb, lang)]
+    if int(max_devices or 0) > 0:
+        parts.append(fmt_devices(max_devices, lang))
+    return " · ".join(parts)
 
 
 def auto_addon_name(kind: str, amount: float, lang: str = "en") -> str:
@@ -98,7 +110,12 @@ def item_name(item: dict[str, Any], lang: str) -> str:
     if "kind" in item and "amount" in item:
         return auto_addon_name(str(item.get("kind") or "traffic"), float(item.get("amount") or 0), lang)
     if "data_gb" in item or "days" in item:
-        return auto_plan_name(float(item.get("data_gb") or 0), int(item.get("days") or 0), lang)
+        return auto_plan_name(
+            float(item.get("data_gb") or 0),
+            int(item.get("days") or 0),
+            lang,
+            int(item.get("max_devices") or 0),
+        )
     return str(item.get("name_en") or item.get("name_fa") or "Plan")
 
 
@@ -114,29 +131,55 @@ STRINGS: dict[str, dict[str, str]] = {
         "choose_currency": "💱 <b>Choose your preferred currency:</b>",
         "lang_saved": "✅ Language updated to English.",
         "cur_saved": "✅ Currency updated to {cur}.",
-        "btn_buy": "🛒 Buy VPN",
+        "btn_buy": "🛒 Products",
         "btn_services": "📊 My Services",
-        "btn_wallet": "💰 Wallet & Top-Up",
+        "btn_wallet": "💰 Wallet",
         "btn_link": "🔗 Link Account",
         "btn_trial": "🎁 Free Trial",
-        "btn_referral": "🤝 Invite & Earn",
+        "btn_referral": "🤝 Refer Friend",
         "btn_settings": "⚙️ Settings",
         "btn_support": "💬 Support",
-        "btn_admin": "👑 Admin Panel",
+        "btn_admin": "👑 Admin",
         "btn_back": "⬅️ Back",
         "btn_cancel": "❌ Cancel",
         "btn_home": "🏠 Main Menu",
         "menu_header": "<b>{welcome}</b>\n\n💰 <b>Wallet:</b> {balance}\n📦 <b>My VPNs:</b> {vpn_count}",
         "no_plans": "😕 No VPN plans are available yet. Please check back later.",
-        "select_plan": "🛒 <b>Select a VPN Plan</b>\n💰 Your Balance: <b>{balance}</b>",
+        "select_plan": "🛒 <b>{title}</b>\n💰 Your Balance: <b>{balance}</b>",
+        "btn_custom_plan": "🎛️ Build Custom Plan",
+        "select_protocol": "🛒 <b>Products</b>\nChoose a VPN protocol:\n\n💰 Balance: <b>{balance}</b>",
+        "proto_bundle": "✨ All-in-One (Multi-VPN)",
+        "custom_pick_gb": "🎛️ <b>Custom Plan — {proto}</b>\nStep 1/3: Choose <b>Data (GB)</b> or type a custom number ({min_gb}–{max_gb} GB):",
+        "custom_pick_days": "🎛️ <b>Custom Plan — {proto}</b>\nData: <b>{data}</b>\nStep 2/3: Choose <b>Duration</b> or type days ({min_d}–{max_d}):",
+        "custom_pick_devices": "🎛️ <b>Custom Plan — {proto}</b>\nData: <b>{data}</b> · Duration: <b>{days}</b>\nStep 3/3: Choose <b>Simultaneous Devices</b>:",
+        "custom_summary": (
+            "🎛️ <b>Custom Plan Summary</b>\n"
+            "• <b>Protocol:</b> {proto}\n"
+            "• <b>Data:</b> {data}\n"
+            "• <b>Duration:</b> {days}\n"
+            "• <b>Devices:</b> {devices}\n"
+            "• <b>Price:</b> {price}\n\n"
+            "💰 Your Balance: <b>{balance}</b>\n\n"
+            "Choose how to set your VPN username & password:"
+        ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
             "• <b>Data:</b> {data}\n"
             "• <b>Duration:</b> {days}\n"
+            "• <b>Devices:</b> {devices}\n"
             "• <b>Protocols:</b> {protos}\n"
             "• <b>Price:</b> {price}\n\n"
             "💰 Your Balance: <b>{balance}</b>\n\n"
             "Choose how to set your VPN account username & password:"
+        ),
+        "status_devices": "🟠 Device Limit Pause",
+        "service_detail": (
+            "👤 <b>{username}</b>  {status_badge}\n"
+            "🔌 <b>Protocols:</b> {protos}\n"
+            "📱 <b>Devices:</b> {devices}\n"
+            "📊 <b>Usage:</b> {used} / {limit}\n"
+            "<code>[{bar}] {pct:.0f}%</code>\n"
+            "⏳ <b>Time Left:</b> {time_left}"
         ),
         "unlimited": "Unlimited",
         "days_fmt": "{n} Days",
@@ -165,13 +208,6 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "no_services": "📭 You don't have any linked VPN accounts yet.\n\nBuy a new plan or tap <b>Link Account</b> to connect an existing VPN account.",
         "services_list": "📊 <b>My VPN Services ({count})</b>\nTap an account to check usage, get configs, top up, or manage credentials:",
-        "service_detail": (
-            "👤 <b>{username}</b>  {status_badge}\n"
-            "🔌 <b>Protocols:</b> {protos}\n"
-            "📊 <b>Usage:</b> {used} / {limit}\n"
-            "<code>[{bar}] {pct:.0f}%</code>\n"
-            "⏳ <b>Time Left:</b> {time_left}"
-        ),
         "status_online": "🟢 Online",
         "status_active": "🔵 Active",
         "status_paused": "🟠 Paused",
@@ -271,29 +307,55 @@ STRINGS: dict[str, dict[str, str]] = {
         "choose_currency": "💱 <b>واحد پول خود را انتخاب کنید:</b>",
         "lang_saved": "✅ زبان به فارسی تغییر یافت.",
         "cur_saved": "✅ واحد پول به {cur} تغییر یافت.",
-        "btn_buy": "🛒 خرید سرویس VPN",
+        "btn_buy": "🛒 محصولات",
         "btn_services": "📊 سرویس‌های من",
-        "btn_wallet": "💰 کیف پول و شارژ",
+        "btn_wallet": "💰 کیف پول",
         "btn_link": "🔗 اتصال اکانت موجود",
         "btn_trial": "🎁 تست رایگان",
         "btn_referral": "🤝 دعوت دوستان",
         "btn_settings": "⚙️ تنظیمات",
         "btn_support": "💬 پشتیبانی",
-        "btn_admin": "👑 پنل مدیریت",
+        "btn_admin": "👑 مدیریت",
         "btn_back": "⬅️ بازگشت",
         "btn_cancel": "❌ انصراف",
         "btn_home": "🏠 منوی اصلی",
         "menu_header": "<b>{welcome}</b>\n\n💰 <b>موجودی کیف پول:</b> {balance}\n📦 <b>سرویس‌های من:</b> {vpn_count}",
         "no_plans": "😕 هنوز پلن فروشی تعریف نشده است. لطفاً بعداً بررسی کنید.",
-        "select_plan": "🛒 <b>انتخاب پلن VPN</b>\n💰 موجودی شما: <b>{balance}</b>",
+        "select_plan": "🛒 <b>{title}</b>\n💰 موجودی شما: <b>{balance}</b>",
+        "btn_custom_plan": "🎛️ ساخت پلن دلخواه",
+        "select_protocol": "🛒 <b>محصولات</b>\nپروتکل VPN مورد نظر را انتخاب کنید:\n\n💰 موجودی: <b>{balance}</b>",
+        "proto_bundle": "✨ همه‌کاره (چند پروتکله)",
+        "custom_pick_gb": "🎛️ <b>پلن دلخواه — {proto}</b>\nمرحله ۱ از ۳: <b>حجم (گیگابایت)</b> را انتخاب یا عدد دلخواه بفرستید ({min_gb} تا {max_gb} گیگ):",
+        "custom_pick_days": "🎛️ <b>پلن دلخواه — {proto}</b>\nحجم: <b>{data}</b>\nمرحله ۲ از ۳: <b>مدت زمان</b> را انتخاب یا تعداد روز بفرستید ({min_d} تا {max_d} روز):",
+        "custom_pick_devices": "🎛️ <b>پلن دلخواه — {proto}</b>\nحجم: <b>{data}</b> · مدت: <b>{days}</b>\nمرحله ۳ از ۳: <b>تعداد کاربر همزمان</b> را انتخاب کنید:",
+        "custom_summary": (
+            "🎛️ <b>خلاصه پلن دلخواه</b>\n"
+            "• <b>پروتکل:</b> {proto}\n"
+            "• <b>حجم:</b> {data}\n"
+            "• <b>مدت:</b> {days}\n"
+            "• <b>کاربر همزمان:</b> {devices}\n"
+            "• <b>قیمت:</b> {price}\n\n"
+            "💰 موجودی شما: <b>{balance}</b>\n\n"
+            "نحوه ساخت نام کاربری و رمز اکانت را انتخاب کنید:"
+        ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
             "• <b>حجم:</b> {data}\n"
             "• <b>مدت:</b> {days}\n"
+            "• <b>کاربر همزمان:</b> {devices}\n"
             "• <b>پروتکل‌ها:</b> {protos}\n"
             "• <b>قیمت:</b> {price}\n\n"
             "💰 موجودی شما: <b>{balance}</b>\n\n"
             "نحوه ساخت نام کاربری و رمز اکانت را انتخاب کنید:"
+        ),
+        "status_devices": "🟠 توقف موقت (محدودیت دستگاه)",
+        "service_detail": (
+            "👤 <b>{username}</b>  {status_badge}\n"
+            "🔌 <b>پروتکل‌ها:</b> {protos}\n"
+            "📱 <b>کاربر همزمان:</b> {devices}\n"
+            "📊 <b>مصرف:</b> {used} از {limit}\n"
+            "<code>[{bar}] {pct:.0f}%</code>\n"
+            "⏳ <b>زمان باقی‌مانده:</b> {time_left}"
         ),
         "unlimited": "نامحدود",
         "days_fmt": "{n} روز",
@@ -322,13 +384,6 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "no_services": "📭 هنوز هیچ اکانت VPN متصل ندارید.\n\nیک پلن بخرید یا از گزینه <b>اتصال اکانت موجود</b> استفاده کنید.",
         "services_list": "📊 <b>سرویس‌های من ({count})</b>\nبرای مشاهده مصرف، دریافت کانفیگ، تمدید یا تغییر رمز روی اکانت بزنید:",
-        "service_detail": (
-            "👤 <b>{username}</b>  {status_badge}\n"
-            "🔌 <b>پروتکل‌ها:</b> {protos}\n"
-            "📊 <b>مصرف:</b> {used} از {limit}\n"
-            "<code>[{bar}] {pct:.0f}%</code>\n"
-            "⏳ <b>زمان باقی‌مانده:</b> {time_left}"
-        ),
         "status_online": "🟢 آنلاین",
         "status_active": "🔵 فعال",
         "status_paused": "🟠 متوقف",

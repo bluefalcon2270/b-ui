@@ -327,7 +327,7 @@ def test_telegram_full_store_onboarding_purchase_transfer_referral_trial(tmp_pat
     )
     bot.sent.clear()
     bot.handle_update(_cb_update(2002, "cur:USD:0", "bob", "Bob"))
-    bot.handle_update(_cb_update(2002, "buy", "bob", "Bob"))
+    bot.handle_update(_cb_update(2002, "buyproto:bundle", "bob", "Bob"))
     kb_texts = [
         btn["text"]
         for m in bot.sent
@@ -338,7 +338,7 @@ def test_telegram_full_store_onboarding_purchase_transfer_referral_trial(tmp_pat
     assert "Monthly 50GB · $2" in kb_texts
 
     bot.sent.clear()
-    bot.handle_update(_cb_update(1001, "buy", "alice", "Alice"))
+    bot.handle_update(_cb_update(1001, "buyproto:bundle", "alice", "Alice"))
     kb_fa = [
         btn["text"]
         for m in bot.sent
@@ -352,3 +352,147 @@ def test_telegram_full_store_onboarding_purchase_transfer_referral_trial(tmp_pat
     assert mv.status_code == 200 and mv.get_json()["ok"] is True
     plans_after = client.get("/telegram/api/plans").get_json()["plans"]
     assert plans_after[0]["id"] == auto_p["id"]
+
+
+def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_path: Path):
+    from app.db import get_connection
+    from app.unified_users import DeviceLimitTracker, create_unified_user, enforce_device_limits
+
+    app, client, panel_db, bot_db = _setup_app_with_telegram(tmp_path)
+    adapter = app.extensions["bluefalcon"]["unified_adapter"]
+
+    client.post(
+        "/telegram/api/setup",
+        json={
+            "tg_enabled": True,
+            "tg_bot_token": "123456:TESTTOKEN",
+            "tg_chat_id": "999000",
+            "store_enabled": True,
+            "ref_enabled": True,
+            "device_limit_action": "pause",
+        },
+    )
+
+    # 1. Structured Payment Methods CRUD (Card Number + Owner Name & Crypto)
+    r_pm = client.post(
+        "/telegram/api/payment-methods",
+        json={
+            "method_type": "card",
+            "currency": "IRT",
+            "title": "Mellat Bank",
+            "account_number": "6104-3378-1111-2222",
+            "owner_name": "Ali Rezaei",
+            "note": "Send exact amount",
+            "enabled": True,
+        },
+    )
+    assert r_pm.status_code == 200 and r_pm.get_json()["ok"] is True
+    pm_id = r_pm.get_json()["method"]["id"]
+    tg_html = client.get("/telegram/").data
+    assert b"6104-3378-1111-2222" in tg_html
+    assert b"Ali Rezaei" in tg_html
+
+    # 2. Enable Custom Plan Builder (1000/GB, 1000/Day, +50% per extra device)
+    r_cb = client.post(
+        "/telegram/api/custom-builder",
+        json={
+            "custom_enabled": True,
+            "custom_protocols": ["openvpn", "xray"],
+            "custom_price_per_gb": 1000,
+            "custom_price_per_day": 1000,
+            "custom_extra_device_pct": 50,
+            "custom_min_gb": 10,
+            "custom_max_gb": 500,
+            "custom_min_days": 7,
+            "custom_max_days": 365,
+        },
+    )
+    assert r_cb.status_code == 200 and r_cb.get_json()["ok"] is True
+
+    bot = _CaptureBot(panel_db, tmp_path / "engines", adapter, bot_db)
+
+    # 3. Verify minimal Main Menu (no Link Account on main menu; Products/My Services/Wallet/Refer Friend/Settings)
+    bot.handle_update(_msg_update(3003, "/start", "charlie", "Charlie"))
+    bot.handle_update(_cb_update(3003, "lang:en:1", "charlie", "Charlie"))
+    bot.sent.clear()
+    bot.handle_update(_cb_update(3003, "cur:IRT:1", "charlie", "Charlie"))
+    menu_btns = [
+        btn["text"]
+        for m in bot.sent
+        for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
+        for btn in row
+    ]
+    assert "🛒 Products" in menu_btns
+    assert "📊 My Services" in menu_btns
+    assert "💰 Wallet" in menu_btns
+    assert "🤝 Refer Friend" in menu_btns
+    assert "⚙️ Settings" in menu_btns
+    assert "🔗 Link Account" not in menu_btns
+
+    # Verify structured Card Number & Owner Name appear during Top-Up
+    bot.sent.clear()
+    bot.handle_update(_cb_update(3003, "tuamt:200000", "charlie", "Charlie"))
+    tu_text = " ".join(m["payload"].get("text", "") for m in bot.sent)
+    assert "6104-3378-1111-2222" in tu_text
+    assert "Ali Rezaei" in tu_text
+
+    # Give Charlie 300,000 Toman via panel balance API
+    assert client.post("/telegram/api/customers/3003/balance", json={"delta_toman": 300000}).status_code == 200
+
+    # 4. Protocol-First Store + Custom Plan Builder (100GB / 30d / 2 Devices = 195,000 Toman)
+    bot.sent.clear()
+    bot.handle_update(_cb_update(3003, "buy", "charlie", "Charlie"))
+    proto_btns = [
+        btn["text"]
+        for m in bot.sent
+        for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
+        for btn in row
+    ]
+    assert "🛡️ OpenVPN" in proto_btns and "🌐 Xray" in proto_btns
+
+    bot.handle_update(_cb_update(3003, "custbuyrand:openvpn:100:30:2", "charlie", "Charlie"))
+    assert get_customer(bot_db, 3003)["balance_toman"] == 105000
+    c_links = get_linked_user_ids(bot_db, 3003)
+    assert len(c_links) == 1
+    u_custom = get_unified_user(panel_db, adapter, c_links[0], include_traffic=False)
+    assert u_custom["data_limit_gb"] == 100.0
+    assert u_custom["max_devices"] == 2
+
+    # Delete payment method works
+    assert client.post(f"/telegram/api/payment-methods/{pm_id}/delete").status_code == 200
+
+    # 5. Overlap-only Device Limit Monitor (zero false blocks on Wi-Fi -> LTE switch; pauses true overlap + auto-resumes)
+    ok, u_lim, _ = create_unified_user(
+        panel_db, adapter, username="devtest", password="pw1", protocols=[], data_limit_gb=10, exp_days=30, max_devices=1
+    )
+    assert ok and u_lim["max_devices"] == 1
+    uid = u_lim["id"]
+    tracker = DeviceLimitTracker(pause_seconds=300)
+
+    # Check 1: single Wi-Fi IP -> OK
+    r1 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={uid: {"1.1.1.1"}})
+    assert r1["paused"] == []
+    # Check 2: momentary handoff Wi-Fi -> LTE (both seen once) -> NOT paused
+    r2 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={uid: {"1.1.1.1", "2.2.2.2"}})
+    assert r2["paused"] == []
+    # Check 3: Wi-Fi goes silent, only LTE active -> NOT paused (zero false blocks!)
+    r3 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={uid: {"2.2.2.2"}})
+    assert r3["paused"] == []
+    assert get_unified_user(panel_db, adapter, uid, include_traffic=False)["status"] == "active"
+
+    # Check 4 & 5: Two real devices simultaneously active across 2 consecutive checks -> auto-paused!
+    r4 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={uid: {"2.2.2.2", "3.3.3.3"}})
+    assert r4["paused"] == []
+    r5 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={uid: {"2.2.2.2", "3.3.3.3"}})
+    assert r5["paused"] == [uid]
+    u_p = get_unified_user(panel_db, adapter, uid, include_traffic=False)
+    assert u_p["status"] == "paused" and u_p["pause_reason"] == "devices"
+
+    # Expire pause window -> auto-resumes cleanly
+    conn = get_connection(panel_db)
+    conn.execute("UPDATE unified_users SET device_pause_until = 1 WHERE id = ?", (uid,))
+    conn.commit()
+    conn.close()
+    r6 = enforce_device_limits(panel_db, adapter, tracker, active_ips_override={})
+    assert r6["resumed"] == [uid]
+    assert get_unified_user(panel_db, adapter, uid, include_traffic=False)["status"] == "active"

@@ -23,16 +23,19 @@ from engines.telegram.core.db import (
     DEFAULT_DB_PATH,
     adjust_customer_balance,
     delete_addon,
+    delete_payment_method,
     delete_plan,
     get_store_settings,
     get_store_stats,
     init_db,
     list_addons,
     list_customers,
+    list_payment_methods,
     list_payments,
     list_plans,
     reorder_plan,
     save_addon,
+    save_payment_method,
     save_plan,
     update_store_settings,
 )
@@ -98,6 +101,14 @@ def create_blueprint(app: Flask) -> Blueprint:
             trial_xinb = json.loads(store.get("trial_xray_inbounds") or "[]")
         except Exception:
             trial_xinb = []
+        try:
+            custom_protos = json.loads(store.get("custom_protocols") or "[]")
+        except Exception:
+            custom_protos = []
+        try:
+            custom_xinb = json.loads(store.get("custom_xray_inbounds") or "[]")
+        except Exception:
+            custom_xinb = []
 
         # Enrich customers with linked VPN usernames
         users_by_id = {
@@ -112,14 +123,15 @@ def create_blueprint(app: Flask) -> Blueprint:
 
         plans = list_plans(b_db)
         for p in plans:
-            p["display_en"] = p["name_en"] or auto_plan_name(p["data_gb"], p["days"], "en")
-            p["display_fa"] = p["name_fa"] or auto_plan_name(p["data_gb"], p["days"], "fa")
+            p["display_en"] = p["name_en"] or auto_plan_name(p["data_gb"], p["days"], "en", int(p.get("max_devices") or 0))
+            p["display_fa"] = p["name_fa"] or auto_plan_name(p["data_gb"], p["days"], "fa", int(p.get("max_devices") or 0))
             p["price_usd_fmt"] = fmt_usd(p["price_usd"]) if float(p.get("price_usd") or 0) > 0 else ""
         addons = list_addons(b_db)
         for a in addons:
             a["display_en"] = a["name_en"] or auto_addon_name(a["kind"], a["amount"], "en")
             a["display_fa"] = a["name_fa"] or auto_addon_name(a["kind"], a["amount"], "fa")
             a["price_usd_fmt"] = fmt_usd(a["price_usd"]) if float(a.get("price_usd") or 0) > 0 else ""
+        pay_methods = list_payment_methods(b_db)
 
         return render_template(
             "telegram.html",
@@ -130,6 +142,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             stats=stats,
             plans=plans,
             addons=addons,
+            payment_methods=pay_methods,
             payments=list_payments(b_db, limit=60),
             customers=customers,
             installed_protocols=installed_protos,
@@ -137,6 +150,8 @@ def create_blueprint(app: Flask) -> Blueprint:
             xray_inbounds_choices=xray_choices,
             trial_protos=trial_protos,
             trial_xinb=trial_xinb,
+            custom_protos=custom_protos,
+            custom_xinb=custom_xinb,
         )
 
     @bp.route("/api/setup", methods=["POST"])
@@ -169,6 +184,9 @@ def create_blueprint(app: Flask) -> Blueprint:
         if auto_bkp not in {"off", "daily", "weekly"}:
             auto_bkp = "off"
         set_setting(p_db, "tg_auto_backup", auto_bkp)
+        dev_act = str(payload.get("device_limit_action") or "pause").strip().lower()
+        if dev_act in {"pause", "warn"}:
+            set_setting(p_db, "device_limit_action", dev_act)
 
         # Store settings
         store_upd: dict[str, Any] = {
@@ -191,6 +209,62 @@ def create_blueprint(app: Flask) -> Blueprint:
             _get_bot().start()
         log_audit(p_db, "telegram_setup", f"Updated Telegram Bot & Store settings (enabled={enabled})")
         return jsonify({"ok": True, "message": "Telegram Bot settings saved."})
+
+    @bp.route("/api/custom-builder", methods=["POST"])
+    @login_required
+    def api_save_custom_builder():
+        b_db = _bot_db_path()
+        payload = request.get_json(silent=True) or {}
+        try:
+            p_gb = max(0, int(round(float(payload.get("custom_price_per_gb") or 0))))
+            p_day = max(0, int(round(float(payload.get("custom_price_per_day") or 0))))
+            ext_pct = max(0.0, min(500.0, float(payload.get("custom_extra_device_pct") or 0)))
+            min_gb = max(1, int(float(payload.get("custom_min_gb") or 10)))
+            max_gb = max(min_gb, int(float(payload.get("custom_max_gb") or 500)))
+            min_d = max(1, int(payload.get("custom_min_days") or 7))
+            max_d = max(min_d, int(payload.get("custom_max_days") or 365))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid numeric values."}), 400
+        update_store_settings(
+            b_db,
+            {
+                "custom_enabled": "1" if payload.get("custom_enabled") else "0",
+                "custom_protocols": payload.get("custom_protocols") if isinstance(payload.get("custom_protocols"), list) else [],
+                "custom_xray_inbounds": payload.get("custom_xray_inbounds") if isinstance(payload.get("custom_xray_inbounds"), list) else [],
+                "custom_price_per_gb": str(p_gb),
+                "custom_price_per_day": str(p_day),
+                "custom_extra_device_pct": str(ext_pct),
+                "custom_min_gb": str(min_gb),
+                "custom_max_gb": str(max_gb),
+                "custom_min_days": str(min_d),
+                "custom_max_days": str(max_d),
+            },
+        )
+        return jsonify({"ok": True, "message": "Custom Plan Builder settings saved."})
+
+    @bp.route("/api/payment-methods", methods=["GET", "POST"])
+    @login_required
+    def api_payment_methods():
+        b_db = _bot_db_path()
+        if request.method == "GET":
+            return jsonify({"ok": True, "methods": list_payment_methods(b_db)})
+        payload = request.get_json(silent=True) or {}
+        acc = str(payload.get("account_number") or "").strip()
+        if not acc:
+            return jsonify({"ok": False, "error": "Enter Card Number or Wallet Address."}), 400
+        mid_raw = payload.get("id")
+        try:
+            mid = int(mid_raw) if mid_raw else None
+        except (TypeError, ValueError):
+            mid = None
+        m = save_payment_method(b_db, payload, method_id=mid)
+        return jsonify({"ok": True, "method": m})
+
+    @bp.route("/api/payment-methods/<int:method_id>/delete", methods=["POST"])
+    @login_required
+    def api_payment_method_delete(method_id: int):
+        ok = delete_payment_method(_bot_db_path(), method_id)
+        return jsonify({"ok": ok}), (200 if ok else 404)
 
     @bp.route("/api/payments-config", methods=["POST"])
     @login_required

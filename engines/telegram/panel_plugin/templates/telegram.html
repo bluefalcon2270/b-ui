@@ -38,6 +38,8 @@
 {% set store_on = store.get('store_enabled', '1') == '1' %}
 {% set trial_on = store.get('trial_enabled', '0') == '1' %}
 {% set ref_on = store.get('ref_enabled', '0') == '1' %}
+{% set custom_on = store.get('custom_enabled', '0') == '1' %}
+{% set dev_act = settings.get('device_limit_action', 'pause') %}
 
 <div class="w-full space-y-5">
     <!-- Floating Capsule Sub-Tabs -->
@@ -115,10 +117,20 @@
                     </div>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
                         <span class="text-xs font-semibold" style="color: var(--bf-text);">Scheduled Auto-Backup</span>
-                        <select id="tg-auto-backup" class="w-full sm:w-48 px-3.5 py-2 rounded-xl text-xs font-semibold">
+                        <select id="tg-auto-backup" class="w-full sm:w-52 px-3.5 py-2 rounded-xl text-xs font-semibold">
                             <option value="off" {{ 'selected' if tg_sched == 'off' else '' }}>Off</option>
                             <option value="daily" {{ 'selected' if tg_sched == 'daily' else '' }}>Daily (every 24h)</option>
                             <option value="weekly" {{ 'selected' if tg_sched == 'weekly' else '' }}>Weekly (every 7d)</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Device Limit Action (Xray / Multi-VPN)</span>
+                            <button type="button" class="bf-info-tip" data-tip-title="Device Limit Action" data-tip="What happens when a user exceeds their Max Devices limit across simultaneous connections. OpenVPN blocks extra logins immediately." aria-label="Info about Device Limit Action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        </div>
+                        <select id="tg-device-action" class="w-full sm:w-52 px-3.5 py-2 rounded-xl text-xs font-semibold">
+                            <option value="pause" {{ 'selected' if dev_act == 'pause' else '' }}>Auto-Pause (5 min)</option>
+                            <option value="warn" {{ 'selected' if dev_act == 'warn' else '' }}>Warn Only</option>
                         </select>
                     </div>
                 </div>
@@ -246,7 +258,7 @@
                                 {% endif %}
                             </td>
                             <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
-                                {{ ('%g GB'|format(p.data_gb)) if p.data_gb > 0 else '∞' }} / {{ ('%d d'|format(p.days)) if p.days > 0 else '∞' }}
+                                {{ ('%g GB'|format(p.data_gb)) if p.data_gb > 0 else '∞' }} / {{ ('%d d'|format(p.days)) if p.days > 0 else '∞' }}{% if p.max_devices and p.max_devices > 0 %} · {{ p.max_devices }}d{% endif %}
                             </td>
                             <td class="py-3 px-3">
                                 <div class="flex flex-wrap gap-1">
@@ -283,6 +295,68 @@
                         {% endfor %}
                     </tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- Custom Plan Builder Card -->
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="bf-card-title">Custom Plan Builder</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Custom Plan Builder" data-tip="Let customers pick their own GB, Days, and Devices in Telegram with automatic price calculation." aria-label="Info about Custom Plan Builder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <button type="button" id="tg-custom-enabled" onclick="toggleTgSection('tg-custom-enabled', 'tg-custom-body')" class="scroll-toggle {{ 'on' if custom_on else 'off' }} shrink-0"><span class="thumb"></span></button>
+            </div>
+            <div id="tg-custom-body" class="{{ '' if custom_on else 'hidden' }} space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Price per GB (Toman)</label>
+                        <input id="cust-p-gb" type="number" min="0" value="{{ store.get('custom_price_per_gb', '1000') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Price per Day (Toman)</label>
+                        <input id="cust-p-day" type="number" min="0" value="{{ store.get('custom_price_per_day', '1000') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Extra Device Fee (%)</label>
+                        <input id="cust-ext-pct" type="number" min="0" max="500" step="any" value="{{ store.get('custom_extra_device_pct', '50') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Min GB</label>
+                        <input id="cust-min-gb" type="number" min="1" value="{{ store.get('custom_min_gb', '10') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Max GB</label>
+                        <input id="cust-max-gb" type="number" min="1" value="{{ store.get('custom_max_gb', '500') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Min Days</label>
+                        <input id="cust-min-days" type="number" min="1" value="{{ store.get('custom_min_days', '7') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Max Days</label>
+                        <input id="cust-max-days" type="number" min="1" value="{{ store.get('custom_max_days', '365') }}" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                {% if installed_protocols %}
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold mb-1.5" style="color: var(--bf-text-muted);">Enabled Protocols</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {% for p in installed_protocols %}
+                        <label class="bf-tg-proto-card">
+                            <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
+                            <input type="checkbox" name="custom_proto" value="{{ p }}" {{ 'checked' if p in custom_protos else '' }} onchange="syncTgXrayPicker('custom')" class="bf-row-chk">
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div id="tg-custom-xinb-wrap" class="hidden mt-2.5"></div>
+                </div>
+                {% endif %}
+                <div class="flex justify-center pt-1">
+                    <button type="button" onclick="saveTgCustomBuilder()" class="bf-btn-primary sm:min-w-[180px] h-[38px]">Save Custom Builder</button>
+                </div>
             </div>
         </div>
 
@@ -333,8 +407,58 @@
 
     <!-- ==================== TAB 3: PAYMENTS ==================== -->
     <section id="tg-tab-payments" class="tg-panel hidden w-full space-y-5">
+        <!-- Payment Methods Table Card (Structured Card-to-Card & Crypto/USD) -->
         <div class="material-card p-5 sm:p-6 space-y-4">
-            <h2 class="bf-card-title">Currency &amp; Payment Details</h2>
+            <div class="flex items-center justify-between gap-2.5 flex-wrap">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="bf-card-title">Payment Methods</h2>
+                    <span class="bf-count-pill {{ 'is-ok' if payment_methods else '' }}">{{ payment_methods | length }}</span>
+                </div>
+                <button type="button" onclick="openPayMethodModal(null)" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">+ Add Method</button>
+            </div>
+            <div class="bf-table-shell overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead>
+                        <tr class="text-[11px] font-bold uppercase tracking-wider">
+                            <th class="py-3 px-4">Method</th>
+                            <th class="py-3 px-3">Card / Address</th>
+                            <th class="py-3 px-3">Owner / Memo</th>
+                            <th class="py-3 px-3 text-center">Status</th>
+                            <th class="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in payment_methods %}
+                        <tr>
+                            <td class="py-3 px-4">
+                                <div class="font-bold" style="color: var(--bf-text);">{{ m.title }}</div>
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">{{ 'Card-to-Card · تومان' if m.method_type == 'card' else 'Crypto / USD · $' }}</div>
+                            </td>
+                            <td class="py-3 px-3 font-mono" style="color: var(--bf-text);">{{ m.account_number }}</td>
+                            <td class="py-3 px-3" style="color: var(--bf-text);">{{ m.owner_name or '—' }}</td>
+                            <td class="py-3 px-3 text-center">
+                                <span class="{{ 'bf-badge-ok' if m.enabled else 'bf-badge-muted' }} px-2.5 py-0.5 rounded-full text-[11px] font-bold">{{ 'Active' if m.enabled else 'Hidden' }}</span>
+                            </td>
+                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button type="button" onclick="openPayMethodModal({{ m.id }})" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Edit</button>
+                                    <button type="button" onclick="deletePayMethod({{ m.id }})" class="bf-btn-danger !py-1 !px-2.5 !text-[11px]">Delete</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-xs" style="color: var(--bf-text-muted);">No payment methods added yet. Click <strong>+ Add Method</strong> to add your Card Number &amp; Owner Name or Crypto Wallet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Currency & Minimum Top-Up Card -->
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <h2 class="bf-card-title">Currency Rate &amp; Minimum Top-Up</h2>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                     <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">1 USD = (Toman)</label>
@@ -349,18 +473,8 @@
                     <input id="pay-min-usd" type="number" min="0" step="any" value="{{ store.get('min_topup_usd', '1') }}" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
                 </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Toman Card / Bank Instructions (تومان)</label>
-                    <textarea id="pay-info-irt" rows="3" placeholder="Card: 6037-9975-XXXX-XXXX&#10;Name: Ali Rezaei" class="w-full px-3.5 py-2 rounded-xl text-sm">{{ store.get('payment_info_irt', '') }}</textarea>
-                </div>
-                <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">USD / Crypto Instructions ($)</label>
-                    <textarea id="pay-info-usd" rows="3" placeholder="USDT (TRC20): TXXXX...&#10;or PayPal / Bank details" class="w-full px-3.5 py-2 rounded-xl text-sm">{{ store.get('payment_info_usd', '') }}</textarea>
-                </div>
-            </div>
             <div class="flex justify-center">
-                <button type="button" onclick="saveTgPaymentsCfg()" class="bf-btn-primary sm:min-w-[160px] h-[38px]">Save Payment Info</button>
+                <button type="button" onclick="saveTgPaymentsCfg()" class="bf-btn-primary sm:min-w-[160px] h-[38px]">Save Rates</button>
             </div>
         </div>
 
@@ -494,9 +608,9 @@
                     <input id="plan-name-fa" type="text" dir="rtl" placeholder="خودکار: ۱ ماهه · 100 گیگ" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Data (GB, 0=∞)</label>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">GB (0=∞)</label>
                     <input id="plan-gb" type="number" min="0" step="any" value="50" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                 </div>
                 <div>
@@ -504,7 +618,11 @@
                     <input id="plan-days" type="number" min="0" value="30" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                 </div>
                 <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Price (Toman)</label>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Devices</label>
+                    <input id="plan-devices" type="number" min="0" max="50" value="1" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Toman</label>
                     <input id="plan-toman" type="number" min="0" value="100000" class="w-full px-3 py-2 rounded-xl text-sm font-mono">
                 </div>
                 <div>
@@ -610,6 +728,51 @@
     </div>
 </div>
 
+<!-- Payment Method Add/Edit Modal -->
+<div id="tg-pm-modal" class="bf-modal-overlay hidden" onclick="closePayMethodModal()">
+    <div class="material-card bf-modal-box max-w-md space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <h3 id="tg-pm-modal-title" class="text-base font-extrabold" style="color: var(--bf-text);">Add Payment Method</h3>
+            <button type="button" onclick="closePayMethodModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <form onsubmit="submitPayMethod(event)" class="space-y-3.5">
+            <input type="hidden" id="pm-id">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Type</label>
+                    <select id="pm-type" onchange="syncPayMethodLabels()" class="w-full px-3 py-2 rounded-xl text-sm">
+                        <option value="card">Card-to-Card (تومان)</option>
+                        <option value="crypto">Crypto / USD ($)</option>
+                    </select>
+                </div>
+                <div>
+                    <label id="pm-title-lbl" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Bank Name</label>
+                    <input id="pm-title" type="text" required placeholder="e.g. Mellat Bank" class="w-full px-3 py-2 rounded-xl text-sm">
+                </div>
+            </div>
+            <div>
+                <label id="pm-acc-lbl" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Card Number</label>
+                <input id="pm-account" type="text" required placeholder="6104-3378-XXXX-XXXX" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+            </div>
+            <div>
+                <label id="pm-owner-lbl" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Card Owner Name</label>
+                <input id="pm-owner" type="text" placeholder="e.g. Ali Rezaei" class="w-full px-3.5 py-2 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Note (Optional)</label>
+                <input id="pm-note" type="text" placeholder="e.g. Send exact amount & upload receipt" class="w-full px-3.5 py-2 rounded-xl text-sm">
+            </div>
+            <div class="flex items-center justify-between px-3.5 py-2 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <span class="text-xs font-bold" style="color: var(--bf-text);">Active in Bot</span>
+                <button type="button" id="pm-enabled-sw" onclick="toggleTgSw('pm-enabled-sw')" class="scroll-toggle on shrink-0"><span class="thumb"></span></button>
+            </div>
+            <div class="flex justify-center pt-1">
+                <button type="submit" class="bf-btn-primary sm:min-w-[160px] h-[38px]">Save Method</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Broadcast Modal -->
 <div id="tg-bcast-modal" class="bf-modal-overlay hidden" onclick="closeBroadcastModal()">
     <div class="material-card bf-modal-box max-w-md space-y-4" onclick="event.stopPropagation()">
@@ -629,8 +792,10 @@
 <script>
     const TG_PLANS = {{ plans | tojson }};
     const TG_ADDONS = {{ addons | tojson }};
+    const TG_PAY_METHODS = {{ (payment_methods or []) | tojson }};
     const TG_XRAY_CHOICES = {{ (xray_inbounds_choices or []) | tojson }};
     const TG_TRIAL_XINB = {{ (trial_xinb or []) | tojson }};
+    const TG_CUSTOM_XINB = {{ (custom_xinb or []) | tojson }};
 
     function _escTg(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -640,11 +805,23 @@
         if (window.bfToast) window.bfToast(msg, isErr ? 'error' : 'success');
     }
 
+    let tgActiveTab = 'setup';
     function switchTgTab(tab) {
+        if (!['setup', 'plans', 'payments', 'customers'].includes(tab)) tab = 'setup';
+        tgActiveTab = tab;
         document.querySelectorAll('.tg-panel').forEach(p => p.classList.add('hidden'));
         document.querySelectorAll('.tg-tab').forEach(b => b.classList.remove('is-active'));
         document.getElementById(`tg-tab-${tab}`)?.classList.remove('hidden');
         document.getElementById(`tg-tab-btn-${tab}`)?.classList.add('is-active');
+        try {
+            sessionStorage.setItem('bf_tg_tab', tab);
+            history.replaceState(null, '', '#' + tab);
+        } catch (_) {}
+    }
+
+    function reloadStayTab() {
+        try { sessionStorage.setItem('bf_tg_tab', tgActiveTab); } catch (_) {}
+        window.location.reload();
     }
 
     function toggleTgSw(id) {
@@ -756,6 +933,7 @@
             tg_alert_service: _tgIsOn('tg-alert-service'),
             tg_alert_resources: _tgIsOn('tg-alert-resources'),
             tg_auto_backup: document.getElementById('tg-auto-backup').value || 'off',
+            device_limit_action: document.getElementById('tg-device-action')?.value || 'pause',
             store_enabled: _tgIsOn('tg-store-enabled'),
             support_username: (document.getElementById('tg-support').value || '').trim(),
             public_origin: (document.getElementById('tg-origin').value || '').trim(),
@@ -803,12 +981,84 @@
             usd_to_toman: parseInt(document.getElementById('pay-usd-rate').value || '65000', 10),
             min_topup_toman: parseInt(document.getElementById('pay-min-irt').value || '20000', 10),
             min_topup_usd: parseFloat(document.getElementById('pay-min-usd').value || '1'),
-            payment_info_irt: document.getElementById('pay-info-irt').value || '',
-            payment_info_usd: document.getElementById('pay-info-usd').value || '',
         };
         const res = await fetch('/telegram/api/payments-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const data = await res.json();
         tgToast(data.message || data.error || 'Saved.', !res.ok || !data.ok);
+    }
+
+    async function saveTgCustomBuilder() {
+        const cProtos = Array.from(document.querySelectorAll('input[name="custom_proto"]:checked')).map(c => c.value);
+        const cXinb = cProtos.includes('xray')
+            ? Array.from(document.querySelectorAll('input[name="tg_custom_xinb"]:checked')).map(c => c.value)
+            : [];
+        const payload = {
+            custom_enabled: _tgIsOn('tg-custom-enabled'),
+            custom_protocols: cProtos,
+            custom_xray_inbounds: cXinb,
+            custom_price_per_gb: parseInt(document.getElementById('cust-p-gb').value || '1000', 10),
+            custom_price_per_day: parseInt(document.getElementById('cust-p-day').value || '1000', 10),
+            custom_extra_device_pct: parseFloat(document.getElementById('cust-ext-pct').value || '50'),
+            custom_min_gb: parseInt(document.getElementById('cust-min-gb').value || '10', 10),
+            custom_max_gb: parseInt(document.getElementById('cust-max-gb').value || '500', 10),
+            custom_min_days: parseInt(document.getElementById('cust-min-days').value || '7', 10),
+            custom_max_days: parseInt(document.getElementById('cust-max-days').value || '365', 10),
+        };
+        const res = await fetch('/telegram/api/custom-builder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const data = await res.json();
+        tgToast(data.message || data.error || 'Saved.', !res.ok || !data.ok);
+    }
+
+    function syncPayMethodLabels() {
+        const isCard = (document.getElementById('pm-type')?.value || 'card') === 'card';
+        document.getElementById('pm-title-lbl').textContent = isCard ? 'Bank Name' : 'Network / Method';
+        document.getElementById('pm-title').placeholder = isCard ? 'e.g. Mellat Bank' : 'e.g. USDT (TRC20)';
+        document.getElementById('pm-acc-lbl').textContent = isCard ? 'Card Number' : 'Wallet Address / Account';
+        document.getElementById('pm-account').placeholder = isCard ? '6104-3378-XXXX-XXXX' : 'TXXXXXXXX...';
+        document.getElementById('pm-owner-lbl').textContent = isCard ? 'Card Owner Name' : 'Account Name / Memo (Optional)';
+    }
+
+    function openPayMethodModal(mid) {
+        const m = mid ? TG_PAY_METHODS.find(x => x.id === mid) : null;
+        document.getElementById('tg-pm-modal-title').textContent = m ? 'Edit Payment Method' : 'Add Payment Method';
+        document.getElementById('pm-id').value = m ? m.id : '';
+        document.getElementById('pm-type').value = m ? m.method_type : 'card';
+        document.getElementById('pm-title').value = m ? m.title : '';
+        document.getElementById('pm-account').value = m ? m.account_number : '';
+        document.getElementById('pm-owner').value = m ? m.owner_name : '';
+        document.getElementById('pm-note').value = m ? m.note : '';
+        const sw = document.getElementById('pm-enabled-sw');
+        const en = m ? !!m.enabled : true;
+        sw?.classList.toggle('on', en);
+        sw?.classList.toggle('off', !en);
+        syncPayMethodLabels();
+        document.getElementById('tg-pm-modal')?.classList.remove('hidden');
+    }
+    function closePayMethodModal() { document.getElementById('tg-pm-modal')?.classList.add('hidden'); }
+
+    async function submitPayMethod(e) {
+        e.preventDefault();
+        const mtype = document.getElementById('pm-type').value;
+        const payload = {
+            id: document.getElementById('pm-id').value || null,
+            method_type: mtype,
+            currency: mtype === 'crypto' ? 'USD' : 'IRT',
+            title: document.getElementById('pm-title').value.trim(),
+            account_number: document.getElementById('pm-account').value.trim(),
+            owner_name: document.getElementById('pm-owner').value.trim(),
+            note: document.getElementById('pm-note').value.trim(),
+            enabled: _tgIsOn('pm-enabled-sw'),
+        };
+        const res = await fetch('/telegram/api/payment-methods', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (res.ok && data.ok) reloadStayTab();
+        else tgToast(data.error || 'Could not save payment method.', true);
+    }
+
+    async function deletePayMethod(mid) {
+        if (!confirm('Delete this payment method?')) return;
+        const res = await fetch(`/telegram/api/payment-methods/${mid}/delete`, { method: 'POST' });
+        if (res.ok) reloadStayTab();
     }
 
     function openPlanModal(pid) {
@@ -819,6 +1069,7 @@
         document.getElementById('plan-name-fa').value = p ? p.name_fa : '';
         document.getElementById('plan-gb').value = p ? p.data_gb : 50;
         document.getElementById('plan-days').value = p ? p.days : 30;
+        document.getElementById('plan-devices').value = p ? (p.max_devices || 0) : 1;
         document.getElementById('plan-toman').value = p ? p.price_toman : 100000;
         document.getElementById('plan-usd').value = p ? p.price_usd : 0;
         const pSet = new Set(p ? (p.protocols || []) : []);
@@ -844,6 +1095,7 @@
             name_fa: document.getElementById('plan-name-fa').value.trim(),
             data_gb: parseFloat(document.getElementById('plan-gb').value || '0') || 0,
             days: parseInt(document.getElementById('plan-days').value || '0', 10) || 0,
+            max_devices: parseInt(document.getElementById('plan-devices').value || '0', 10) || 0,
             price_toman: parseInt(document.getElementById('plan-toman').value || '0', 10) || 0,
             price_usd: parseFloat(document.getElementById('plan-usd').value || '0') || 0,
             protocols: protos,
@@ -851,14 +1103,14 @@
             enabled: _tgIsOn('plan-enabled-sw'),
         };
         const res = await fetch('/telegram/api/plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
         else tgToast('Could not save plan.', true);
     }
 
     async function deleteTgPlan(pid) {
         if (!confirm('Delete this VPN plan?')) return;
         const res = await fetch(`/telegram/api/plans/${pid}/delete`, { method: 'POST' });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
     }
 
     async function moveTgPlan(pid, direction) {
@@ -867,7 +1119,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ direction }),
         });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
     }
 
     function openAddonModal(aid) {
@@ -897,14 +1149,14 @@
             enabled: true,
         };
         const res = await fetch('/telegram/api/addons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
         else tgToast('Could not save pack.', true);
     }
 
     async function deleteTgAddon(aid) {
         if (!confirm('Delete this pack?')) return;
         const res = await fetch(`/telegram/api/addons/${aid}/delete`, { method: 'POST' });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
     }
 
     async function decideTgPayment(pid, approve) {
@@ -916,7 +1168,7 @@
             body: JSON.stringify({ approve }),
         });
         const data = await res.json();
-        if (res.ok && data.ok) window.location.reload();
+        if (res.ok && data.ok) reloadStayTab();
         else tgToast(data.error || 'Action failed.', true);
     }
 
@@ -939,7 +1191,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ delta_toman: delta, note }),
         });
-        if (res.ok) window.location.reload();
+        if (res.ok) reloadStayTab();
         else tgToast('Could not update balance.', true);
     }
 
@@ -967,10 +1219,19 @@
     }
 
     renderTgXrayPicker('trial', TG_TRIAL_XINB);
+    renderTgXrayPicker('custom', TG_CUSTOM_XINB);
+    (function restoreTgTab() {
+        const h = (window.location.hash || '').replace('#', '').trim();
+        let saved = '';
+        try { saved = sessionStorage.getItem('bf_tg_tab') || ''; } catch (_) {}
+        const target = ['setup', 'plans', 'payments', 'customers'].includes(h) ? h : (['setup', 'plans', 'payments', 'customers'].includes(saved) ? saved : 'setup');
+        switchTgTab(target);
+    })();
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
             closePlanModal();
             closeAddonModal();
+            closePayMethodModal();
             closeBalModal();
             closeBroadcastModal();
         }

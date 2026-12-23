@@ -143,6 +143,10 @@ def api_create_user():
         exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
     except (TypeError, ValueError):
         exp_days = 0
+    try:
+        max_devices = max(0, min(50, int(payload.get("max_devices") or 0)))
+    except (TypeError, ValueError):
+        max_devices = 0
 
     xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else None
     ok, user, err = create_unified_user(
@@ -153,6 +157,7 @@ def api_create_user():
         protocols=[str(p) for p in protocols],
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
+        max_devices=max_devices,
         xray_inbounds=xray_inbounds,
     )
     if not ok:
@@ -194,6 +199,10 @@ def api_bulk_create_users():
         exp_days = max(0, min(3650, int(payload.get("exp_days") or 0)))
     except (TypeError, ValueError):
         exp_days = 0
+    try:
+        max_devices = max(0, min(50, int(payload.get("max_devices") or 0)))
+    except (TypeError, ValueError):
+        max_devices = 0
 
     created: list[dict[str, Any]] = []
     errors: list[str] = []
@@ -214,6 +223,7 @@ def api_bulk_create_users():
             protocols=[str(p) for p in protocols],
             data_limit_gb=data_limit_gb,
             exp_days=exp_days,
+            max_devices=max_devices,
             xray_inbounds=xray_inbounds,
         )
         if ok and user:
@@ -252,6 +262,13 @@ def api_update_user(user_id: int):
         except (TypeError, ValueError):
             return jsonify({"ok": False, "error": "Invalid expiry days."}), 400
 
+    max_devices = None
+    if "max_devices" in payload:
+        try:
+            max_devices = max(0, min(50, int(payload.get("max_devices") or 0)))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid max devices."}), 400
+
     xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
     ok, user, err = update_unified_user(
         db_path,
@@ -261,6 +278,7 @@ def api_update_user(user_id: int):
         protocols=([str(p) for p in protocols] if protocols is not None else None),
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
+        max_devices=max_devices,
         xray_inbounds=xray_inbounds,
     )
     if not ok:
@@ -429,6 +447,13 @@ def api_batch_users():
                 except (TypeError, ValueError):
                     return jsonify({"ok": False, "error": "Invalid days value."}), 400
 
+            max_dev_val: int | None = None
+            if "max_devices" in payload and payload.get("max_devices") not in (None, ""):
+                try:
+                    max_dev_val = max(0, min(50, int(payload.get("max_devices"))))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "Invalid max devices value."}), 400
+
             u = get_unified_user(db_path, adapter, uid, include_traffic=False)
             if not u:
                 continue
@@ -476,6 +501,8 @@ def api_batch_users():
 
             if exp_val is not None:
                 upd_kwargs["exp_days"] = exp_val
+            if max_dev_val is not None:
+                upd_kwargs["max_devices"] = max_dev_val
 
             if upd_kwargs:
                 ok, _, err = update_unified_user(db_path, adapter, uid, **upd_kwargs)

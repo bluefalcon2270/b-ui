@@ -1385,24 +1385,24 @@ def test_unified_user_smart_validation_and_openvpn_password_sync(isolated_env, t
     err_user = bad_user.get_json()["error"]
     assert "OpenVPN" in err_user and "'@'" in err_user
 
-    # 1-character password + special '@' in password succeed cleanly and sync to OpenVPN users.db
-    res = c.post("/api/users", json={"username": "user02", "password": "1", "protocols": ["openvpn"]})
+    # 1-character password + special '@' in password succeed cleanly and sync to OpenVPN users.db (with col 5 max_devices)
+    res = c.post("/api/users", json={"username": "user02", "password": "1", "protocols": ["openvpn"], "max_devices": 2})
     assert res.status_code == 200, res.get_json()
     uid = res.get_json()["user"]["id"]
-    assert "user02:1:0:active\n" in users_db.read_text(encoding="utf-8")
+    assert "user02:1:0:active:2\n" in users_db.read_text(encoding="utf-8")
 
     # Editing password updates OpenVPN users.db cleanly (and allows '@' in OpenVPN password)
     upd = c.post(f"/api/users/{uid}", json={"password": "p@ss"})
     assert upd.status_code == 200, upd.get_json()
-    assert "user02:p@ss:0:active\n" in users_db.read_text(encoding="utf-8")
+    assert "user02:p@ss:0:active:2\n" in users_db.read_text(encoding="utf-8")
 
     # Bulk create with 1-char password & OpenVPN succeeds cleanly
     bres = c.post("/api/users/bulk", json={"prefix": "user", "count": 2, "password": "9", "protocols": ["openvpn"]})
     assert bres.status_code == 200, bres.get_json()
     assert bres.get_json()["created"] == 2
     txt = users_db.read_text(encoding="utf-8")
-    assert "user01:9:0:active\n" in txt
-    assert "user03:9:0:active\n" in txt
+    assert "user01:9:0:active:0\n" in txt
+    assert "user03:9:0:active:0\n" in txt
 
 
 
