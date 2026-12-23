@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.19 (2026.12.23)
+
+- UPDATE - Xray Settings Layout Consistency:
+Moved the + Add Inbound button inside the Inbounds tab below the list and moved Danger Zone (Uninstall) to the shared modal footer so Uninstall stays visible on both Inbounds and Advanced tabs.
+
 ## v1.18 (2026.12.23)
 
 - UPDATE - General & Advanced Tabs Across All Tools:
