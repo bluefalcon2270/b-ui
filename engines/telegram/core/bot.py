@@ -74,7 +74,7 @@ from .db import (
     upsert_customer,
     usd_to_toman_int,
 )
-from .i18n import fmt_item_price, fmt_money, item_name, progress_bar, tr
+from .i18n import fmt_data_gb, fmt_duration, fmt_item_price, fmt_money, fmt_usd, item_name, progress_bar, tr
 
 
 def _esc(val: Any) -> str:
@@ -1044,9 +1044,7 @@ class TelegramStoreBot:
         rows: list[list[tuple[str, str]]] = []
         for p in plans:
             price = fmt_item_price(p["price_toman"], p["price_usd"], cur, settings, lang)
-            gb_txt = tr(lang, "gb_fmt", n=p["data_gb"]) if float(p["data_gb"] or 0) > 0 else "∞"
-            d_txt = tr(lang, "days_fmt", n=p["days"]) if int(p["days"] or 0) > 0 else "∞"
-            lbl = f"📦 {item_name(p, lang)} · {gb_txt} / {d_txt} — {price}"
+            lbl = f"{item_name(p, lang)} · {price}"
             rows.append([(lbl, f"plan:{p['id']}")])
         rows.append([(tr(lang, "btn_home"), "home")])
         txt = tr(lang, "select_plan", balance=bal)
@@ -1065,8 +1063,8 @@ class TelegramStoreBot:
             return
         price = fmt_item_price(plan["price_toman"], plan["price_usd"], cur, settings, lang)
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        data_txt = tr(lang, "gb_fmt", n=plan["data_gb"]) if float(plan["data_gb"] or 0) > 0 else tr(lang, "unlimited")
-        days_txt = tr(lang, "days_fmt", n=plan["days"]) if int(plan["days"] or 0) > 0 else tr(lang, "unlimited")
+        data_txt = fmt_data_gb(float(plan["data_gb"] or 0), lang)
+        days_txt = fmt_duration(int(plan["days"] or 0), lang)
         txt = tr(
             lang,
             "plan_detail",
@@ -1153,7 +1151,7 @@ class TelegramStoreBot:
             tg_id,
             -price_toman,
             order_kind="plan",
-            item_name=f"{plan['name_en']} ({uname})",
+            item_name=f"{item_name(plan, 'en')} ({uname})",
             unified_user_id=uid,
             require_sufficient=True,
         )
@@ -1441,7 +1439,7 @@ class TelegramStoreBot:
             return
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         rows = [
-            [(f"{item_name(a, lang)} — {fmt_item_price(a['price_toman'], a['price_usd'], cur, settings, lang)}", f"buyaddon:{uid}:{a['id']}")]
+            [(f"{item_name(a, lang)} · {fmt_item_price(a['price_toman'], a['price_usd'], cur, settings, lang)}", f"buyaddon:{uid}:{a['id']}")]
             for a in packs
         ]
         rows.append([(tr(lang, "btn_back"), f"svc:{uid}")])
@@ -1497,7 +1495,7 @@ class TelegramStoreBot:
             tg_id,
             -price_toman,
             order_kind="addon_gb" if addon["kind"] == "traffic" else "addon_days",
-            item_name=f"{addon['name_en']} ({u['display_name']})",
+            item_name=f"{item_name(addon, 'en')} ({u['display_name']})",
             unified_user_id=uid,
             require_sufficient=True,
         )
@@ -1578,7 +1576,7 @@ class TelegramStoreBot:
 
         if cur == "USD":
             amt_toman = usd_to_toman_int(raw_amt, settings)
-            disp = f"${raw_amt:,.2f}"
+            disp = fmt_usd(raw_amt)
         else:
             amt_toman = int(round(raw_amt))
             disp = fmt_money(amt_toman, "IRT", settings, lang)

@@ -551,10 +551,36 @@ def list_plans(db_path: Path = DEFAULT_DB_PATH, *, only_enabled: bool = False) -
         q = "SELECT * FROM tg_plans"
         if only_enabled:
             q += " WHERE enabled = 1"
-        q += " ORDER BY sort_order ASC, id ASC"
+        q += (
+            " ORDER BY sort_order ASC, "
+            "CASE WHEN days <= 0 THEN 99999 ELSE days END ASC, "
+            "CASE WHEN data_gb <= 0 THEN 9999999 ELSE data_gb END ASC, "
+            "price_toman ASC, id ASC"
+        )
         return [_row_to_plan(r) for r in conn.execute(q).fetchall()]
     finally:
         conn.close()
+
+
+def reorder_plan(db_path: Path, plan_id: int, direction: str) -> bool:
+    """Move a plan up or down in visual display order."""
+    plans = list_plans(db_path, only_enabled=False)
+    ids = [int(p["id"]) for p in plans]
+    if int(plan_id) not in ids:
+        return False
+    idx = ids.index(int(plan_id))
+    swap_idx = idx - 1 if direction == "up" else idx + 1
+    if swap_idx < 0 or swap_idx >= len(ids):
+        return True
+    ids[idx], ids[swap_idx] = ids[swap_idx], ids[idx]
+    conn = get_connection(db_path)
+    try:
+        for pos, pid in enumerate(ids, start=1):
+            conn.execute("UPDATE tg_plans SET sort_order = ? WHERE id = ?", (pos * 10, pid))
+        conn.commit()
+    finally:
+        conn.close()
+    return True
 
 
 def get_plan(db_path: Path, plan_id: int) -> dict[str, Any] | None:
@@ -569,8 +595,8 @@ def get_plan(db_path: Path, plan_id: int) -> dict[str, Any] | None:
 
 def save_plan(db_path: Path, data: dict[str, Any], plan_id: int | None = None) -> dict[str, Any]:
     init_db(db_path)
-    name_en = str(data.get("name_en") or "").strip() or "VPN Plan"
-    name_fa = str(data.get("name_fa") or "").strip() or name_en
+    name_en = str(data.get("name_en") or "").strip()
+    name_fa = str(data.get("name_fa") or "").strip()
     data_gb = max(0.0, float(data.get("data_gb") or 0))
     days = max(0, int(data.get("days") or 0))
     price_toman = max(0, int(round(float(data.get("price_toman") or 0))))
@@ -678,10 +704,8 @@ def save_addon(db_path: Path, data: dict[str, Any], addon_id: int | None = None)
     amount = max(0.1, float(data.get("amount") or 10))
     if kind == "days":
         amount = float(max(1, int(round(amount))))
-    def_en = f"+{int(amount)} Days" if kind == "days" else f"+{amount:g} GB"
-    def_fa = f"+{int(amount)} روز" if kind == "days" else f"+{amount:g} گیگابایت"
-    name_en = str(data.get("name_en") or "").strip() or def_en
-    name_fa = str(data.get("name_fa") or "").strip() or def_fa
+    name_en = str(data.get("name_en") or "").strip()
+    name_fa = str(data.get("name_fa") or "").strip()
     price_toman = max(0, int(round(float(data.get("price_toman") or 0))))
     price_usd = max(0.0, round(float(data.get("price_usd") or 0), 2))
     enabled = 1 if data.get("enabled", True) else 0

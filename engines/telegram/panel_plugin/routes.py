@@ -31,10 +31,12 @@ from engines.telegram.core.db import (
     list_customers,
     list_payments,
     list_plans,
+    reorder_plan,
     save_addon,
     save_plan,
     update_store_settings,
 )
+from engines.telegram.core.i18n import auto_addon_name, auto_plan_name, fmt_usd
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 
@@ -108,6 +110,17 @@ def create_blueprint(app: Flask) -> Blueprint:
                 users_by_id[uid] for uid in (c.get("linked_user_ids") or []) if uid in users_by_id
             ]
 
+        plans = list_plans(b_db)
+        for p in plans:
+            p["display_en"] = p["name_en"] or auto_plan_name(p["data_gb"], p["days"], "en")
+            p["display_fa"] = p["name_fa"] or auto_plan_name(p["data_gb"], p["days"], "fa")
+            p["price_usd_fmt"] = fmt_usd(p["price_usd"]) if float(p.get("price_usd") or 0) > 0 else ""
+        addons = list_addons(b_db)
+        for a in addons:
+            a["display_en"] = a["name_en"] or auto_addon_name(a["kind"], a["amount"], "en")
+            a["display_fa"] = a["name_fa"] or auto_addon_name(a["kind"], a["amount"], "fa")
+            a["price_usd_fmt"] = fmt_usd(a["price_usd"]) if float(a.get("price_usd") or 0) > 0 else ""
+
         return render_template(
             "telegram.html",
             settings=p_settings,
@@ -115,8 +128,8 @@ def create_blueprint(app: Flask) -> Blueprint:
             tg_token_set=bool(tg_cfg["bot_token"]),
             store=store,
             stats=stats,
-            plans=list_plans(b_db),
-            addons=list_addons(b_db),
+            plans=plans,
+            addons=addons,
             payments=list_payments(b_db, limit=60),
             customers=customers,
             installed_protocols=installed_protos,
@@ -260,6 +273,14 @@ def create_blueprint(app: Flask) -> Blueprint:
     @login_required
     def api_plan_delete(plan_id: int):
         ok = delete_plan(_bot_db_path(), plan_id)
+        return jsonify({"ok": ok}), (200 if ok else 404)
+
+    @bp.route("/api/plans/<int:plan_id>/move", methods=["POST"])
+    @login_required
+    def api_plan_move(plan_id: int):
+        payload = request.get_json(silent=True) or {}
+        direction = "up" if str(payload.get("direction") or "").lower() == "up" else "down"
+        ok = reorder_plan(_bot_db_path(), plan_id, direction)
         return jsonify({"ok": ok}), (200 if ok else 404)
 
     # ---- Add-Ons CRUD ----

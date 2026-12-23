@@ -7,12 +7,18 @@ from typing import Any
 from .db import effective_price_toman, toman_to_usd
 
 
+def fmt_usd(amount_usd: float) -> str:
+    val = round(float(amount_usd or 0), 2)
+    if abs(val - round(val)) < 1e-6:
+        return f"${int(round(val)):,}"
+    return f"${val:,.2f}"
+
+
 def fmt_money(amount_toman: int | float, currency: str, settings: dict[str, str], lang: str = "en") -> str:
     """Format an integer Toman base amount in the customer's chosen currency."""
     cur = "USD" if str(currency or "").upper() == "USD" else "IRT"
     if cur == "USD":
-        usd = toman_to_usd(amount_toman, settings)
-        return f"${usd:,.2f}"
+        return fmt_usd(toman_to_usd(amount_toman, settings))
     amt = int(round(float(amount_toman or 0)))
     unit = "تومان" if lang == "fa" else "Toman"
     return f"{amt:,} {unit}"
@@ -27,14 +33,72 @@ def fmt_item_price(
 ) -> str:
     cur = "USD" if str(currency or "").upper() == "USD" else "IRT"
     if cur == "USD" and float(price_usd or 0) > 0:
-        return f"${float(price_usd):,.2f}"
+        return fmt_usd(float(price_usd))
     eff = effective_price_toman(price_toman, price_usd, cur, settings)
     return fmt_money(eff, cur, settings, lang)
 
 
+def fmt_duration(days: int | float, lang: str = "en") -> str:
+    d = int(round(float(days or 0)))
+    if d <= 0:
+        return "نامحدود" if lang == "fa" else "Unlimited"
+    fa_map = {
+        7: "۱ هفته",
+        14: "۲ هفته",
+        30: "۱ ماهه",
+        60: "۲ ماهه",
+        90: "۳ ماهه",
+        180: "۶ ماهه",
+        360: "۱ ساله",
+        365: "۱ ساله",
+    }
+    en_map = {
+        7: "1 Week",
+        14: "2 Weeks",
+        30: "1 Month",
+        60: "2 Months",
+        90: "3 Months",
+        180: "6 Months",
+        360: "1 Year",
+        365: "1 Year",
+    }
+    if lang == "fa":
+        return fa_map.get(d, f"{d} روزه")
+    return en_map.get(d, f"{d} Days" if d != 1 else "1 Day")
+
+
+def fmt_data_gb(data_gb: float, lang: str = "en") -> str:
+    gb = float(data_gb or 0)
+    if gb <= 0:
+        return "نامحدود" if lang == "fa" else "Unlimited"
+    return f"{gb:g} گیگ" if lang == "fa" else f"{gb:g}GB"
+
+
+def auto_plan_name(data_gb: float, days: int, lang: str = "en") -> str:
+    return f"{fmt_duration(days, lang)} · {fmt_data_gb(data_gb, lang)}"
+
+
+def auto_addon_name(kind: str, amount: float, lang: str = "en") -> str:
+    if kind == "days":
+        d = int(round(float(amount or 0)))
+        if d in (7, 14, 30, 60, 90, 180, 360, 365):
+            return f"+{fmt_duration(d, lang)}"
+        return f"+{d} روز" if lang == "fa" else (f"+{d} Days" if d != 1 else "+1 Day")
+    gb = float(amount or 0)
+    return f"+{gb:g} گیگ" if lang == "fa" else f"+{gb:g}GB"
+
+
 def item_name(item: dict[str, Any], lang: str) -> str:
     if lang == "fa":
-        return str(item.get("name_fa") or item.get("name_en") or "Plan")
+        custom = str(item.get("name_fa") or "").strip()
+    else:
+        custom = str(item.get("name_en") or "").strip()
+    if custom:
+        return custom
+    if "kind" in item and "amount" in item:
+        return auto_addon_name(str(item.get("kind") or "traffic"), float(item.get("amount") or 0), lang)
+    if "data_gb" in item or "days" in item:
+        return auto_plan_name(float(item.get("data_gb") or 0), int(item.get("days") or 0), lang)
     return str(item.get("name_en") or item.get("name_fa") or "Plan")
 
 

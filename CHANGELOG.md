@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.36 (2026.12.23)
+
+- UPDATE - Smart Auto-Named Telegram Plans & Clean Buttons:
+Made Plan and Add-On custom names optional (auto-naming cleanly from duration & data like `1 Month · 100GB · $1` / `۱ ماهه · 100 گیگ · 100,000 تومان`), eliminated duplicate GB/Days text on bot buttons, and formatted whole USD amounts cleanly (`$1` instead of `$1.00`).
+
+- ADD - Smart Plan Ordering & Reorder Controls:
+Automatically ordered VPN plans by duration, data, and price with `↑` / `↓` reorder buttons in the Telegram Bot panel tab.
+
 ## v1.35 (2026.12.23)
 
 - FIX - Telegram Bot Tab 500 Error When Xray Is Installed:

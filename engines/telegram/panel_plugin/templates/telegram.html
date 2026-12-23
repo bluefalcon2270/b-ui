@@ -240,9 +240,9 @@
                         {% for p in plans %}
                         <tr>
                             <td class="py-3 px-4">
-                                <div class="font-bold" style="color: var(--bf-text);">{{ p.name_en }}</div>
-                                {% if p.name_fa and p.name_fa != p.name_en %}
-                                <div class="text-[11px]" style="color: var(--bf-text-muted);">{{ p.name_fa }}</div>
+                                <div class="font-bold" style="color: var(--bf-text);">{{ p.display_en }}</div>
+                                {% if p.display_fa and p.display_fa != p.display_en %}
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">{{ p.display_fa }}</div>
                                 {% endif %}
                             </td>
                             <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
@@ -258,13 +258,19 @@
                                 </div>
                             </td>
                             <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
-                                {{ "{:,}".format(p.price_toman) }} T{% if p.price_usd > 0 %} · ${{ "%.2f"|format(p.price_usd) }}{% endif %}
+                                {{ "{:,}".format(p.price_toman) }} T{% if p.price_usd_fmt %} · {{ p.price_usd_fmt }}{% endif %}
                             </td>
                             <td class="py-3 px-3 text-center">
                                 <span class="{{ 'bf-badge-ok' if p.enabled else 'bf-badge-muted' }} px-2.5 py-0.5 rounded-full text-[11px] font-bold">{{ 'Active' if p.enabled else 'Hidden' }}</span>
                             </td>
                             <td class="py-3 px-4 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5">
+                                <div class="inline-flex items-center gap-1">
+                                    {% if not loop.first %}
+                                    <button type="button" onclick="moveTgPlan({{ p.id }}, 'up')" class="bf-btn-secondary !py-1 !px-2 !text-[11px]" title="Move up" aria-label="Move plan up">↑</button>
+                                    {% endif %}
+                                    {% if not loop.last %}
+                                    <button type="button" onclick="moveTgPlan({{ p.id }}, 'down')" class="bf-btn-secondary !py-1 !px-2 !text-[11px]" title="Move down" aria-label="Move plan down">↓</button>
+                                    {% endif %}
                                     <button type="button" onclick="openPlanModal({{ p.id }})" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Edit</button>
                                     <button type="button" onclick="deleteTgPlan({{ p.id }})" class="bf-btn-danger !py-1 !px-2.5 !text-[11px]">Delete</button>
                                 </div>
@@ -303,10 +309,10 @@
                     <tbody>
                         {% for a in addons %}
                         <tr>
-                            <td class="py-3 px-4 font-bold" style="color: var(--bf-text);">{{ a.name_en }}{% if a.name_fa and a.name_fa != a.name_en %} <span class="font-normal" style="color: var(--bf-text-muted);">({{ a.name_fa }})</span>{% endif %}</td>
+                            <td class="py-3 px-4 font-bold" style="color: var(--bf-text);">{{ a.display_en }}{% if a.display_fa and a.display_fa != a.display_en %} <span class="font-normal" style="color: var(--bf-text-muted);">({{ a.display_fa }})</span>{% endif %}</td>
                             <td class="py-3 px-3"><span class="bf-proto-tag">{{ 'Extra GB' if a.kind == 'traffic' else 'Extend Days' }}</span></td>
                             <td class="py-3 px-3 font-mono" style="color: var(--bf-text);">{{ ('+%g GB'|format(a.amount)) if a.kind == 'traffic' else ('+%d Days'|format(a.amount|int)) }}</td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">{{ "{:,}".format(a.price_toman) }} T{% if a.price_usd > 0 %} · ${{ "%.2f"|format(a.price_usd) }}{% endif %}</td>
+                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">{{ "{:,}".format(a.price_toman) }} T{% if a.price_usd_fmt %} · {{ a.price_usd_fmt }}{% endif %}</td>
                             <td class="py-3 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
                                     <button type="button" onclick="openAddonModal({{ a.id }})" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Edit</button>
@@ -480,12 +486,12 @@
             <input type="hidden" id="plan-id">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Name (English)</label>
-                    <input id="plan-name-en" type="text" required placeholder="1 Month — 50 GB" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Custom Name EN (Optional)</label>
+                    <input id="plan-name-en" type="text" placeholder="Auto: 1 Month · 100GB" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div>
-                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Name (فارسی)</label>
-                    <input id="plan-name-fa" type="text" dir="rtl" placeholder="یک‌ماهه — ۵۰ گیگ" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <label class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Custom Name فارسی (Optional)</label>
+                    <input id="plan-name-fa" type="text" dir="rtl" placeholder="خودکار: ۱ ماهه · 100 گیگ" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -852,6 +858,15 @@
     async function deleteTgPlan(pid) {
         if (!confirm('Delete this VPN plan?')) return;
         const res = await fetch(`/telegram/api/plans/${pid}/delete`, { method: 'POST' });
+        if (res.ok) window.location.reload();
+    }
+
+    async function moveTgPlan(pid, direction) {
+        const res = await fetch(`/telegram/api/plans/${pid}/move`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ direction }),
+        });
         if (res.ok) window.location.reload();
     }
 

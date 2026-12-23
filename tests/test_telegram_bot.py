@@ -319,3 +319,36 @@ def test_telegram_full_store_onboarding_purchase_transfer_referral_trial(tmp_pat
     # 9. Admin broadcast reaches all registered bot users (Alice, Bob, and Admin)
     sent_cnt, total_cnt = bot.broadcast_message("Hello all users!")
     assert sent_cnt == 3 and total_cnt == 3
+
+    # 10. Smart auto-named plans (zero duplication) & clean $1 price formatting + reordering
+    auto_p = save_plan(
+        bot_db,
+        {"name_en": "", "name_fa": "", "data_gb": 100, "days": 30, "price_toman": 100000, "price_usd": 1.0, "protocols": [], "enabled": True},
+    )
+    bot.sent.clear()
+    bot.handle_update(_cb_update(2002, "cur:USD:0", "bob", "Bob"))
+    bot.handle_update(_cb_update(2002, "buy", "bob", "Bob"))
+    kb_texts = [
+        btn["text"]
+        for m in bot.sent
+        for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
+        for btn in row
+    ]
+    assert "1 Month · 100GB · $1" in kb_texts
+    assert "Monthly 50GB · $2" in kb_texts
+
+    bot.sent.clear()
+    bot.handle_update(_cb_update(1001, "buy", "alice", "Alice"))
+    kb_fa = [
+        btn["text"]
+        for m in bot.sent
+        for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
+        for btn in row
+    ]
+    assert "۱ ماهه · 100 گیگ · 100,000 تومان" in kb_fa
+
+    # Reorder plan up via panel API
+    mv = client.post(f"/telegram/api/plans/{auto_p['id']}/move", json={"direction": "up"})
+    assert mv.status_code == 200 and mv.get_json()["ok"] is True
+    plans_after = client.get("/telegram/api/plans").get_json()["plans"]
+    assert plans_after[0]["id"] == auto_p["id"]
