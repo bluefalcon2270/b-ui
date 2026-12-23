@@ -86,7 +86,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         store = get_store_settings(b_db)
         stats = get_store_stats(b_db)
         installed_protos = adapter.installed_protocols()
-        xray_choices = adapter.list_xray_inbounds_for_picker() if "xray" in installed_protos else []
+        xray_choices = adapter.list_xray_inbound_choices() if "xray" in installed_protos else []
 
         try:
             trial_protos = json.loads(store.get("trial_protocols") or "[]")

@@ -101,8 +101,17 @@ def _cb_update(tg_id: int, data: str, username: str = "alice", full_name: str = 
     }
 
 
-def test_telegram_plugin_panel_routes_and_no_duplicate_pref_tab(tmp_path: Path):
+def test_telegram_plugin_panel_routes_and_no_duplicate_pref_tab(tmp_path: Path, monkeypatch):
     app, client, _db, bot_db = _setup_app_with_telegram(tmp_path)
+    adapter = app.extensions["bluefalcon"]["unified_adapter"]
+
+    # Also verify /telegram/ renders cleanly when Xray + OpenVPN + inbounds are installed
+    monkeypatch.setattr(adapter, "installed_protocols", lambda: ["openvpn", "xray"])
+    monkeypatch.setattr(
+        adapter,
+        "list_xray_inbound_choices",
+        lambda: [{"key": "local:1", "remark": "Paris - Apple", "port": 443, "server": "Local VPS"}],
+    )
 
     # Dedicated /telegram/ tab renders cleanly; Preferences no longer duplicates Telegram tab
     tg_page = client.get("/telegram/")
@@ -111,6 +120,7 @@ def test_telegram_plugin_panel_routes_and_no_duplicate_pref_tab(tmp_path: Path):
     assert b"Plans &amp; Add-Ons" in tg_page.data
     assert b"Payments" in tg_page.data
     assert b"Customers" in tg_page.data
+    assert b"Paris - Apple" in tg_page.data
 
     pref_page = client.get("/preferences")
     assert pref_page.status_code == 200

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.35 (2026.12.23)
+
+- FIX - Telegram Bot Tab 500 Error When Xray Is Installed:
+Fixed a mistyped Xray inbound picker method call (`list_xray_inbounds_for_picker` → `list_xray_inbound_choices`) in the Telegram Bot panel plugin so `/telegram/` opens cleanly when Xray is installed.
+
 ## v1.34 (2026.12.23)
 
 - FIX - Telegram Bot False-Installed Status in Tools Management:
