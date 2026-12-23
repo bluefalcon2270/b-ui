@@ -923,6 +923,22 @@ class TelegramStoreBot:
                 self._custom_pick_devices(tg_id, cust, proto, gb_v, val)
             return
 
+        if state == "custom_plan_devices":
+            proto = str(sdata.get("proto") or "")
+            gb_v = float(sdata.get("gb") or 50)
+            d_v = int(sdata.get("days") or 30)
+            try:
+                val = int(round(float(text.replace(",", "").strip())))
+            except ValueError:
+                self.send_message(tg_id, "❌ Enter a valid number of devices (1–10)." if lang != "fa" else "❌ عدد معتبر بین ۱ تا ۱۰ بفرستید.")
+                return
+            if val < 1 or val > 10:
+                self.send_message(tg_id, "❌ Choose between 1 and 10 devices." if lang != "fa" else "❌ عددی بین ۱ تا ۱۰ انتخاب کنید.")
+                return
+            set_customer_state(self.bot_db_path, tg_id, "", {})
+            self._custom_show_summary(tg_id, cust, proto, gb_v, d_v, val)
+            return
+
         # 2. Link Existing VPN Account
         if state == "link_user":
             if not text:
@@ -1106,8 +1122,9 @@ class TelegramStoreBot:
 
     def _show_currency_picker(self, tg_id: int, lang: str, *, onboarding: bool, edit_msg_id: int = 0) -> None:
         flag = "1" if onboarding else "0"
-        toman_lbl = "🇮🇷 تومان (Toman)" if lang == "fa" else "🇮🇷 Toman (تومان)"
-        kb = self._kb([[(toman_lbl, f"cur:IRT:{flag}"), ("🇺🇸 USD ($)", f"cur:USD:{flag}")]])
+        toman_lbl = "🇮🇷 تومان" if lang == "fa" else "🇮🇷 Toman"
+        usd_lbl = "🇺🇸 دلار ($)" if lang == "fa" else "🇺🇸 USD ($)"
+        kb = self._kb([[(toman_lbl, f"cur:IRT:{flag}"), (usd_lbl, f"cur:USD:{flag}")]])
         txt = tr(lang, "choose_currency")
         if edit_msg_id:
             self.edit_message(tg_id, edit_msg_id, txt, reply_markup=kb)
@@ -1122,15 +1139,19 @@ class TelegramStoreBot:
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
         linked = get_linked_user_ids(self.bot_db_path, tg_id)
 
-        # Ultra-minimal main menu: Products | My Services | Wallet | Refer Friend | Settings | Admin
+        # Exact Main Menu rows:
+        # Row 1: Products (full width)
+        # Row 2: Wallet | My Services
+        # Row 3: Refer Friend | Settings (or Settings alone if Referral off)
+        # Row 4: Admin (admin only)
         rows: list[list[tuple[str, str]]] = [
-            [(tr(lang, "btn_buy"), "buy"), (tr(lang, "btn_services"), "services")],
+            [(tr(lang, "btn_buy"), "buy")],
+            [(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_services"), "services")],
         ]
         if settings.get("ref_enabled") == "1":
-            rows.append([(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_referral"), "referral")])
-            rows.append([(tr(lang, "btn_settings"), "settings")])
+            rows.append([(tr(lang, "btn_referral"), "referral"), (tr(lang, "btn_settings"), "settings")])
         else:
-            rows.append([(tr(lang, "btn_wallet"), "wallet"), (tr(lang, "btn_settings"), "settings")])
+            rows.append([(tr(lang, "btn_settings"), "settings")])
         if self._is_admin(tg_id):
             rows.append([(tr(lang, "btn_admin"), "admin")])
 
@@ -1203,7 +1224,11 @@ class TelegramStoreBot:
             self._show_plans_for_category(tg_id, cust, cats[0], edit_msg_id=edit_msg_id, single_cat=True)
             return
         bal = fmt_money(cust.get("balance_toman") or 0, cur, settings, lang)
-        rows: list[list[tuple[str, str]]] = [[(self._category_label(c, lang), f"buyproto:{c}")] for c in cats]
+        single_cats = [c for c in cats if c != "bundle"]
+        proto_items = [(self._category_label(c, lang), f"buyproto:{c}") for c in single_cats]
+        rows: list[list[tuple[str, str]]] = [proto_items[i : i + 2] for i in range(0, len(proto_items), 2)]
+        if "bundle" in cats:
+            rows.append([(self._category_label("bundle", lang), "buyproto:bundle")])
         if show_trial:
             rows.append([(tr(lang, "btn_trial"), "trial")])
         rows.append([(tr(lang, "btn_home"), "home")])
@@ -1295,7 +1320,7 @@ class TelegramStoreBot:
 
     def _custom_pick_devices(self, tg_id: int, cust: dict[str, Any], proto: str, gb: float, days: int, edit_msg_id: int = 0) -> None:
         lang = cust.get("lang") or "en"
-        set_customer_state(self.bot_db_path, tg_id, "", {})
+        set_customer_state(self.bot_db_path, tg_id, "custom_plan_devices", {"proto": proto, "gb": gb, "days": days})
         btn_items = [(fmt_devices(n, lang), f"custdev:{proto}:{gb:g}:{days}:{n}") for n in (1, 2, 3, 4)]
         rows = [btn_items[:2], btn_items[2:], [(tr(lang, "btn_back"), f"custgb:{proto}:{gb:g}"), (tr(lang, "btn_home"), "home")]]
         txt = tr(

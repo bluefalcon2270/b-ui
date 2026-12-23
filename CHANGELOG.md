@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.38 (2026.12.23)
+
+- UPDATE - Crisp Minimal Telegram Bot Copy & Exact Main Menu Layout:
+Redesigned all English and Persian bot screens with short, scannable lines, clean visual dividers (`━━━━━━━━━━━━━━`), and your exact Main Menu row layout (`Products` → `Wallet | My Services` → `Refer Friend | Settings` → `Admin`).
+
+- UPDATE - Custom Device Count Typing in Custom Plan Builder:
+Added direct custom number input (`1–10`) alongside preset buttons on Step 3 (Devices) of the Custom Plan Builder.
+
 ## v1.37 (2026.12.23)
 
 - UPDATE - Minimal Telegram Main Menu & Sticky Panel Sub-Tabs:

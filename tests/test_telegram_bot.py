@@ -411,23 +411,31 @@ def test_v137_minimal_menu_payment_methods_custom_builder_and_device_limits(tmp_
 
     bot = _CaptureBot(panel_db, tmp_path / "engines", adapter, bot_db)
 
-    # 3. Verify minimal Main Menu (no Link Account on main menu; Products/My Services/Wallet/Refer Friend/Settings)
+    # 3. Verify exact Main Menu row layout:
+    # Row 1: Products | Row 2: Wallet + My Services | Row 3: Refer Friend + Settings (no Link Account on main menu)
     bot.handle_update(_msg_update(3003, "/start", "charlie", "Charlie"))
     bot.handle_update(_cb_update(3003, "lang:en:1", "charlie", "Charlie"))
     bot.sent.clear()
     bot.handle_update(_cb_update(3003, "cur:IRT:1", "charlie", "Charlie"))
-    menu_btns = [
-        btn["text"]
+    menu_rows = [
+        [btn["text"] for btn in row]
         for m in bot.sent
-        for row in (m["payload"].get("reply_markup") or {}).get("inline_keyboard", [])
-        for btn in row
+        if (m["payload"].get("reply_markup") or {}).get("inline_keyboard")
+        for row in m["payload"]["reply_markup"]["inline_keyboard"]
     ]
-    assert "🛒 Products" in menu_btns
-    assert "📊 My Services" in menu_btns
-    assert "💰 Wallet" in menu_btns
-    assert "🤝 Refer Friend" in menu_btns
-    assert "⚙️ Settings" in menu_btns
-    assert "🔗 Link Account" not in menu_btns
+    assert menu_rows[0] == ["🛒 Products"]
+    assert menu_rows[1] == ["💰 Wallet", "📊 My Services"]
+    assert menu_rows[2] == ["🤝 Refer Friend", "⚙️ Settings"]
+    flat_btns = [b for r in menu_rows for b in r]
+    assert "🔗 Link Account" not in flat_btns
+
+    # Verify Custom Plan Step 3 allows typing a custom device count (e.g. "5")
+    bot.sent.clear()
+    bot.handle_update(_cb_update(3003, "custdays:openvpn:100:30", "charlie", "Charlie"))
+    bot.sent.clear()
+    bot.handle_update(_msg_update(3003, "5", "charlie", "Charlie"))
+    sum_text = " ".join(m["payload"].get("text", "") for m in bot.sent)
+    assert "5 Devices" in sum_text
 
     # Verify structured Card Number & Owner Name appear during Top-Up
     bot.sent.clear()

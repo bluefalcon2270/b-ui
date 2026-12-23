@@ -125,12 +125,14 @@ def progress_bar(pct: float, width: int = 10) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
+SEP = "━━━━━━━━━━━━━━"
+
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
-        "choose_lang": "🌐 <b>Choose your language / زبان خود را انتخاب کنید:</b>",
-        "choose_currency": "💱 <b>Choose your preferred currency:</b>",
-        "lang_saved": "✅ Language updated to English.",
-        "cur_saved": "✅ Currency updated to {cur}.",
+        "choose_lang": "🌐 <b>Language / زبان</b>\n\nChoose your language:\nزبان خود را انتخاب کنید:",
+        "choose_currency": "💱 <b>Currency</b>\n\nChoose your currency:",
+        "lang_saved": "✅ English selected",
+        "cur_saved": "✅ Currency: {cur}",
         "btn_buy": "🛒 Products",
         "btn_services": "📊 My Services",
         "btn_wallet": "💰 Wallet",
@@ -142,175 +144,252 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_admin": "👑 Admin",
         "btn_back": "⬅️ Back",
         "btn_cancel": "❌ Cancel",
-        "btn_home": "🏠 Main Menu",
-        "menu_header": "<b>{welcome}</b>\n\n💰 <b>Wallet:</b> {balance}\n📦 <b>My VPNs:</b> {vpn_count}",
-        "no_plans": "😕 No VPN plans are available yet. Please check back later.",
-        "select_plan": "🛒 <b>{title}</b>\n💰 Your Balance: <b>{balance}</b>",
-        "btn_custom_plan": "🎛️ Build Custom Plan",
-        "select_protocol": "🛒 <b>Products</b>\nChoose a VPN protocol:\n\n💰 Balance: <b>{balance}</b>",
-        "proto_bundle": "✨ All-in-One (Multi-VPN)",
-        "custom_pick_gb": "🎛️ <b>Custom Plan — {proto}</b>\nStep 1/3: Choose <b>Data (GB)</b> or type a custom number ({min_gb}–{max_gb} GB):",
-        "custom_pick_days": "🎛️ <b>Custom Plan — {proto}</b>\nData: <b>{data}</b>\nStep 2/3: Choose <b>Duration</b> or type days ({min_d}–{max_d}):",
-        "custom_pick_devices": "🎛️ <b>Custom Plan — {proto}</b>\nData: <b>{data}</b> · Duration: <b>{days}</b>\nStep 3/3: Choose <b>Simultaneous Devices</b>:",
-        "custom_summary": (
-            "🎛️ <b>Custom Plan Summary</b>\n"
-            "• <b>Protocol:</b> {proto}\n"
-            "• <b>Data:</b> {data}\n"
-            "• <b>Duration:</b> {days}\n"
-            "• <b>Devices:</b> {devices}\n"
-            "• <b>Price:</b> {price}\n\n"
-            "💰 Your Balance: <b>{balance}</b>\n\n"
-            "Choose how to set your VPN username & password:"
+        "btn_home": "🏠 Menu",
+        "btn_custom_plan": "🎛️ Custom Plan",
+        "menu_header": (
+            "⚡ <b>{welcome}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>\n"
+            "📦 Services: <b>{vpn_count}</b>"
+        ),
+        "no_plans": "😕 <b>No plans available yet.</b>",
+        "select_protocol": (
+            "🛒 <b>Products</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>\n\n"
+            "Choose a protocol:"
+        ),
+        "proto_bundle": "✨ All-in-One",
+        "select_plan": (
+            "<b>{title}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            "• <b>Data:</b> {data}\n"
-            "• <b>Duration:</b> {days}\n"
-            "• <b>Devices:</b> {devices}\n"
-            "• <b>Protocols:</b> {protos}\n"
-            "• <b>Price:</b> {price}\n\n"
-            "💰 Your Balance: <b>{balance}</b>\n\n"
-            "Choose how to set your VPN account username & password:"
+            f"{SEP}\n"
+            "🔌 Protocol: <b>{protos}</b>\n"
+            "📊 Data: <b>{data}</b>\n"
+            "⏳ Duration: <b>{days}</b>\n"
+            "📱 Devices: <b>{devices}</b>\n"
+            "💵 Price: <b>{price}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>"
         ),
-        "status_devices": "🟠 Device Limit Pause",
-        "service_detail": (
-            "👤 <b>{username}</b>  {status_badge}\n"
-            "🔌 <b>Protocols:</b> {protos}\n"
-            "📱 <b>Devices:</b> {devices}\n"
-            "📊 <b>Usage:</b> {used} / {limit}\n"
-            "<code>[{bar}] {pct:.0f}%</code>\n"
-            "⏳ <b>Time Left:</b> {time_left}"
+        "custom_pick_gb": (
+            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 <b>Step 1/3 — Data</b>\n\n"
+            "Pick below or type (<code>{min_gb}–{max_gb} GB</code>):"
+        ),
+        "custom_pick_days": (
+            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 Data: <b>{data}</b>\n"
+            "⏳ <b>Step 2/3 — Duration</b>\n\n"
+            "Pick below or type (<code>{min_d}–{max_d} days</code>):"
+        ),
+        "custom_pick_devices": (
+            "🎛️ <b>Custom Plan · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 Data: <b>{data}</b> · ⏳ <b>{days}</b>\n"
+            "📱 <b>Step 3/3 — Devices</b>\n\n"
+            "Pick below or type (<code>1–10</code>):"
+        ),
+        "custom_summary": (
+            "🎛️ <b>Custom Plan</b>\n"
+            f"{SEP}\n"
+            "🔌 Protocol: <b>{proto}</b>\n"
+            "📊 Data: <b>{data}</b>\n"
+            "⏳ Duration: <b>{days}</b>\n"
+            "📱 Devices: <b>{devices}</b>\n"
+            "💵 Price: <b>{price}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>"
         ),
         "unlimited": "Unlimited",
         "days_fmt": "{n} Days",
-        "gb_fmt": "{n:g} GB",
-        "btn_random_cred": "🎲 Auto / Random Account",
-        "btn_custom_cred": "✏️ Custom Username & Password",
-        "insufficient_balance": "❌ <b>Not enough balance!</b>\nNeeded: <b>{need}</b>\nYour Wallet: <b>{have}</b>\n\nTap <b>Top Up Balance</b> below to add credit.",
-        "ask_custom_user": "✏️ Send your desired <b>Username</b> (letters, numbers, <code>-</code> or <code>_</code>, e.g. <code>blue22</code>):",
-        "ask_custom_pass": "🔐 Now send your desired <b>Password</b> (at least 1 character, no spaces):",
-        "purchase_ok": (
-            "✅ <b>VPN Account Ready!</b>\n\n"
-            "👤 <b>Username:</b> <code>{username}</code>\n"
-            "🔐 <b>Password:</b> <tg-spoiler>{password}</tg-spoiler>\n"
-            "📦 <b>Plan:</b> {plan}\n"
-            "💰 <b>Remaining Balance:</b> {balance}\n\n"
-            "Tap <b>Get Configs</b> below to receive your files & QR codes."
+        "gb_fmt": "{n:g}GB",
+        "btn_random_cred": "🎲 Auto Account",
+        "btn_custom_cred": "✏️ Custom Login",
+        "insufficient_balance": (
+            "❌ <b>Low Balance</b>\n"
+            f"{SEP}\n"
+            "💵 Needed: <b>{need}</b>\n"
+            "💰 Balance: <b>{have}</b>"
         ),
-        "trial_used": "⚠️ You have already used your one-time Free Trial.",
-        "trial_disabled": "⚠️ Free Trial is currently disabled.",
+        "ask_custom_user": "👤 Send <b>Username</b> (e.g. <code>blue22</code>):",
+        "ask_custom_pass": "🔐 Send <b>Password</b>:",
+        "purchase_ok": (
+            "✅ <b>Account Ready!</b>\n"
+            f"{SEP}\n"
+            "👤 User: <code>{username}</code>\n"
+            "🔐 Pass: <tg-spoiler>{password}</tg-spoiler>\n"
+            "📦 Plan: <b>{plan}</b>\n"
+            "💰 Balance: <b>{balance}</b>"
+        ),
+        "trial_used": "⚠️ Free Trial already claimed.",
+        "trial_disabled": "⚠️ Free Trial is currently off.",
         "trial_intro": (
             "🎁 <b>Free Trial</b>\n"
-            "• <b>Data:</b> {mb} MB\n"
-            "• <b>Duration:</b> {days} Day(s)\n"
-            "• <b>Protocols:</b> {protos}\n\n"
-            "Choose how to create your trial account:"
+            f"{SEP}\n"
+            "📊 Data: <b>{mb} MB</b>\n"
+            "⏳ Duration: <b>{days} Day(s)</b>\n"
+            "🔌 Protocol: <b>{protos}</b>"
         ),
-        "no_services": "📭 You don't have any linked VPN accounts yet.\n\nBuy a new plan or tap <b>Link Account</b> to connect an existing VPN account.",
-        "services_list": "📊 <b>My VPN Services ({count})</b>\nTap an account to check usage, get configs, top up, or manage credentials:",
+        "no_services": (
+            "📭 <b>No Services Yet</b>\n"
+            f"{SEP}\n"
+            "Buy a plan or link an existing account."
+        ),
+        "services_list": (
+            "📊 <b>My Services ({count})</b>\n"
+            f"{SEP}\n"
+            "Tap an account to manage:"
+        ),
+        "service_detail": (
+            "👤 <b>{username}</b> · {status_badge}\n"
+            f"{SEP}\n"
+            "🔌 Protocol: <b>{protos}</b>\n"
+            "📱 Devices: <b>{devices}</b>\n"
+            "⏳ Left: <b>{time_left}</b>\n\n"
+            "📊 <b>{used} / {limit}</b>\n"
+            "<code>[{bar}] {pct:.0f}%</code>"
+        ),
         "status_online": "🟢 Online",
         "status_active": "🔵 Active",
         "status_paused": "🟠 Paused",
-        "status_quota": "🔴 Quota Reached",
+        "status_devices": "🟠 Device Limit",
+        "status_quota": "🔴 Quota Full",
         "status_expired": "🔴 Expired",
-        "btn_get_configs": "📦 Get Latest Configs",
-        "btn_add_gb": "➕ Buy Extra GB",
-        "btn_add_days": "⏳ Extend Days",
-        "btn_creds": "🔑 Credentials & Unlink",
+        "btn_get_configs": "📦 Get Configs",
+        "btn_add_gb": "➕ Add GB",
+        "btn_add_days": "⏳ Add Days",
+        "btn_creds": "🔑 Login & Unlink",
         "btn_refresh": "🔄 Refresh",
-        "configs_sent": "✅ Sent all latest configs for <b>{username}</b>.",
-        "no_configs": "⚠️ This account currently has no VPN protocols attached.",
-        "xray_sub_caption": "🌐 <b>Xray Subscription — {username}</b>\n\n<code>{url}</code>\n\nScan QR or paste into Happ / Hiddify / v2rayNG.",
-        "xray_links_header": "🔗 <b>Direct Xray Inbounds — {username}</b>\n",
+        "configs_sent": "✅ Latest configs sent for <b>{username}</b>.",
+        "no_configs": "⚠️ No protocols attached to this account.",
+        "xray_sub_caption": "🌐 <b>Xray Sub · {username}</b>\n\n<code>{url}</code>",
+        "xray_links_header": "🔗 <b>Xray Direct · {username}</b>\n",
         "creds_panel": (
-            "🔑 <b>Account Credentials</b>\n\n"
-            "👤 <b>Username:</b> <code>{username}</code>\n"
-            "🔐 <b>Password:</b> <tg-spoiler>{password}</tg-spoiler>\n\n"
-            "Share these with a friend or change them anytime. Unlinking removes this VPN from your Telegram menu without deleting it."
+            "🔑 <b>Account Login</b>\n"
+            f"{SEP}\n"
+            "👤 User: <code>{username}</code>\n"
+            "🔐 Pass: <tg-spoiler>{password}</tg-spoiler>"
         ),
-        "btn_change_user": "✏️ Change Username",
-        "btn_change_pass": "🔐 Change Password",
+        "btn_change_user": "✏️ Username",
+        "btn_change_pass": "🔐 Password",
         "btn_unlink": "🔓 Unlink from Telegram",
-        "ask_new_user": "✏️ Send the new <b>Username</b> for <code>{username}</code>:",
-        "ask_new_pass": "🔐 Send the new <b>Password</b> for <code>{username}</code>:",
-        "user_renamed": "✅ Username updated to <code>{username}</code>!",
-        "pass_changed": "✅ Password updated for <code>{username}</code>! Use <b>Get Latest Configs</b> if you use OpenVPN.",
-        "unlinked_ok": "🔓 Account <code>{username}</code> has been unlinked from your Telegram. The VPN itself stays active and can be linked again anytime.",
-        "ask_link_user": "🔗 <b>Link Existing VPN Account</b>\n\nSend the VPN <b>Username</b> (e.g. <code>blue22</code>):",
-        "ask_link_pass": "🔐 Now send the <b>Password</b> for <code>{username}</code>:",
-        "link_ok": "✅ Linked <code>{username}</code> to your Telegram! You can now manage it under <b>My Services</b>.",
-        "link_fail": "❌ Invalid username or password. Please check and try again.",
-        "no_addons": "😕 No add-on packs are configured yet.",
-        "select_addon_gb": "➕ <b>Buy Extra Traffic (+GB)</b> for <code>{username}</code>\n💰 Balance: <b>{balance}</b>",
-        "select_addon_days": "⏳ <b>Extend Time (+Days)</b> for <code>{username}</code>\n💰 Balance: <b>{balance}</b>",
-        "addon_ok_gb": "✅ Added <b>+{amount:g} GB</b> to <code>{username}</code>!\n💰 Remaining Balance: <b>{balance}</b>",
-        "addon_ok_days": "✅ Extended <code>{username}</code> by <b>+{amount} Day(s)</b>!\n💰 Remaining Balance: <b>{balance}</b>",
+        "ask_new_user": "✏️ Send new <b>Username</b> for <code>{username}</code>:",
+        "ask_new_pass": "🔐 Send new <b>Password</b> for <code>{username}</code>:",
+        "user_renamed": "✅ Renamed to <code>{username}</code>!",
+        "pass_changed": "✅ Password updated for <code>{username}</code>!",
+        "unlinked_ok": "🔓 Unlinked <code>{username}</code> from Telegram.\nThe VPN stays active.",
+        "ask_link_user": "🔗 <b>Link Account</b>\n\n👤 Send VPN <b>Username</b>:",
+        "ask_link_pass": "🔐 Send <b>Password</b> for <code>{username}</code>:",
+        "link_ok": "✅ Linked <code>{username}</code>!",
+        "link_fail": "❌ Wrong username or password.",
+        "no_addons": "😕 No packs available yet.",
+        "select_addon_gb": (
+            "➕ <b>Add Data · {username}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>"
+        ),
+        "select_addon_days": (
+            "⏳ <b>Add Time · {username}</b>\n"
+            f"{SEP}\n"
+            "💰 Balance: <b>{balance}</b>"
+        ),
+        "addon_ok_gb": "✅ Added <b>+{amount:g}GB</b> to <code>{username}</code>!\n💰 Balance: <b>{balance}</b>",
+        "addon_ok_days": "✅ Added <b>+{amount} Day(s)</b> to <code>{username}</code>!\n💰 Balance: <b>{balance}</b>",
         "wallet_panel": (
-            "💰 <b>My Wallet</b>\n\n"
+            "💰 <b>Wallet</b>\n"
+            f"{SEP}\n"
             "Balance: <b>{balance}</b>\n\n"
-            "<b>Recent Activity:</b>\n{history}"
+            "<b>Recent:</b>\n{history}"
         ),
-        "wallet_empty": "<i>No transactions yet.</i>",
-        "btn_topup": "➕ Top Up Balance",
-        "topup_choose": "💳 <b>Top Up Balance</b>\nChoose a quick amount or enter a custom amount ({cur_unit}):",
+        "wallet_empty": "<i>No activity yet.</i>",
+        "btn_topup": "➕ Top Up",
+        "topup_choose": (
+            "💳 <b>Top Up</b>\n"
+            f"{SEP}\n"
+            "Pick an amount ({cur_unit}):"
+        ),
         "btn_custom_amount": "✏️ Custom Amount",
-        "ask_topup_amount": "✏️ Send the amount you want to top up in <b>{cur_unit}</b> (minimum <b>{min_amt}</b>):",
-        "invalid_amount": "❌ Please enter a valid number (minimum <b>{min_amt}</b>).",
+        "ask_topup_amount": "✏️ Send amount in <b>{cur_unit}</b> (min <b>{min_amt}</b>):",
+        "invalid_amount": "❌ Enter a valid number (min <b>{min_amt}</b>).",
         "topup_instructions": (
-            "💳 <b>Payment Instructions</b>\n\n"
-            "Amount: <b>{amount}</b>\n\n"
-            "{pay_info}\n\n"
-            "📸 After paying, <b>send your receipt screenshot/photo</b> right here."
+            "💳 <b>Top Up · {amount}</b>\n"
+            f"{SEP}\n"
+            "{pay_info}\n"
+            f"{SEP}\n"
+            "📸 Send your <b>receipt photo</b> now."
         ),
-        "no_pay_info": "⚠️ Payment details are not configured yet. Please contact support.",
-        "need_photo": "📸 Please send a <b>photo</b> (or image file) of your payment receipt.",
-        "receipt_submitted": "✅ <b>Receipt Submitted (#{pid})!</b>\nAmount: <b>{amount}</b>\n\nWaiting for admin approval. You will be notified right here once approved.",
-        "payment_approved_user": "✅ <b>Top-Up Approved (#{pid})!</b>\nAdded: <b>{amount}</b>\n💰 New Balance: <b>{balance}</b>",
-        "payment_rejected_user": "❌ <b>Top-Up Rejected (#{pid})</b>\n{note}",
+        "no_pay_info": "⚠️ Payment methods not set yet. Contact support.",
+        "need_photo": "📸 Please send a <b>receipt photo</b>.",
+        "receipt_submitted": (
+            "⏳ <b>Receipt #{pid} Sent</b>\n"
+            f"{SEP}\n"
+            "💵 Amount: <b>{amount}</b>\n"
+            "Waiting for approval."
+        ),
+        "payment_approved_user": (
+            "✅ <b>Approved (#{pid})</b>\n"
+            f"{SEP}\n"
+            "➕ Added: <b>{amount}</b>\n"
+            "💰 Balance: <b>{balance}</b>"
+        ),
+        "payment_rejected_user": "❌ <b>Rejected (#{pid})</b>\n{note}",
         "referral_panel": (
-            "🤝 <b>Invite Friends & Earn</b>\n\n"
-            "Share your personal invite link:\n<code>{link}</code>\n\n"
-            "🎁 <b>Reward:</b> {reward}\n"
-            "👥 <b>Invited Friends:</b> {count}\n"
-            "💰 <b>Total Earned:</b> {earned}"
+            "🤝 <b>Refer Friend</b>\n"
+            f"{SEP}\n"
+            "🎁 Reward: <b>{reward}</b>\n"
+            "👥 Invited: <b>{count}</b>\n"
+            "💰 Earned: <b>{earned}</b>\n\n"
+            "🔗 Your link:\n<code>{link}</code>"
         ),
-        "referral_earned_user": "🎉 <b>Referral Bonus!</b>\nYour friend completed a top-up and you earned <b>+{bonus}</b>!",
-        "settings_panel": "⚙️ <b>Settings</b>\n\n🌐 Language: <b>English</b>\n💱 Currency: <b>{currency}</b>",
-        "btn_set_lang": "🌐 Change Language",
-        "btn_set_cur": "💱 Change Currency",
-        "support_msg": "💬 <b>Support</b>\nContact us directly: {contact}",
-        "support_none": "💬 Support contact is not configured yet.",
+        "referral_earned_user": "🎉 <b>Referral Bonus!</b>\n➕ Earned: <b>+{bonus}</b>",
+        "settings_panel": (
+            "⚙️ <b>Settings</b>\n"
+            f"{SEP}\n"
+            "🌐 Language: <b>English</b>\n"
+            "💱 Currency: <b>{currency}</b>"
+        ),
+        "btn_set_lang": "🌐 Language",
+        "btn_set_cur": "💱 Currency",
+        "support_msg": f"💬 <b>Support</b>\n{SEP}\nContact: {{contact}}",
+        "support_none": "💬 Support not configured yet.",
         "admin_panel": (
-            "👑 <b>Admin Panel</b>\n\n"
-            "👥 Customers: <b>{customers}</b>\n"
-            "🔗 Linked VPNs: <b>{vpns}</b>\n"
-            "⏳ Pending Top-Ups: <b>{pending}</b>\n"
-            "💵 Approved Top-Ups: <b>{topups}</b>\n"
-            "🛒 Total Sales: <b>{sales}</b>\n"
-            "🖥 Server: CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
+            "👑 <b>Admin</b>\n"
+            f"{SEP}\n"
+            "👥 Customers: <b>{customers}</b> · 🔗 VPNs: <b>{vpns}</b>\n"
+            "⏳ Pending: <b>{pending}</b>\n"
+            "💵 Top-Ups: <b>{topups}</b>\n"
+            "🛒 Sales: <b>{sales}</b>\n"
+            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
         ),
-        "btn_admin_pending": "⏳ Pending Top-Ups ({n})",
-        "btn_admin_find": "🔍 Find User / Balance",
+        "btn_admin_pending": "⏳ Pending ({n})",
+        "btn_admin_find": "🔍 Find User",
         "btn_admin_broadcast": "📢 Broadcast",
-        "admin_no_pending": "✅ No pending payment receipts.",
-        "admin_ask_find": "🔍 Send a <b>Telegram ID</b>, <b>@username</b>, or <b>VPN username</b> to look up:",
-        "admin_not_found": "❌ No matching customer or VPN user found.",
-        "admin_ask_broadcast": "📢 Send the <b>Broadcast message</b> you want to deliver to all bot customers (HTML supported):",
-        "admin_broadcast_done": "✅ Broadcast delivered to <b>{sent}/{total}</b> customers.",
-        "admin_ask_custom_approve": "✏️ Send the approved amount in <b>Toman</b> for Receipt <b>#{pid}</b> (current: {cur}):",
-        "admin_ask_bal_delta": "💰 Send the balance change in <b>Toman</b> for <code>{tg_id}</code> (e.g. <code>50000</code> or <code>-20000</code>):",
-        "admin_bal_updated": "✅ Updated balance for <code>{tg_id}</code> → <b>{balance}</b>.",
-        "cancelled": "Action cancelled.",
+        "admin_no_pending": "✅ No pending receipts.",
+        "admin_ask_find": "🔍 Send <b>Telegram ID</b>, <b>@username</b>, or <b>VPN username</b>:",
+        "admin_not_found": "❌ Not found.",
+        "admin_ask_broadcast": "📢 Send <b>Broadcast message</b> (HTML supported):",
+        "admin_broadcast_done": "✅ Sent to <b>{sent}/{total}</b> users.",
+        "admin_ask_custom_approve": "✏️ Send approved amount in <b>Toman</b> for <b>#{pid}</b> (current: {cur}):",
+        "admin_ask_bal_delta": "💰 Send Toman delta for <code>{tg_id}</code> (e.g. <code>50000</code> or <code>-20000</code>):",
+        "admin_bal_updated": "✅ Balance for <code>{tg_id}</code> → <b>{balance}</b>",
+        "cancelled": "❌ Cancelled.",
     },
     "fa": {
-        "choose_lang": "🌐 <b>زبان خود را انتخاب کنید / Choose your language:</b>",
-        "choose_currency": "💱 <b>واحد پول خود را انتخاب کنید:</b>",
-        "lang_saved": "✅ زبان به فارسی تغییر یافت.",
-        "cur_saved": "✅ واحد پول به {cur} تغییر یافت.",
+        "choose_lang": "🌐 <b>زبان / Language</b>\n\nزبان خود را انتخاب کنید:\nChoose your language:",
+        "choose_currency": "💱 <b>واحد پول</b>\n\nواحد پول خود را انتخاب کنید:",
+        "lang_saved": "✅ زبان فارسی انتخاب شد",
+        "cur_saved": "✅ واحد پول: {cur}",
         "btn_buy": "🛒 محصولات",
         "btn_services": "📊 سرویس‌های من",
         "btn_wallet": "💰 کیف پول",
-        "btn_link": "🔗 اتصال اکانت موجود",
+        "btn_link": "🔗 اتصال اکانت",
         "btn_trial": "🎁 تست رایگان",
         "btn_referral": "🤝 دعوت دوستان",
         "btn_settings": "⚙️ تنظیمات",
@@ -318,165 +397,242 @@ STRINGS: dict[str, dict[str, str]] = {
         "btn_admin": "👑 مدیریت",
         "btn_back": "⬅️ بازگشت",
         "btn_cancel": "❌ انصراف",
-        "btn_home": "🏠 منوی اصلی",
-        "menu_header": "<b>{welcome}</b>\n\n💰 <b>موجودی کیف پول:</b> {balance}\n📦 <b>سرویس‌های من:</b> {vpn_count}",
-        "no_plans": "😕 هنوز پلن فروشی تعریف نشده است. لطفاً بعداً بررسی کنید.",
-        "select_plan": "🛒 <b>{title}</b>\n💰 موجودی شما: <b>{balance}</b>",
-        "btn_custom_plan": "🎛️ ساخت پلن دلخواه",
-        "select_protocol": "🛒 <b>محصولات</b>\nپروتکل VPN مورد نظر را انتخاب کنید:\n\n💰 موجودی: <b>{balance}</b>",
-        "proto_bundle": "✨ همه‌کاره (چند پروتکله)",
-        "custom_pick_gb": "🎛️ <b>پلن دلخواه — {proto}</b>\nمرحله ۱ از ۳: <b>حجم (گیگابایت)</b> را انتخاب یا عدد دلخواه بفرستید ({min_gb} تا {max_gb} گیگ):",
-        "custom_pick_days": "🎛️ <b>پلن دلخواه — {proto}</b>\nحجم: <b>{data}</b>\nمرحله ۲ از ۳: <b>مدت زمان</b> را انتخاب یا تعداد روز بفرستید ({min_d} تا {max_d} روز):",
-        "custom_pick_devices": "🎛️ <b>پلن دلخواه — {proto}</b>\nحجم: <b>{data}</b> · مدت: <b>{days}</b>\nمرحله ۳ از ۳: <b>تعداد کاربر همزمان</b> را انتخاب کنید:",
-        "custom_summary": (
-            "🎛️ <b>خلاصه پلن دلخواه</b>\n"
-            "• <b>پروتکل:</b> {proto}\n"
-            "• <b>حجم:</b> {data}\n"
-            "• <b>مدت:</b> {days}\n"
-            "• <b>کاربر همزمان:</b> {devices}\n"
-            "• <b>قیمت:</b> {price}\n\n"
-            "💰 موجودی شما: <b>{balance}</b>\n\n"
-            "نحوه ساخت نام کاربری و رمز اکانت را انتخاب کنید:"
+        "btn_home": "🏠 منو",
+        "btn_custom_plan": "🎛️ پلن دلخواه",
+        "menu_header": (
+            "⚡ <b>{welcome}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>\n"
+            "📦 سرویس‌ها: <b>{vpn_count}</b>"
+        ),
+        "no_plans": "😕 <b>هنوز پلنی تعریف نشده است.</b>",
+        "select_protocol": (
+            "🛒 <b>محصولات</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>\n\n"
+            "پروتکل را انتخاب کنید:"
+        ),
+        "proto_bundle": "✨ همه‌کاره",
+        "select_plan": (
+            "<b>{title}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>"
         ),
         "plan_detail": (
             "📦 <b>{name}</b>\n"
-            "• <b>حجم:</b> {data}\n"
-            "• <b>مدت:</b> {days}\n"
-            "• <b>کاربر همزمان:</b> {devices}\n"
-            "• <b>پروتکل‌ها:</b> {protos}\n"
-            "• <b>قیمت:</b> {price}\n\n"
-            "💰 موجودی شما: <b>{balance}</b>\n\n"
-            "نحوه ساخت نام کاربری و رمز اکانت را انتخاب کنید:"
+            f"{SEP}\n"
+            "🔌 پروتکل: <b>{protos}</b>\n"
+            "📊 حجم: <b>{data}</b>\n"
+            "⏳ مدت: <b>{days}</b>\n"
+            "📱 کاربر: <b>{devices}</b>\n"
+            "💵 قیمت: <b>{price}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>"
         ),
-        "status_devices": "🟠 توقف موقت (محدودیت دستگاه)",
-        "service_detail": (
-            "👤 <b>{username}</b>  {status_badge}\n"
-            "🔌 <b>پروتکل‌ها:</b> {protos}\n"
-            "📱 <b>کاربر همزمان:</b> {devices}\n"
-            "📊 <b>مصرف:</b> {used} از {limit}\n"
-            "<code>[{bar}] {pct:.0f}%</code>\n"
-            "⏳ <b>زمان باقی‌مانده:</b> {time_left}"
+        "custom_pick_gb": (
+            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 <b>مرحله ۱ از ۳ — حجم</b>\n\n"
+            "انتخاب کنید یا عدد بفرستید (<code>{min_gb}–{max_gb}</code> گیگ):"
+        ),
+        "custom_pick_days": (
+            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 حجم: <b>{data}</b>\n"
+            "⏳ <b>مرحله ۲ از ۳ — مدت</b>\n\n"
+            "انتخاب کنید یا تعداد روز بفرستید (<code>{min_d}–{max_d}</code>):"
+        ),
+        "custom_pick_devices": (
+            "🎛️ <b>پلن دلخواه · {proto}</b>\n"
+            f"{SEP}\n"
+            "📊 حجم: <b>{data}</b> · ⏳ <b>{days}</b>\n"
+            "📱 <b>مرحله ۳ از ۳ — تعداد کاربر</b>\n\n"
+            "انتخاب کنید یا عدد بفرستید (<code>1–10</code>):"
+        ),
+        "custom_summary": (
+            "🎛️ <b>پلن دلخواه</b>\n"
+            f"{SEP}\n"
+            "🔌 پروتکل: <b>{proto}</b>\n"
+            "📊 حجم: <b>{data}</b>\n"
+            "⏳ مدت: <b>{days}</b>\n"
+            "📱 کاربر: <b>{devices}</b>\n"
+            "💵 قیمت: <b>{price}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>"
         ),
         "unlimited": "نامحدود",
         "days_fmt": "{n} روز",
-        "gb_fmt": "{n:g} گیگابایت",
-        "btn_random_cred": "🎲 ساخت خودکار (تصادفی)",
-        "btn_custom_cred": "✏️ نام کاربری و رمز دلخواه",
-        "insufficient_balance": "❌ <b>موجودی کافی نیست!</b>\nمبلغ مورد نیاز: <b>{need}</b>\nموجودی شما: <b>{have}</b>\n\nبرای افزایش اعتبار روی <b>شارژ کیف پول</b> بزنید.",
-        "ask_custom_user": "✏️ <b>نام کاربری</b> دلخواه خود را بفرستید (حروف انگلیسی، اعداد، <code>-</code> یا <code>_</code> — مثلاً <code>blue22</code>):",
-        "ask_custom_pass": "🔐 حالا <b>رمز عبور</b> دلخواه را بفرستید (حداقل ۱ کاراکتر، بدون فاصله):",
-        "purchase_ok": (
-            "✅ <b>اکانت VPN شما آماده شد!</b>\n\n"
-            "👤 <b>نام کاربری:</b> <code>{username}</code>\n"
-            "🔐 <b>رمز عبور:</b> <tg-spoiler>{password}</tg-spoiler>\n"
-            "📦 <b>پلن:</b> {plan}\n"
-            "💰 <b>موجودی باقی‌مانده:</b> {balance}\n\n"
-            "برای دریافت فایل‌ها و QR کد روی <b>دریافت کانفیگ</b> بزنید."
+        "gb_fmt": "{n:g} گیگ",
+        "btn_random_cred": "🎲 ساخت خودکار",
+        "btn_custom_cred": "✏️ نام کاربری دلخواه",
+        "insufficient_balance": (
+            "❌ <b>موجودی ناکافی</b>\n"
+            f"{SEP}\n"
+            "💵 مورد نیاز: <b>{need}</b>\n"
+            "💰 موجودی: <b>{have}</b>"
         ),
-        "trial_used": "⚠️ شما قبلاً از تست رایگان خود استفاده کرده‌اید.",
-        "trial_disabled": "⚠️ تست رایگان در حال حاضر غیرفعال است.",
+        "ask_custom_user": "👤 <b>نام کاربری</b> را بفرستید (مثلاً <code>blue22</code>):",
+        "ask_custom_pass": "🔐 <b>رمز عبور</b> را بفرستید:",
+        "purchase_ok": (
+            "✅ <b>اکانت شما آماده شد!</b>\n"
+            f"{SEP}\n"
+            "👤 نام کاربری: <code>{username}</code>\n"
+            "🔐 رمز عبور: <tg-spoiler>{password}</tg-spoiler>\n"
+            "📦 پلن: <b>{plan}</b>\n"
+            "💰 موجودی: <b>{balance}</b>"
+        ),
+        "trial_used": "⚠️ تست رایگان قبلاً استفاده شده است.",
+        "trial_disabled": "⚠️ تست رایگان غیرفعال است.",
         "trial_intro": (
             "🎁 <b>تست رایگان</b>\n"
-            "• <b>حجم:</b> {mb} مگابایت\n"
-            "• <b>مدت:</b> {days} روز\n"
-            "• <b>پروتکل‌ها:</b> {protos}\n\n"
-            "نحوه ساخت اکانت تست را انتخاب کنید:"
+            f"{SEP}\n"
+            "📊 حجم: <b>{mb} مگابایت</b>\n"
+            "⏳ مدت: <b>{days} روز</b>\n"
+            "🔌 پروتکل: <b>{protos}</b>"
         ),
-        "no_services": "📭 هنوز هیچ اکانت VPN متصل ندارید.\n\nیک پلن بخرید یا از گزینه <b>اتصال اکانت موجود</b> استفاده کنید.",
-        "services_list": "📊 <b>سرویس‌های من ({count})</b>\nبرای مشاهده مصرف، دریافت کانفیگ، تمدید یا تغییر رمز روی اکانت بزنید:",
+        "no_services": (
+            "📭 <b>هنوز سرویسی ندارید</b>\n"
+            f"{SEP}\n"
+            "یک پلن بخرید یا اکانت موجود را متصل کنید."
+        ),
+        "services_list": (
+            "📊 <b>سرویس‌های من ({count})</b>\n"
+            f"{SEP}\n"
+            "برای مدیریت روی اکانت بزنید:"
+        ),
+        "service_detail": (
+            "👤 <b>{username}</b> · {status_badge}\n"
+            f"{SEP}\n"
+            "🔌 پروتکل: <b>{protos}</b>\n"
+            "📱 کاربر: <b>{devices}</b>\n"
+            "⏳ باقی‌مانده: <b>{time_left}</b>\n\n"
+            "📊 <b>{used} از {limit}</b>\n"
+            "<code>[{bar}] {pct:.0f}%</code>"
+        ),
         "status_online": "🟢 آنلاین",
         "status_active": "🔵 فعال",
         "status_paused": "🟠 متوقف",
+        "status_devices": "🟠 محدودیت دستگاه",
         "status_quota": "🔴 اتمام حجم",
         "status_expired": "🔴 منقضی",
-        "btn_get_configs": "📦 دریافت آخرین کانفیگ‌ها",
-        "btn_add_gb": "➕ خرید حجم اضافه",
-        "btn_add_days": "⏳ تمدید زمان (روز)",
-        "btn_creds": "🔑 نام کاربری، رمز و قطع اتصال",
+        "btn_get_configs": "📦 دریافت کانفیگ",
+        "btn_add_gb": "➕ خرید حجم",
+        "btn_add_days": "⏳ تمدید زمان",
+        "btn_creds": "🔑 رمز و جداسازی",
         "btn_refresh": "🔄 بروزرسانی",
-        "configs_sent": "✅ آخرین کانفیگ‌های اکانت <b>{username}</b> ارسال شد.",
-        "no_configs": "⚠️ هنوز پروتکل VPN روی این اکانت فعال نشده است.",
-        "xray_sub_caption": "🌐 <b>لینک سابسکریپشن Xray — {username}</b>\n\n<code>{url}</code>\n\nدر Happ / Hiddify / v2rayNG اسکن یا کپی کنید.",
-        "xray_links_header": "🔗 <b>لینک‌های مستقیم Xray — {username}</b>\n",
+        "configs_sent": "✅ آخرین کانفیگ‌های <b>{username}</b> ارسال شد.",
+        "no_configs": "⚠️ پروتکلی به این اکانت متصل نیست.",
+        "xray_sub_caption": "🌐 <b>سابسکریپشن Xray · {username}</b>\n\n<code>{url}</code>",
+        "xray_links_header": "🔗 <b>لینک‌های مستقیم Xray · {username}</b>\n",
         "creds_panel": (
-            "🔑 <b>اطلاعات ورود اکانت</b>\n\n"
-            "👤 <b>نام کاربری:</b> <code>{username}</code>\n"
-            "🔐 <b>رمز عبور:</b> <tg-spoiler>{password}</tg-spoiler>\n\n"
-            "می‌توانید این مشخصات را تغییر دهید یا اکانت را از تلگرام خود جدا کنید (خود اکانت VPN حذف نمی‌شود و دوستتان می‌تواند آن را به تلگرام خود وصل کند)."
+            "🔑 <b>مشخصات ورود</b>\n"
+            f"{SEP}\n"
+            "👤 نام کاربری: <code>{username}</code>\n"
+            "🔐 رمز عبور: <tg-spoiler>{password}</tg-spoiler>"
         ),
         "btn_change_user": "✏️ تغییر نام کاربری",
-        "btn_change_pass": "🔐 تغییر رمز عبور",
+        "btn_change_pass": "🔐 تغییر رمز",
         "btn_unlink": "🔓 قطع اتصال از تلگرام",
         "ask_new_user": "✏️ <b>نام کاربری جدید</b> برای <code>{username}</code> را بفرستید:",
         "ask_new_pass": "🔐 <b>رمز عبور جدید</b> برای <code>{username}</code> را بفرستید:",
-        "user_renamed": "✅ نام کاربری با موفقیت به <code>{username}</code> تغییر یافت!",
-        "pass_changed": "✅ رمز عبور <code>{username}</code> تغییر یافت! در صورت استفاده از OpenVPN کانفیگ جدید را دریافت کنید.",
-        "unlinked_ok": "🔓 اکانت <code>{username}</code> از تلگرام شما جدا شد. خود سرویس VPN فعال می‌ماند و هر زمان قابل اتصال مجدد است.",
-        "ask_link_user": "🔗 <b>اتصال اکانت موجود</b>\n\n<b>نام کاربری</b> اکانت VPN را بفرستید (مثلاً <code>blue22</code>):",
-        "ask_link_pass": "🔐 حالا <b>رمز عبور</b> اکانت <code>{username}</code> را بفرستید:",
-        "link_ok": "✅ اکانت <code>{username}</code> به تلگرام شما متصل شد! اکنون در <b>سرویس‌های من</b> قابل مدیریت است.",
-        "link_fail": "❌ نام کاربری یا رمز عبور اشتباه است. لطفاً دوباره بررسی کنید.",
-        "no_addons": "😕 هنوز بسته حجم یا زمان تعریف نشده است.",
-        "select_addon_gb": "➕ <b>خرید حجم اضافه</b> برای <code>{username}</code>\n💰 موجودی: <b>{balance}</b>",
-        "select_addon_days": "⏳ <b>تمدید زمان</b> برای <code>{username}</code>\n💰 موجودی: <b>{balance}</b>",
-        "addon_ok_gb": "✅ مقدار <b>+{amount:g} گیگابایت</b> به <code>{username}</code> اضافه شد!\n💰 موجودی باقی‌مانده: <b>{balance}</b>",
-        "addon_ok_days": "✅ زمان <code>{username}</code> به مدت <b>+{amount} روز</b> تمدید شد!\n💰 موجودی باقی‌مانده: <b>{balance}</b>",
+        "user_renamed": "✅ نام کاربری به <code>{username}</code> تغییر یافت!",
+        "pass_changed": "✅ رمز عبور <code>{username}</code> تغییر یافت!",
+        "unlinked_ok": "🔓 اکانت <code>{username}</code> از تلگرام جدا شد.\nسرویس VPN همچنان فعال است.",
+        "ask_link_user": "🔗 <b>اتصال اکانت</b>\n\n👤 <b>نام کاربری</b> اکانت را بفرستید:",
+        "ask_link_pass": "🔐 <b>رمز عبور</b> اکانت <code>{username}</code> را بفرستید:",
+        "link_ok": "✅ اکانت <code>{username}</code> متصل شد!",
+        "link_fail": "❌ نام کاربری یا رمز عبور اشتباه است.",
+        "no_addons": "😕 بسته‌ای تعریف نشده است.",
+        "select_addon_gb": (
+            "➕ <b>خرید حجم · {username}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>"
+        ),
+        "select_addon_days": (
+            "⏳ <b>تمدید زمان · {username}</b>\n"
+            f"{SEP}\n"
+            "💰 موجودی: <b>{balance}</b>"
+        ),
+        "addon_ok_gb": "✅ <b>+{amount:g} گیگ</b> به <code>{username}</code> اضافه شد!\n💰 موجودی: <b>{balance}</b>",
+        "addon_ok_days": "✅ <b>+{amount} روز</b> به <code>{username}</code> اضافه شد!\n💰 موجودی: <b>{balance}</b>",
         "wallet_panel": (
-            "💰 <b>کیف پول من</b>\n\n"
+            "💰 <b>کیف پول</b>\n"
+            f"{SEP}\n"
             "موجودی: <b>{balance}</b>\n\n"
             "<b>آخرین تراکنش‌ها:</b>\n{history}"
         ),
         "wallet_empty": "<i>هنوز تراکنشی ثبت نشده است.</i>",
         "btn_topup": "➕ شارژ کیف پول",
-        "topup_choose": "💳 <b>شارژ کیف پول</b>\nمبلغ دلخواه را انتخاب یا وارد کنید ({cur_unit}):",
+        "topup_choose": (
+            "💳 <b>شارژ کیف پول</b>\n"
+            f"{SEP}\n"
+            "مبلغ را انتخاب کنید ({cur_unit}):"
+        ),
         "btn_custom_amount": "✏️ مبلغ دلخواه",
-        "ask_topup_amount": "✏️ مبلغ مورد نظر را به <b>{cur_unit}</b> بفرستید (حداقل <b>{min_amt}</b>):",
-        "invalid_amount": "❌ لطفاً عدد معتبر وارد کنید (حداقل <b>{min_amt}</b>).",
+        "ask_topup_amount": "✏️ مبلغ را به <b>{cur_unit}</b> بفرستید (حداقل <b>{min_amt}</b>):",
+        "invalid_amount": "❌ عدد معتبر بفرستید (حداقل <b>{min_amt}</b>).",
         "topup_instructions": (
-            "💳 <b>اطلاعات پرداخت</b>\n\n"
-            "مبلغ: <b>{amount}</b>\n\n"
-            "{pay_info}\n\n"
-            "📸 پس از واریز، <b>عکس رسید پرداخت</b> را همینجا ارسال کنید."
+            "💳 <b>شارژ کیف پول · {amount}</b>\n"
+            f"{SEP}\n"
+            "{pay_info}\n"
+            f"{SEP}\n"
+            "📸 حالا <b>عکس رسید</b> را بفرستید."
         ),
-        "no_pay_info": "⚠️ اطلاعات پرداخت هنوز تنظیم نشده است. لطفاً با پشتیبانی تماس بگیرید.",
-        "need_photo": "📸 لطفاً <b>عکس رسید پرداخت</b> را ارسال کنید.",
-        "receipt_submitted": "✅ <b>رسید شما ثبت شد (#{pid})!</b>\nمبلغ: <b>{amount}</b>\n\nپس از تایید ادمین، موجودی کیف پول شما شارژ و همینجا اطلاع‌رسانی می‌شود.",
-        "payment_approved_user": "✅ <b>شارژ کیف پول تایید شد (#{pid})!</b>\nمبلغ واریزی: <b>{amount}</b>\n💰 موجودی جدید: <b>{balance}</b>",
-        "payment_rejected_user": "❌ <b>رسید پرداخت رد شد (#{pid})</b>\n{note}",
+        "no_pay_info": "⚠️ روش پرداختی ثبت نشده است. با پشتیبانی تماس بگیرید.",
+        "need_photo": "📸 لطفاً <b>عکس رسید</b> را بفرستید.",
+        "receipt_submitted": (
+            "⏳ <b>رسید #{pid} ثبت شد</b>\n"
+            f"{SEP}\n"
+            "💵 مبلغ: <b>{amount}</b>\n"
+            "در انتظار تایید ادمین."
+        ),
+        "payment_approved_user": (
+            "✅ <b>تایید شد (#{pid})</b>\n"
+            f"{SEP}\n"
+            "➕ واریز: <b>{amount}</b>\n"
+            "💰 موجودی: <b>{balance}</b>"
+        ),
+        "payment_rejected_user": "❌ <b>رد شد (#{pid})</b>\n{note}",
         "referral_panel": (
-            "🤝 <b>دعوت دوستان و کسب اعتبار</b>\n\n"
-            "لینک دعوت اختصاصی شما:\n<code>{link}</code>\n\n"
-            "🎁 <b>پاداش:</b> {reward}\n"
-            "👥 <b>تعداد دعوت‌ها:</b> {count}\n"
-            "💰 <b>مجموع پاداش دریافتی:</b> {earned}"
+            "🤝 <b>دعوت دوستان</b>\n"
+            f"{SEP}\n"
+            "🎁 پاداش: <b>{reward}</b>\n"
+            "👥 دعوت‌ها: <b>{count}</b>\n"
+            "💰 درآمد: <b>{earned}</b>\n\n"
+            "🔗 لینک شما:\n<code>{link}</code>"
         ),
-        "referral_earned_user": "🎉 <b>پاداش دعوت!</b>\nدوست شما کیف پولش را شارژ کرد و <b>+{bonus}</b> به کیف پول شما اضافه شد!",
-        "settings_panel": "⚙️ <b>تنظیمات</b>\n\n🌐 زبان: <b>فارسی</b>\n💱 واحد پول: <b>{currency}</b>",
-        "btn_set_lang": "🌐 تغییر زبان",
-        "btn_set_cur": "💱 تغییر واحد پول",
-        "support_msg": "💬 <b>پشتیبانی</b>\nبرای ارتباط با ما پیام دهید: {contact}",
-        "support_none": "💬 آیدی پشتیبانی هنوز تنظیم نشده است.",
+        "referral_earned_user": "🎉 <b>پاداش دعوت!</b>\n➕ واریز: <b>+{bonus}</b>",
+        "settings_panel": (
+            "⚙️ <b>تنظیمات</b>\n"
+            f"{SEP}\n"
+            "🌐 زبان: <b>فارسی</b>\n"
+            "💱 واحد پول: <b>{currency}</b>"
+        ),
+        "btn_set_lang": "🌐 زبان",
+        "btn_set_cur": "💱 واحد پول",
+        "support_msg": f"💬 <b>پشتیبانی</b>\n{SEP}\nتماس: {{contact}}",
+        "support_none": "💬 پشتیبانی تنظیم نشده است.",
         "admin_panel": (
-            "👑 <b>پنل مدیریت</b>\n\n"
-            "👥 مشتریان ربات: <b>{customers}</b>\n"
-            "🔗 اکانت‌های متصل: <b>{vpns}</b>\n"
-            "⏳ رسیدهای در انتظار: <b>{pending}</b>\n"
-            "💵 کل شارژهای تایید شده: <b>{topups}</b>\n"
-            "🛒 کل فروش: <b>{sales}</b>\n"
-            "🖥 سرور: CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
+            "👑 <b>مدیریت</b>\n"
+            f"{SEP}\n"
+            "👥 کاربران: <b>{customers}</b> · 🔗 سرویس‌ها: <b>{vpns}</b>\n"
+            "⏳ در انتظار: <b>{pending}</b>\n"
+            "💵 شارژها: <b>{topups}</b>\n"
+            "🛒 فروش: <b>{sales}</b>\n"
+            "🖥 CPU <b>{cpu}%</b> · RAM <b>{ram}%</b>"
         ),
-        "btn_admin_pending": "⏳ رسیدهای در انتظار ({n})",
-        "btn_admin_find": "🔍 جستجوی کاربر / موجودی",
-        "btn_admin_broadcast": "📢 پیام همگانی",
-        "admin_no_pending": "✅ هیچ رسید در انتظار تاییدی وجود ندارد.",
-        "admin_ask_find": "🔍 <b>آیدی عددی تلگرام</b>، <b>@یوزرنیم</b> یا <b>نام کاربری VPN</b> را بفرستید:",
-        "admin_not_found": "❌ کاربر یا اکانتی با این مشخصات پیدا نشد.",
-        "admin_ask_broadcast": "📢 متن <b>پیام همگانی</b> را بفرستید تا برای همه کاربران ربات ارسال شود:",
-        "admin_broadcast_done": "✅ پیام همگانی برای <b>{sent} از {total}</b> کاربر ارسال شد.",
-        "admin_ask_custom_approve": "✏️ مبلغ تایید شده به <b>تومان</b> برای رسید <b>#{pid}</b> را بفرستید (فعلی: {cur}):",
-        "admin_ask_bal_delta": "💰 مقدار تغییر موجودی به <b>تومان</b> برای <code>{tg_id}</code> را بفرستید (مثلاً <code>50000</code> یا <code>-20000</code>):",
-        "admin_bal_updated": "✅ موجودی کاربر <code>{tg_id}</code> بروزرسانی شد → <b>{balance}</b>.",
-        "cancelled": "عملیات لغو شد.",
+        "btn_admin_pending": "⏳ در انتظار ({n})",
+        "btn_admin_find": "🔍 جستجو",
+        "btn_admin_broadcast": "📢 همگانی",
+        "admin_no_pending": "✅ رسیدی در انتظار نیست.",
+        "admin_ask_find": "🔍 <b>آیدی عددی</b>، <b>@یوزرنیم</b> یا <b>نام کاربری VPN</b> را بفرستید:",
+        "admin_not_found": "❌ پیدا نشد.",
+        "admin_ask_broadcast": "📢 متن <b>پیام همگانی</b> را بفرستید:",
+        "admin_broadcast_done": "✅ برای <b>{sent} از {total}</b> کاربر ارسال شد.",
+        "admin_ask_custom_approve": "✏️ مبلغ تایید شده به <b>تومان</b> برای <b>#{pid}</b> (فعلی: {cur}):",
+        "admin_ask_bal_delta": "💰 تغییر موجودی (تومان) برای <code>{tg_id}</code> (مثلاً <code>50000</code> یا <code>-20000</code>):",
+        "admin_bal_updated": "✅ موجودی <code>{tg_id}</code> → <b>{balance}</b>",
+        "cancelled": "❌ لغو شد.",
     },
 }
 
