@@ -158,11 +158,10 @@ def test_openvpn_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dedicated /openvpn/ full-page WARP-style tab renders 200 OK with Advanced Options toggle & no Danger Zone
+    # Dedicated /openvpn/ full-page minimal card renders 200 OK with Advanced Options toggle, zero Overview duplication & no Danger Zone
     page = client.get("/openvpn/", follow_redirects=False)
     assert page.status_code == 200
-    assert b"OpenVPN Overview" in page.data
-    assert b"bf-meta-strip" in page.data
+    assert b"OpenVPN Overview" not in page.data
     assert b'id="ovpn-adv-toggle"' in page.data
     assert b'id="ovpn-tab-advanced"' not in page.data
     assert b"Danger Zone" not in page.data

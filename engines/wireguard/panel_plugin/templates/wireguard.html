@@ -18,18 +18,14 @@
 <div class="w-full space-y-5">
     <div id="wg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-    <!-- Top Card: WARP-Inspired WireGuard Overview -->
-    <div class="material-card p-5 sm:p-6 space-y-4">
+    <!-- Minimal Single-Card WireGuard Configuration (Zero Redundancy) -->
+    <form onsubmit="submitWgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
         <div class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div class="flex items-center gap-2 min-w-0 order-1">
-                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">WireGuard Overview</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="WireGuard" data-tip="Modern kernel-level UDP VPN tunnel (wg0) with IPv4/IPv6 support. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">WireGuard</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard" data-tip="Kernel-level UDP VPN tunnel (wg0) with IPv4/IPv6 support. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
             <div class="bf-meta-strip col-span-2 md:col-span-1 order-3 md:order-2 justify-center justify-self-center w-full md:w-auto">
-                <span class="bf-meta-chip">
-                    <span class="bf-meta-k">Endpoint</span>
-                    <span class="bf-meta-v font-mono">UDP :{{ port }}</span>
-                </span>
                 <span class="bf-meta-chip">
                     <span class="bf-meta-k">Users</span>
                     <span class="bf-meta-v">{{ user_count }}</span>
@@ -41,39 +37,6 @@
                     <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
                 </button>
             </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bf-warp-subpanel space-y-2.5">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Tunnel Interface</div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Interface</span>
-                    <span class="font-mono text-xs sm:text-sm font-semibold" style="color: var(--bf-text);">wg0 (Kernel)</span>
-                </div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Listen Port</span>
-                    <span class="font-mono text-xs sm:text-sm font-semibold" style="color: var(--bf-text);">UDP · {{ port }}</span>
-                </div>
-            </div>
-            <div class="bf-warp-subpanel space-y-2.5">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Resolver &amp; Users</div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Client DNS</span>
-                    <span class="font-mono text-xs sm:text-sm font-semibold truncate" style="color: var(--bf-text);">{{ dns1 }}{% if dns2 %}, {{ dns2 }}{% endif %}</span>
-                </div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Assigned Users</span>
-                    <span class="text-xs sm:text-sm font-semibold" style="color: var(--bf-text);">{{ user_count }} user{{ '' if user_count == 1 else 's' }}</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bottom Card: WireGuard Configuration -->
-    <form onsubmit="submitWgSettings(event)" class="material-card p-5 sm:p-6 space-y-4">
-        <div class="flex items-center gap-2">
-            <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Configuration</h2>
-            <button type="button" class="bf-info-tip" data-tip-title="WireGuard Configuration" data-tip="Update the UDP listen port or DNS pushed to WireGuard user configs."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

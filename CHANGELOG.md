@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.27 (2026.12.23)
+
+- UPDATE - Zero-Redundancy Minimal VPN Tabs:
+Removed duplicate Overview cards from WireGuard, OpenVPN, AmneziaWG, and Xray so settings already visible in inputs or tables (like Port, DNS, Protocol, Cipher, Mode, and Inbounds counts) are shown once instead of repeated.
+
+- UPDATE - Cleaner Tools Management Cards:
+Removed the redundant top-right `Installed` badge on installed tools since the bottom action buttons already show installed and running status clearly.
+
 ## v1.26 (2026.12.23)
 
 - UPDATE - WARP + Essentials-Inspired VPN Tabs & Advanced Options Toggle:

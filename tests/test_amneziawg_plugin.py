@@ -252,11 +252,10 @@ def test_manifest_and_panel_mount(tmp_path: Path):
     assert client.get("/amneziawg/").status_code == 302
     assert client.post("/setup", data={"username": "admin", "password": "a", "confirm_password": "a"}).status_code in (200, 302)
 
-    # Dedicated /amneziawg/ full-page WARP-style tab renders 200 OK with Advanced Options toggle & no Danger Zone
+    # Dedicated /amneziawg/ full-page minimal card renders 200 OK with Advanced Options toggle, zero Overview duplication & no Danger Zone
     page = client.get("/amneziawg/", follow_redirects=False)
     assert page.status_code == 200
-    assert b"AmneziaWG Overview" in page.data
-    assert b"bf-meta-strip" in page.data
+    assert b"AmneziaWG Overview" not in page.data
     assert b'id="awg-adv-toggle"' in page.data
     assert b'id="awg-tab-advanced"' not in page.data
     assert b"Danger Zone" not in page.data

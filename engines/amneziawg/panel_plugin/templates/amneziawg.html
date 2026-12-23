@@ -5,7 +5,6 @@
 {% block content %}
 {% set s = awg_settings or {} %}
 {% set smode = s.stealth_mode or 'awg31' %}
-{% set mode_label = 'AWG 3.1' if smode == 'awg31' else ('AWG 2.0' if smode == 'awg20' else 'AWG 1.5') %}
 {% set port = s.port or 51821 %}
 {% set dns1 = s.dns or '1.1.1.1' %}
 {% set dns2 = '' if (s.dns2 in [None, '', 'None', 'none']) else s.dns2 %}
@@ -22,22 +21,14 @@
 <div class="w-full space-y-5">
     <div id="awg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-    <!-- Top Card: WARP-Inspired AmneziaWG Overview -->
-    <div class="material-card p-5 sm:p-6 space-y-4">
+    <!-- Minimal Single-Card AmneziaWG Configuration (Zero Redundancy) -->
+    <form onsubmit="submitAwgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
         <div class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div class="flex items-center gap-2 min-w-0 order-1">
-                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">AmneziaWG Overview</h2>
+                <h2 class="text-sm sm:text-base font-bold truncate" style="color: var(--bf-text);">AmneziaWG</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG" data-tip="Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
             <div class="bf-meta-strip col-span-2 md:col-span-1 order-3 md:order-2 justify-center justify-self-center w-full md:w-auto">
-                <span class="bf-meta-chip">
-                    <span class="bf-meta-k">Mode</span>
-                    <span id="awg-mode-pill" class="bf-meta-v">{{ mode_label }}</span>
-                </span>
-                <span class="bf-meta-chip">
-                    <span class="bf-meta-k">Endpoint</span>
-                    <span class="bf-meta-v font-mono">UDP :{{ port }}</span>
-                </span>
                 <span class="bf-meta-chip">
                     <span class="bf-meta-k">Users</span>
                     <span class="bf-meta-v">{{ user_count }}</span>
@@ -49,39 +40,6 @@
                     <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
                 </button>
             </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bf-warp-subpanel space-y-2.5">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Profile</div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Protocol</span>
-                    <span class="text-xs sm:text-sm font-semibold" style="color: var(--bf-text);">{{ mode_label }} · UDP {{ port }}</span>
-                </div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">I1 Decoy</span>
-                    <span class="text-xs sm:text-sm font-semibold truncate" style="color: var(--bf-text);">{{ 'Off' if i1_mode == 'off' else (i1_mode | upper ~ ((' · ' ~ i1_sni) if i1_mode == 'quic' else '')) }}</span>
-                </div>
-            </div>
-            <div class="bf-warp-subpanel space-y-2.5">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Resolver &amp; Users</div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Client DNS</span>
-                    <span class="font-mono text-xs sm:text-sm font-semibold truncate" style="color: var(--bf-text);">{{ dns1 }}{% if dns2 %}, {{ dns2 }}{% endif %}</span>
-                </div>
-                <div class="bf-warp-kv">
-                    <span class="text-[11px] font-bold uppercase" style="color: var(--bf-text-dim);">Assigned Users</span>
-                    <span class="text-xs sm:text-sm font-semibold" style="color: var(--bf-text);">{{ user_count }} user{{ '' if user_count == 1 else 's' }}</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bottom Card: Configuration + Advanced Options Toggle -->
-    <form onsubmit="submitAwgSettings(event)" class="material-card p-5 sm:p-6 space-y-4">
-        <div class="flex items-center gap-2">
-            <h2 class="text-sm sm:text-base font-bold" style="color: var(--bf-text);">Configuration</h2>
-            <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG Configuration" data-tip="Adjust stealth mode, UDP port, DNS, or enable Advanced Options to fine-tune decoy & padding parameters."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -210,8 +168,6 @@
     function syncAwgPageMode(mode, reroll) {
         document.querySelectorAll('.awg-s34').forEach(el => el.classList.toggle('hidden', mode === 'awg15'));
         document.querySelectorAll('.awg-31').forEach(el => el.classList.toggle('hidden', mode !== 'awg31'));
-        const pill = document.getElementById('awg-mode-pill');
-        if (pill) pill.textContent = mode === 'awg31' ? 'AWG 3.1' : (mode === 'awg20' ? 'AWG 2.0' : 'AWG 1.5');
         if (reroll) rollAwgStealth('all');
     }
 

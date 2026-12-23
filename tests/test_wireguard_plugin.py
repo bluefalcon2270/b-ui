@@ -162,12 +162,13 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
     for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Tools Management", b"Users"):
         assert label in dash.data
 
-    # All installed tools render dedicated full-page 200 OK tabs with no Danger Zone inside tool tabs
+    # All installed tools render dedicated full-page 200 OK tabs with no Danger Zone and no redundant VPN Overview card
     for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
         r = client.get(prefix, follow_redirects=False)
         assert r.status_code == 200
         assert b"Danger Zone" not in r.data
         assert b"Remove Cloudflare WARP" not in r.data
+        assert b"WireGuard Overview" not in r.data
 
     # Uninstall lives exclusively on Tools Management (/store) for all installed tools
     store_pg = client.get("/store")

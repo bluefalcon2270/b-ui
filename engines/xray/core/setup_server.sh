@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Xray Server — Official Xray-core VLESS + REALITY Engine Installer
-# Version: v1.26
+# Version: v1.27
 # Usage: setup_server.sh [port] [transport] [dest] [utls] [mldsa65] [vless_enc] [xhttp_mode] [xhttp_path] [security] [block_priv] [block_bt] [block_ads] [warp]
 # ==============================================================================
 

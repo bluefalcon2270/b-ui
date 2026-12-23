@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.26`
+- **Current Version:** `v1.27`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.26`)
+├── VERSION                  # Single version source of truth (`v1.27`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -64,7 +64,8 @@
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
   - Sidebar groups: Dashboard + **Users** → **all installed tools** (`Essentials`, `WARP`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) → **Tools Management** → Preferences & Logout.
-  - Every installed VPN tool has its own dedicated full-page **WARP + Essentials-inspired** tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`) with a WARP-style Overview card (`bf-meta-strip` chips + `Running/Stopped` pill), inline `Advanced Options` toggle switch (no separate `Advanced` subtab on full pages; Xray has `Inbounds | Nodes`), and **zero Danger Zone** (all tool Install & Uninstall actions live strictly in `Tools Management`); clicking `⚙` in Tools Management navigates directly to that tool's page.
+  - Every installed VPN tool has its own dedicated full-page **minimal zero-redundancy** tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`): never repeat values already visible in editable inputs or tables (e.g., no duplicate Port/DNS/Mode Overview cards); keep `Running/Stopped` toggle + inline `Advanced Options` toggle switch (Xray uses `Inbounds | Nodes`) and **zero Danger Zone** (all Install & Uninstall actions live strictly in `Tools Management`).
+  - **Show Every Value Once (Zero-Redundancy Global Rule, locked in `v1.27`):** Across the entire panel and all tools, never duplicate the same metric, badge, or setting twice on one screen — only show runtime summary panels when they display unique live info not already in inputs below (e.g., WARP's Server IP vs WARP IP).
   - **Zero Auto-Assignment Policy (locked in `v1.25`):** Existing users NEVER automatically receive newly installed VPN protocols, newly created Xray inbounds, or newly deployed Remote Nodes — admins always assign them explicitly under the unified `Users` tab (using concrete inbound snapshots and merge/partial-remove batch Attach/Detach).
   - Mobile top tabs scroll horizontally on **one line**.
 - **Info (`ⓘ`) Icons:** Ultra-short and simple (1–2 plain sentences, no jargon). **Never mention third-party inspiration projects/authors** in UI text. Place `ⓘ` on the **right** of its title/chip.
