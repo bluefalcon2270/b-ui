@@ -58,6 +58,60 @@
         color: #0B1220;
         border-color: var(--bf-accent);
     }
+    .bf-seg-switch.bf-seg-1 {
+        grid-template-columns: 1fr !important;
+    }
+    .bf-qr-copy-btn {
+        display: block;
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        border-radius: 20px;
+        transition: transform 0.14s ease, box-shadow 0.16s ease;
+    }
+    .bf-qr-copy-btn:hover {
+        transform: scale(1.012);
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+    }
+    .bf-qr-copy-btn:active {
+        transform: scale(0.99);
+    }
+    .bf-inb-pills {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+        padding-top: 0.15rem;
+    }
+    .bf-inb-pill {
+        padding: 0.3rem 0.7rem;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        color: var(--bf-text-muted);
+        cursor: pointer;
+        transition: all 0.14s ease;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .bf-inb-pill:hover {
+        border-color: var(--bf-accent);
+        color: var(--bf-text);
+    }
+    .bf-inb-pill.is-active {
+        background: var(--bf-accent-soft);
+        border-color: var(--bf-accent);
+        color: var(--bf-accent);
+    }
 </style>
 
 <div class="w-full space-y-5">
@@ -328,14 +382,7 @@
             <button type="button" onclick="closeUniConfigModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
 
-        <div id="uni-cfg-portal-wrap" class="hidden">
-            <button type="button" onclick="copyUniPortalUrl()" class="bf-copy-hint" title="Copy User Portal URL">
-                <span id="uni-cfg-portal-url" class="truncate"></span>
-                <span id="uni-cfg-portal-lbl" class="shrink-0 text-[11px] font-sans font-semibold" style="color: var(--bf-accent);">Copy Portal Link</span>
-            </button>
-        </div>
-
-        <div id="uni-cfg-tabs" class="flex items-center gap-2 flex-wrap"></div>
+        <div id="uni-cfg-tabs" class="flex items-center justify-center gap-2 flex-wrap"></div>
         <div id="uni-cfg-body" class="space-y-3 text-center"></div>
     </div>
 </div>
@@ -607,123 +654,214 @@
     }
 
     /* ---------- Multi-Protocol Config Manager ---------- */
+    function _escCfgHtml(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     async function openUniConfigModal(uid) {
         const modal = document.getElementById('uni-cfg-modal');
         const body = document.getElementById('uni-cfg-body');
         const tabs = document.getElementById('uni-cfg-tabs');
-        const pWrap = document.getElementById('uni-cfg-portal-wrap');
         if (body) body.innerHTML = '<div class="py-6 text-xs text-gray-400">Loading configs…</div>';
         if (tabs) tabs.innerHTML = '';
-        pWrap?.classList.add('hidden');
         modal?.classList.remove('hidden');
 
         try {
             const res = await fetch(`/api/users/${uid}/config`);
             const data = await res.json();
             if (!res.ok || !data.ok) {
-                body.innerHTML = `<div class="py-4 text-xs text-red-400">${data.error || 'Could not load configs.'}</div>`;
+                body.innerHTML = `<div class="py-4 text-xs text-red-400">${_escCfgHtml(data.error || 'Could not load configs.')}</div>`;
                 return;
             }
             uniCfgPayload = data;
             document.getElementById('uni-cfg-title').textContent = `${data.user.display_name} — Configs`;
-            if (data.portal_url) {
-                document.getElementById('uni-cfg-portal-url').textContent = data.portal_url;
-                pWrap?.classList.remove('hidden');
-            }
             if (!data.configs || !data.configs.length) {
                 body.innerHTML = '<div class="py-6 text-xs" style="color: var(--bf-text-muted);">No VPN protocols assigned yet. Click Edit to add one.</div>';
                 return;
             }
             tabs.innerHTML = data.configs.map((c, idx) =>
-                `<button type="button" onclick="renderUniCfgTab(${idx})" id="uni-cfg-tab-${idx}" class="bf-cfg-tab-btn ${idx === 0 ? 'is-active' : ''}">${c.label}</button>`
+                `<button type="button" onclick="renderUniCfgTab(${idx})" id="uni-cfg-tab-${idx}" class="bf-cfg-tab-btn ${idx === 0 ? 'is-active' : ''}">${_escCfgHtml(c.label)}</button>`
             ).join('');
             renderUniCfgTab(0);
         } catch (err) {
-            body.innerHTML = `<div class="py-4 text-xs text-red-400">Failed: ${err}</div>`;
+            body.innerHTML = `<div class="py-4 text-xs text-red-400">Failed: ${_escCfgHtml(err)}</div>`;
         }
     }
 
     let uniCfgActiveIdx = 0;
     let uniCfgQrMode = 'app';
+    let uniCfgInboundIdx = 0;
 
-    function renderUniCfgTab(idx, modeOverride) {
+    function _uniCfgDefaultHint(c, mode, inbIdx) {
+        if (!c) return '';
+        if (c.protocol === 'xray') {
+            if (mode === 'app') return 'Scan in Happ / Hiddify / v2rayNG · Click QR to copy';
+            const lk = (c.links || [])[inbIdx] || (c.links || [])[0];
+            return lk ? `${lk.remark} (:${lk.port}) · Click QR to copy` : 'Direct vless:// · Click QR to copy';
+        }
+        return mode === 'app'
+            ? `Scan in ${c.label} · Click QR to copy`
+            : `Scan to download ${c.ext} · Click QR to copy`;
+    }
+
+    function renderUniCfgTab(idx, modeOverride, inbIdxOverride) {
         if (!uniCfgPayload || !uniCfgPayload.configs[idx]) return;
+        const switchedProto = (idx !== uniCfgActiveIdx);
         uniCfgActiveIdx = idx;
         const c = uniCfgPayload.configs[idx];
         document.querySelectorAll('[id^="uni-cfg-tab-"]').forEach((el, i) => el.classList.toggle('is-active', i === idx));
-        const hasApp = !!c.app_qr_svg;
-        const hasDl = !!c.dl_qr_svg;
+
+        const isXray = c.protocol === 'xray';
+        const links = Array.isArray(c.links) ? c.links : [];
+        const hasApp = isXray ? !!c.sub_url : !!c.app_qr_svg;
+        const hasDl = isXray ? (links.length > 0) : !!c.dl_qr_svg;
+
         let mode = modeOverride || (hasApp ? 'app' : 'dl');
         if (mode === 'app' && !hasApp) mode = 'dl';
         if (mode === 'dl' && !hasDl) mode = 'app';
         uniCfgQrMode = mode;
 
+        if (typeof inbIdxOverride === 'number') {
+            uniCfgInboundIdx = Math.max(0, Math.min(links.length - 1, inbIdxOverride));
+        } else if (switchedProto || uniCfgInboundIdx >= links.length) {
+            uniCfgInboundIdx = 0;
+        }
+
         const body = document.getElementById('uni-cfg-body');
-        const isXray = c.protocol === 'xray';
         let segHtml = '';
         if (hasApp && hasDl) {
-            const appLbl = isXray ? 'Subscription QR' : 'App QR';
-            const dlLbl = isXray ? 'Direct Link' : 'Download QR';
+            const appLbl = isXray ? 'Subscription' : 'App QR';
+            const dlLbl = isXray ? 'Inbounds' : 'Download QR';
             segHtml = `<div class="bf-seg-switch max-w-xs mx-auto">
                 <button type="button" onclick="renderUniCfgTab(${idx}, 'app')" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">${appLbl}</button>
-                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl')" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">${dlLbl}</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl', ${uniCfgInboundIdx})" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">${dlLbl}</button>
+            </div>`;
+        } else {
+            const onlyLbl = isXray ? (mode === 'app' ? 'Subscription' : 'Inbounds') : (mode === 'app' ? 'App QR' : 'Download QR');
+            segHtml = `<div class="bf-seg-switch bf-seg-1 max-w-xs mx-auto">
+                <button type="button" class="bf-seg-btn active" tabindex="-1">${onlyLbl}</button>
             </div>`;
         }
-        const activeSvg = (mode === 'app' ? c.app_qr_svg : c.dl_qr_svg) || '';
-        const hint = isXray
-            ? (mode === 'app' ? 'Scan in Happ / Hiddify / v2rayNG · Auto-refreshes all inbounds.' : 'Direct vless:// link for primary inbound.')
-            : ((mode === 'app') ? `Scan directly inside the ${c.label} app.` : `Scan with your phone camera to download ${c.ext}.`);
-        const qrHtml = activeSvg
-            ? `<div class="space-y-2 pt-1">${segHtml}<div class="bf-qr-frame">${activeSvg}</div><p class="text-[11px]" style="color: var(--bf-text-muted);">${hint}</p></div>`
-            : '';
+
+        let inbPillsHtml = '';
+        let activeSvg = '';
+        if (isXray) {
+            if (mode === 'app') {
+                activeSvg = c.app_qr_svg || '';
+            } else {
+                const activeLink = links[uniCfgInboundIdx] || links[0] || null;
+                activeSvg = (activeLink && activeLink.qr_svg) || c.dl_qr_svg || '';
+                if (links.length > 1) {
+                    inbPillsHtml = `<div class="bf-inb-pills">${links.map((lk, i) =>
+                        `<button type="button" onclick="renderUniCfgTab(${idx}, 'dl', ${i})" class="bf-inb-pill ${i === uniCfgInboundIdx ? 'is-active' : ''}" title="${_escCfgHtml(lk.remark)} (:${lk.port})">${_escCfgHtml(lk.remark)} :${lk.port}</button>`
+                    ).join('')}</div>`;
+                }
+            }
+        } else {
+            activeSvg = (mode === 'app' ? c.app_qr_svg : c.dl_qr_svg) || '';
+        }
+
+        const hint = _uniCfgDefaultHint(c, mode, uniCfgInboundIdx);
+        const qrHtml = `<div class="space-y-2.5 pt-0.5">
+            ${segHtml}
+            ${inbPillsHtml}
+            ${activeSvg ? `<button type="button" onclick="copyUniActiveQr()" class="bf-qr-copy-btn" title="Click QR to copy"><div class="bf-qr-frame">${activeSvg}</div></button>` : ''}
+            <p id="uni-cfg-qr-hint" class="text-[11px] font-medium" style="color: var(--bf-text-muted);">${_escCfgHtml(hint)}</p>
+        </div>`;
 
         if (isXray) {
-            const subUrl = (c.sub_url || '').replace(/'/g, "\\'");
-            const dirUri = (c.direct_uri || '').replace(/'/g, "\\'");
-            const linksHtml = (c.links && c.links.length > 1)
-                ? `<div class="text-left space-y-1.5 pt-2">
-                    <div class="text-[10px] uppercase font-bold" style="color: var(--bf-text-muted);">Individual Inbounds (${c.links.length})</div>
-                    ${c.links.map(lk => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="truncate font-medium" style="color: var(--bf-text);">${lk.remark} (:${lk.port})</span>
-                        <button type="button" onclick="copyUniDlLink('${(lk.uri || '').replace(/'/g, "\\'")}')" class="text-[11px] font-bold shrink-0" style="color: var(--bf-accent);">Copy</button>
-                    </div>`).join('')}
-                </div>`
-                : '';
+            const hasInbounds = links.length > 0;
+            const secondLbl = (mode === 'dl' || links.length <= 1) ? 'Copy Inbound Link' : 'Copy Inbounds Link';
             body.innerHTML = `
                 ${qrHtml}
-                <div class="grid grid-cols-1 ${c.direct_uri ? 'sm:grid-cols-2' : ''} gap-2.5 pt-2">
-                    <button type="button" onclick="copyUniDlLink('${subUrl}')" class="bf-btn-primary h-[38px]">Copy Subscription Link</button>
-                    ${c.direct_uri ? `<button type="button" onclick="copyUniDlLink('${dirUri}')" class="bf-btn-secondary h-[38px]">Copy Direct Link</button>` : ''}
+                <div class="grid grid-cols-1 ${hasInbounds ? 'sm:grid-cols-2' : ''} gap-2.5 pt-1">
+                    <button type="button" onclick="copyUniXraySub(this)" class="bf-btn-primary h-[40px]">Copy Subscription</button>
+                    ${hasInbounds ? `<button type="button" onclick="copyUniXrayInbounds(this)" class="bf-btn-secondary h-[40px]">${secondLbl}</button>` : ''}
                 </div>
-                ${linksHtml}
             `;
             return;
         }
 
         body.innerHTML = `
             ${qrHtml}
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                <a href="${c.direct_dl_url}" class="bf-btn-primary h-[38px]">Download ${c.ext}</a>
-                <button type="button" onclick="copyUniDlLink('${c.dl_url.replace(/'/g, "\\'")}')" class="bf-btn-secondary h-[38px]">Copy Download Link</button>
+            <div class="pt-1">
+                <a href="${c.direct_dl_url}" class="bf-btn-primary w-full h-[40px]">Download ${c.ext}</a>
             </div>
         `;
     }
 
-    async function copyUniDlLink(url) {
-        const ok = await window.bfCopyText(url);
-        showUniAlert(ok ? 'Download link copied.' : 'Could not copy link.', !ok);
+    function _flashUniQrHint(ok, okMsg) {
+        const hint = document.getElementById('uni-cfg-qr-hint');
+        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
+        if (hint) {
+            hint.textContent = ok ? okMsg : 'Could not copy to clipboard.';
+            hint.style.color = ok ? 'var(--bf-success, #22C55E)' : 'var(--bf-danger, #EF4444)';
+            clearTimeout(hint._t);
+            hint._t = setTimeout(() => {
+                hint.textContent = _uniCfgDefaultHint(c, uniCfgQrMode, uniCfgInboundIdx);
+                hint.style.color = 'var(--bf-text-muted)';
+            }, 1800);
+        }
     }
 
-    async function copyUniPortalUrl() {
-        const el = document.getElementById('uni-cfg-portal-url');
-        const lbl = document.getElementById('uni-cfg-portal-lbl');
-        if (!el || !el.textContent) return;
-        const ok = await window.bfCopyText(el.textContent.trim());
-        if (ok && lbl) {
-            lbl.textContent = 'Copied!';
-            setTimeout(() => { lbl.textContent = 'Copy Portal Link'; }, 1600);
+    async function copyUniActiveQr() {
+        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
+        if (!c) return;
+        let toCopy = '';
+        let okMsg = 'Copied to clipboard!';
+        if (c.protocol === 'xray') {
+            if (uniCfgQrMode === 'app') {
+                toCopy = c.sub_url || '';
+                okMsg = 'Subscription link copied!';
+            } else {
+                const lk = (c.links || [])[uniCfgInboundIdx] || (c.links || [])[0];
+                toCopy = (lk && lk.uri) || c.direct_uri || '';
+                okMsg = lk ? `${lk.remark} link copied!` : 'Inbound link copied!';
+            }
+        } else if (uniCfgQrMode === 'app' && c.conf_text) {
+            toCopy = c.conf_text;
+            okMsg = 'Config copied to clipboard!';
+        } else {
+            toCopy = c.dl_url || '';
+            okMsg = 'Download link copied!';
         }
-        showUniAlert(ok ? 'User Portal URL copied.' : 'Could not copy URL.', !ok);
+        const ok = await window.bfCopyText(toCopy);
+        _flashUniQrHint(ok, okMsg);
+    }
+
+    async function copyUniXraySub(btn) {
+        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
+        if (!c || !c.sub_url) return;
+        const ok = await window.bfCopyText(c.sub_url);
+        if (btn) {
+            const orig = btn.textContent;
+            btn.textContent = ok ? 'Copied!' : 'Copy Failed';
+            setTimeout(() => { btn.textContent = orig; }, 1600);
+        }
+        _flashUniQrHint(ok, 'Subscription link copied!');
+    }
+
+    async function copyUniXrayInbounds(btn) {
+        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
+        if (!c) return;
+        const links = Array.isArray(c.links) ? c.links : [];
+        let toCopy = '';
+        let okMsg = 'Inbound link copied!';
+        if (uniCfgQrMode === 'dl' || links.length <= 1) {
+            const lk = links[uniCfgInboundIdx] || links[0];
+            toCopy = (lk && lk.uri) || c.direct_uri || '';
+            okMsg = lk ? `${lk.remark} link copied!` : 'Inbound link copied!';
+        } else {
+            toCopy = c.all_uris || links.map(l => l.uri).filter(Boolean).join('\n');
+            okMsg = `All ${links.length} inbound links copied!`;
+        }
+        const ok = await window.bfCopyText(toCopy);
+        if (btn) {
+            const orig = btn.textContent;
+            btn.textContent = ok ? 'Copied!' : 'Copy Failed';
+            setTimeout(() => { btn.textContent = orig; }, 1600);
+        }
+        _flashUniQrHint(ok, okMsg);
     }
 
     function closeUniConfigModal() { document.getElementById('uni-cfg-modal')?.classList.add('hidden'); }

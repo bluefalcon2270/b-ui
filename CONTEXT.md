@@ -1,6 +1,6 @@
 # BlueFalcon UI (`b-ui`) — Project Context & Handoff
 
-> **Last updated:** 2026-12-22
+> **Last updated:** 2026-12-23
 > **Global rules:** `d:\Dev\Github\BlueFalcon\00- Project Rules\AGENTS.md`
 
 ---
@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.15`
+- **Current Version:** `v1.16`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.15`)
+├── VERSION                  # Single version source of truth (`v1.16`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE

@@ -151,10 +151,17 @@ def portal_home():
             bundle = adapter.get_xray_user_bundle(sname, server_name=server_name)
             sub_tok = (bundle or {}).get("user", {}).get("sub_token") or ""
             sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
-            links = (bundle or {}).get("links") or []
-            direct_uri = links[0]["uri"] if links else ""
+            raw_links = (bundle or {}).get("links") or []
+            enriched_links: list[dict[str, Any]] = []
+            for lk in raw_links:
+                item = dict(lk)
+                uri = str(item.get("uri") or "")
+                item["qr_svg"] = generate_qr_svg(uri) if uri else None
+                enriched_links.append(item)
+            direct_uri = enriched_links[0]["uri"] if enriched_links else ""
+            all_uris = "\n".join(str(lk.get("uri") or "") for lk in enriched_links if lk.get("uri"))
             sub_qr = generate_qr_svg(sub_url) if sub_url else None
-            direct_qr = generate_qr_svg(direct_uri) if direct_uri else None
+            direct_qr = enriched_links[0].get("qr_svg") if enriched_links else None
             cards.append(
                 {
                     "protocol": "xray",
@@ -166,6 +173,8 @@ def portal_home():
                     "dl_qr_svg": direct_qr,
                     "sub_url": sub_url,
                     "dl_url": direct_uri or sub_url,
+                    "all_uris": all_uris,
+                    "links": enriched_links,
                     "download_href": sub_url,
                     "ext": "Sub",
                     "used_fmt": user["by_protocol"].get("xray", {}).get("total_fmt", "0 B"),

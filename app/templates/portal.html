@@ -58,6 +58,40 @@
         .portal-qr-btn:active {
             transform: scale(0.99);
         }
+        .bf-seg-switch.bf-seg-1 {
+            grid-template-columns: 1fr !important;
+        }
+        .portal-inb-pills {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+        }
+        .portal-inb-pill {
+            padding: 0.28rem 0.65rem;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid var(--bf-border);
+            background: var(--bf-surface-2);
+            color: var(--bf-text-muted);
+            cursor: pointer;
+            transition: all 0.14s ease;
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .portal-inb-pill:hover {
+            border-color: var(--bf-accent);
+            color: var(--bf-text);
+        }
+        .portal-inb-pill.is-active {
+            background: var(--bf-accent-soft);
+            border-color: var(--bf-accent);
+            color: var(--bf-accent);
+        }
         .portal-cards-grid {
             display: grid;
             grid-template-columns: 1fr;
@@ -168,9 +202,10 @@
         {% set card_count = cards | length %}
         <div class="portal-cards-grid" data-count="{{ '1' if card_count == 1 else ('2' if card_count == 2 else 'many') }}">
             {% for c in cards %}
+            {% set card_idx = loop.index0 %}
             {% set has_both = (c.app_qr_svg and c.dl_qr_svg) %}
             {% set default_mode = 'app' if c.app_qr_svg else 'dl' %}
-            <section class="material-card p-5 sm:p-6 flex flex-col justify-between gap-4 text-center h-full" data-portal-card="{{ loop.index0 }}" data-qr-mode="{{ default_mode }}">
+            <section class="material-card p-5 sm:p-6 flex flex-col justify-between gap-4 text-center h-full" data-portal-card="{{ card_idx }}" data-qr-mode="{{ default_mode }}">
                 <div class="space-y-4">
                     <!-- Card Header: Protocol Name Left | 00.00 GB Right -->
                     <div class="flex items-center justify-between gap-2 text-left">
@@ -181,15 +216,23 @@
                         <span class="text-xs font-mono font-bold shrink-0" style="color: var(--bf-text-muted);">{{ c.used_gb_fmt }}</span>
                     </div>
 
-                    <!-- Uniform Segmented Tab Bar (2 tabs for WG/AWG/Xray, 1 tab for OpenVPN for identical alignment) -->
-                    <div class="bf-seg-switch">
+                    <!-- Uniform Segmented Tab Bar (2 tabs for WG/AWG/Xray, 1 full-width tab for OpenVPN) -->
+                    <div class="bf-seg-switch {{ '' if has_both else 'bf-seg-1' }}">
                         {% if has_both %}
-                        <button type="button" id="pcard-tab-app-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'app')" class="bf-seg-btn active">{{ 'Subscription QR' if c.protocol == 'xray' else 'App QR' }}</button>
-                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" onclick="switchPortalCardQr({{ loop.index0 }}, 'dl')" class="bf-seg-btn">{{ 'Direct Link' if c.protocol == 'xray' else 'Download QR' }}</button>
+                        <button type="button" id="pcard-tab-app-{{ card_idx }}" onclick="switchPortalCardQr({{ card_idx }}, 'app')" class="bf-seg-btn active">{{ 'Subscription' if c.protocol == 'xray' else 'App QR' }}</button>
+                        <button type="button" id="pcard-tab-dl-{{ card_idx }}" onclick="switchPortalCardQr({{ card_idx }}, 'dl')" class="bf-seg-btn">{{ 'Inbounds' if c.protocol == 'xray' else 'Download QR' }}</button>
                         {% else %}
-                        <button type="button" id="pcard-tab-dl-{{ loop.index0 }}" class="bf-seg-btn active" tabindex="-1">{{ 'Subscription QR' if c.protocol == 'xray' else 'Download QR' }}</button>
+                        <button type="button" id="pcard-tab-dl-{{ card_idx }}" class="bf-seg-btn active" tabindex="-1">{{ 'Subscription' if c.protocol == 'xray' else 'Download QR' }}</button>
                         {% endif %}
                     </div>
+
+                    {% if c.protocol == 'xray' and c.links and (c.links | length) > 1 %}
+                    <div id="pcard-inb-pills-{{ card_idx }}" class="portal-inb-pills hidden">
+                        {% for lk in c.links %}
+                        <button type="button" id="pcard-inb-{{ card_idx }}-{{ loop.index0 }}" onclick="selectPortalXrayInbound({{ card_idx }}, {{ loop.index0 }})" class="portal-inb-pill {{ 'is-active' if loop.index0 == 0 else '' }}">{{ lk.remark }} :{{ lk.port }}</button>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
 
                     <!-- Equal-Size Click-to-Copy QR Code -->
                     {% if c.app_qr_svg or c.dl_qr_svg %}
@@ -201,7 +244,7 @@
                         </button>
                         <p id="pcard-hint-{{ loop.index0 }}" class="text-xs font-medium truncate" style="color: var(--bf-text-muted);">
                             {% if c.protocol == 'xray' %}
-                                {% if default_mode == 'app' %}Scan in Happ / Hiddify · Click QR to copy{% else %}Direct vless:// · Click QR to copy{% endif %}
+                                {% if default_mode == 'app' %}Scan in Happ / Hiddify · Click QR to copy{% else %}{{ c.links[0].remark ~ ' (:' ~ c.links[0].port ~ ')' if c.links else 'Direct vless://' }} · Click QR to copy{% endif %}
                             {% else %}
                                 {% if default_mode == 'app' %}Scan in {{ c.label }} · Click QR to copy{% else %}Scan to download · Click QR to copy{% endif %}
                             {% endif %}
@@ -210,9 +253,14 @@
                     {% endif %}
                 </div>
 
-                <!-- Single Action Button -->
+                <!-- Action Button(s) -->
                 {% if c.protocol == 'xray' and c.sub_url %}
-                <button type="button" onclick="copyPortalSubBtn({{ loop.index0 }}, this)" class="bf-btn-primary w-full h-[42px]">Copy Subscription Link</button>
+                <div class="grid grid-cols-1 {{ 'sm:grid-cols-2' if c.links else '' }} gap-2">
+                    <button type="button" onclick="copyPortalSubBtn({{ loop.index0 }}, this)" class="bf-btn-primary w-full h-[42px] text-xs sm:text-[13px]">Copy Subscription</button>
+                    {% if c.links %}
+                    <button type="button" id="pcard-inb-btn-{{ loop.index0 }}" onclick="copyPortalInboundsBtn({{ loop.index0 }}, this)" class="bf-btn-secondary w-full h-[42px] text-xs sm:text-[13px]">{{ 'Copy Inbounds Link' if (c.links | length) > 1 else 'Copy Inbound Link' }}</button>
+                    {% endif %}
+                </div>
                 {% elif c.conf_exists %}
                 <a href="{{ c.download_href }}" class="bf-btn-primary w-full h-[42px]">Download {{ c.ext }}</a>
                 {% else %}
@@ -231,7 +279,11 @@
     <script>
         const PORTAL_CARDS = {{ cards | tojson }};
         const PORTAL_MODES = {};
-        PORTAL_CARDS.forEach((c, idx) => { PORTAL_MODES[idx] = c.app_qr_svg ? 'app' : 'dl'; });
+        const PORTAL_INB_IDX = {};
+        PORTAL_CARDS.forEach((c, idx) => {
+            PORTAL_MODES[idx] = c.app_qr_svg ? 'app' : 'dl';
+            PORTAL_INB_IDX[idx] = 0;
+        });
 
         function togglePortalMode() {
             const cur = document.documentElement.getAttribute('data-mode') || 'dark';
@@ -247,9 +299,9 @@
             const c = PORTAL_CARDS[idx];
             if (!c) return '';
             if (c.protocol === 'xray') {
-                return mode === 'app'
-                    ? 'Scan in Happ / Hiddify · Click QR to copy'
-                    : 'Direct vless:// · Click QR to copy';
+                if (mode === 'app') return 'Scan in Happ / Hiddify · Click QR to copy';
+                const lk = (c.links || [])[PORTAL_INB_IDX[idx] || 0] || (c.links || [])[0];
+                return lk ? `${lk.remark} (:${lk.port}) · Click QR to copy` : 'Direct vless:// · Click QR to copy';
             }
             return mode === 'app'
                 ? `Scan in ${c.label} · Click QR to copy`
@@ -262,8 +314,46 @@
             const ok = await window.bfCopyText(c.sub_url);
             if (btn) {
                 const orig = btn.textContent;
-                btn.textContent = ok ? 'Subscription Copied!' : 'Copy Failed';
-                setTimeout(() => { btn.textContent = orig; }, 1800);
+                btn.textContent = ok ? 'Copied!' : 'Copy Failed';
+                setTimeout(() => { btn.textContent = orig; }, 1600);
+            }
+        }
+
+        async function copyPortalInboundsBtn(idx, btn) {
+            const c = PORTAL_CARDS[idx];
+            if (!c) return;
+            const links = Array.isArray(c.links) ? c.links : [];
+            const mode = PORTAL_MODES[idx] || 'app';
+            let toCopy = '';
+            if (mode === 'dl' || links.length <= 1) {
+                const lk = links[PORTAL_INB_IDX[idx] || 0] || links[0];
+                toCopy = (lk && lk.uri) || c.dl_url || '';
+            } else {
+                toCopy = c.all_uris || links.map(l => l.uri).filter(Boolean).join('\n');
+            }
+            const ok = await window.bfCopyText(toCopy);
+            if (btn) {
+                const orig = btn.textContent;
+                btn.textContent = ok ? 'Copied!' : 'Copy Failed';
+                setTimeout(() => { btn.textContent = orig; }, 1600);
+            }
+        }
+
+        function selectPortalXrayInbound(idx, inbIdx) {
+            const c = PORTAL_CARDS[idx];
+            if (!c || !Array.isArray(c.links) || !c.links[inbIdx]) return;
+            PORTAL_INB_IDX[idx] = inbIdx;
+            c.links.forEach((_, i) => {
+                document.getElementById(`pcard-inb-${idx}-${i}`)?.classList.toggle('is-active', i === inbIdx);
+            });
+            const frame = document.getElementById(`pcard-qr-${idx}`);
+            if (frame && PORTAL_MODES[idx] === 'dl') {
+                frame.innerHTML = c.links[inbIdx].qr_svg || c.dl_qr_svg || '';
+            }
+            const hint = document.getElementById(`pcard-hint-${idx}`);
+            if (hint) {
+                hint.textContent = _defaultHint(idx, 'dl');
+                hint.style.color = 'var(--bf-text-muted)';
             }
         }
 
@@ -275,8 +365,23 @@
             PORTAL_MODES[idx] = finalMode;
             document.getElementById(`pcard-tab-app-${idx}`)?.classList.toggle('active', useApp);
             document.getElementById(`pcard-tab-dl-${idx}`)?.classList.toggle('active', !useApp);
+            const pills = document.getElementById(`pcard-inb-pills-${idx}`);
+            if (pills) pills.classList.toggle('hidden', useApp);
+            const inbBtn = document.getElementById(`pcard-inb-btn-${idx}`);
+            if (inbBtn && c.protocol === 'xray') {
+                const links = Array.isArray(c.links) ? c.links : [];
+                inbBtn.textContent = (!useApp || links.length <= 1) ? 'Copy Inbound Link' : 'Copy Inbounds Link';
+            }
             const frame = document.getElementById(`pcard-qr-${idx}`);
-            if (frame) frame.innerHTML = useApp ? c.app_qr_svg : (c.dl_qr_svg || '');
+            if (frame) {
+                if (useApp) {
+                    frame.innerHTML = c.app_qr_svg;
+                } else if (c.protocol === 'xray' && Array.isArray(c.links) && c.links[PORTAL_INB_IDX[idx] || 0]) {
+                    frame.innerHTML = c.links[PORTAL_INB_IDX[idx] || 0].qr_svg || c.dl_qr_svg || '';
+                } else {
+                    frame.innerHTML = c.dl_qr_svg || '';
+                }
+            }
             const hint = document.getElementById(`pcard-hint-${idx}`);
             if (hint) {
                 hint.textContent = _defaultHint(idx, finalMode);
@@ -288,13 +393,28 @@
             const c = PORTAL_CARDS[idx];
             if (!c) return;
             const mode = PORTAL_MODES[idx] || (c.app_qr_svg ? 'app' : 'dl');
-            const toCopy = (mode === 'app' && c.conf_text) ? c.conf_text : c.dl_url;
+            let toCopy = '';
+            let okMsg = 'Copied to clipboard!';
+            if (c.protocol === 'xray') {
+                if (mode === 'app') {
+                    toCopy = c.sub_url || '';
+                    okMsg = 'Subscription link copied!';
+                } else {
+                    const lk = (c.links || [])[PORTAL_INB_IDX[idx] || 0] || (c.links || [])[0];
+                    toCopy = (lk && lk.uri) || c.dl_url || '';
+                    okMsg = lk ? `${lk.remark} link copied!` : 'Inbound link copied!';
+                }
+            } else if (mode === 'app' && c.conf_text) {
+                toCopy = c.conf_text;
+                okMsg = 'Config copied to clipboard!';
+            } else {
+                toCopy = c.dl_url || '';
+                okMsg = 'Download link copied to clipboard!';
+            }
             const ok = await window.bfCopyText(toCopy);
             const hint = document.getElementById(`pcard-hint-${idx}`);
             if (hint) {
-                hint.textContent = ok
-                    ? (mode === 'app' ? 'Config copied to clipboard!' : 'Download link copied to clipboard!')
-                    : 'Could not copy to clipboard.';
+                hint.textContent = ok ? okMsg : 'Could not copy to clipboard.';
                 hint.style.color = ok ? 'var(--bf-success, #22C55E)' : 'var(--bf-danger, #EF4444)';
                 clearTimeout(hint._t);
                 hint._t = setTimeout(() => {

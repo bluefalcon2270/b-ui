@@ -388,10 +388,17 @@ def api_user_config(user_id: int):
             bundle = adapter.get_xray_user_bundle(sname, server_name=server_name)
             sub_tok = (bundle or {}).get("user", {}).get("sub_token") or ""
             sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
-            links = (bundle or {}).get("links") or []
-            direct_uri = links[0]["uri"] if links else ""
+            raw_links = (bundle or {}).get("links") or []
+            enriched_links: list[dict[str, Any]] = []
+            for lk in raw_links:
+                item = dict(lk)
+                uri = str(item.get("uri") or "")
+                item["qr_svg"] = generate_qr_svg(uri) if uri else None
+                enriched_links.append(item)
+            direct_uri = enriched_links[0]["uri"] if enriched_links else ""
+            all_uris = "\n".join(str(lk.get("uri") or "") for lk in enriched_links if lk.get("uri"))
             sub_qr = generate_qr_svg(sub_url) if sub_url else None
-            direct_qr = generate_qr_svg(direct_uri) if direct_uri else None
+            direct_qr = enriched_links[0].get("qr_svg") if enriched_links else None
             configs.append(
                 {
                     "protocol": "xray",
@@ -399,12 +406,14 @@ def api_user_config(user_id: int):
                     "short": PROTOCOL_SHORT["xray"],
                     "system_name": sname,
                     "conf_exists": bool(sub_url),
+                    "conf_text": sub_url,
                     "app_qr_svg": sub_qr,
                     "dl_qr_svg": direct_qr,
                     "sub_url": sub_url,
                     "dl_url": direct_uri or sub_url,
                     "direct_uri": direct_uri,
-                    "links": links,
+                    "all_uris": all_uris,
+                    "links": enriched_links,
                     "direct_dl_url": sub_url,
                     "ext": "Sub",
                     "used_fmt": user["by_protocol"].get("xray", {}).get("total_fmt", "0 B"),
@@ -415,11 +424,14 @@ def api_user_config(user_id: int):
         conf_file = adapter.get_config_file(proto, sname)
         conf_exists = conf_file is not None
         app_qr = None
+        conf_text = ""
         if conf_exists and proto in ("wireguard", "amneziawg"):
             try:
-                app_qr = generate_qr_svg(conf_file.read_text(encoding="utf-8", errors="ignore"))
+                conf_text = conf_file.read_text(encoding="utf-8", errors="ignore")
+                app_qr = generate_qr_svg(conf_text)
             except Exception:
                 app_qr = None
+                conf_text = ""
         tok = _issue_dl_token(proto, sname, user["display_name"])
         dl_url = f"{origin}/users/qr-dl/{tok}"
         dl_qr = generate_qr_svg(dl_url)
@@ -430,6 +442,7 @@ def api_user_config(user_id: int):
                 "short": PROTOCOL_SHORT[proto],
                 "system_name": sname,
                 "conf_exists": conf_exists,
+                "conf_text": conf_text,
                 "app_qr_svg": app_qr,
                 "dl_qr_svg": dl_qr,
                 "dl_url": dl_url,

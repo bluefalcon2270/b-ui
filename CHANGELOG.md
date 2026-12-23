@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.16 (2026.12.23)
+
+- UPDATE - Cleaner User Configs Popup & Click-to-Copy QR:
+Removed the Portal URL bar from the User Configs popup, centered protocol tabs, always showed the QR-type bar (including OpenVPN's Download QR tab), made every QR click-to-copy, and removed redundant Copy Download Link buttons for OpenVPN/WireGuard/AmneziaWG.
+
+- ADD - Multi-Inbound Xray QR Switcher:
+Renamed Xray's tabs to Subscription and Inbounds with per-inbound QR switching pills plus Copy Subscription and Copy Inbound/Inbounds Link buttons in both Admin Configs and User Portal.
+
 ## v1.15 (2026.12.22)
 
 - FIX - Xray 26 REALITY Public Key Mismatch:
