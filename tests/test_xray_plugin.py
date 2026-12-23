@@ -269,13 +269,15 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     assert bui_data["ok"] is True and bui_data["format"] == "bluefalcon-sub-v1"
     assert len(bui_data["protocols"]["xray"]["links"]) == 2
 
-    # User Portal renders Xray card with Subscription & Inbounds QR tabs + Copy buttons
+    # User Portal renders Xray card with Subscription & Inbounds tabs + bottom inbound selector pills
     anon.post("/user/login", data={"username": "user01", "password": "1"})
     phome = anon.get("/user/home")
     assert phome.status_code == 200
     assert b"Xray" in phome.data
-    assert b"Copy Subscription" in phome.data
-    assert b"Copy Inbounds Link" in phome.data
+    assert b"Subscription" in phome.data
+    assert b"Microsoft Reality :2443" in phome.data
+    assert b"Google XHTTP :28443" in phome.data
+    assert b"Copy Subscription" not in phome.data
 
 
 def test_xray26_key_parser_and_auto_repair(tmp_path: Path, monkeypatch):

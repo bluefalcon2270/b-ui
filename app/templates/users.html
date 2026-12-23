@@ -378,7 +378,7 @@
 <div id="uni-cfg-modal" class="bf-modal-overlay hidden" onclick="closeUniConfigModal()">
     <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3">
-            <h3 id="uni-cfg-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">User Configs</h3>
+            <h3 id="uni-cfg-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">User</h3>
             <button type="button" onclick="closeUniConfigModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
 
@@ -674,7 +674,7 @@
                 return;
             }
             uniCfgPayload = data;
-            document.getElementById('uni-cfg-title').textContent = `${data.user.display_name} — Configs`;
+            document.getElementById('uni-cfg-title').textContent = data.user.display_name;
             if (!data.configs || !data.configs.length) {
                 body.innerHTML = '<div class="py-6 text-xs" style="color: var(--bf-text-muted);">No VPN protocols assigned yet. Click Edit to add one.</div>';
                 return;
@@ -751,8 +751,8 @@
             } else {
                 const activeLink = links[uniCfgInboundIdx] || links[0] || null;
                 activeSvg = (activeLink && activeLink.qr_svg) || c.dl_qr_svg || '';
-                if (links.length > 1) {
-                    inbPillsHtml = `<div class="bf-inb-pills">${links.map((lk, i) =>
+                if (links.length > 0) {
+                    inbPillsHtml = `<div class="bf-inb-pills pt-1">${links.map((lk, i) =>
                         `<button type="button" onclick="renderUniCfgTab(${idx}, 'dl', ${i})" class="bf-inb-pill ${i === uniCfgInboundIdx ? 'is-active' : ''}" title="${_escCfgHtml(lk.remark)} (:${lk.port})">${_escCfgHtml(lk.remark)} :${lk.port}</button>`
                     ).join('')}</div>`;
                 }
@@ -764,21 +764,12 @@
         const hint = _uniCfgDefaultHint(c, mode, uniCfgInboundIdx);
         const qrHtml = `<div class="space-y-2.5 pt-0.5">
             ${segHtml}
-            ${inbPillsHtml}
             ${activeSvg ? `<button type="button" onclick="copyUniActiveQr()" class="bf-qr-copy-btn" title="Click QR to copy"><div class="bf-qr-frame">${activeSvg}</div></button>` : ''}
             <p id="uni-cfg-qr-hint" class="text-[11px] font-medium" style="color: var(--bf-text-muted);">${_escCfgHtml(hint)}</p>
         </div>`;
 
         if (isXray) {
-            const hasInbounds = links.length > 0;
-            const secondLbl = (mode === 'dl' || links.length <= 1) ? 'Copy Inbound Link' : 'Copy Inbounds Link';
-            body.innerHTML = `
-                ${qrHtml}
-                <div class="grid grid-cols-1 ${hasInbounds ? 'sm:grid-cols-2' : ''} gap-2.5 pt-1">
-                    <button type="button" onclick="copyUniXraySub(this)" class="bf-btn-primary h-[40px]">Copy Subscription</button>
-                    ${hasInbounds ? `<button type="button" onclick="copyUniXrayInbounds(this)" class="bf-btn-secondary h-[40px]">${secondLbl}</button>` : ''}
-                </div>
-            `;
+            body.innerHTML = `${qrHtml}${inbPillsHtml}`;
             return;
         }
 
@@ -826,41 +817,6 @@
             okMsg = 'Download link copied!';
         }
         const ok = await window.bfCopyText(toCopy);
-        _flashUniQrHint(ok, okMsg);
-    }
-
-    async function copyUniXraySub(btn) {
-        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
-        if (!c || !c.sub_url) return;
-        const ok = await window.bfCopyText(c.sub_url);
-        if (btn) {
-            const orig = btn.textContent;
-            btn.textContent = ok ? 'Copied!' : 'Copy Failed';
-            setTimeout(() => { btn.textContent = orig; }, 1600);
-        }
-        _flashUniQrHint(ok, 'Subscription link copied!');
-    }
-
-    async function copyUniXrayInbounds(btn) {
-        const c = uniCfgPayload?.configs?.[uniCfgActiveIdx];
-        if (!c) return;
-        const links = Array.isArray(c.links) ? c.links : [];
-        let toCopy = '';
-        let okMsg = 'Inbound link copied!';
-        if (uniCfgQrMode === 'dl' || links.length <= 1) {
-            const lk = links[uniCfgInboundIdx] || links[0];
-            toCopy = (lk && lk.uri) || c.direct_uri || '';
-            okMsg = lk ? `${lk.remark} link copied!` : 'Inbound link copied!';
-        } else {
-            toCopy = c.all_uris || links.map(l => l.uri).filter(Boolean).join('\n');
-            okMsg = `All ${links.length} inbound links copied!`;
-        }
-        const ok = await window.bfCopyText(toCopy);
-        if (btn) {
-            const orig = btn.textContent;
-            btn.textContent = ok ? 'Copied!' : 'Copy Failed';
-            setTimeout(() => { btn.textContent = orig; }, 1600);
-        }
         _flashUniQrHint(ok, okMsg);
     }
 

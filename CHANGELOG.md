@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.17 (2026.12.23)
+
+- UPDATE - Minimal User Configs Title & Bottom Xray Inbound Selector:
+Simplified the User Configs popup title to just the username, removed bottom Xray copy buttons (click QR directly to copy), and moved the Xray inbound selector pills cleanly below the QR in both Admin Configs and User Portal.
+
 ## v1.16 (2026.12.23)
 
 - UPDATE - Cleaner User Configs Popup & Click-to-Copy QR:
