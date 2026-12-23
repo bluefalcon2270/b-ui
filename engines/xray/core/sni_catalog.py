@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import socket
 import ssl
@@ -439,12 +440,49 @@ def _detect_native_vps_ip() -> str:
     return ""
 
 
+def country_code_to_flag(code: str) -> str:
+    """Convert an ISO-2 country code (e.g. 'FR', 'DE') into its Unicode flag emoji ('🇫🇷', '🇩🇪')."""
+    cc = (code or "").strip().upper()
+    if len(cc) != 2 or not cc.isalpha():
+        return ""
+    return chr(0x1F1E6 + ord(cc[0]) - ord("A")) + chr(0x1F1E6 + ord(cc[1]) - ord("A"))
+
+
+def default_inbound_remark(
+    dest: str,
+    vps_loc: dict[str, Any] | None = None,
+    transport: str = "raw",
+) -> str:
+    """Build a crisp default inbound remark: `🇫🇷 Paris - Apple` (falls back cleanly if offline)."""
+    brand = sni_short_name(dest)
+    loc = vps_loc if vps_loc is not None else detect_vps_location()
+    if loc and loc.get("ok"):
+        flag = country_code_to_flag(str(loc.get("country_code") or ""))
+        place = str(loc.get("city") or loc.get("country") or "").strip()
+        if flag and place:
+            return f"{flag} {place} - {brand}"
+        if place:
+            return f"{place} - {brand}"
+    tag = "XHTTP" if str(transport).lower() == "xhttp" else "Reality"
+    return f"{brand} · {tag}"
+
+
 def detect_vps_location(public_ip: str = "", force: bool = False) -> dict[str, Any]:
     """Detect the VPS's physical country & matched SNI catalog region (cached 1h)."""
     global _VPS_LOC_CACHE
     now = time.time()
     if not force and _VPS_LOC_CACHE and (now - _VPS_LOC_CACHE[0]) < _VPS_LOC_TTL:
         return dict(_VPS_LOC_CACHE[1])
+
+    if not force and (os.environ.get("BF_SKIP_GEOIP") == "1" or os.environ.get("PYTEST_CURRENT_TEST")):
+        return {
+            "ok": False,
+            "ip": (public_ip or "").strip(),
+            "country_code": "",
+            "country": "",
+            "city": "",
+            "region": "Global",
+        }
 
     ip = (public_ip or "").strip()
     if not ip or ip in {"127.0.0.1", "localhost"}:

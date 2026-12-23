@@ -98,6 +98,101 @@ def create_blueprint(app: Any) -> Blueprint:
             return jsonify({"ok": False, "error": msg}), 400
         return jsonify({"ok": True, "inbound": inb, "inbounds": db_mod.list_inbounds(db_path)})
 
+    @bp.route("/api/inbounds/bulk", methods=["POST"])
+    @login_required
+    def api_inbounds_bulk():
+        import random
+
+        payload = request.get_json(silent=True) or {}
+        raw_targets = payload.get("targets") or []
+        if isinstance(raw_targets, str):
+            raw_targets = [t.strip() for t in raw_targets.replace(",", "\n").splitlines() if t.strip()]
+        if not isinstance(raw_targets, list) or not raw_targets:
+            return jsonify({"ok": False, "error": "Provide at least one SNI target for Bulk Create."}), 400
+        if len(raw_targets) > 25:
+            return jsonify({"ok": False, "error": "Create up to 25 inbounds at once."}), 400
+
+        port_mode = str(payload.get("port_mode") or "random").strip().lower()
+        try:
+            start_port = int(payload.get("start_port") or 10443)
+            if not (1 <= start_port <= 65535):
+                start_port = 10443
+        except (TypeError, ValueError):
+            start_port = 10443
+
+        used_ports = {int(x["port"]) for x in db_mod.list_inbounds(db_path)}
+        st_cur = db_mod.get_settings(db_path)
+        vps_loc = sni_mod.detect_vps_location(public_ip=str(st_cur.get("public_ip") or ""))
+
+        def _alloc_port(seq_hint: int) -> tuple[int, int]:
+            if port_mode == "sequential":
+                p = seq_hint
+                while p <= 65535 and p in used_ports:
+                    p += 1
+                if p > 65535:
+                    raise ValueError("No free sequential ports available.")
+                used_ports.add(p)
+                return p, p + 1
+            for _ in range(200):
+                p = random.randint(10000, 59999)
+                if p not in used_ports and not (51820 <= p <= 51830):
+                    used_ports.add(p)
+                    return p, seq_hint
+            raise ValueError("Could not allocate a free random port.")
+
+        created: list[dict[str, Any]] = []
+        seq_cursor = start_port
+        mldsa_on = str(payload.get("mldsa65_enabled") or "0").lower() in {"1", "true", "yes", "on"}
+        venc = str(payload.get("vless_enc_mode") or "none").strip().lower()
+        remark_prefix = str(payload.get("remark_prefix") or "").strip()
+
+        try:
+            for raw_t in raw_targets:
+                dest = sni_mod.sanitize_target(str(raw_t))
+                host = dest.split(":")[0]
+                port, seq_cursor = _alloc_port(seq_cursor)
+                priv, pub = svc_mod.generate_x25519()
+                seed, verify = svc_mod.generate_mldsa65() if mldsa_on else ("", "")
+                dec, enc = svc_mod.generate_vless_encryption(venc) if venc in {"x25519", "mlkem768"} else ("none", "none")
+                item_remark = f"{remark_prefix} - {sni_mod.sni_short_name(dest)}" if remark_prefix else ""
+                inb = db_mod.create_inbound(
+                    {
+                        "remark": item_remark,
+                        "port": port,
+                        "transport": payload.get("transport") or "raw",
+                        "security": payload.get("security") or "reality",
+                        "xhttp_mode": payload.get("xhttp_mode") or "auto",
+                        "xhttp_path": svc_mod.generate_xhttp_path(),
+                        "dest": dest,
+                        "snis": host,
+                        "utls": payload.get("utls") or "chrome",
+                        "private_key": priv,
+                        "public_key": pub,
+                        "mldsa65_enabled": 1 if mldsa_on else 0,
+                        "mldsa65_seed": seed,
+                        "mldsa65_verify": verify,
+                        "vless_enc_mode": venc if venc in {"x25519", "mlkem768"} else "none",
+                        "vless_decryption": dec,
+                        "vless_encryption": enc,
+                        "sniffing": payload.get("sniffing", 1),
+                        "exclude_sub": payload.get("exclude_sub", 0),
+                        "_vps_loc": vps_loc,
+                    },
+                    db_path=db_path,
+                )
+                created.append(inb)
+        except Exception as exc:
+            for item in created:
+                db_mod.delete_inbound(int(item["id"]), db_path=db_path)
+            return jsonify({"ok": False, "error": str(exc)}), 400
+
+        ok, msg = svc_mod.apply_config(db_path=db_path, config_path=cfg_path)
+        if not ok:
+            for item in created:
+                db_mod.delete_inbound(int(item["id"]), db_path=db_path)
+            return jsonify({"ok": False, "error": msg}), 400
+        return jsonify({"ok": True, "created": created, "count": len(created), "inbounds": db_mod.list_inbounds(db_path)})
+
     @bp.route("/api/inbounds/<int:inbound_id>", methods=["POST", "PUT", "DELETE"])
     @login_required
     def api_inbound_item(inbound_id: int):

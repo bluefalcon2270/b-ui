@@ -1673,12 +1673,23 @@
         const mldsaOn = inb ? Number(inb.mldsa65_enabled) : 0;
         const venc = inb ? (inb.vless_enc_mode || 'none') : 'none';
 
+        const bulkToggleHtml = !inb ? `
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-xs font-bold" style="color: var(--bf-text);">Bulk Create</span>
+                    ${tipBtnHtml('Bulk Create Inbounds', 'Create multiple inbounds at once (1 per SNI) with unique ports, keys, and auto country-flag names.')}
+                </div>
+                <button type="button" id="xinb-bulk-toggle" onclick="toggleXinbBulkMode()" class="bf-toggle-switch off" aria-label="Toggle Bulk Create"><span class="bf-toggle-knob"></span></button>
+            </div>` : '';
+
         form.innerHTML = `
             <div id="xinb-pane-general" class="space-y-3.5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${bulkToggleHtml}
+
+                <div id="xinb-single-top" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="bf-field-lbl">Remark</label>
-                        <input id="xinb-remark" type="text" value="${escAttr(inb ? inb.remark : '')}" placeholder="Auto (e.g. Microsoft · Reality)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <input id="xinb-remark" type="text" value="${escAttr(inb ? inb.remark : '')}" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
                     </div>
                     <div>
                         <label class="bf-field-lbl">TCP Port</label>
@@ -1687,6 +1698,29 @@
                             <button type="button" onclick="rollStorePort('xinb-port', this)" class="bf-port-roll" title="Random port">${ROLL_SVG}</button>
                         </div>
                     </div>
+                </div>
+
+                <div id="xinb-bulk-top" class="hidden space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="bf-field-lbl">Port Assignment</label>
+                            <select id="xinb-bulk-port-mode" onchange="document.getElementById('xinb-bulk-start-wrap')?.classList.toggle('hidden', this.value !== 'sequential')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="auto" selected>Random Free Ports</option>
+                                <option value="sequential">Sequential (Starting Port)</option>
+                            </select>
+                        </div>
+                        <div id="xinb-bulk-start-wrap" class="hidden">
+                            <label class="bf-field-lbl">Starting Port</label>
+                            <input id="xinb-bulk-start-port" type="number" value="${portDef}" min="1" max="65535" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        </div>
+                        <div id="xinb-bulk-prefix-wrap">
+                            <label class="bf-field-lbl">Remark Prefix (Optional)</label>
+                            <input id="xinb-bulk-prefix" type="text" placeholder="Auto: 🇫🇷 Paris - <SNI>" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="bf-field-lbl">Transport</label>
                         <select id="xinb-transport" onchange="onXinbTransportChange()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
@@ -1717,20 +1751,31 @@
                         </div>
                     </div>
                 </div>
-                <div>
-                    <label class="bf-field-lbl">Target / SNI</label>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                        <input id="xinb-dest" type="text" value="${escAttr(inb?.dest || 'www.microsoft.com:443')}" required class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        <div class="flex gap-2 shrink-0">
-                            <button type="button" onclick="openXraySniPicker('xinb-dest')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
-                            <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+
+                <div id="xinb-single-sni-wrap" class="space-y-3">
+                    <div>
+                        <label class="bf-field-lbl">Target / SNI</label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="xinb-dest" type="text" value="${escAttr(inb?.dest || 'www.microsoft.com:443')}" required class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <div class="flex gap-2 shrink-0">
+                                <button type="button" onclick="openXraySniPicker('xinb-dest')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                                <button type="button" onclick="verifyXraySniInput('xinb-dest', 'xinb-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                            </div>
                         </div>
+                        <div id="xinb-sni-msg" class="hidden text-[11px] mt-1.5"></div>
                     </div>
-                    <div id="xinb-sni-msg" class="hidden text-[11px] mt-1.5"></div>
+                    <div>
+                        <label class="bf-field-lbl">SNIs (comma-separated)</label>
+                        <input id="xinb-snis" type="text" value="${escAttr(inb?.snis || '')}" placeholder="Leave blank to match Target host" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
                 </div>
-                <div>
-                    <label class="bf-field-lbl">SNIs (comma-separated)</label>
-                    <input id="xinb-snis" type="text" value="${escAttr(inb?.snis || '')}" placeholder="Leave blank to match Target host" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+
+                <div id="xinb-bulk-sni-wrap" class="hidden space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="bf-field-lbl !mb-0">Target SNIs (1 Inbound Per SNI)</label>
+                        <button type="button" onclick="openXraySniPicker('xinb-bulk-targets')" class="bf-btn-secondary !h-[30px] !px-3 !text-[11px]">Scan &amp; Pick SNIs</button>
+                    </div>
+                    <textarea id="xinb-bulk-targets" rows="4" oninput="syncXinbBulkSubmitLabel()" placeholder="www.apple.com&#10;www.microsoft.com&#10;www.scaleway.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"></textarea>
                 </div>
             </div>
 
@@ -1804,12 +1849,39 @@
             </div>
 
             <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">${inb ? 'Save Inbound' : 'Create Inbound'}</button>
+                <button type="submit" id="xinb-submit-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">${inb ? 'Save Inbound' : 'Create Inbound'}</button>
             </div>
         `;
+        xinbBulkMode = false;
         switchXinbModalTab('general');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+    }
+
+    let xinbBulkMode = false;
+    function toggleXinbBulkMode() {
+        xinbBulkMode = !xinbBulkMode;
+        const sw = document.getElementById('xinb-bulk-toggle');
+        sw?.classList.toggle('on', xinbBulkMode);
+        sw?.classList.toggle('off', !xinbBulkMode);
+        document.getElementById('xinb-single-top')?.classList.toggle('hidden', xinbBulkMode);
+        document.getElementById('xinb-single-sni-wrap')?.classList.toggle('hidden', xinbBulkMode);
+        document.getElementById('xinb-bulk-top')?.classList.toggle('hidden', !xinbBulkMode);
+        document.getElementById('xinb-bulk-sni-wrap')?.classList.toggle('hidden', !xinbBulkMode);
+        const portInp = document.getElementById('xinb-port');
+        const destInp = document.getElementById('xinb-dest');
+        if (portInp) portInp.required = !xinbBulkMode;
+        if (destInp) destInp.required = !xinbBulkMode;
+        syncXinbBulkSubmitLabel();
+    }
+
+    function syncXinbBulkSubmitLabel() {
+        const btn = document.getElementById('xinb-submit-btn');
+        if (!btn || xrayEditingId) return;
+        if (!xinbBulkMode) { btn.textContent = 'Create Inbound'; return; }
+        const raw = (document.getElementById('xinb-bulk-targets')?.value || '').trim();
+        const cnt = raw ? raw.split(/[\s,;]+/).filter(s => s.includes('.')).length : 0;
+        btn.textContent = cnt > 0 ? `Create ${cnt} Inbound${cnt === 1 ? '' : 's'}` : 'Create Inbounds';
     }
 
     function closeXrayInboundModal() {
@@ -1849,6 +1921,51 @@
     async function submitXrayInboundForm(e) {
         e.preventDefault();
         showXinbModalErr('');
+        if (!xrayEditingId && xinbBulkMode) {
+            const raw = (document.getElementById('xinb-bulk-targets')?.value || '').trim();
+            const targets = raw.split(/[\s,;]+/).map(s => s.trim()).filter(s => s.includes('.'));
+            if (!targets.length) {
+                showXinbModalErr('Enter or pick at least one SNI target.');
+                return;
+            }
+            const body = {
+                targets,
+                port_mode: document.getElementById('xinb-bulk-port-mode')?.value || 'auto',
+                start_port: parseInt(document.getElementById('xinb-bulk-start-port')?.value || '10443', 10),
+                remark_prefix: (document.getElementById('xinb-bulk-prefix')?.value || '').trim(),
+                transport: document.getElementById('xinb-transport')?.value || 'raw',
+                security: document.getElementById('xinb-security')?.value || 'reality',
+                xhttp_mode: document.getElementById('xinb-xhttp-mode')?.value || 'auto',
+                utls: document.getElementById('xinb-utls')?.value || 'chrome',
+                mldsa65_enabled: document.getElementById('xinb-mldsa')?.value || '0',
+                vless_enc_mode: document.getElementById('xinb-venc')?.value || 'none',
+                sniffing: document.getElementById('xinb-sniff')?.checked ? 1 : 0,
+                exclude_sub: document.getElementById('xinb-exsub')?.checked ? 1 : 0,
+            };
+            const btn = document.getElementById('xinb-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch('/xray/api/inbounds/bulk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    showXinbModalErr(data.error || 'Could not create inbounds.');
+                    return;
+                }
+                xrayInboundsCache = data.inbounds || [];
+                closeXrayInboundModal();
+                renderXrayInboundsList();
+                showStoreAlert(`Created ${data.count || targets.length} inbounds & applied.`, false);
+            } catch (err) {
+                showXinbModalErr('Failed: ' + err);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+            return;
+        }
         const body = {
             remark: (document.getElementById('xinb-remark')?.value || '').trim(),
             port: parseInt(document.getElementById('xinb-port')?.value || '443', 10),
@@ -2402,6 +2519,15 @@
         const primary = chosen[0];
         const targetId = xraySniTargetInputId || 'xinb-dest';
         const inp = document.getElementById(targetId);
+        if (targetId === 'xinb-bulk-targets' && inp) {
+            const existing = (inp.value || '').trim();
+            const merged = Array.from(new Set([...(existing ? existing.split(/[\s,;]+/).filter(Boolean) : []), ...chosen]));
+            inp.value = merged.join('\n');
+            syncXinbBulkSubmitLabel();
+            showStoreAlert(`Added ${chosen.length} SNI${chosen.length === 1 ? '' : 's'} to Bulk Create.`, false);
+            closeXraySniPicker();
+            return;
+        }
         if (inp) inp.value = `${primary}:443`;
         if (targetId === 'xinb-dest') {
             const sniInp = document.getElementById('xinb-snis');

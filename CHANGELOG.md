@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.21 (2026.12.23)
+
+- UPDATE - Country Flag & City Default Inbound Names:
+Auto-named new Xray inbounds as "<Flag> <City> - <SNI>" (e.g. "🇫🇷 Paris - Apple") using the VPS's detected location and kept flag-prefixed remarks clean in share links.
+
+- ADD - Bulk Create Xray Inbounds:
+Added a Bulk Create toggle inside New Inbound so you can create multiple inbounds at once (1 per SNI, directly from the SNI Scanner or pasted list) with unique random or sequential ports and fresh keys.
+
+- ADD - Bulk Attach / Detach Protocols in Users:
+Upgraded batch protocol management into a 2-tab Attach | Detach popup (plus a quick toolbar button when users are selected) that adds or removes specific VPNs without touching users' other protocols.
+
+- FIX - Stale Protocol Links After Uninstall & Reinstall:
+Automatically cleaned up user protocol links whenever a VPN tool is uninstalled or its database is reset, preventing empty QR tabs after reinstalling Xray or other tools.
+
 ## v1.20 (2026.12.23)
 
 - ADD - Worldwide 250+ SNI Catalog & VPS Auto-Location:

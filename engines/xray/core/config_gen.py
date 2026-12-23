@@ -224,7 +224,10 @@ def build_vless_uri(
         params.append(("fp", str(inbound.get("utls") or "chrome")))
 
     remark = str(inbound.get("remark") or "Xray").strip()
-    if server_name and server_name.lower() not in remark.lower():
+    starts_with_flag = bool(remark and 0x1F1E6 <= ord(remark[0]) <= 0x1F1FF)
+    if starts_with_flag or (server_name and server_name.lower() in remark.lower()):
+        full_remark = remark
+    elif server_name:
         full_remark = f"{server_name} · {remark}"
     else:
         full_remark = remark

@@ -769,7 +769,14 @@ def api_store_action():
             )
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 
-    # Uninstall flow
+    # Uninstall flow — immediately purge stale unified user links for VPN engines
+    if module_id in {"openvpn", "wireguard", "amneziawg", "xray"}:
+        try:
+            from ..unified_users import purge_protocol_links
+
+            purge_protocol_links(Path(current_app.config["BF_DB_PATH"]), module_id)
+        except Exception:
+            pass
     uninstall_script = mod_dir / "uninstall.sh"
     if uninstall_script.is_file():
         ok, msg = runner.start_command(

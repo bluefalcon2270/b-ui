@@ -658,15 +658,52 @@ class ProtocolAdapter:
 # Unified Users CRUD & Shared-Quota Sync Engine
 # ---------------------------------------------------------------------------
 
+def purge_protocol_links(db_path: Path, protocol: str) -> int:
+    """Remove all unified user links for a VPN engine (e.g. when the engine is uninstalled)."""
+    proto = (protocol or "").strip().lower()
+    if proto not in UNIFIED_PROTOCOLS:
+        return 0
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute("DELETE FROM unified_user_protocols WHERE protocol = ?", (proto,))
+        conn.commit()
+        return int(cur.rowcount or 0)
+    finally:
+        conn.close()
+
+
 def sync_existing_protocol_users(db_path: Path, adapter: ProtocolAdapter) -> int:
-    """Import any existing peers/clients from installed OpenVPN/WireGuard/AmneziaWG DBs."""
+    """Sync unified user links with installed VPN engines: prune stale/uninstalled links & import live peers."""
     imported = 0
     now = int(time.time())
+    installed = set(adapter.installed_protocols())
     conn = get_connection(db_path)
     try:
         conn.execute("PRAGMA foreign_keys = ON")
+        # 1) Prune links belonging to uninstalled engines so removed tools never leave ghost tabs
+        for proto in UNIFIED_PROTOCOLS:
+            if proto not in installed:
+                conn.execute("DELETE FROM unified_user_protocols WHERE protocol = ?", (proto,))
+
         for proto in adapter.installed_protocols():
             peers = adapter.list_protocol_peers(proto)
+            live_names = {
+                str(p.get("system_name") or "").strip().lower()
+                for p in peers
+                if str(p.get("system_name") or "").strip()
+            }
+            # 2) Prune orphan links whose peer no longer exists in the engine's DB (e.g. after reinstall)
+            existing_links = conn.execute(
+                "SELECT user_id, system_name FROM unified_user_protocols WHERE protocol = ?",
+                (proto,),
+            ).fetchall()
+            for lk in existing_links:
+                if str(lk["system_name"] or "").strip().lower() not in live_names:
+                    conn.execute(
+                        "DELETE FROM unified_user_protocols WHERE user_id = ? AND protocol = ?",
+                        (int(lk["user_id"]), proto),
+                    )
+
             for p in peers:
                 sys_name = str(p.get("system_name") or "").strip()
                 if not sys_name:

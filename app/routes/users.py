@@ -357,6 +357,27 @@ def api_batch_users():
             ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=[str(p) for p in protos])
             if ok:
                 affected += 1
+        elif action == "attach_protocols":
+            protos = payload.get("protocols") or []
+            if not isinstance(protos, list) or not protos:
+                return jsonify({"ok": False, "error": "Select at least one protocol to attach."}), 400
+            u = get_unified_user(db_path, adapter, uid, include_traffic=False)
+            if u:
+                merged = list(dict.fromkeys(list(u["protocols"]) + [str(p) for p in protos]))
+                ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=merged)
+                if ok:
+                    affected += 1
+        elif action == "detach_protocols":
+            protos = payload.get("protocols") or []
+            if not isinstance(protos, list) or not protos:
+                return jsonify({"ok": False, "error": "Select at least one protocol to detach."}), 400
+            remove_set = {str(p).strip().lower() for p in protos}
+            u = get_unified_user(db_path, adapter, uid, include_traffic=False)
+            if u:
+                kept = [p for p in u["protocols"] if p not in remove_set]
+                ok, _, _ = update_unified_user(db_path, adapter, uid, protocols=kept)
+                if ok:
+                    affected += 1
         else:
             return jsonify({"ok": False, "error": f"Unknown action '{action}'."}), 400
 

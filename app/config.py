@@ -46,7 +46,7 @@ CATALOG_CACHE_TTL = 300  # seconds
 # Built-in fallback catalog used if GitHub is unreachable
 FALLBACK_CATALOG: dict = {
     "schema_version": 1,
-    "suite_version": "v1.20",
+    "suite_version": "v1.21",
     "github_org": "bluefalcon2270",
     "panel": {
         "id": "panel",

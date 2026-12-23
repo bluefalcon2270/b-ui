@@ -124,8 +124,11 @@
                 <h2 class="text-sm font-bold" style="color: var(--bf-text);">Users (<span id="uni-user-count">{{ users | length }}</span>)</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="Unified Users" data-tip="One user can access multiple VPNs with a shared data limit and expiry." aria-label="Info about Unified Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <!-- Actions Dropdown (includes Assign Protocols) -->
+            <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                {% if installed_protocols %}
+                <button type="button" id="uni-attach-btn" onclick="openUniBatchProtosModal('attach')" class="bf-btn-secondary hidden !py-1.5 !px-3 !text-xs whitespace-nowrap">Attach / Detach</button>
+                {% endif %}
+                <!-- Actions Dropdown -->
                 <div class="bf-bulk-menu-wrap" id="uni-bulk-wrap">
                     <button type="button" id="uni-bulk-btn" onclick="toggleUniBulkMenu(event)" class="bf-btn-secondary !py-1.5 !px-3 !text-xs">
                         <span id="uni-bulk-label">Actions</span>
@@ -138,7 +141,7 @@
                         <button type="button" data-need-sel onclick="runUniBatch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
                         <button type="button" data-need-sel onclick="runUniBatch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
                         {% if installed_protocols %}
-                        <button type="button" data-need-sel onclick="openUniBatchProtosModal()" class="bf-bulk-item" disabled>Assign Protocols…</button>
+                        <button type="button" data-need-sel onclick="openUniBatchProtosModal('attach')" class="bf-bulk-item" disabled>Attach / Detach Protocols…</button>
                         {% endif %}
                         <div class="bf-bulk-sep"></div>
                         <button type="button" data-need-sel onclick="openUniBatchPrompt('add_gb', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
@@ -387,13 +390,18 @@
     </div>
 </div>
 
-<!-- Bulk Assign Protocols Modal -->
+<!-- Bulk Attach / Detach Protocols Modal -->
 <div id="uni-batch-protos-modal" class="bf-modal-overlay hidden" onclick="closeUniBatchProtosModal()">
     <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Assign Protocols</h3>
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Attach / Detach Protocols</h3>
             <button type="button" onclick="closeUniBatchProtosModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
+        <div class="bf-seg-switch">
+            <button type="button" id="uni-bp-tab-attach" onclick="switchUniBatchProtoMode('attach')" class="bf-seg-btn active">Attach</button>
+            <button type="button" id="uni-bp-tab-detach" onclick="switchUniBatchProtoMode('detach')" class="bf-seg-btn">Detach</button>
+        </div>
+        <p id="uni-bp-hint" class="text-[11.5px] leading-relaxed" style="color: var(--bf-text-muted);">Adds checked VPN(s) to selected users without removing their other protocols.</p>
         <div class="space-y-2">
             {% for p in installed_protocols %}
             <label class="bf-proto-check-card">
@@ -402,7 +410,7 @@
             </label>
             {% endfor %}
         </div>
-        <button type="button" onclick="submitUniBatchProtos()" class="bf-btn-primary w-full h-[38px]">Apply to Selected</button>
+        <button type="button" id="uni-bp-submit" onclick="submitUniBatchProtos()" class="bf-btn-primary w-full h-[38px]">Attach to Selected</button>
     </div>
 </div>
 
@@ -469,6 +477,11 @@
         const ids = getUniSelectedIds();
         const lbl = document.getElementById('uni-bulk-label');
         if (lbl) lbl.textContent = ids.length ? `Actions (${ids.length})` : 'Actions';
+        const attBtn = document.getElementById('uni-attach-btn');
+        if (attBtn) {
+            attBtn.classList.toggle('hidden', ids.length === 0);
+            attBtn.textContent = ids.length ? `Attach / Detach (${ids.length})` : 'Attach / Detach';
+        }
         document.querySelectorAll('#uni-bulk-menu [data-need-sel]').forEach(b => { b.disabled = ids.length === 0; });
     }
 
@@ -642,15 +655,37 @@
         await runUniBatch(uniPendingBatchAction, { value: val });
     }
 
-    function openUniBatchProtosModal() {
+    let uniBatchProtoMode = 'attach';
+    function switchUniBatchProtoMode(mode) {
+        uniBatchProtoMode = (mode === 'detach') ? 'detach' : 'attach';
+        const isDet = (uniBatchProtoMode === 'detach');
+        document.getElementById('uni-bp-tab-attach')?.classList.toggle('active', !isDet);
+        document.getElementById('uni-bp-tab-detach')?.classList.toggle('active', isDet);
+        const hint = document.getElementById('uni-bp-hint');
+        if (hint) {
+            hint.textContent = isDet
+                ? 'Removes only the checked VPN(s) from selected users without touching their other protocols.'
+                : 'Adds checked VPN(s) to selected users without removing their other protocols.';
+        }
+        const btn = document.getElementById('uni-bp-submit');
+        if (btn) {
+            btn.textContent = isDet ? 'Detach from Selected' : 'Attach to Selected';
+            btn.className = isDet ? 'bf-btn-danger w-full h-[38px]' : 'bf-btn-primary w-full h-[38px]';
+        }
+    }
+
+    function openUniBatchProtosModal(mode) {
         document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+        document.querySelectorAll('input[name="batch_proto"]').forEach(cb => { cb.checked = false; });
+        switchUniBatchProtoMode(mode || 'attach');
         document.getElementById('uni-batch-protos-modal')?.classList.remove('hidden');
     }
     function closeUniBatchProtosModal() { document.getElementById('uni-batch-protos-modal')?.classList.add('hidden'); }
     async function submitUniBatchProtos() {
         const protos = Array.from(document.querySelectorAll('input[name="batch_proto"]:checked')).map(c => c.value);
+        if (!protos.length) { showUniAlert('Select at least one protocol.', true); return; }
         closeUniBatchProtosModal();
-        await runUniBatch('set_protocols', { protocols: protos });
+        await runUniBatch(uniBatchProtoMode === 'detach' ? 'detach_protocols' : 'attach_protocols', { protocols: protos });
     }
 
     /* ---------- Multi-Protocol Config Manager ---------- */

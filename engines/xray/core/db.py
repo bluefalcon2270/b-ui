@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .sni_catalog import DEFAULT_TARGET, sanitize_target, sni_short_name
+from .sni_catalog import DEFAULT_TARGET, default_inbound_remark, sanitize_target, sni_short_name
 
 MODULE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = Path(
@@ -253,8 +253,7 @@ def create_inbound(
 
     remark = str(data.get("remark") or "").strip()
     if not remark:
-        tag = "XHTTP" if transport == "xhttp" else "Reality"
-        remark = f"{sni_short_name(dest)} · {tag}"
+        remark = default_inbound_remark(dest, vps_loc=data.get("_vps_loc"), transport=transport)
 
     short_id = re.sub(r"[^0-9a-fA-F]", "", str(data.get("short_id") or "")).lower()[:16]
     if not short_id:
@@ -392,7 +391,7 @@ def update_inbound(
     else:
         flow = ""
 
-    remark = str(merged.get("remark") or "").strip() or f"{sni_short_name(dest)} · Reality"
+    remark = str(merged.get("remark") or "").strip() or default_inbound_remark(dest, transport=transport)
     short_id = re.sub(r"[^0-9a-fA-F]", "", str(merged.get("short_id") or "")).lower()[:16] or secrets.token_hex(4)
     spider_x = str(merged.get("spider_x") or "/").strip()
     if not spider_x.startswith("/"):

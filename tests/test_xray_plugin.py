@@ -39,7 +39,14 @@ from engines.xray.core.service import (  # noqa: E402
     generate_x25519,
     repair_reality_public_keys,
 )
-from engines.xray.core.sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, sanitize_target, sni_short_name  # noqa: E402
+from engines.xray.core.sni_catalog import (  # noqa: E402
+    COUNTRY_CODE_TO_REGION,
+    SNI_CATALOG,
+    country_code_to_flag,
+    default_inbound_remark,
+    sanitize_target,
+    sni_short_name,
+)
 
 
 def test_xray_db_inbounds_config_and_vless_uris(tmp_path: Path):
@@ -344,3 +351,75 @@ def test_xray26_key_parser_and_auto_repair(tmp_path: Path, monkeypatch):
     direct = cfg["outbounds"][0]
     assert direct["streamSettings"]["sockopt"]["domainStrategy"] == "UseIP"
     assert "domainStrategy" not in direct["settings"]
+
+
+def test_v121_flag_naming_bulk_inbounds_attach_detach_and_reinstall_cleanup(tmp_path: Path):
+    from app import create_app
+
+    # 1) Default Flag + City - SNI naming
+    assert country_code_to_flag("FR") == "🇫🇷"
+    assert country_code_to_flag("DE") == "🇩🇪"
+    rem = default_inbound_remark("www.apple.com:443", {"ok": True, "country_code": "FR", "city": "Paris", "country": "France"})
+    assert rem == "🇫🇷 Paris - Apple"
+    uri_flag = build_vless_uri(
+        {"port": 443, "transport": "raw", "security": "reality", "dest": "www.apple.com:443", "remark": rem, "public_key": "pk"},
+        {"uuid": "11111111-1111-1111-1111-111111111111"},
+        {"public_ip": "1.2.3.4"},
+        server_name="ParisVPS",
+    )
+    assert uri_flag.endswith("#%F0%9F%87%AB%F0%9F%87%B7%20Paris%20-%20Apple")
+
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    xray_db = mod_dir / "data" / "xray.db"
+    xray_cfg = tmp_path / "etc_xray" / "config.json"
+    update_settings(xray_db, is_installed=1, public_ip="198.51.100.5")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": xray_cfg,
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    # 2) Bulk Create 3 Xray Inbounds in 1 request
+    bulk_res = c.post(
+        "/xray/api/inbounds/bulk",
+        json={"targets": ["www.apple.com", "www.microsoft.com", "www.scaleway.com"], "port_mode": "sequential", "start_port": 24430},
+    )
+    assert bulk_res.status_code == 200, bulk_res.get_json()
+    bdata = bulk_res.get_json()
+    assert bdata["ok"] is True and bdata["count"] == 3
+    ports = [x["port"] for x in bdata["created"]]
+    assert ports == [24430, 24431, 24432]
+
+    # 3) Create 2 users without Xray, then Attach & Detach Xray via batch API
+    u1 = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": []}).get_json()["user"]["id"]
+    u2 = c.post("/api/users", json={"username": "user02", "password": "1", "protocols": []}).get_json()["user"]["id"]
+
+    att = c.post("/api/users/batch", json={"ids": [u1, u2], "action": "attach_protocols", "protocols": ["xray"]})
+    assert att.status_code == 200 and att.get_json()["affected"] == 2
+    assert len(c.get(f"/api/users/{u1}/config").get_json()["configs"]) == 1
+
+    # 4) Simulate uninstall/reinstall wiping xray.db -> stale user link auto-prunes cleanly!
+    delete_peer("user01", db_path=xray_db)
+    cfg_after_wipe = c.get(f"/api/users/{u1}/config").get_json()
+    assert cfg_after_wipe["ok"] is True
+    assert cfg_after_wipe["configs"] == []
+
+    # Detach works cleanly on remaining user
+    det = c.post("/api/users/batch", json={"ids": [u2], "action": "detach_protocols", "protocols": ["xray"]})
+    assert det.status_code == 200 and det.get_json()["affected"] == 1
+    assert c.get(f"/api/users/{u2}/config").get_json()["configs"] == []
