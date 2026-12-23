@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.32 (2026.12.23)
+
+- UPDATE - Minimal Users Header & Unified Bulk Edit Modal:
+Removed the cluttered Actions dropdown and duplicate Attach/Detach button from Users; selecting 1+ users now reveals one single `Bulk Edit (N)` button opening a unified modal for Status (`Keep | Enable | Disable`), VPN Protocols, Xray Inbounds, Traffic Limit, Expiry, Reset Traffic, and Delete.
+
+- UPDATE - Single Tri-State Protocols & Inbounds Checklist:
+Replaced the 2-tab `Attach | Detach` modal with one unified tri-state checklist (`✓` all selected have it, `–` mixed with `k/N` badge left untouched unless clicked, `☐` none have it) for both VPN protocols and individual Xray inbounds.
+
+- UPDATE - No Duplicate Select All / Deselect All Menus:
+Removed `Select All` / `Deselect All` from menus and Xray inbound headers wherever a master checkbox already exists (locked in as a global panel rule).
+
 ## v1.31 (2026.12.23)
 
 - FIX - High-Contrast Toggle Switches (Dark & Light):

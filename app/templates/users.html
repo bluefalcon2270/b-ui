@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'partials/vpn_macros.html' import vpn_user_filter_bar, vpn_users_table_head, vpn_batch_prompt_modal %}
+{% from 'partials/vpn_macros.html' import vpn_user_filter_bar, vpn_users_table_head %}
 {% block title %}Users | BlueFalcon UI{% endblock %}
 {% block header_title %}Users{% endblock %}
 
@@ -41,6 +41,25 @@
     .bf-proto-check-card:has(input:checked) {
         border-color: var(--bf-accent);
         background: var(--bf-accent-soft);
+    }
+    .bf-proto-check-card:has(input:indeterminate) {
+        border-color: rgba(59, 130, 246, 0.45);
+        background: rgba(59, 130, 246, 0.08);
+    }
+    .bf-mixed-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.06rem 0.42rem;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background: var(--bf-surface-1);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text-muted);
+    }
+    .bf-seg-switch.bf-seg-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     }
     .bf-cfg-tab-btn {
         padding: 0.45rem 0.85rem;
@@ -126,33 +145,7 @@
                 <span class="bf-count-pill {{ 'is-ok' if (users | length) > 0 else '' }}"><span id="uni-user-count">{{ users | length }}</span></span>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                {% if installed_protocols %}
-                <button type="button" id="uni-attach-btn" onclick="openUniBatchProtosModal('attach')" class="bf-btn-secondary hidden !py-1.5 !px-3 !text-xs whitespace-nowrap">Attach / Detach</button>
-                {% endif %}
-                <!-- Actions Dropdown -->
-                <div class="bf-bulk-menu-wrap" id="uni-bulk-wrap">
-                    <button type="button" id="uni-bulk-btn" onclick="toggleUniBulkMenu(event)" class="bf-btn-secondary !py-1.5 !px-3 !text-xs">
-                        <span id="uni-bulk-label">Actions</span>
-                        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                    </button>
-                    <div id="uni-bulk-menu" class="bf-bulk-menu hidden">
-                        <button type="button" onclick="uniSelectAll(true)" class="bf-bulk-item">Select All</button>
-                        <button type="button" onclick="uniSelectAll(false)" class="bf-bulk-item">Deselect All</button>
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="runUniBatch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
-                        <button type="button" data-need-sel onclick="runUniBatch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
-                        {% if installed_protocols %}
-                        <button type="button" data-need-sel onclick="openUniBatchProtosModal('attach')" class="bf-bulk-item" disabled>Attach / Detach Protocols…</button>
-                        {% endif %}
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="openUniBatchPrompt('add_gb', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
-                        <button type="button" data-need-sel onclick="openUniBatchPrompt('set_gb', 'Set Traffic Limit', 'New limit in GB (0 = ∞)', '100')" class="bf-bulk-item" disabled>Set Traffic Limit</button>
-                        <button type="button" data-need-sel onclick="openUniBatchPrompt('set_days', 'Set Expiry (Days)', 'Days from now (0 = ∞)', '30')" class="bf-bulk-item" disabled>Set Expiry (Days)</button>
-                        <button type="button" data-need-sel onclick="runUniBatch('reset_traffic')" class="bf-bulk-item" disabled>Reset Traffic</button>
-                        <div class="bf-bulk-sep"></div>
-                        <button type="button" data-need-sel onclick="runUniBatch('delete')" class="bf-bulk-item danger" disabled>Delete Selected</button>
-                    </div>
-                </div>
+                <button type="button" id="uni-bulk-edit-btn" onclick="openUniBulkEditModal()" class="bf-btn-secondary hidden !py-1.5 !px-3.5 !text-xs whitespace-nowrap">Bulk Edit</button>
                 <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs whitespace-nowrap">+ Add User</button>
             </div>
         </div>
@@ -393,32 +386,82 @@
     </div>
 </div>
 
-<!-- Bulk Attach / Detach Protocols Modal -->
-<div id="uni-batch-protos-modal" class="bf-modal-overlay hidden" onclick="closeUniBatchProtosModal()">
-    <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
+<!-- Unified Bulk Edit Modal (Status, Tri-State Protocols & Inbounds, Traffic, Expiry, Reset, Delete) -->
+<div id="uni-bulk-edit-modal" class="bf-modal-overlay hidden" onclick="closeUniBulkEditModal()">
+    <div class="material-card bf-modal-box max-w-lg space-y-4" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Attach / Detach Protocols</h3>
-            <button type="button" onclick="closeUniBatchProtosModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <div class="flex items-center gap-2.5 min-w-0">
+                <h3 class="text-base font-extrabold truncate" style="color: var(--bf-text);">Bulk Edit</h3>
+                <span id="uni-be-count" class="bf-count-pill"></span>
+            </div>
+            <button type="button" onclick="closeUniBulkEditModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <div class="bf-seg-switch">
-            <button type="button" id="uni-bp-tab-attach" onclick="switchUniBatchProtoMode('attach')" class="bf-seg-btn active">Attach</button>
-            <button type="button" id="uni-bp-tab-detach" onclick="switchUniBatchProtoMode('detach')" class="bf-seg-btn">Detach</button>
+
+        <form id="uni-bulk-edit-form" onsubmit="submitUniBulkEdit(event)" class="space-y-3.5">
+            <!-- Status -->
+            <div>
+                <label class="block text-[11px] uppercase font-semibold mb-1.5" style="color: var(--bf-text-muted);">Status</label>
+                <div class="bf-seg-switch bf-seg-3">
+                    <button type="button" data-be-status="keep" onclick="setUniBulkStatus('keep')" class="bf-seg-btn active">Keep</button>
+                    <button type="button" data-be-status="enable" onclick="setUniBulkStatus('enable')" class="bf-seg-btn">Enable</button>
+                    <button type="button" data-be-status="disable" onclick="setUniBulkStatus('disable')" class="bf-seg-btn">Disable</button>
+                </div>
+            </div>
+
+            <!-- Unified Tri-State VPN Protocols & Xray Inbounds -->
+            {% if installed_protocols %}
+            <div>
+                <div class="flex items-center gap-1.5 mb-1.5">
+                    <label class="block text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">VPN Protocols</label>
+                    <button type="button" class="bf-info-tip" data-tip-title="Tri-State Selection" data-tip="Checked = all selected users have it. Dash (–) = only some have it (left unchanged unless clicked). Empty = none have it." aria-label="Info about Tri-State Selection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for p in installed_protocols %}
+                    <label class="bf-proto-check-card">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-bold truncate" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
+                            <span id="uni-be-proto-cnt-{{ p }}" class="bf-mixed-badge hidden"></span>
+                        </span>
+                        <input type="checkbox" id="uni-be-proto-{{ p }}" data-be-proto="{{ p }}" onchange="onUniBulkProtoChange('{{ p }}')" class="bf-row-chk shrink-0">
+                    </label>
+                    {% endfor %}
+                </div>
+                <div id="uni-be-xray-inb-wrap" class="hidden mt-2.5"></div>
+            </div>
+            {% endif %}
+
+            <!-- Traffic & Expiry -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1.5">
+                    <label class="block text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">Traffic Limit</label>
+                    <select id="uni-be-traffic-mode" onchange="syncUniBulkTrafficInput()" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        <option value="keep">Keep unchanged</option>
+                        <option value="add_gb">Add Traffic (+GB)</option>
+                        <option value="set_gb">Set Limit (GB, 0 = ∞)</option>
+                    </select>
+                    <input id="uni-be-traffic-val" type="number" min="0" step="any" placeholder="GB (e.g. 50)" class="hidden w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] uppercase font-semibold mb-1.5" style="color: var(--bf-text-muted);">Expiry (Days, 0 = ∞)</label>
+                    <input id="uni-be-days" type="number" min="0" max="3650" placeholder="Leave blank to keep" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:flex sm:justify-center gap-2.5 pt-1">
+                <button type="submit" id="uni-be-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[160px] h-[38px]">Apply Changes</button>
+                <button type="button" onclick="resetUniBulkTraffic()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[140px] h-[38px]">Reset Traffic</button>
+            </div>
+        </form>
+
+        <div class="bf-danger-zone flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+                <div class="text-xs font-bold text-red-400 uppercase tracking-wider">Delete Selected</div>
+                <div class="text-[11px]" style="color: var(--bf-text-muted);">Removes selected users from the panel and all assigned VPNs.</div>
+            </div>
+            <button type="button" id="uni-be-del-btn" onclick="deleteUniBulkSelected()" class="bf-btn-danger h-[36px] shrink-0">Delete</button>
         </div>
-        <p id="uni-bp-hint" class="text-[11.5px] leading-relaxed" style="color: var(--bf-text-muted);">Adds checked VPN(s) to selected users without removing their other protocols.</p>
-        <div class="space-y-2">
-            {% for p in installed_protocols %}
-            <label class="bf-proto-check-card">
-                <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
-                <input type="checkbox" name="batch_proto" value="{{ p }}" onchange="syncXrayInbPickerVis('batch')" class="bf-row-chk">
-            </label>
-            {% endfor %}
-        </div>
-        <div id="uni-batch-xray-inb-wrap" class="hidden"></div>
-        <button type="button" id="uni-bp-submit" onclick="submitUniBatchProtos()" class="bf-btn-primary w-full h-[38px]">Attach to Selected</button>
     </div>
 </div>
-
-{{ vpn_batch_prompt_modal('uni', 'Uni') }}
 
 <script>
     const UNI_USERS_INIT = {{ users | tojson }};
@@ -470,10 +513,7 @@
             <div class="rounded-xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Xray Inbounds <span id="uni-${prefix}-xinb-cnt" class="font-mono"></span></span>
-                    <div class="flex items-center gap-2.5 text-[11px] font-bold">
-                        <button type="button" onclick="setAllXrayInbs('${prefix}', true)" class="hover:underline" style="color: var(--bf-accent);">Select All</button>
-                        <button type="button" onclick="setAllXrayInbs('${prefix}', false)" class="hover:underline" style="color: var(--bf-text-muted);">Clear</button>
-                    </div>
+                    <input type="checkbox" id="uni-${prefix}-xinb-all" onchange="setAllXrayInbs('${prefix}', this.checked)" class="bf-row-chk shrink-0" aria-label="Toggle all Xray inbounds">
                 </div>
                 <div id="uni-${prefix}-xinb-list" class="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">${listHtml}</div>
             </div>`;
@@ -483,10 +523,14 @@
 
     function updateXrayInbCount(prefix) {
         const el = document.getElementById(`uni-${prefix}-xinb-cnt`);
-        if (!el) return;
         const cbs = document.querySelectorAll(`input[name="${prefix}_xray_inb"]`);
         const ch = document.querySelectorAll(`input[name="${prefix}_xray_inb"]:checked`).length;
-        el.textContent = `(${ch}/${cbs.length})`;
+        if (el) el.textContent = `(${ch}/${cbs.length})`;
+        const master = document.getElementById(`uni-${prefix}-xinb-all`);
+        if (master) {
+            master.checked = cbs.length > 0 && ch === cbs.length;
+            master.indeterminate = ch > 0 && ch < cbs.length;
+        }
     }
 
     function setAllXrayInbs(prefix, checked) {
@@ -520,8 +564,8 @@
 
     let uniActiveFilter = 'all';
     let uniBulkCreate = false;
-    let uniPendingBatchAction = '';
     let uniCfgPayload = null;
+    const INSTALLED_PROTOS = {{ (installed_protocols or []) | tojson }};
 
     function showUniAlert(msg, isErr) {
         if (window.bfToast) window.bfToast(msg, isErr ? 'error' : 'success');
@@ -579,29 +623,21 @@
             master.checked = allCbs.length > 0 && ids.length === allCbs.length;
             master.indeterminate = ids.length > 0 && ids.length < allCbs.length;
         }
-        const lbl = document.getElementById('uni-bulk-label');
-        if (lbl) lbl.textContent = ids.length ? `Actions (${ids.length})` : 'Actions';
-        const attBtn = document.getElementById('uni-attach-btn');
-        if (attBtn) {
-            attBtn.classList.toggle('hidden', ids.length === 0);
-            attBtn.textContent = ids.length ? `Attach / Detach (${ids.length})` : 'Attach / Detach';
+        const editBtn = document.getElementById('uni-bulk-edit-btn');
+        if (editBtn) {
+            editBtn.classList.toggle('hidden', ids.length === 0);
+            editBtn.textContent = ids.length ? `Bulk Edit (${ids.length})` : 'Bulk Edit';
         }
-        document.querySelectorAll('#uni-bulk-menu [data-need-sel]').forEach(b => { b.disabled = ids.length === 0; });
     }
 
     function uniSelectAll(checked) {
-        document.querySelectorAll('.uni-row-chk').forEach(cb => { cb.checked = !!checked; });
-        const all = document.getElementById('uni-chk-all');
-        if (all) all.checked = !!checked;
+        document.querySelectorAll('.uni-row-chk').forEach(cb => {
+            const tr = cb.closest('tr');
+            if (tr && tr.classList.contains('hidden')) return;
+            cb.checked = !!checked;
+        });
         syncUniSelection();
-        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
     }
-
-    function toggleUniBulkMenu(ev) {
-        ev?.stopPropagation();
-        document.getElementById('uni-bulk-menu')?.classList.toggle('hidden');
-    }
-    document.addEventListener('click', () => document.getElementById('uni-bulk-menu')?.classList.add('hidden'));
 
     /* ---------- Add / Bulk Create ---------- */
     function openUniAddModal() {
@@ -739,80 +775,326 @@
         else showUniAlert('Could not delete user.', true);
     }
 
-    /* ---------- Batch Actions ---------- */
-    async function runUniBatch(action, extra) {
-        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
+    /* ---------- Unified Bulk Edit (Tri-State Protocols & Inbounds) ---------- */
+    let uniBulkState = { status: 'keep', total: 0, protos: {}, inbs: {} };
+
+    function _triNext(st) {
+        if (st.init === 'mixed') {
+            if (st.cur === 'mixed') return 'all';
+            if (st.cur === 'all') return 'none';
+            return 'mixed';
+        }
+        return st.cur === 'all' ? 'none' : 'all';
+    }
+
+    function _applyTriCheckbox(cb, badgeEl, st, total) {
+        if (!cb) return;
+        cb.checked = (st.cur === 'all');
+        cb.indeterminate = (st.cur === 'mixed');
+        if (badgeEl) {
+            const show = (st.cur === 'mixed');
+            badgeEl.classList.toggle('hidden', !show);
+            if (show) badgeEl.textContent = `${st.count}/${total}`;
+        }
+    }
+
+    function setUniBulkStatus(val) {
+        uniBulkState.status = val || 'keep';
+        document.querySelectorAll('[data-be-status]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-be-status') === uniBulkState.status);
+        });
+    }
+
+    function syncUniBulkTrafficInput() {
+        const mode = document.getElementById('uni-be-traffic-mode')?.value || 'keep';
+        const inp = document.getElementById('uni-be-traffic-val');
+        if (!inp) return;
+        const show = (mode === 'add_gb' || mode === 'set_gb');
+        inp.classList.toggle('hidden', !show);
+        inp.required = show;
+        if (!show) inp.value = '';
+    }
+
+    function _syncBulkXrayMaster() {
+        const master = document.getElementById('uni-be-xinb-all');
+        if (!master) return;
+        const states = XRAY_INB_CHOICES.map(ch => uniBulkState.inbs[ch.key]?.cur || 'none');
+        const allOn = states.length > 0 && states.every(s => s === 'all');
+        const allOff = states.every(s => s === 'none');
+        master.checked = allOn;
+        master.indeterminate = !allOn && !allOff;
+    }
+
+    function _renderBulkXrayInbounds() {
+        const wrap = document.getElementById('uni-be-xray-inb-wrap');
+        if (!wrap) return;
+        const xSt = uniBulkState.protos['xray'];
+        if (!XRAY_INB_CHOICES.length || !xSt || xSt.cur === 'none') {
+            wrap.classList.add('hidden');
+            wrap.innerHTML = '';
+            return;
+        }
+        const groups = [];
+        const bySrv = {};
+        XRAY_INB_CHOICES.forEach(ch => {
+            if (!bySrv[ch.server]) {
+                bySrv[ch.server] = [];
+                groups.push({ server: ch.server, items: bySrv[ch.server] });
+            }
+            bySrv[ch.server].push(ch);
+        });
+        const listHtml = groups.map(g => `
+            <div class="space-y-1">
+                ${groups.length > 1 ? `<div class="text-[10.5px] font-bold uppercase tracking-wider px-1 pt-1" style="color: var(--bf-text-muted);">${_escXInb(g.server)}</div>` : ''}
+                <div class="space-y-1">
+                    ${g.items.map(it => `
+                    <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer text-xs" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="truncate font-semibold" style="color: var(--bf-text);">${_escXInb(it.remark)} <span class="font-mono text-[10.5px]" style="color: var(--bf-text-muted);">:${it.port}</span></span>
+                            <span data-be-inb-cnt="${_escXInb(it.key)}" class="bf-mixed-badge hidden shrink-0"></span>
+                        </span>
+                        <input type="checkbox" data-be-inb="${_escXInb(it.key)}" onchange="onUniBulkInbChange('${_escXInb(it.key)}')" class="bf-row-chk shrink-0">
+                    </label>`).join('')}
+                </div>
+            </div>
+        `).join('');
+
+        wrap.innerHTML = `
+            <div class="rounded-xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Xray Inbounds</span>
+                    <input type="checkbox" id="uni-be-xinb-all" onchange="onUniBulkInbMasterChange(this.checked)" class="bf-row-chk shrink-0" aria-label="Toggle all Xray inbounds">
+                </div>
+                <div class="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">${listHtml}</div>
+            </div>`;
+        wrap.classList.remove('hidden');
+
+        XRAY_INB_CHOICES.forEach(ch => {
+            const st = uniBulkState.inbs[ch.key];
+            const cb = wrap.querySelector(`input[data-be-inb="${CSS.escape(ch.key)}"]`);
+            const badge = wrap.querySelector(`[data-be-inb-cnt="${CSS.escape(ch.key)}"]`);
+            _applyTriCheckbox(cb, badge, st, uniBulkState.total);
+        });
+        _syncBulkXrayMaster();
+    }
+
+    function _syncBulkProtoDom(p) {
+        const st = uniBulkState.protos[p];
+        if (!st) return;
+        _applyTriCheckbox(
+            document.getElementById(`uni-be-proto-${p}`),
+            document.getElementById(`uni-be-proto-cnt-${p}`),
+            st,
+            uniBulkState.total
+        );
+    }
+
+    function onUniBulkProtoChange(p) {
+        const st = uniBulkState.protos[p];
+        if (!st) return;
+        st.cur = _triNext(st);
+        _syncBulkProtoDom(p);
+        if (p === 'xray' && XRAY_INB_CHOICES.length) {
+            if (st.cur === 'none') {
+                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = 'none'; });
+            } else if (st.cur === 'mixed') {
+                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = uniBulkState.inbs[ch.key].init; });
+            } else if (st.cur === 'all') {
+                const anyAll = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'all');
+                if (!anyAll) {
+                    const anyMixed = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'mixed');
+                    XRAY_INB_CHOICES.forEach(ch => {
+                        const ist = uniBulkState.inbs[ch.key];
+                        ist.cur = anyMixed ? (ist.cur === 'mixed' ? 'all' : ist.cur) : 'all';
+                    });
+                }
+            }
+            _renderBulkXrayInbounds();
+        }
+    }
+
+    function onUniBulkInbChange(key) {
+        const st = uniBulkState.inbs[key];
+        if (!st) return;
+        st.cur = _triNext(st);
+        const wrap = document.getElementById('uni-be-xray-inb-wrap');
+        if (wrap) {
+            const cb = wrap.querySelector(`input[data-be-inb="${CSS.escape(key)}"]`);
+            const badge = wrap.querySelector(`[data-be-inb-cnt="${CSS.escape(key)}"]`);
+            _applyTriCheckbox(cb, badge, st, uniBulkState.total);
+        }
+        const xSt = uniBulkState.protos['xray'];
+        if (xSt) {
+            const allOff = XRAY_INB_CHOICES.every(ch => uniBulkState.inbs[ch.key].cur === 'none');
+            const anyOn = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'all');
+            if (allOff) {
+                xSt.cur = 'none';
+                _syncBulkProtoDom('xray');
+                _renderBulkXrayInbounds();
+                return;
+            } else if (anyOn && xSt.cur === 'none') {
+                xSt.cur = 'all';
+                _syncBulkProtoDom('xray');
+            }
+        }
+        _syncBulkXrayMaster();
+    }
+
+    function onUniBulkInbMasterChange(checked) {
+        const next = checked ? 'all' : 'none';
+        XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = next; });
+        const xSt = uniBulkState.protos['xray'];
+        if (xSt) {
+            xSt.cur = checked ? 'all' : 'none';
+            _syncBulkProtoDom('xray');
+        }
+        _renderBulkXrayInbounds();
+    }
+
+    function openUniBulkEditModal() {
         const ids = getUniSelectedIds();
         if (!ids.length) return;
-        if (action === 'delete' && !confirm(`Delete ${ids.length} selected user(s) and revoke all their VPN configs?`)) return;
+        const users = ids.map(id => uniUsersMap[id]).filter(Boolean);
+        const total = users.length;
+        uniBulkState = { status: 'keep', total, protos: {}, inbs: {} };
+
+        const cntEl = document.getElementById('uni-be-count');
+        if (cntEl) cntEl.textContent = `${total} ${total === 1 ? 'User' : 'Users'}`;
+        const delBtn = document.getElementById('uni-be-del-btn');
+        if (delBtn) delBtn.textContent = `Delete (${total})`;
+
+        setUniBulkStatus('keep');
+        const tMode = document.getElementById('uni-be-traffic-mode');
+        if (tMode) tMode.value = 'keep';
+        syncUniBulkTrafficInput();
+        const daysEl = document.getElementById('uni-be-days');
+        if (daysEl) daysEl.value = '';
+
+        INSTALLED_PROTOS.forEach(p => {
+            const count = users.filter(u => (u.protocols || []).includes(p)).length;
+            const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+            uniBulkState.protos[p] = { init, cur: init, count };
+            _syncBulkProtoDom(p);
+        });
+
+        XRAY_INB_CHOICES.forEach(ch => {
+            const count = users.filter(u => (u.protocols || []).includes('xray') && (u.xray_inbounds || []).includes(ch.key)).length;
+            const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+            uniBulkState.inbs[ch.key] = { init, cur: init, count };
+        });
+        _renderBulkXrayInbounds();
+
+        document.getElementById('uni-bulk-edit-modal')?.classList.remove('hidden');
+    }
+
+    function closeUniBulkEditModal() {
+        document.getElementById('uni-bulk-edit-modal')?.classList.add('hidden');
+    }
+
+    async function submitUniBulkEdit(e) {
+        e.preventDefault();
+        const ids = getUniSelectedIds();
+        if (!ids.length) return;
+
+        const addProtos = [];
+        const remProtos = [];
+        INSTALLED_PROTOS.forEach(p => {
+            const st = uniBulkState.protos[p];
+            if (!st || st.cur === st.init) return;
+            if (st.cur === 'all') addProtos.push(p);
+            else if (st.cur === 'none') remProtos.push(p);
+        });
+
+        const addInbs = [];
+        const remInbs = [];
+        if (!remProtos.includes('xray')) {
+            XRAY_INB_CHOICES.forEach(ch => {
+                const st = uniBulkState.inbs[ch.key];
+                if (!st || st.cur === st.init) return;
+                if (st.cur === 'all') addInbs.push(ch.key);
+                else if (st.cur === 'none') remInbs.push(ch.key);
+            });
+        }
+
+        const trafficMode = document.getElementById('uni-be-traffic-mode')?.value || 'keep';
+        const trafficValRaw = (document.getElementById('uni-be-traffic-val')?.value || '').trim();
+        const daysRaw = (document.getElementById('uni-be-days')?.value || '').trim();
+
+        const hasChanges = (
+            uniBulkState.status !== 'keep' ||
+            addProtos.length > 0 ||
+            remProtos.length > 0 ||
+            addInbs.length > 0 ||
+            remInbs.length > 0 ||
+            trafficMode !== 'keep' ||
+            daysRaw !== ''
+        );
+        if (!hasChanges) {
+            showUniAlert('No changes to apply.', true);
+            return;
+        }
+
+        const payload = {
+            ids,
+            action: 'bulk_edit',
+            status: uniBulkState.status,
+            add_protocols: addProtos,
+            remove_protocols: remProtos,
+            add_xray_inbounds: addInbs,
+            remove_xray_inbounds: remInbs,
+            traffic_mode: trafficMode,
+        };
+        if (trafficMode === 'add_gb' || trafficMode === 'set_gb') {
+            payload.traffic_value = parseFloat(trafficValRaw || '0') || 0;
+        }
+        if (daysRaw !== '') {
+            payload.exp_days = parseInt(daysRaw, 10) || 0;
+        }
+
+        const btn = document.getElementById('uni-be-save-btn');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch('/api/users/batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) { showUniAlert(data.error || 'Bulk edit failed.', true); return; }
+            window.location.reload();
+        } catch (err) {
+            showUniAlert('Failed: ' + err, true);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function resetUniBulkTraffic() {
+        const ids = getUniSelectedIds();
+        if (!ids.length) return;
+        if (!confirm(`Reset total traffic counter for ${ids.length} selected user(s)?`)) return;
         const res = await fetch('/api/users/batch', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Object.assign({ ids, action }, extra || {}))
+            body: JSON.stringify({ ids, action: 'reset_traffic' }),
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) { showUniAlert(data.error || 'Bulk action failed.', true); return; }
+        if (!res.ok || !data.ok) { showUniAlert(data.error || 'Could not reset traffic.', true); return; }
         window.location.reload();
     }
 
-    function openUniBatchPrompt(action, title, label, defVal) {
-        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
-        uniPendingBatchAction = action;
-        document.getElementById('uni-batch-title').textContent = title;
-        document.getElementById('uni-batch-input-label').textContent = label;
-        document.getElementById('uni-batch-input').value = defVal || '0';
-        document.getElementById('uni-batch-modal')?.classList.remove('hidden');
-    }
-    function closeUniBatchModal() { document.getElementById('uni-batch-modal')?.classList.add('hidden'); }
-    async function submitUniBatchPrompt(e) {
-        e.preventDefault();
-        const val = document.getElementById('uni-batch-input').value;
-        closeUniBatchModal();
-        await runUniBatch(uniPendingBatchAction, { value: val });
-    }
-
-    let uniBatchProtoMode = 'attach';
-    function switchUniBatchProtoMode(mode) {
-        uniBatchProtoMode = (mode === 'detach') ? 'detach' : 'attach';
-        const isDet = (uniBatchProtoMode === 'detach');
-        document.getElementById('uni-bp-tab-attach')?.classList.toggle('active', !isDet);
-        document.getElementById('uni-bp-tab-detach')?.classList.toggle('active', isDet);
-        const hint = document.getElementById('uni-bp-hint');
-        if (hint) {
-            hint.textContent = isDet
-                ? 'Removes only the checked VPN(s) from selected users without touching their other protocols.'
-                : 'Adds checked VPN(s) to selected users without removing their other protocols.';
-        }
-        const btn = document.getElementById('uni-bp-submit');
-        if (btn) {
-            btn.textContent = isDet ? 'Detach from Selected' : 'Attach to Selected';
-            btn.className = isDet ? 'bf-btn-danger w-full h-[38px]' : 'bf-btn-primary w-full h-[38px]';
-        }
-        syncXrayInbPickerVis('batch');
-    }
-
-    function openUniBatchProtosModal(mode) {
-        document.getElementById('uni-bulk-menu')?.classList.add('hidden');
-        document.querySelectorAll('input[name="batch_proto"]').forEach(cb => { cb.checked = false; });
-        renderXrayInbPicker('batch', null);
-        switchUniBatchProtoMode(mode || 'attach');
-        document.getElementById('uni-batch-protos-modal')?.classList.remove('hidden');
-    }
-    function closeUniBatchProtosModal() { document.getElementById('uni-batch-protos-modal')?.classList.add('hidden'); }
-    async function submitUniBatchProtos() {
-        const protos = Array.from(document.querySelectorAll('input[name="batch_proto"]:checked')).map(c => c.value);
-        if (!protos.length) { showUniAlert('Select at least one protocol.', true); return; }
-        const extra = { protocols: protos };
-        if (protos.includes('xray') && XRAY_INB_CHOICES.length > 0) {
-            const xrayInbs = collectXrayInboundsSelection('batch');
-            if (xrayInbs.length === 0) {
-                showUniAlert('Select at least one Xray inbound.', true);
-                return;
-            }
-            extra.xray_inbounds = xrayInbs;
-        }
-        closeUniBatchProtosModal();
-        await runUniBatch(uniBatchProtoMode === 'detach' ? 'detach_protocols' : 'attach_protocols', extra);
+    async function deleteUniBulkSelected() {
+        const ids = getUniSelectedIds();
+        if (!ids.length) return;
+        if (!confirm(`Permanently delete ${ids.length} selected user(s) and revoke all their VPN configs?`)) return;
+        const res = await fetch('/api/users/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids, action: 'delete' }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { showUniAlert(data.error || 'Could not delete users.', true); return; }
+        window.location.reload();
     }
 
     /* ---------- Multi-Protocol Config Manager ---------- */
@@ -1009,10 +1291,10 @@
                 }
                 const st = document.getElementById(`uni-status-${u.id}`);
                 if (st) {
-                    let bgCls = 'bg-[#2C2C2E] text-gray-400', dotCls = 'bg-gray-500', txt = 'Offline';
-                    if (u.status === 'paused' && u.pause_reason === 'quota') { bgCls = 'bg-[#3B1A1A] text-[#F28B82]'; dotCls = 'bg-[#F28B82]'; txt = 'Quota Reached'; }
-                    else if (u.status === 'paused' && u.pause_reason === 'expired') { bgCls = 'bg-[#332700] text-[#FDE293]'; dotCls = 'bg-[#FDE293]'; txt = 'Expired'; }
-                    else if (u.online) { bgCls = 'bg-[#14331C] text-[#81C995]'; dotCls = 'bg-[#81C995]'; txt = 'Online'; }
+                    let bgCls = 'bf-badge-muted', dotCls = 'bg-gray-500', txt = 'Offline';
+                    if (u.status === 'paused' && u.pause_reason === 'quota') { bgCls = 'bf-badge-err'; dotCls = 'bg-[#F28B82]'; txt = 'Quota Reached'; }
+                    else if (u.status === 'paused' && u.pause_reason === 'expired') { bgCls = 'bf-badge-warn'; dotCls = 'bg-[#FDE293]'; txt = 'Expired'; }
+                    else if (u.online) { bgCls = 'bf-badge-ok'; dotCls = 'bg-[#84D38B]'; txt = 'Online'; }
                     st.className = `bf-online-pill ${bgCls}`;
                     st.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}"></span>${txt}`;
                 }
@@ -1032,8 +1314,7 @@
             closeUniAddModal();
             closeUniEditModal();
             closeUniConfigModal();
-            closeUniBatchModal();
-            closeUniBatchProtosModal();
+            closeUniBulkEditModal();
         }
     });
 </script>

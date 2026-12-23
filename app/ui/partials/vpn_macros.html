@@ -1,28 +1,5 @@
-{# Shared reusable UI macros for VPN tools (OpenVPN, WireGuard, AmneziaWG).
+{# Shared reusable UI macros for Users tables.
    Loaded automatically via Panel Core's ChoiceLoader from app/ui/partials/. #}
-
-{% macro vpn_bulk_actions_menu(prefix, fn_prefix) %}
-<div class="bf-bulk-menu-wrap" id="{{ prefix }}-bulk-wrap">
-    <button type="button" id="{{ prefix }}-bulk-btn" onclick="toggle{{ fn_prefix }}BulkMenu(event)" class="bf-btn-secondary !py-1.5 !px-3 !text-xs">
-        <span id="{{ prefix }}-bulk-label">Actions</span>
-        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-    </button>
-    <div id="{{ prefix }}-bulk-menu" class="bf-bulk-menu hidden">
-        <button type="button" onclick="{{ prefix }}SelectAll(true)" class="bf-bulk-item">Select All</button>
-        <button type="button" onclick="{{ prefix }}SelectAll(false)" class="bf-bulk-item">Deselect All</button>
-        <div class="bf-bulk-sep"></div>
-        <button type="button" data-need-sel onclick="run{{ fn_prefix }}Batch('enable')" class="bf-bulk-item" disabled>Enable Selected</button>
-        <button type="button" data-need-sel onclick="run{{ fn_prefix }}Batch('disable')" class="bf-bulk-item" disabled>Disable Selected</button>
-        <div class="bf-bulk-sep"></div>
-        <button type="button" data-need-sel onclick="open{{ fn_prefix }}BatchPrompt('add_traffic', 'Add Traffic (+GB)', 'GB to add (e.g. 50)', '10')" class="bf-bulk-item" disabled>Add Traffic (+GB)</button>
-        <button type="button" data-need-sel onclick="open{{ fn_prefix }}BatchPrompt('set_traffic', 'Set Traffic Limit', 'New limit in GB (0 = ∞)', '100')" class="bf-bulk-item" disabled>Set Traffic Limit</button>
-        <button type="button" data-need-sel onclick="open{{ fn_prefix }}BatchPrompt('set_expiry', 'Set Expiry (Days)', 'Days from now (0 = ∞)', '30')" class="bf-bulk-item" disabled>Set Expiry (Days)</button>
-        <button type="button" data-need-sel onclick="run{{ fn_prefix }}Batch('reset_traffic')" class="bf-bulk-item" disabled>Reset Traffic</button>
-        <div class="bf-bulk-sep"></div>
-        <button type="button" data-need-sel onclick="run{{ fn_prefix }}Batch('delete')" class="bf-bulk-item danger" disabled>Delete Selected</button>
-    </div>
-</div>
-{% endmacro %}
 
 {% macro vpn_user_filter_bar(prefix, fn_prefix, placeholder='Search users or IP...', aria_label='Search users') %}
 <div class="bf-user-filter-bar">
@@ -63,24 +40,4 @@
         <th class="py-3 px-1.5 text-center whitespace-nowrap">Speed</th>
     </tr>
 </thead>
-{% endmacro %}
-
-{% macro vpn_batch_prompt_modal(prefix, fn_prefix) %}
-<div id="{{ prefix }}-batch-modal" class="bf-modal-overlay hidden" onclick="close{{ fn_prefix }}BatchModal()">
-    <div class="material-card bf-modal-box max-w-sm space-y-4" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <h3 id="{{ prefix }}-batch-title" class="text-base font-extrabold" style="color: var(--bf-text);">Bulk Update</h3>
-            <button type="button" onclick="close{{ fn_prefix }}BatchModal()" class="bf-modal-close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-        <form onsubmit="submit{{ fn_prefix }}BatchPrompt(event)" class="space-y-3.5">
-            <div>
-                <label id="{{ prefix }}-batch-input-label" class="block text-xs font-semibold text-gray-400 mb-1">Value</label>
-                <input id="{{ prefix }}-batch-input" type="number" min="0" step="any" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-            </div>
-            <div class="flex justify-center">
-                <button type="submit" class="bf-btn-primary w-full !py-2.5 !text-sm">Apply</button>
-            </div>
-        </form>
-    </div>
-</div>
 {% endmacro %}

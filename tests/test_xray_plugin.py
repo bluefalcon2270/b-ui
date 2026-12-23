@@ -934,6 +934,48 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
         assert {x["email"] for x in local_cfg3["inbounds"][2]["settings"]["clients"]} == {"user01"}
         u1_cfg3 = c.get(f"/api/users/{u1['id']}/config").get_json()["configs"][0]
         assert {lk["port"] for lk in u1_cfg3["links"]} == {28443, 29443}
+
+        # 5) Unified atomic bulk_edit with tri-state Xray inbounds + traffic + status
+        r_u2 = c.post(
+            "/api/users",
+            json={"username": "user02", "password": "pw2", "protocols": [], "data_limit_gb": 5, "exp_days": 0},
+        )
+        assert r_u2.status_code == 200
+        u2 = r_u2.get_json()["user"]
+
+        # Give Local Inbound #1 to both user01 & user02 while leaving user01's #2 & Remote Milan untouched,
+        # add +10 GB traffic limit, and disable both in one atomic bulk_edit call
+        be = c.post(
+            "/api/users/batch",
+            json={
+                "action": "bulk_edit",
+                "ids": [u1["id"], u2["id"]],
+                "status": "disable",
+                "add_protocols": ["xray"],
+                "remove_protocols": [],
+                "add_xray_inbounds": [f"local:{inb1['id']}"],
+                "remove_xray_inbounds": [],
+                "traffic_mode": "add_gb",
+                "traffic_value": 10,
+                "exp_days": 15,
+            },
+        )
+        assert be.status_code == 200
+        assert be.get_json()["affected"] == 2
+        u1_after = c.get(f"/api/users/{u1['id']}/config").get_json()["configs"][0]
+        u2_after = c.get(f"/api/users/{u2['id']}/config").get_json()["configs"][0]
+        # user01 keeps #2 & Remote Milan AND gains #1; user02 gains ONLY #1
+        assert {lk["port"] for lk in u1_after["links"]} == {2443, 28443, 29443}
+        assert {lk["port"] for lk in u2_after["links"]} == {2443}
+
+        # Verify /users page renders the unified Bulk Edit modal with zero duplicate Actions menu or Select All
+        users_html = c.get("/users").data
+        assert b'id="uni-bulk-edit-btn"' in users_html
+        assert b'id="uni-bulk-edit-modal"' in users_html
+        assert b'id="uni-bulk-menu"' not in users_html
+        assert b'id="uni-attach-btn"' not in users_html
+        assert b"Select All" not in users_html
+        assert b"Deselect All" not in users_html
     finally:
         srv.shutdown()
         srv.server_close()

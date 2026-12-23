@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.31`
+- **Current Version:** `v1.32`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.31`)
+├── VERSION                  # Single version source of truth (`v1.32`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -65,7 +65,7 @@
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
   - Sidebar groups: Dashboard + **Users** → **all installed tools** (`Essentials`, `WARP`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) → **Tools Management** → Preferences & Logout.
   - Every installed VPN tool has its own dedicated full-page **minimal zero-redundancy** tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`): never repeat values already visible in editable inputs or tables (e.g., no duplicate Port/DNS/Mode Overview cards); keep `Running/Stopped` toggle + inline `Advanced Options` toggle switch (Xray uses `Inbounds | Nodes`) and **zero Danger Zone** (all Install & Uninstall actions live strictly in `Tools Management`).
-  - **Show Every Value Once (Zero-Redundancy Global Rule, locked in `v1.27`):** Across the entire panel and all tools, never duplicate the same metric, badge, or setting twice on one screen — only show runtime summary panels when they display unique live info not already in inputs below (e.g., WARP's Server IP vs WARP IP).
+  - **Show Every Value & Action Once (Zero-Redundancy Global Rule, locked in `v1.27` & `v1.32`):** Across the entire panel and all tools, never duplicate the same metric, badge, setting, or action twice on one screen, and never add `Select All` / `Deselect All` menu items wherever a master checkbox already exists. Only show runtime summary panels when they display unique live info not already in inputs below (e.g., WARP's Server IP vs WARP IP).
   - **Zero Auto-Assignment Policy (locked in `v1.25`):** Existing users NEVER automatically receive newly installed VPN protocols, newly created Xray inbounds, or newly deployed Remote Nodes — admins always assign them explicitly under the unified `Users` tab (using concrete inbound snapshots and merge/partial-remove batch Attach/Detach).
   - Mobile top tabs scroll horizontally on **one line**.
 - **Info (`ⓘ`) Icons:** Ultra-short and simple (1–2 plain sentences, no jargon). **Never mention third-party inspiration projects/authors** in UI text. Place `ⓘ` on the **right** of its title/chip.
@@ -78,7 +78,7 @@
 
 ### Unified Users & User Portal
 - Single **Users** tab manages accounts across **OpenVPN**, **WireGuard**, and **AmneziaWG** with **shared total GB quota** and expiry enforcement across all assigned protocols.
-- Zero-shift 9-column desktop table (`[☐] · Config · Edit · User · Enabled · Status · Traffic · Time · Speed`) + compact single-column mobile card view; no `Remaining` column.
+- Zero-shift 9-column desktop table (`[☐] · Config · Edit · User · Enabled · Status · Traffic · Time · Speed`) + compact single-column mobile card view; no `Remaining` column. Minimal header shows only `+ Add User` when nothing is selected and adds one contextual `Bulk Edit (N)` button when 1+ users are selected, opening a single unified Bulk Edit modal with tri-state (`✓` / `–` / `☐`) VPN protocols & Xray inbounds, Status (`Keep | Enable | Disable`), Traffic, Expiry, Reset Traffic, and Delete (`v1.32`).
 - Config Manager popup uses `App QR` | `Download QR` switcher, centered on screen with large square `.bf-qr-frame`.
 - **Default Usernames & Smart Credential Validation (`v1.10`–`v1.12`):** All-lowercase zero-padded `user01`, `user02`, ... for single and bulk creation (bulk prefix defaults to `user`, auto-switching cleanly in the Add User modal), required User Password (1+ char minimum), extensible per-protocol username & password validation (`validate_username_for_protocols` / `validate_password_for_protocols`) naming the exact rejecting VPN and offending character, case-insensitive usernames in User Portal & OpenVPN `verify.sh`, and `autocapitalize="none"` on all login & user inputs.
 - **Strict 15-Char `.conf` Filenames (`v1.7`):** `_safe_filename()` in `app/routes/users.py` enforces a strict **≤ 15-character** safe stem (`[a-z0-9_-]`) for WireGuard and AmneziaWG downloads (e.g., `paris_user1_awg.conf`, `paris_user1_wg.conf`) so mobile/desktop apps import directly without renaming.

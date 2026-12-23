@@ -403,6 +403,95 @@ def api_batch_users():
                 )
                 if ok:
                     affected += 1
+        elif action == "bulk_edit":
+            status_val = str(payload.get("status") or "").strip().lower()
+            if status_val not in ("", "keep", "enable", "disable"):
+                return jsonify({"ok": False, "error": "Invalid status value."}), 400
+            add_protos = [str(p).strip().lower() for p in (payload.get("add_protocols") or []) if str(p).strip()]
+            rem_protos = [str(p).strip().lower() for p in (payload.get("remove_protocols") or []) if str(p).strip()]
+            add_xinb = [str(x).strip() for x in (payload.get("add_xray_inbounds") or []) if str(x).strip()]
+            rem_xinb = [str(x).strip() for x in (payload.get("remove_xray_inbounds") or []) if str(x).strip()]
+
+            traffic_mode = str(payload.get("traffic_mode") or "").strip().lower()
+            if traffic_mode not in ("", "keep", "add_gb", "set_gb"):
+                return jsonify({"ok": False, "error": "Invalid traffic mode."}), 400
+            traffic_val: float | None = None
+            if traffic_mode in ("add_gb", "set_gb"):
+                try:
+                    traffic_val = max(0.0, min(1_000_000.0, float(payload.get("traffic_value") or 0)))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "Invalid GB value."}), 400
+
+            exp_val: int | None = None
+            if "exp_days" in payload and payload.get("exp_days") not in (None, ""):
+                try:
+                    exp_val = max(0, min(3650, int(payload.get("exp_days"))))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "Invalid days value."}), 400
+
+            u = get_unified_user(db_path, adapter, uid, include_traffic=False)
+            if not u:
+                continue
+
+            changed_user = False
+            upd_kwargs: dict[str, Any] = {}
+
+            if add_protos or rem_protos or add_xinb or rem_xinb:
+                cur_protos = list(u["protocols"])
+                rem_set = set(rem_protos)
+                new_protos = [p for p in cur_protos if p not in rem_set]
+                for p in add_protos:
+                    if p not in new_protos and p not in rem_set:
+                        new_protos.append(p)
+                if add_xinb and "xray" not in new_protos and "xray" not in rem_set:
+                    new_protos.append("xray")
+
+                eff_xinb_bulk: Any = ...
+                if "xray" in rem_set:
+                    eff_xinb_bulk = ...
+                elif add_xinb or rem_xinb:
+                    has_xray_before = "xray" in cur_protos
+                    cur_keys = list(u.get("xray_inbounds") or []) if has_xray_before else []
+                    rm_key_set = set(rem_xinb)
+                    next_keys = [k for k in cur_keys if k not in rm_key_set]
+                    for k in add_xinb:
+                        if k not in next_keys and k not in rm_key_set:
+                            next_keys.append(k)
+                    if "xray" in new_protos:
+                        if next_keys:
+                            eff_xinb_bulk = next_keys
+                        else:
+                            new_protos = [p for p in new_protos if p != "xray"]
+                            eff_xinb_bulk = ...
+
+                upd_kwargs["protocols"] = new_protos
+                if eff_xinb_bulk is not ...:
+                    upd_kwargs["xray_inbounds"] = eff_xinb_bulk
+
+            if traffic_mode == "add_gb" and traffic_val is not None:
+                cur_gb = (u["data_limit_bytes"] / BYTES_PER_GB) if u["data_limit_bytes"] > 0 else 0.0
+                upd_kwargs["data_limit_gb"] = round(cur_gb + traffic_val, 2)
+            elif traffic_mode == "set_gb" and traffic_val is not None:
+                upd_kwargs["data_limit_gb"] = traffic_val
+
+            if exp_val is not None:
+                upd_kwargs["exp_days"] = exp_val
+
+            if upd_kwargs:
+                ok, _, err = update_unified_user(db_path, adapter, uid, **upd_kwargs)
+                if not ok:
+                    return jsonify({"ok": False, "error": err or "Bulk update failed."}), 400
+                changed_user = True
+
+            if status_val == "enable":
+                if set_unified_user_status(db_path, adapter, uid, active=True):
+                    changed_user = True
+            elif status_val == "disable":
+                if set_unified_user_status(db_path, adapter, uid, active=False):
+                    changed_user = True
+
+            if changed_user or not upd_kwargs:
+                affected += 1
         else:
             return jsonify({"ok": False, "error": f"Unknown action '{action}'."}), 400
 
