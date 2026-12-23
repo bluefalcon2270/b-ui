@@ -169,6 +169,9 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         assert b"Danger Zone" not in r.data
         assert b"Remove Cloudflare WARP" not in r.data
         assert b"WireGuard Overview" not in r.data
+        if prefix == "/essentials/":
+            assert b'id="ess-chk-all"' in r.data
+            assert b'aria-label="Selection actions"' not in r.data
 
     # Uninstall lives exclusively on Tools Management (/store) for all installed tools
     store_pg = client.get("/store")

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.29 (2026.12.23)
+
+- UPDATE - Essentials Master Table Checkbox:
+Added a clickable select-all / clear master checkbox (with checked, indeterminate, and empty states) directly in the System & Packages table header and replaced the hidden `...` dropdown with a direct 1-click `Select Missing` button.
+
+- FIX - Balanced Dropdown Chevron Arrows Panel-Wide:
+Replaced the cramped default browser `<select>` arrows across the entire panel and all plugins with a custom vector chevron aligned cleanly at 14px from the right edge (matching left padding) in both Dark and Light modes.
+
 ## v1.28 (2026.12.23)
 
 - UPDATE - Unified Obsidian & Royal Cobalt Blue Panel Design System:
