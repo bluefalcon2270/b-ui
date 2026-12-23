@@ -4,60 +4,59 @@
 
 :root,
 html[data-mode="dark"] {
-    --bf-bg: #050507;
-    --bf-surface: rgba(20, 20, 24, 0.76);
-    --bf-surface-2: rgba(15, 15, 18, 0.82);
-    --bf-surface-3: rgba(255, 255, 255, 0.08);
-    --bf-input-bg: rgba(10, 10, 12, 0.78);
-    --bf-border: rgba(255, 255, 255, 0.11);
-    --bf-border-strong: rgba(255, 255, 255, 0.2);
-    --bf-text: #F5F5F7;
-    --bf-text-muted: #A1A1AA;
-    --bf-text-dim: #71717A;
-    --bf-accent: #38BDF8;
-    --bf-accent-fg: #04131E;
-    --bf-accent-soft: rgba(56, 189, 248, 0.16);
-    --bf-accent-ring: rgba(56, 189, 248, 0.26);
-    --bf-success: #34D399;
-    --bf-radius-card: 22px;
-    --bf-radius-input: 14px;
-    --bf-radius-btn: 14px;
-    --bf-blur: blur(24px) saturate(165%);
-    --bf-shadow-card: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-    --bf-table-head: rgba(255, 255, 255, 0.04);
-    --bf-table-hover: rgba(255, 255, 255, 0.04);
+    --bf-bg: #08090C;
+    --bf-surface: rgba(17, 18, 22, 0.92);
+    --bf-surface-2: rgba(11, 12, 16, 0.94);
+    --bf-surface-3: rgba(255, 255, 255, 0.06);
+    --bf-input-bg: #090A0D;
+    --bf-border: rgba(255, 255, 255, 0.09);
+    --bf-border-strong: rgba(255, 255, 255, 0.17);
+    --bf-text: #F8FAFC;
+    --bf-text-muted: #94A3B8;
+    --bf-text-dim: #64748B;
+    --bf-accent: #3B82F6;
+    --bf-accent-fg: #FFFFFF;
+    --bf-accent-soft: rgba(59, 130, 246, 0.16);
+    --bf-accent-ring: rgba(59, 130, 246, 0.30);
+    --bf-success: #84D38B;
+    --bf-radius-card: 18px;
+    --bf-radius-input: 12px;
+    --bf-radius-btn: 12px;
+    --bf-blur: blur(20px) saturate(150%);
+    --bf-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --bf-table-head: #0B0C10;
+    --bf-table-hover: rgba(255, 255, 255, 0.03);
     --bf-sidebar-w: 286px;
-    --bf-term-bg: rgba(6, 6, 8, 0.94);
-    --bf-glass-mesh: radial-gradient(circle at 14% 12%, rgba(255, 255, 255, 0.055), transparent 38%),
-                     radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.065), transparent 40%),
-                     radial-gradient(circle at 50% 92%, rgba(255, 255, 255, 0.03), transparent 44%),
-                     #050507;
+    --bf-term-bg: rgba(8, 9, 12, 0.96);
+    --bf-glass-mesh: radial-gradient(circle at 14% 12%, rgba(255, 255, 255, 0.035), transparent 38%),
+                     radial-gradient(circle at 86% 18%, rgba(59, 130, 246, 0.06), transparent 40%),
+                     radial-gradient(circle at 50% 92%, rgba(255, 255, 255, 0.02), transparent 44%),
+                     #08090C;
 }
 
 html[data-mode="light"] {
-    --bf-bg: #EEF4FF;
-    --bf-surface: rgba(255, 255, 255, 0.84);
-    --bf-surface-2: rgba(15, 23, 42, 0.045);
-    --bf-surface-3: rgba(15, 23, 42, 0.09);
-    --bf-input-bg: rgba(255, 255, 255, 0.94);
-    --bf-border: rgba(15, 23, 42, 0.13);
-    --bf-border-strong: rgba(15, 23, 42, 0.25);
+    --bf-bg: #F1F5F9;
+    --bf-surface: rgba(255, 255, 255, 0.92);
+    --bf-surface-2: #F8FAFC;
+    --bf-surface-3: rgba(15, 23, 42, 0.07);
+    --bf-input-bg: #FFFFFF;
+    --bf-border: rgba(15, 23, 42, 0.11);
+    --bf-border-strong: rgba(15, 23, 42, 0.22);
     --bf-text: #0F172A;
-    --bf-text-muted: #334155;
+    --bf-text-muted: #475569;
     --bf-text-dim: #64748B;
-    --bf-accent: #007AFF;
+    --bf-accent: #2563EB;
     --bf-accent-fg: #FFFFFF;
-    --bf-accent-soft: rgba(0, 122, 255, 0.14);
-    --bf-accent-ring: rgba(0, 122, 255, 0.22);
-    --bf-success: #10B981;
-    --bf-shadow-card: 0 10px 28px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --bf-table-head-light: rgba(15, 23, 42, 0.055);
-    --bf-hero-bg: linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.78) 100%);
-    --bf-hero-border: rgba(59, 130, 246, 0.28);
-    --bf-glass-mesh: radial-gradient(circle at 12% 14%, rgba(56, 189, 248, 0.24), transparent 40%),
-                     radial-gradient(circle at 86% 16%, rgba(167, 139, 250, 0.22), transparent 42%),
-                     radial-gradient(circle at 50% 92%, rgba(52, 211, 153, 0.16), transparent 42%),
-                     #EEF4FF;
+    --bf-accent-soft: rgba(37, 99, 235, 0.12);
+    --bf-accent-ring: rgba(37, 99, 235, 0.24);
+    --bf-success: #16A34A;
+    --bf-shadow-card: 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --bf-table-head-light: #F8FAFC;
+    --bf-hero-bg: linear-gradient(135deg, rgba(255,255,255,0.92) 0%, rgba(219,234,254,0.72) 100%);
+    --bf-hero-border: rgba(37, 99, 235, 0.24);
+    --bf-glass-mesh: radial-gradient(circle at 12% 14%, rgba(59, 130, 246, 0.14), transparent 40%),
+                     radial-gradient(circle at 86% 16%, rgba(99, 102, 241, 0.12), transparent 42%),
+                     #F1F5F9;
 }
 
 body.bf-theme-apple_glass {
@@ -108,11 +107,11 @@ html[data-mode="dark"] body.bf-theme-apple_glass .bf-content .bg-\[\#13213D\] {
     align-items: center;
     justify-content: center;
     color: var(--bf-accent);
-    filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+    filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.45));
     flex-shrink: 0;
 }
 html[data-mode="light"] .bf-brand-emblem {
-    filter: drop-shadow(0 2px 8px rgba(0, 122, 255, 0.28));
+    filter: drop-shadow(0 2px 8px rgba(37, 99, 235, 0.28));
 }
 
 .bf-brand-text-stack {
@@ -152,9 +151,9 @@ html[data-mode="light"] .bf-brand-emblem {
     align-items: center;
     justify-content: center;
     background: var(--bf-surface);
-    border: 1.5px solid rgba(56, 189, 248, 0.38);
+    border: 1.5px solid rgba(59, 130, 246, 0.38);
     color: var(--bf-accent);
-    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.08), 0 8px 20px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.08), 0 8px 20px rgba(0, 0, 0, 0.48);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     cursor: pointer;
@@ -290,9 +289,9 @@ html[data-mode="light"] .bf-slim-header {
     }
 
     .bf-mobile-menu-btn {
-        border-color: rgba(56, 189, 248, 0.34) !important;
+        border-color: rgba(59, 130, 246, 0.36) !important;
         color: var(--bf-accent) !important;
-        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.08);
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.08);
     }
 
     .bf-slim-header {

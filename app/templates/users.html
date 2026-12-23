@@ -120,9 +120,10 @@
     <!-- Unified Users Card (Desktop 9-Column Table + Compact Mobile Cards) -->
     <div class="material-card overflow-visible" id="unified-users-card">
         <div class="px-4 sm:px-5 py-3.5 border-b border-[#2C2C2E] flex items-center justify-between gap-2.5 flex-wrap">
-            <div class="flex items-center gap-2 min-w-0">
-                <h2 class="text-sm font-bold" style="color: var(--bf-text);">Users (<span id="uni-user-count">{{ users | length }}</span>)</h2>
+            <div class="flex items-center gap-2.5 min-w-0">
+                <h2 class="bf-card-title">Users</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="Unified Users" data-tip="One user can access multiple VPNs with a shared data limit and expiry." aria-label="Info about Unified Users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <span class="bf-count-pill {{ 'is-ok' if (users | length) > 0 else '' }}"><span id="uni-user-count">{{ users | length }}</span></span>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                 {% if installed_protocols %}

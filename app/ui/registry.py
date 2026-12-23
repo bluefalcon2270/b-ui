@@ -83,7 +83,7 @@ def discover_themes(themes_root: Path = THEMES_DIR) -> list[ThemeInfo]:
                 category=str(raw.get("category") or "modern"),
                 order=int(raw.get("order") or 50),
                 nav_style=str(raw.get("nav_style") or "drawer"),
-                accent_dark=str(raw.get("accent_dark") or "#A8C7FA"),
+                accent_dark=str(raw.get("accent_dark") or "#3B82F6"),
                 accent_light=str(raw.get("accent_light") or "#2563EB"),
                 theme_dir=entry,
             )

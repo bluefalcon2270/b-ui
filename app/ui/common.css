@@ -1146,11 +1146,11 @@ html[data-mode="light"] .bf-term-cancel-btn:hover:not(:disabled) {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 12px;
-    border-radius: 12px;
-    background: var(--bf-surface-2, rgba(255, 255, 255, 0.04));
-    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.10));
-    font-size: 12.5px;
+    padding: 5px 13px;
+    border-radius: 9999px;
+    background: var(--bf-input-bg, #090A0D);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
+    font-size: 12px;
     line-height: 1.25;
 }
 .bf-meta-chip.is-ok {
@@ -1274,46 +1274,64 @@ html[data-mode="light"] .bf-in-input-btn:hover {
 }
 
 /* ==========================================================================
-   Global Single-Row Sub-Tabs Strip (Preferences, Essentials, etc.)
+   Global Floating Capsule Sub-Tabs Strip (Essentials, Preferences, Xray)
    ========================================================================== */
-.bf-subtabs {
+.bf-subtabs-wrap {
+    width: 100%;
     display: flex;
+    justify-content: center;
+    overflow: hidden;
+}
+.bf-subtabs {
+    display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     width: fit-content;
     max-width: 100%;
-    margin-left: auto;
-    margin-right: auto;
+    padding: 4px;
+    border-radius: 9999px;
+    background: var(--bf-surface, #111216);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-bottom: 10px;
 }
 .bf-subtabs::-webkit-scrollbar {
     display: none;
-}
-.bf-subtabs-wrap {
-    width: 100%;
-    border-bottom: 1px solid var(--bf-border, #2C2C2E);
-    overflow: hidden;
 }
 .bf-subtab-btn {
     flex: 0 0 auto;
     white-space: nowrap;
     border-radius: 9999px;
-    padding: 6px 14px;
-    font-size: 13.5px;
-    line-height: 1.3;
+    padding: 7px 18px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--bf-text-muted, #94A3B8);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
     transition: background-color 0.16s ease, color 0.16s ease;
+}
+.bf-subtab-btn:hover {
+    color: var(--bf-text, #F8FAFC);
+    background: transparent !important;
+}
+.bf-subtab-btn.is-active,
+.bf-subtab-btn.bg-\[\#1A2B4C\] {
+    background: var(--bf-accent, #3B82F6) !important;
+    color: var(--bf-accent-fg, #FFFFFF) !important;
+    font-weight: 700 !important;
 }
 @media (max-width: 639px) {
     .bf-subtabs {
-        gap: 4px;
-        padding-bottom: 8px;
+        gap: 3px;
+        padding: 3px;
     }
     .bf-subtab-btn {
-        padding: 5px 10px;
+        padding: 6px 13px;
         font-size: 12px;
     }
 }
@@ -1624,11 +1642,11 @@ html[data-mode="light"] .bf-bulk-menu {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    height: 38px;
-    min-width: 136px;
-    padding: 0 18px;
-    border-radius: 12px;
+    gap: 7px;
+    height: 34px;
+    min-width: 108px;
+    padding: 0 14px;
+    border-radius: 9999px;
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
@@ -1653,13 +1671,17 @@ html[data-mode="light"] .bf-bulk-menu {
 }
 
 .bf-status-toggle-btn.is-on {
-    background: rgba(20, 83, 45, 0.42);
-    border: 1px solid rgba(52, 211, 153, 0.42);
-    color: #86EFAC;
+    background: rgba(132, 211, 139, 0.12);
+    border: 1px solid rgba(132, 211, 139, 0.36);
+    color: #84D38B;
+}
+.bf-status-toggle-btn.is-on .bf-pulse-dot.is-live {
+    background: #84D38B;
+    box-shadow: 0 0 6px rgba(132, 211, 139, 0.55);
 }
 .bf-status-toggle-btn.is-off {
-    background: rgba(127, 29, 29, 0.40);
-    border: 1px solid rgba(248, 113, 113, 0.42);
+    background: rgba(248, 113, 113, 0.12);
+    border: 1px solid rgba(248, 113, 113, 0.36);
     color: #FCA5A5;
 }
 html[data-mode="light"] .bf-status-toggle-btn.is-on {
@@ -1812,26 +1834,26 @@ html[data-mode="light"] .bf-danger-zone {
 .bf-seg-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 3px;
-    border-radius: 12px;
-    background: var(--bf-surface-2, rgba(255, 255, 255, 0.05));
-    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.12));
-    gap: 3px;
+    padding: 4px;
+    border-radius: 9999px;
+    background: var(--bf-input-bg, #090A0D);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
+    gap: 4px;
 }
 .bf-seg-btn {
-    padding: 7px 12px;
-    border-radius: 9px;
+    padding: 7px 14px;
+    border-radius: 9999px;
     font-size: 12.5px;
-    font-weight: 600;
-    color: var(--bf-text-muted, #A1A1AA);
+    font-weight: 700;
+    color: var(--bf-text-muted, #94A3B8);
     background: transparent;
     border: none;
     cursor: pointer;
     transition: background-color 0.16s ease, color 0.16s ease;
 }
 .bf-seg-btn.active {
-    background: var(--bf-accent-soft, rgba(56, 189, 248, 0.18));
-    color: var(--bf-accent, #38BDF8);
+    background: var(--bf-accent, #3B82F6);
+    color: var(--bf-accent-fg, #FFFFFF);
     font-weight: 700;
 }
 
@@ -1850,9 +1872,9 @@ html[data-mode="light"] .bf-danger-zone {
 .bf-check-box svg { width: 11px; height: 11px; opacity: 0; transition: opacity 0.12s ease; }
 .is-checked .bf-check-box,
 .bf-check-box.is-checked {
-    background: var(--bf-accent, #38BDF8);
-    border-color: var(--bf-accent, #38BDF8);
-    color: #04131E;
+    background: var(--bf-accent, #3B82F6);
+    border-color: var(--bf-accent, #3B82F6);
+    color: var(--bf-accent-fg, #FFFFFF);
 }
 .is-checked .bf-check-box svg,
 .bf-check-box.is-checked svg { opacity: 1; }
@@ -2327,11 +2349,11 @@ html[data-mode="light"] .bf-spec-chip.r-s10 { --spec-col: #007A29; }
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 .bf-btn-primary {
-    background: var(--bf-accent, #A8C7FA);
-    color: var(--bf-accent-fg, #0F0F11);
+    background: var(--bf-accent, #3B82F6);
+    color: var(--bf-accent-fg, #FFFFFF);
     border: 1px solid transparent;
 }
-.bf-btn-primary:hover { filter: brightness(0.94); }
+.bf-btn-primary:hover { filter: brightness(1.08); }
 
 .bf-btn-secondary {
     background: var(--bf-surface-2);
@@ -2494,4 +2516,128 @@ html[data-mode="light"] .bf-ios-slider {
 }
 .bf-ios-switch input:checked + .bf-ios-slider::before {
     transform: translateX(18px);
+}
+
+/* ==========================================================================
+   v1.28 Unified Obsidian & Cobalt UI Primitives (Panel-Wide)
+   ========================================================================== */
+.bf-card-title {
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--bf-text, #F8FAFC);
+    line-height: 1.25;
+}
+
+/* Pitch-Dark Telemetry Counter Pill (e.g. "2 / 2 Active", "Installed 14") */
+.bf-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 13px;
+    border-radius: 9999px;
+    background: var(--bf-input-bg, #090A0D);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--bf-text-muted, #94A3B8);
+    white-space: nowrap;
+    user-select: none;
+}
+.bf-count-pill.is-ok { color: #84D38B; }
+.bf-count-pill.is-err { color: #FCA5A5; }
+html[data-mode="light"] .bf-count-pill {
+    background: rgba(15, 23, 42, 0.05);
+    color: #334155;
+}
+html[data-mode="light"] .bf-count-pill.is-ok { color: #15803D; }
+html[data-mode="light"] .bf-count-pill.is-err { color: #B91C1C; }
+
+/* Option 1 — Subtle Centered Inline "Advanced Options ▾" Expander Link */
+.bf-adv-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: transparent;
+    border: none;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--bf-accent, #3B82F6);
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+.bf-adv-link:hover {
+    text-decoration: underline;
+    opacity: 0.92;
+}
+.bf-adv-link svg {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.18s ease;
+}
+.bf-adv-link.is-open svg {
+    transform: rotate(180deg);
+}
+
+/* Dark Protocol Pill & Compact Row Action Buttons (Unified Across Tables) */
+.bf-proto-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--bf-input-bg, #090A0D);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
+    color: var(--bf-text, #F8FAFC);
+    white-space: nowrap;
+}
+.bf-row-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: var(--bf-input-bg, #090A0D);
+    border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
+    color: var(--bf-text, #F8FAFC);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.bf-row-btn:hover {
+    border-color: var(--bf-border-strong, rgba(255, 255, 255, 0.2));
+    background: var(--bf-surface-3, rgba(255, 255, 255, 0.06));
+}
+.bf-row-btn.is-danger {
+    color: #FCA5A5;
+    border-color: rgba(248, 113, 113, 0.28);
+}
+.bf-row-btn.is-danger:hover {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(248, 113, 113, 0.45);
+}
+html[data-mode="light"] .bf-row-btn.is-danger {
+    color: #B91C1C;
+    border-color: rgba(220, 38, 38, 0.26);
+}
+html[data-mode="light"] .bf-row-btn.is-danger:hover {
+    background: rgba(220, 38, 38, 0.10);
+}
+
+/* Global Safety Override for Any Remaining Legacy Pastel Blue Buttons */
+.bg-\[\#A8C7FA\] {
+    background-color: var(--bf-accent, #3B82F6) !important;
+    color: var(--bf-accent-fg, #FFFFFF) !important;
+}
+.bg-\[\#A8C7FA\]:hover {
+    filter: brightness(1.08);
 }

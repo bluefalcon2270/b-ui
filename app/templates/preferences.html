@@ -200,11 +200,11 @@
     <!-- Clean Single-Row Sub-Tabs Bar (General + Telegram + Logs + Report Bug + About) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
-            <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn font-semibold bg-[#1A2B4C] text-[#A8C7FA]">General</button>
-            <button type="button" onclick="switchTab('telegram')" id="tab-btn-telegram" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Telegram</button>
-            <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Logs</button>
-            <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">Report Bug</button>
-            <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]">About</button>
+            <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn is-active">General</button>
+            <button type="button" onclick="switchTab('telegram')" id="tab-btn-telegram" class="pref-tab bf-subtab-btn">Telegram</button>
+            <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn">Logs</button>
+            <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn">Report Bug</button>
+            <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn">About</button>
         </div>
     </div>
 
@@ -263,7 +263,7 @@
                     </div>
 
                     <div class="flex justify-center pt-1">
-                        <button type="submit" class="w-full sm:w-auto sm:min-w-[160px] px-6 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px] text-center">Save</button>
+                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[160px] h-[38px]">Save</button>
                     </div>
                 </form>
             </div>
@@ -437,7 +437,7 @@
 
                     <div id="panel-upd-actions" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 w-full">
                         <button type="button" id="panel-check-btn" onclick="checkPanelUpdate(true)" class="w-full sm:w-auto sm:min-w-[168px] px-5 py-2 rounded-xl bg-[#0078D4] hover:bg-[#1084E0] text-white font-semibold text-sm transition whitespace-nowrap h-[38px] text-center">Check for updates</button>
-                        <button type="button" id="panel-upd-btn" onclick="triggerPanelUpdate()" class="hidden w-full sm:w-auto sm:min-w-[158px] px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px] text-center">Install update</button>
+                        <button type="button" id="panel-upd-btn" onclick="triggerPanelUpdate()" class="bf-btn-primary hidden w-full sm:w-auto sm:min-w-[158px] h-[38px]">Install update</button>
                         <button type="button" id="panel-changelogs-btn" onclick="openChangelogsModal()" class="bf-btn-ghost w-full sm:w-auto sm:min-w-[144px] px-5 py-2 rounded-xl font-semibold text-sm transition whitespace-nowrap h-[38px] inline-flex items-center justify-center gap-1.5">
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
                             <span>Changelogs</span>
@@ -543,7 +543,7 @@
         <div class="material-card p-4 sm:p-5 space-y-3.5 sm:space-y-4">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
                 <div class="grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-                    <button type="button" id="log-mode-history" onclick="setLogMode('history')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-[#1A2B4C] text-[#A8C7FA] transition text-center whitespace-nowrap">Deployments</button>
+                    <button type="button" id="log-mode-history" onclick="setLogMode('history')" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">Deployments</button>
                     <button type="button" id="log-mode-service" onclick="setLogMode('service')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap">Live Logs</button>
                     <button type="button" id="log-mode-activity" onclick="setLogMode('activity')" class="px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap">Activity</button>
                 </div>
@@ -632,7 +632,7 @@
                             <span>Attach sanitized system info &amp; recent logs</span>
                         </label>
                         <div class="grid grid-cols-2 sm:flex sm:justify-center gap-2.5 w-full">
-                            <button type="button" onclick="openGithubBugReport()" class="w-full sm:w-auto sm:min-w-[152px] px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs sm:text-sm transition h-[38px] text-center whitespace-nowrap">Open on GitHub</button>
+                            <button type="button" onclick="openGithubBugReport()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[152px] h-[38px]">Open on GitHub</button>
                             <button type="button" onclick="copyDiagnosticsReport()" class="w-full sm:w-auto sm:min-w-[152px] px-5 py-2 rounded-xl bg-[#2C2C2E] hover:bg-[#3A3A3C] text-gray-200 font-semibold text-xs sm:text-sm transition h-[38px] text-center whitespace-nowrap">Copy Diagnostics</button>
                         </div>
                     </div>
@@ -703,13 +703,13 @@
     function switchTab(name) {
         document.querySelectorAll('.pref-panel').forEach(p => p.classList.add('hidden'));
         document.querySelectorAll('.pref-tab').forEach(b => {
-            b.className = 'pref-tab bf-subtab-btn font-medium text-gray-400 hover:bg-[#1F1F22]';
+            b.className = 'pref-tab bf-subtab-btn';
         });
         const target = (name === 'security') ? 'general' : name;
         const panel = document.getElementById('tab-' + target);
         const btn = document.getElementById('tab-btn-' + target);
         if (panel) panel.classList.remove('hidden');
-        if (btn) btn.className = 'pref-tab bf-subtab-btn font-semibold bg-[#1A2B4C] text-[#A8C7FA]';
+        if (btn) btn.className = 'pref-tab bf-subtab-btn is-active';
         if (target === 'logs') refreshActiveLogs();
         if (target === 'general') loadBackupSummary();
     }
@@ -728,8 +728,8 @@
         sView.classList.toggle('hidden', mode !== 'service');
         if (aView) aView.classList.toggle('hidden', mode !== 'activity');
 
-        const activeCls = 'px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold bg-[#1A2B4C] text-[#A8C7FA] transition text-center whitespace-nowrap';
-        const idleCls = 'px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-gray-400 hover:bg-[#2C2C2E] transition text-center whitespace-nowrap';
+        const activeCls = 'bf-btn-primary !py-1.5 !px-3.5 !text-xs';
+        const idleCls = 'bf-btn-secondary !py-1.5 !px-3.5 !text-xs';
         hBtn.className = mode === 'history' ? activeCls : idleCls;
         sBtn.className = mode === 'service' ? activeCls : idleCls;
         if (aBtn) aBtn.className = mode === 'activity' ? activeCls : idleCls;

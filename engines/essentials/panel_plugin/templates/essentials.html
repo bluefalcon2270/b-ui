@@ -123,42 +123,24 @@
         justify-content: center;
         gap: 6px;
         height: 30px;
-        padding: 0 11px;
-        border-radius: 999px;
-        font-size: 11.5px;
+        padding: 0 13px;
+        border-radius: 9999px;
+        font-size: 12px;
         font-weight: 700;
         cursor: default;
         user-select: none;
         pointer-events: none;
+        background: var(--bf-input-bg, #090A0D);
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
     }
-    .ess-stat-pill.is-inst {
-        background: rgba(20, 83, 45, 0.36);
-        border: 1px solid rgba(52, 211, 153, 0.38);
-        color: #A7F3D0;
-        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+    .ess-stat-pill.is-inst { color: #84D38B; }
+    .ess-stat-pill.is-miss { color: #FCA5A5; }
+    .ess-stat-pill.is-miss-zero { color: var(--bf-text-muted, #94A3B8); }
+    html[data-mode="light"] .ess-stat-pill {
+        background: rgba(15, 23, 42, 0.05);
     }
-    .ess-stat-pill.is-miss {
-        background: rgba(127, 29, 29, 0.34);
-        border: 1px solid rgba(248, 113, 113, 0.38);
-        color: #FECACA;
-        box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
-    }
-    .ess-stat-pill.is-miss-zero {
-        background: var(--bf-surface-2, rgba(255, 255, 255, 0.04));
-        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.12));
-        color: var(--bf-text-muted, #A1A1AA);
-        box-shadow: none;
-    }
-    html[data-mode="light"] .ess-stat-pill.is-inst {
-        background: #DCFCE7;
-        border-color: #86EFAC;
-        color: #166534;
-    }
-    html[data-mode="light"] .ess-stat-pill.is-miss {
-        background: #FEE2E2;
-        border-color: #FCA5A5;
-        color: #991B1B;
-    }
+    html[data-mode="light"] .ess-stat-pill.is-inst { color: #15803D; }
+    html[data-mode="light"] .ess-stat-pill.is-miss { color: #B91C1C; }
     .ess-stat-num {
         font-size: 13px;
         font-weight: 800;
@@ -212,7 +194,7 @@
                 ('hardening', 'Hardening & Tuning')
             ] %}
             {% for key, label in tabs %}
-            <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
+            <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn {% if active_tab == key %}is-active{% endif %}">
                 {{ label }}
             </a>
             {% endfor %}
@@ -230,7 +212,7 @@
     <div class="material-card p-5 space-y-4">
         <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
             <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <h2 class="text-sm sm:text-base font-bold text-gray-100 truncate">System &amp; Packages</h2>
+                <h2 class="bf-card-title truncate">System &amp; Packages</h2>
                 {{ info_tip('System & Packages', 'Choose packages to install. Update Package Lists is checked automatically.') }}
             </div>
 
@@ -260,7 +242,7 @@
                     </div>
                 </div>
                 <div data-ess-act="install_selected,update_system" class="bf-bar-primary-wrap">
-                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn bf-bar-primary px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
+                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn bf-bar-primary bf-btn-primary !h-[34px] !px-4 !text-xs">
                         Apply Selected (<span class="ess-sel-count">0</span>)
                     </button>
                     <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy bf-bar-primary hidden">
@@ -296,7 +278,7 @@
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Refreshes the list of latest software versions from Linux repositories (recommended before installs).</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
+                            <span class="bf-proto-tag">System</span>
                         </td>
                     </tr>
 
@@ -313,7 +295,7 @@
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Linux security patches and updates without overwriting your configs.</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
+                            <span class="bf-proto-tag">System</span>
                         </td>
                     </tr>
 

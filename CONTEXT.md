@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.27`
+- **Current Version:** `v1.28`
 
 ### Directory Layout
 ```text
@@ -32,7 +32,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.27`)
+├── VERSION                  # Single version source of truth (`v1.28`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -59,7 +59,7 @@
 - **Unified Apple / iCloud Minimal Style (Locked In as of `v1.8`):** `login.html`, `portal_login.html`, and `setup.html` all share the exact same calm frosted minimal card, single-layer inputs, eye toggle, loading/error states, Apple Blue pill button, and synced Dark/Light mode (`bf_color_mode` / `bf_mode`). No preview switcher.
 
 ### Panel Theme, Navigation & Layout
-- **Theme:** Apple-inspired liquid glass UI (locked in; theme picker removed). Light mode has high-contrast readable controls/borders; dark mode uses a **true deep dark** background (`#050507`).
+- **Theme:** Unified Obsidian & Royal Cobalt Blue liquid glass UI (locked in `v1.28`): `#08090C` canvas, `#111216` cards, `#090A0D` inputs & counter pills, Royal Cobalt Blue (`#3B82F6` dark / `#2563EB` light) primary buttons & active capsule subtabs with crisp white text, sage-green `#84D38B` `● Running` pill indicators, and high-contrast light mode.
 - **Header & Sidebar:**
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
@@ -73,7 +73,7 @@
 - **Inputs & Buttons:**
   - Inside-box **eye icon** on all password inputs; inside-box **`↻` randomize icon** on port/path/stealth inputs (pre-filled with real random free ports, never literal `"random"`).
   - Always use the word **`User`** (never `Client`).
-  - **Advanced Options Pattern (updated in `v1.26`):** Tight popups/modals (`Install Xray`, `New Inbound`, etc.) use `General | Advanced` tabs; full-page tool tabs (`OpenVPN`, `AmneziaWG`, `Xray`) use an inline **`Advanced Options`** iOS toggle switch (off by default) instead of an `Advanced` subtab.
+  - **Advanced Options Pattern (locked in `v1.28`):** Tight popups/modals (`Install Xray`, `New Inbound`, etc.) keep `General | Advanced` capsule tabs; full-page tool tabs (`OpenVPN`, `AmneziaWG`, `Xray`) use **Option 1** — a clean centered **`Advanced Options ▾`** inline link (`.bf-adv-link`) inside the same card.
   - Once the deployment terminal is hidden, it stays hidden until reopened by the user.
 
 ### Unified Users & User Portal

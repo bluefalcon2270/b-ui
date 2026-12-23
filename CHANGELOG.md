@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.28 (2026.12.23)
+
+- UPDATE - Unified Obsidian & Royal Cobalt Blue Panel Design System:
+Applied one consistent visual system across the entire panel — floating capsule subtabs with vibrant Royal Cobalt Blue active pills, pitch-dark telemetry counter pills, rounded sage-green Running status indicators, crisp high-contrast titles, dark bordered protocol tags, and unified primary buttons everywhere.
+
+- UPDATE - Option 1 Subtle "Advanced Options ▾" Expander:
+Replaced the bulky Advanced Options toggle bar on OpenVPN, AmneziaWG, and Xray with a clean centered "Advanced Options ▾" inline link inside the main card.
+
 ## v1.27 (2026.12.23)
 
 - UPDATE - Zero-Redundancy Minimal VPN Tabs:

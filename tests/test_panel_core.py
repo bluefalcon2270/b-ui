@@ -534,7 +534,10 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     glass_css = authed_client.get("/ui/themes/apple_glass/theme.css")
     assert glass_css.status_code == 200
     assert "text/css" in glass_css.content_type
-    assert b"--bf-bg: #050507;" in glass_css.data
+    assert b"--bf-bg: #08090C;" in glass_css.data
+    assert b"--bf-accent: #3B82F6;" in glass_css.data
+    assert b"bf-adv-link" in common_css.data
+    assert b"bf-count-pill" in common_css.data
 
     # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & no Shell picker
     for path in ("/dashboard", "/store", "/preferences"):
