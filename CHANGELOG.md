@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.20 (2026.12.23)
+
+- ADD - Worldwide 250+ SNI Catalog & VPS Auto-Location:
+Expanded the SNI catalog across Global Anycast plus 50+ countries (all major EU, Asia, Middle East, Americas, Oceania, and Africa hubs), automatically detected the VPS's real country, and pre-selected the VPS country's SNIs by default.
+
+- UPDATE - Flat Sortable SNI Table, Searchable Regions & Add SNI Popup:
+Replaced in-table grouping with a clean flat sortable table, added a searchable multi-select Regions dropdown with counts, moved + Add SNI onto the main toolbar (opens a multi-SNI popup), and updated scanner presets to Rounds 2/5/10, Workers 5/10/20, and Timeout 1/2/3s.
+
+- ADD - Hybrid Local + VPS Reality Verification:
+Added live parallel VPS Check (TLS 1.3 + HTTP/2 + server ping) alongside Local ISP Ping, Jitter, and Success, and renamed PQ to Quantum with plain-English tooltips.
+
 ## v1.19 (2026.12.23)
 
 - UPDATE - Xray Settings Layout Consistency:

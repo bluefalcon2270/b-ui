@@ -39,13 +39,18 @@ from engines.xray.core.service import (  # noqa: E402
     generate_x25519,
     repair_reality_public_keys,
 )
-from engines.xray.core.sni_catalog import SNI_CATALOG, sanitize_target, sni_short_name  # noqa: E402
+from engines.xray.core.sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, sanitize_target, sni_short_name  # noqa: E402
 
 
 def test_xray_db_inbounds_config_and_vless_uris(tmp_path: Path):
     db = tmp_path / "xray.db"
     init_db(db)
-    assert len(SNI_CATALOG) == 57
+    assert len(SNI_CATALOG) >= 200
+    regions = {x["region"] for x in SNI_CATALOG}
+    for req_reg in ("Global", "Germany", "France", "Netherlands", "UAE", "Singapore", "India", "China", "United States", "South Africa", "Australia"):
+        assert req_reg in regions
+    assert COUNTRY_CODE_TO_REGION["DE"] == "Germany"
+    assert COUNTRY_CODE_TO_REGION["AE"] == "UAE"
     assert sanitize_target("https://www.amazon.nl/test") == "www.amazon.nl:443"
     assert sni_short_name("www.amazon.nl:443") == "Amazon"
     assert next_default_username(db) == "user01"
@@ -202,6 +207,10 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     assert b'id="tm-modal-tabs"' in store_pg.data
     assert b'id="sni-table-body"' in store_pg.data
     assert b'id="sni-scan-btn"' in store_pg.data
+    assert b'id="sni-reg-btn"' in store_pg.data
+    assert b'id="sni-reg-search"' in store_pg.data
+    assert b'id="sni-add-modal"' in store_pg.data
+    assert b'id="sni-vps-loc-pill"' in store_pg.data
     assert b'bf-adv-toggle' not in store_pg.data
     assert b'href="/xray"' not in store_pg.data
 
@@ -220,8 +229,11 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     )
     assert bad_err and bad_code == 400
 
-    # Keygen & SNI catalog endpoints work
-    assert c.get("/api/tools/xray/sni-catalog").get_json()["ok"] is True
+    # Keygen, SNI catalog, and batch verifier endpoints work
+    cat_res = c.get("/api/tools/xray/sni-catalog").get_json()
+    assert cat_res["ok"] is True and len(cat_res["catalog"]) >= 200
+    assert c.post("/api/tools/xray/verify-sni-batch", json={"targets": "bad"}).status_code == 400
+    assert c.post("/api/tools/xray/verify-sni-batch", json={"targets": []}).get_json() == {"ok": True, "results": {}}
     kg = c.post("/xray/api/keygen", json={"kind": "x25519"}).get_json()
     assert kg["ok"] is True and kg["public_key"] and kg["private_key"]
 

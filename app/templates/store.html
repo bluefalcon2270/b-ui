@@ -134,14 +134,59 @@
         box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
     }
 
-    /* Windows 11 Explorer-Style Grouped SNI Table */
+    /* Searchable Multi-Select Regions Dropdown */
+    .bf-reg-dd-wrap { position: relative; }
+    .bf-reg-dd-menu {
+        position: absolute;
+        left: 0;
+        top: calc(100% + 6px);
+        width: 280px;
+        max-width: calc(100vw - 32px);
+        z-index: 65;
+        padding: 10px;
+        border-radius: 15px;
+        background: var(--bf-surface-1, #141418);
+        border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16));
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    html[data-mode="light"] .bf-reg-dd-menu {
+        background: #FFFFFF;
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+    }
+    .bf-reg-dd-list {
+        max-height: 240px;
+        overflow-y: auto;
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .bf-reg-dd-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 9px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .bf-reg-dd-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+    html[data-mode="light"] .bf-reg-dd-item:hover {
+        background: rgba(15, 23, 42, 0.05);
+    }
+
+    /* Flat Sortable SNI Table */
     .bf-sni-table-wrap {
         border-radius: 14px;
         border: 1px solid var(--bf-border);
         background: var(--bf-surface-2);
         overflow: auto;
         flex: 1 1 auto;
-        min-height: 220px;
+        min-height: 240px;
     }
     .bf-sni-table {
         width: 100%;
@@ -169,41 +214,9 @@
     }
     .bf-sni-th-sort { cursor: pointer; transition: color 0.14s ease; }
     .bf-sni-th-sort:hover { color: var(--bf-text); }
-    .bf-sni-grp-row {
-        background: rgba(255, 255, 255, 0.025);
-        border-top: 1px solid var(--bf-border);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        cursor: pointer;
-        user-select: none;
-    }
-    html[data-mode="light"] .bf-sni-grp-row {
-        background: rgba(15, 23, 42, 0.03);
-        border-bottom-color: rgba(15, 23, 42, 0.06);
-    }
-    .bf-sni-grp-row:hover {
-        background: rgba(56, 189, 248, 0.07);
-    }
-    .bf-sni-grp-row td {
-        padding: 8px 10px;
-    }
-    .bf-sni-grp-chev {
-        width: 14px;
-        height: 14px;
-        color: var(--bf-text-muted);
-        transition: transform 0.16s ease;
-        flex-shrink: 0;
-    }
-    .bf-sni-grp-row.is-collapsed .bf-sni-grp-chev {
-        transform: rotate(-90deg);
-    }
-    .bf-sni-grp-line {
-        flex: 1 1 auto;
-        height: 1px;
-        background: var(--bf-border);
-        opacity: 0.7;
-    }
     .bf-sni-item-row {
         border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        cursor: pointer;
         transition: background-color 0.12s ease;
     }
     html[data-mode="light"] .bf-sni-item-row {
@@ -519,14 +532,14 @@
         </div>
     </div>
 
-    <!-- Dedicated SNI Scanner Modal (Windows 11 Grouped Table + Smart Scan + Settings Popover) -->
+    <!-- Dedicated SNI Scanner Modal (Flat Sortable Table + Searchable Regions + Add SNI Popup + Hybrid Local/VPS Scan) -->
     <div id="xray-sni-picker-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeXraySniPicker()">
-        <div class="material-card max-w-3xl w-full p-4 sm:p-5 space-y-3.5 max-h-[88vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
-            <!-- Top Bar: Title + Info (Left) | Smart Start/Stop Scan (Center) | Use + Settings + Close (Right) -->
+        <div class="material-card max-w-4xl w-full p-4 sm:p-5 space-y-3 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+            <!-- Top Row: Title + Info (Left) | Smart Start/Stop Scan (Center) | Use + Settings + Close (Right) -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                 <div class="flex items-center gap-2 min-w-0">
                     <h3 class="text-base sm:text-lg font-extrabold truncate" style="color: var(--bf-text);">SNI Scanner</h3>
-                    <button type="button" class="bf-info-tip" data-tip-title="Local SNI Scanner" data-tip="Turn your VPN OFF before scanning so tests run through your real local ISP. Check SNIs or groups to scan, then check your favorite(s) and click Use." aria-label="Info about SNI Scanner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" class="bf-info-tip" data-tip-title="Local & VPS SNI Scanner" data-tip="Turn your VPN OFF before scanning so Local Ping tests your real ISP while VPS Check verifies TLS 1.3 + HTTP/2 from your server. Pick regions near your VPS (or Global), run Start Scan, then check your favorite(s) and click Use." aria-label="Info about SNI Scanner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
 
                 <div class="order-3 sm:order-2 w-full sm:w-auto flex justify-center">
@@ -545,43 +558,34 @@
                         </button>
                         <div id="sni-cfg-popover" class="bf-sni-popover hidden space-y-3" onclick="event.stopPropagation()">
                             <div class="text-xs font-extrabold" style="color: var(--bf-text);">Scanner Settings</div>
-                            <div>
-                                <label class="bf-field-lbl !mb-1">Add Custom SNI</label>
-                                <div class="flex gap-1.5">
-                                    <input id="sni-custom-add" type="text" placeholder="e.g. www.amazon.nl" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomSniRow();}" class="flex-1 px-2.5 py-1.5 rounded-xl text-xs font-mono">
-                                    <button type="button" onclick="addCustomSniRow()" class="bf-btn-primary !h-[32px] !px-3 !text-xs shrink-0">Add</button>
-                                </div>
-                            </div>
                             <div class="grid grid-cols-2 gap-2">
                                 <div>
                                     <label class="bf-field-lbl !mb-1">Rounds</label>
                                     <select id="sni-cfg-rounds" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                        <option value="3" selected>3x (Fast)</option>
-                                        <option value="5">5x (Accurate)</option>
-                                        <option value="7">7x (Deep)</option>
+                                        <option value="2">2 (Fast)</option>
+                                        <option value="5" selected>5 (Balanced)</option>
+                                        <option value="10">10 (Deep)</option>
                                     </select>
                                 </div>
                                 <div>
                                     <label class="bf-field-lbl !mb-1">Workers</label>
                                     <select id="sni-cfg-workers" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                        <option value="6">6 (Light)</option>
-                                        <option value="10" selected>10 (Balanced)</option>
-                                        <option value="16">16 (Turbo)</option>
+                                        <option value="5">5</option>
+                                        <option value="10" selected>10 (Default)</option>
+                                        <option value="20">20 (Turbo)</option>
                                     </select>
                                 </div>
                             </div>
                             <div>
-                                <label class="bf-field-lbl !mb-1">Timeout per Probe</label>
+                                <label class="bf-field-lbl !mb-1">Timeout</label>
                                 <select id="sni-cfg-timeout" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                    <option value="1200">1.2s (Fast)</option>
-                                    <option value="1800" selected>1.8s (Default)</option>
-                                    <option value="3000">3.0s (Strict ISP)</option>
+                                    <option value="1000">1s (Fast)</option>
+                                    <option value="2000" selected>2s (Default)</option>
+                                    <option value="3000">3s (Strict ISP)</option>
                                 </select>
                             </div>
-                            <div class="grid grid-cols-3 gap-1.5 pt-1" style="border-top: 1px solid var(--bf-border);">
-                                <button type="button" onclick="setAllSniGroupsCollapsed(false)" class="bf-btn-secondary !h-[30px] !px-2 !text-[11px]">Expand</button>
-                                <button type="button" onclick="setAllSniGroupsCollapsed(true)" class="bf-btn-secondary !h-[30px] !px-2 !text-[11px]">Collapse</button>
-                                <button type="button" onclick="clearSniScanResults()" class="bf-btn-secondary !h-[30px] !px-2 !text-[11px]">Reset</button>
+                            <div class="pt-1" style="border-top: 1px solid var(--bf-border);">
+                                <button type="button" onclick="clearSniScanResults()" class="bf-btn-secondary w-full !h-[32px] !text-xs">Reset Scan Results</button>
                             </div>
                         </div>
                     </div>
@@ -591,23 +595,73 @@
                 </div>
             </div>
 
-            <!-- Windows 11 Explorer-Style Grouped SNI Table -->
+            <!-- Filter Bar: Multi-Select Regions Dropdown + Add SNI Button (Left) | Detected VPS Location Badge (Right) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="bf-reg-dd-wrap">
+                        <button type="button" id="sni-reg-btn" onclick="toggleSniRegionsDropdown(event)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs gap-1.5">
+                            <span id="sni-reg-btn-lbl">Regions: Global</span>
+                            <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                        <div id="sni-reg-menu" class="bf-reg-dd-menu hidden" onclick="event.stopPropagation()">
+                            <input id="sni-reg-search" type="text" oninput="renderSniRegionsDropdown()" placeholder="Search countries (e.g. Germany, UAE)…" class="w-full px-3 py-1.5 rounded-xl text-xs">
+                            <div class="flex items-center justify-between gap-2 pt-2 pb-1 px-1 text-[11px]">
+                                <button type="button" onclick="selectSniRegionsPreset('vps')" class="font-bold hover:underline" style="color: var(--bf-accent);">VPS Region</button>
+                                <div class="flex items-center gap-2.5">
+                                    <button type="button" onclick="selectSniRegionsPreset('all')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">All</button>
+                                    <button type="button" onclick="selectSniRegionsPreset('clear')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">Clear</button>
+                                </div>
+                            </div>
+                            <div id="sni-reg-list" class="bf-reg-dd-list"></div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="openSniAddModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">+ Add SNI</button>
+                </div>
+
+                <button type="button" id="sni-vps-loc-pill" onclick="selectSniRegionsPreset('vps')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition hover:opacity-90" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" title="Click to select SNIs in your VPS country">
+                    VPS Location: Detecting…
+                </button>
+            </div>
+
+            <!-- Flat Sortable SNI Table -->
             <div class="bf-sni-table-wrap">
                 <table class="bf-sni-table">
                     <thead>
                         <tr>
                             <th class="w-9 text-center">
-                                <input type="checkbox" id="sni-chk-all" onchange="toggleAllSniSelection(this.checked)" class="bf-row-chk" aria-label="Select all SNIs">
+                                <input type="checkbox" id="sni-chk-all" onchange="toggleAllSniSelection(this.checked)" class="bf-row-chk" aria-label="Select all visible SNIs">
                             </th>
                             <th class="bf-sni-th-sort" onclick="sortSniTable('host')">SNI <span id="sni-sort-host"></span></th>
-                            <th class="bf-sni-th-sort text-right" onclick="sortSniTable('latency')">Latency <span id="sni-sort-latency"></span></th>
+                            <th class="bf-sni-th-sort text-right" onclick="sortSniTable('latency')">Local Ping <span id="sni-sort-latency"></span></th>
                             <th class="bf-sni-th-sort text-right" onclick="sortSniTable('jitter')">Jitter <span id="sni-sort-jitter"></span></th>
                             <th class="bf-sni-th-sort text-right" onclick="sortSniTable('success')">Success <span id="sni-sort-success"></span></th>
-                            <th class="bf-sni-th-sort text-center" onclick="sortSniTable('pq')">PQ <span id="sni-sort-pq"></span></th>
+                            <th class="bf-sni-th-sort text-right" onclick="sortSniTable('vps')">
+                                <span class="inline-flex items-center gap-1">VPS Check <span id="sni-sort-vps"></span> <button type="button" onclick="event.stopPropagation()" class="bf-info-tip" data-tip-title="VPS Reality Check" data-tip="Tests directly from your VPS whether this site supports TLS 1.3 + HTTP/2 and measures server-to-SNI speed."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span>
+                            </th>
+                            <th class="bf-sni-th-sort text-center" onclick="sortSniTable('pq')">
+                                <span class="inline-flex items-center gap-1">Quantum <span id="sni-sort-pq"></span> <button type="button" onclick="event.stopPropagation()" class="bf-info-tip" data-tip-title="Quantum-Safe (ML-DSA-65)" data-tip="Shows Yes when this site's certificate is large enough to support Xray's optional Post-Quantum ML-DSA-65 mode."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody id="sni-table-body"></tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Custom SNI(s) Mini-Popup -->
+    <div id="sni-add-modal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeSniAddModal()">
+        <div class="material-card max-w-md w-full p-5 space-y-3.5 shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between gap-3">
+                <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add Custom SNI</h3>
+                <button type="button" onclick="closeSniAddModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <p class="text-xs" style="color: var(--bf-text-muted);">Enter one or multiple domains separated by spaces, commas, or new lines.</p>
+            <textarea id="sni-add-textarea" rows="4" placeholder="www.amazon.nl, www.example.de&#10;cdn.cloudflare.net" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"></textarea>
+            <div class="flex justify-center pt-1">
+                <button type="button" onclick="submitSniAddModal()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[150px] h-[38px]">Add SNIs</button>
             </div>
         </div>
     </div>
@@ -1452,6 +1506,9 @@
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            if (!document.getElementById('sni-add-modal')?.classList.contains('hidden')) { closeSniAddModal(); return; }
+            const regMenu = document.getElementById('sni-reg-menu');
+            if (regMenu && !regMenu.classList.contains('hidden')) { regMenu.classList.add('hidden'); return; }
             const pop = document.getElementById('sni-cfg-popover');
             if (pop && !pop.classList.contains('hidden')) { pop.classList.add('hidden'); return; }
             if (!document.getElementById('xray-sni-picker-modal')?.classList.contains('hidden')) { closeXraySniPicker(); return; }
@@ -1466,6 +1523,11 @@
         const btn = document.getElementById('sni-cfg-btn');
         if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
             pop.classList.add('hidden');
+        }
+        const regMenu = document.getElementById('sni-reg-menu');
+        const regBtn = document.getElementById('sni-reg-btn');
+        if (regMenu && !regMenu.classList.contains('hidden') && !regMenu.contains(e.target) && (!regBtn || !regBtn.contains(e.target))) {
+            regMenu.classList.add('hidden');
         }
     });
 
@@ -1906,44 +1968,66 @@
         }
     }
 
-    /* ---------- Windows-11 Grouped Local SNI Scanner ---------- */
+    /* ---------- Flat Sortable Hybrid Local + VPS SNI Scanner ---------- */
     const sniState = {
         items: XRAY_SNI_CATALOG.map(x => ({ ...x })),
+        activeRegions: new Set(['Global']),
         selected: new Set(),
-        collapsed: new Set(),
-        results: {}, // host -> { ok, median, jitter, hits, rounds, passRate }
-        sortKey: null, // 'host' | 'latency' | 'jitter' | 'success' | 'pq'
+        results: {},   // host -> { ok, median, jitter, hits, rounds, passRate }
+        vpsResults: {}, // host -> { ok, latency_ms, tls_version, alpn, pq_ready, message }
+        vpsLoc: null,   // { ok, country, country_code, city, region }
+        vpsLocLoaded: false,
+        sortKey: null,  // 'host' | 'latency' | 'jitter' | 'success' | 'vps' | 'pq'
         sortAsc: true,
         running: false,
         stopFlag: false,
         activeControllers: new Set(),
     };
 
-    const GRP_CHEV_SVG = '<svg class="bf-sni-grp-chev" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>';
-
     function _sniRowId(host) {
         return 'sni-row-' + host.replace(/[^a-zA-Z0-9_-]/g, '_');
     }
-    function _sniGrpId(region) {
-        return 'sni-grp-' + region.replace(/[^a-zA-Z0-9_-]/g, '_');
-    }
 
-    function _getSniRegions() {
+    function _getAllSniRegions() {
+        const counts = {};
         const order = [];
         sniState.items.forEach(it => {
-            if (!order.includes(it.region)) order.push(it.region);
+            if (!(it.region in counts)) {
+                counts[it.region] = 0;
+                order.push(it.region);
+            }
+            counts[it.region]++;
         });
-        return order;
+        const vpsReg = sniState.vpsLoc?.region;
+        order.sort((a, b) => {
+            if (a === 'Custom') return -1;
+            if (b === 'Custom') return 1;
+            if (vpsReg && a === vpsReg) return -1;
+            if (vpsReg && b === vpsReg) return 1;
+            if (a === 'Global') return -1;
+            if (b === 'Global') return 1;
+            return a.localeCompare(b);
+        });
+        return order.map(r => ({ region: r, count: counts[r] }));
     }
 
-    function _sortGroupItems(list) {
+    function _getVisibleSniItems() {
+        const list = sniState.activeRegions.size > 0
+            ? sniState.items.filter(it => sniState.activeRegions.has(it.region))
+            : [];
         if (!sniState.sortKey) return list;
         const dir = sniState.sortAsc ? 1 : -1;
         return [...list].sort((a, b) => {
             const ra = sniState.results[a.host];
             const rb = sniState.results[b.host];
+            const vaObj = sniState.vpsResults[a.host];
+            const vbObj = sniState.vpsResults[b.host];
             if (sniState.sortKey === 'host') return a.host.localeCompare(b.host) * dir;
-            if (sniState.sortKey === 'pq') return ((a.pq ? 1 : 0) - (b.pq ? 1 : 0)) * -dir;
+            if (sniState.sortKey === 'pq') {
+                const pa = (vaObj && typeof vaObj.pq_ready === 'boolean') ? (vaObj.pq_ready ? 1 : 0) : (a.pq ? 1 : 0);
+                const pb = (vbObj && typeof vbObj.pq_ready === 'boolean') ? (vbObj.pq_ready ? 1 : 0) : (b.pq ? 1 : 0);
+                return (pb - pa) * dir;
+            }
             if (sniState.sortKey === 'latency') {
                 const va = ra ? (ra.ok ? ra.median : 99998) : 99999;
                 const vb = rb ? (rb.ok ? rb.median : 99998) : 99999;
@@ -1957,6 +2041,11 @@
             if (sniState.sortKey === 'success') {
                 const va = ra ? ra.passRate : -1;
                 const vb = rb ? rb.passRate : -1;
+                return (va - vb) * dir;
+            }
+            if (sniState.sortKey === 'vps') {
+                const va = vaObj ? (vaObj.ok ? (vaObj.latency_ms ?? 500) : 99998) : 99999;
+                const vb = vbObj ? (vbObj.ok ? (vbObj.latency_ms ?? 500) : 99998) : 99999;
                 return (va - vb) * dir;
             }
             return 0;
@@ -1978,141 +2067,180 @@
         const cls = r.passRate >= 0.8 ? 'text-emerald-400' : (r.hits > 0 ? 'text-amber-400' : 'text-red-400');
         return `<span class="font-mono font-bold ${cls}">${r.hits}/${r.rounds}</span>`;
     }
+    function _renderVpsCell(v) {
+        if (!v) return '<span style="color: var(--bf-text-muted);">—</span>';
+        if (v.pending) return '<span class="text-[11px]" style="color: var(--bf-text-muted);">…</span>';
+        if (!v.ok) {
+            const lbl = v.tls_version ? (v.alpn ? 'No TLS 1.3' : 'No HTTP/2') : 'Failed';
+            return `<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-red-500/20 text-red-400" title="${escAttr(v.message || lbl)}">${lbl}</span>`;
+        }
+        const msTxt = (v.latency_ms !== null && v.latency_ms !== undefined) ? ` · ${Math.round(v.latency_ms)}ms` : '';
+        return `<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-emerald-500/15 text-emerald-400" title="${escAttr(v.message || 'TLS 1.3 + h2 OK')}">TLS 1.3${msTxt}</span>`;
+    }
+    function _renderQuantumCell(item, v) {
+        const ready = (v && typeof v.pq_ready === 'boolean' && !v.pending) ? v.pq_ready : !!item.pq;
+        return ready
+            ? '<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-500/20 text-indigo-300">Yes</span>'
+            : '<span style="color: var(--bf-text-muted);">—</span>';
+    }
 
     function _syncSniToolbarAndCheckboxes() {
-        const total = sniState.items.length;
-        const selCnt = sniState.selected.size;
+        const visible = _getVisibleSniItems();
+        const visibleHosts = new Set(visible.map(x => x.host));
+        const visSelected = visible.filter(x => sniState.selected.has(x.host)).length;
+
         const master = document.getElementById('sni-chk-all');
         if (master) {
-            master.checked = (total > 0 && selCnt === total);
-            master.indeterminate = (selCnt > 0 && selCnt < total);
+            master.checked = (visible.length > 0 && visSelected === visible.length);
+            master.indeterminate = (visSelected > 0 && visSelected < visible.length);
         }
-        _getSniRegions().forEach(reg => {
-            const members = sniState.items.filter(x => x.region === reg);
-            const checkedCnt = members.filter(x => sniState.selected.has(x.host)).length;
-            const gChk = document.getElementById(_sniGrpId(reg) + '-chk');
-            if (gChk) {
-                gChk.checked = (members.length > 0 && checkedCnt === members.length);
-                gChk.indeterminate = (checkedCnt > 0 && checkedCnt < members.length);
-            }
-            const gOk = document.getElementById(_sniGrpId(reg) + '-ok');
-            if (gOk) {
-                const scanned = members.filter(x => !!sniState.results[x.host]);
-                const okCnt = scanned.filter(x => sniState.results[x.host].ok).length;
-                if (scanned.length > 0) {
-                    gOk.textContent = `${okCnt}/${scanned.length} ok`;
-                    gOk.classList.remove('hidden');
-                } else {
-                    gOk.classList.add('hidden');
-                }
-            }
-        });
+
+        const regLbl = document.getElementById('sni-reg-btn-lbl');
+        if (regLbl) {
+            const regs = Array.from(sniState.activeRegions);
+            if (!regs.length) regLbl.textContent = 'Regions: None';
+            else if (regs.length === 1) regLbl.textContent = `${regs[0]} (${visible.length})`;
+            else if (regs.length === 2) regLbl.textContent = `${regs[0]}, ${regs[1]} (${visible.length})`;
+            else regLbl.textContent = `${regs.length} Regions (${visible.length})`;
+        }
 
         const useBtn = document.getElementById('sni-use-btn');
         if (useBtn) {
-            useBtn.disabled = (selCnt === 0);
-            useBtn.textContent = selCnt > 0 ? `Use (${selCnt})` : 'Use';
+            useBtn.disabled = (visSelected === 0);
+            useBtn.textContent = visSelected > 0 ? `Use (${visSelected})` : 'Use';
         }
         if (!sniState.running) {
             const idleLbl = document.getElementById('sni-scan-idle');
-            if (idleLbl) idleLbl.textContent = selCnt > 0 ? `Start Scan (${selCnt})` : 'Start Scan';
+            const targetCnt = visSelected > 0 ? visSelected : visible.length;
+            if (idleLbl) idleLbl.textContent = targetCnt > 0 ? `Start Scan (${targetCnt})` : 'Start Scan';
         }
-        ['host', 'latency', 'jitter', 'success', 'pq'].forEach(k => {
+        ['host', 'latency', 'jitter', 'success', 'vps', 'pq'].forEach(k => {
             const el = document.getElementById('sni-sort-' + k);
             if (!el) return;
             el.textContent = sniState.sortKey === k ? (sniState.sortAsc ? '▲' : '▼') : '';
         });
     }
 
-    function renderSniGroupedTable() {
+    function renderSniRegionsDropdown() {
+        const listEl = document.getElementById('sni-reg-list');
+        if (!listEl) return;
+        const q = (document.getElementById('sni-reg-search')?.value || '').trim().toLowerCase();
+        const vpsReg = sniState.vpsLoc?.region || '';
+        const allRegs = _getAllSniRegions().filter(r => !q || r.region.toLowerCase().includes(q));
+        if (!allRegs.length) {
+            listEl.innerHTML = '<div class="text-xs text-center py-3" style="color: var(--bf-text-muted);">No matching country.</div>';
+            return;
+        }
+        listEl.innerHTML = allRegs.map(({ region, count }) => {
+            const checked = sniState.activeRegions.has(region);
+            const isVps = (vpsReg && region === vpsReg && region !== 'Global');
+            const vpsTag = isVps ? '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/20 text-emerald-400">VPS</span>' : '';
+            return `<label class="bf-reg-dd-item">
+                <span class="flex items-center gap-2 min-w-0">
+                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSniRegionFilter('${escAttr(region)}', this.checked)" class="bf-row-chk">
+                    <span class="truncate font-semibold" style="color: var(--bf-text);">${escAttr(region)}</span>
+                    ${vpsTag}
+                </span>
+                <span class="text-[11px] font-mono shrink-0" style="color: var(--bf-text-muted);">(${count})</span>
+            </label>`;
+        }).join('');
+    }
+
+    function toggleSniRegionsDropdown(e) {
+        if (e) e.stopPropagation();
+        document.getElementById('sni-cfg-popover')?.classList.add('hidden');
+        const menu = document.getElementById('sni-reg-menu');
+        if (!menu) return;
+        const opening = menu.classList.contains('hidden');
+        menu.classList.toggle('hidden', !opening);
+        if (opening) {
+            renderSniRegionsDropdown();
+            setTimeout(() => document.getElementById('sni-reg-search')?.focus(), 40);
+        }
+    }
+
+    function toggleSniRegionFilter(region, checked) {
+        if (checked) {
+            sniState.activeRegions.add(region);
+        } else {
+            sniState.activeRegions.delete(region);
+            sniState.items.filter(x => x.region === region).forEach(x => sniState.selected.delete(x.host));
+        }
+        renderSniFlatTable();
+    }
+
+    function selectSniRegionsPreset(preset) {
+        sniState.activeRegions.clear();
+        if (preset === 'all') {
+            _getAllSniRegions().forEach(r => sniState.activeRegions.add(r.region));
+        } else if (preset === 'vps') {
+            const vpsReg = sniState.vpsLoc?.region || 'Global';
+            sniState.activeRegions.add(vpsReg);
+        }
+        // Keep selection scoped to visible regions
+        const visSet = new Set(_getVisibleSniItems().map(x => x.host));
+        Array.from(sniState.selected).forEach(h => { if (!visSet.has(h)) sniState.selected.delete(h); });
+        renderSniRegionsDropdown();
+        renderSniFlatTable();
+    }
+
+    function renderSniFlatTable() {
         const tbody = document.getElementById('sni-table-body');
         if (!tbody) return;
-        const regions = _getSniRegions();
-        const rowsHtml = [];
-        regions.forEach(reg => {
-            const members = _sortGroupItems(sniState.items.filter(x => x.region === reg));
-            const isCol = sniState.collapsed.has(reg);
-            const gid = _sniGrpId(reg);
-            rowsHtml.push(`
-                <tr class="bf-sni-grp-row ${isCol ? 'is-collapsed' : ''}" onclick="toggleSniGroupCollapse('${escAttr(reg)}')">
-                    <td class="text-center" onclick="event.stopPropagation()">
-                        <input type="checkbox" id="${gid}-chk" onchange="toggleSniGroupSelection('${escAttr(reg)}', this.checked)" class="bf-row-chk" aria-label="Select ${escAttr(reg)}">
-                    </td>
-                    <td colspan="5">
-                        <div class="flex items-center gap-2">
-                            ${GRP_CHEV_SVG}
-                            <span class="text-xs font-extrabold" style="color: var(--bf-text);">${escAttr(reg)}</span>
-                            <span class="text-[11px] font-mono" style="color: var(--bf-text-muted);">(${members.length})</span>
-                            <span id="${gid}-ok" class="hidden px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400"></span>
-                            <span class="bf-sni-grp-line"></span>
-                        </div>
-                    </td>
-                </tr>
-            `);
-            if (!isCol) {
-                members.forEach(item => {
-                    const checked = sniState.selected.has(item.host);
-                    const r = sniState.results[item.host];
-                    const rid = _sniRowId(item.host);
-                    const pqHtml = item.pq
-                        ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300">PQ</span>'
-                        : '<span style="color: var(--bf-text-muted);">—</span>';
-                    rowsHtml.push(`
-                        <tr id="${rid}" class="bf-sni-item-row ${checked ? 'is-selected' : ''}" onclick="toggleSniRowSelection('${escAttr(item.host)}')">
-                            <td class="text-center" onclick="event.stopPropagation()">
-                                <input type="checkbox" id="${rid}-chk" ${checked ? 'checked' : ''} onchange="toggleSniRowSelection('${escAttr(item.host)}', this.checked)" class="bf-row-chk" aria-label="Select ${escAttr(item.host)}">
-                            </td>
-                            <td>
-                                <div class="flex items-center gap-2">
-                                    <span class="font-mono font-semibold" style="color: var(--bf-text);">${escAttr(item.host)}</span>
-                                    <span class="text-[10.5px] hidden sm:inline" style="color: var(--bf-text-muted);">${escAttr(item.name)}</span>
-                                </div>
-                            </td>
-                            <td id="${rid}-lat" class="text-right">${_renderLatencyCell(r)}</td>
-                            <td id="${rid}-jit" class="text-right">${_renderJitterCell(r)}</td>
-                            <td id="${rid}-suc" class="text-right">${_renderSuccessCell(r)}</td>
-                            <td class="text-center">${pqHtml}</td>
-                        </tr>
-                    `);
-                });
-            }
-        });
-        tbody.innerHTML = rowsHtml.join('');
+        const visible = _getVisibleSniItems();
+        if (!visible.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">No regions selected. Pick one or more countries from the <strong>Regions</strong> menu above (or click <strong>+ Add SNI</strong>).</td></tr>';
+            _syncSniToolbarAndCheckboxes();
+            return;
+        }
+        tbody.innerHTML = visible.map(item => {
+            const checked = sniState.selected.has(item.host);
+            const r = sniState.results[item.host];
+            const v = sniState.vpsResults[item.host];
+            const rid = _sniRowId(item.host);
+            const cc = item.country || (item.region === 'Custom' ? 'CUS' : 'GLB');
+            return `<tr id="${rid}" class="bf-sni-item-row ${checked ? 'is-selected' : ''}" onclick="toggleSniRowSelection('${escAttr(item.host)}')">
+                <td class="text-center" onclick="event.stopPropagation()">
+                    <input type="checkbox" id="${rid}-chk" ${checked ? 'checked' : ''} onchange="toggleSniRowSelection('${escAttr(item.host)}', this.checked)" class="bf-row-chk" aria-label="Select ${escAttr(item.host)}">
+                </td>
+                <td>
+                    <div class="flex items-center gap-2">
+                        <span class="px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">${escAttr(cc)}</span>
+                        <span class="font-mono font-semibold" style="color: var(--bf-text);">${escAttr(item.host)}</span>
+                        <span class="text-[10.5px] hidden md:inline" style="color: var(--bf-text-muted);">${escAttr(item.name)}</span>
+                    </div>
+                </td>
+                <td id="${rid}-lat" class="text-right">${_renderLatencyCell(r)}</td>
+                <td id="${rid}-jit" class="text-right">${_renderJitterCell(r)}</td>
+                <td id="${rid}-suc" class="text-right">${_renderSuccessCell(r)}</td>
+                <td id="${rid}-vps" class="text-right">${_renderVpsCell(v)}</td>
+                <td id="${rid}-pq" class="text-center">${_renderQuantumCell(item, v)}</td>
+            </tr>`;
+        }).join('');
         _syncSniToolbarAndCheckboxes();
     }
 
     function _updateSingleSniRow(host) {
+        const item = sniState.items.find(x => x.host === host);
         const r = sniState.results[host];
+        const v = sniState.vpsResults[host];
         const rid = _sniRowId(host);
         const lat = document.getElementById(rid + '-lat');
         const jit = document.getElementById(rid + '-jit');
         const suc = document.getElementById(rid + '-suc');
+        const vps = document.getElementById(rid + '-vps');
+        const pq = document.getElementById(rid + '-pq');
         if (lat) lat.innerHTML = _renderLatencyCell(r);
         if (jit) jit.innerHTML = _renderJitterCell(r);
         if (suc) suc.innerHTML = _renderSuccessCell(r);
+        if (vps) vps.innerHTML = _renderVpsCell(v);
+        if (pq && item) pq.innerHTML = _renderQuantumCell(item, v);
         _syncSniToolbarAndCheckboxes();
     }
 
-    function toggleSniGroupCollapse(region) {
-        if (sniState.collapsed.has(region)) sniState.collapsed.delete(region);
-        else sniState.collapsed.add(region);
-        renderSniGroupedTable();
-    }
-
-    function setAllSniGroupsCollapsed(collapse) {
-        sniState.collapsed.clear();
-        if (collapse) _getSniRegions().forEach(r => sniState.collapsed.add(r));
-        renderSniGroupedTable();
-    }
-
     function toggleAllSniSelection(checked) {
-        sniState.selected.clear();
-        if (checked) sniState.items.forEach(it => sniState.selected.add(it.host));
-        renderSniGroupedTable();
-    }
-
-    function toggleSniGroupSelection(region, checked) {
-        sniState.items.filter(it => it.region === region).forEach(it => {
+        const visible = _getVisibleSniItems();
+        visible.forEach(it => {
             if (checked) sniState.selected.add(it.host);
             else sniState.selected.delete(it.host);
             const rid = _sniRowId(it.host);
@@ -2139,70 +2267,137 @@
             sniState.sortAsc = !sniState.sortAsc;
         } else {
             sniState.sortKey = key;
-            sniState.sortAsc = (key === 'host' || key === 'latency' || key === 'jitter');
+            sniState.sortAsc = (key === 'host' || key === 'latency' || key === 'jitter' || key === 'vps');
         }
-        renderSniGroupedTable();
+        renderSniFlatTable();
     }
 
     function toggleSniSettingsPopover(e) {
         if (e) e.stopPropagation();
+        document.getElementById('sni-reg-menu')?.classList.add('hidden');
         document.getElementById('sni-cfg-popover')?.classList.toggle('hidden');
     }
 
-    function addCustomSniRow() {
-        const inp = document.getElementById('sni-custom-add');
-        const raw = (inp?.value || '').trim();
-        if (!raw) return;
+    function openSniAddModal() {
+        document.getElementById('sni-reg-menu')?.classList.add('hidden');
+        document.getElementById('sni-cfg-popover')?.classList.add('hidden');
+        const m = document.getElementById('sni-add-modal');
+        m?.classList.remove('hidden');
+        m?.classList.add('flex');
+        setTimeout(() => document.getElementById('sni-add-textarea')?.focus(), 40);
+    }
+
+    function closeSniAddModal() {
+        const m = document.getElementById('sni-add-modal');
+        m?.classList.add('hidden');
+        m?.classList.remove('flex');
+    }
+
+    function submitSniAddModal() {
+        const ta = document.getElementById('sni-add-textarea');
+        const raw = (ta?.value || '').trim();
+        if (!raw) { closeSniAddModal(); return; }
         let added = 0;
-        raw.split(/[,\s]+/).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]).filter(Boolean).forEach(host => {
+        raw.split(/[\s,;]+/).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]).filter(Boolean).forEach(host => {
             if (!host.includes('.')) return;
-            if (!sniState.items.some(it => it.host === host)) {
+            const existing = sniState.items.find(it => it.host === host);
+            if (!existing) {
                 const label = host.replace(/^www\./, '').split('.')[0] || host;
-                sniState.items.push({ host, name: label, region: 'Custom', pq: false });
+                sniState.items.unshift({ host, name: label, region: 'Custom', country: 'CUS', pq: false });
+                sniState.activeRegions.add('Custom');
                 added++;
+            } else {
+                sniState.activeRegions.add(existing.region);
             }
             sniState.selected.add(host);
-            sniState.collapsed.delete('Custom');
         });
-        if (inp) inp.value = '';
-        renderSniGroupedTable();
+        if (ta) ta.value = '';
+        closeSniAddModal();
+        renderSniFlatTable();
         if (added > 0) showStoreAlert(`Added ${added} custom SNI${added === 1 ? '' : 's'}.`, false);
     }
 
     function clearSniScanResults() {
         if (sniState.running) stopXrayLocalSniScan();
         sniState.results = {};
+        sniState.vpsResults = {};
         sniState.sortKey = null;
-        renderSniGroupedTable();
+        document.getElementById('sni-cfg-popover')?.classList.add('hidden');
+        renderSniFlatTable();
+    }
+
+    async function ensureVpsLocationDetected() {
+        const pill = document.getElementById('sni-vps-loc-pill');
+        if (sniState.vpsLocLoaded) {
+            if (pill && sniState.vpsLoc) {
+                pill.textContent = sniState.vpsLoc.ok
+                    ? `VPS: ${sniState.vpsLoc.country}${sniState.vpsLoc.country_code ? ' (' + sniState.vpsLoc.country_code + ')' : ''}`
+                    : 'VPS: Unknown';
+            }
+            return;
+        }
+        try {
+            const res = await fetch('/api/tools/xray/vps-location', { cache: 'no-store' });
+            const d = await res.json();
+            sniState.vpsLoc = d;
+            sniState.vpsLocLoaded = true;
+            if (pill) {
+                if (d.ok && d.country) {
+                    pill.textContent = `VPS: ${d.country}${d.country_code ? ' (' + d.country_code + ')' : ''}`;
+                    pill.style.color = '#4ADE80';
+                    pill.style.borderColor = 'rgba(34, 197, 94, 0.35)';
+                } else {
+                    pill.textContent = 'VPS: Global';
+                }
+            }
+            // Auto-select VPS country SNIs by default (when scanner opens fresh)
+            if (d.ok && d.region && sniState.items.some(x => x.region === d.region)) {
+                sniState.activeRegions = new Set([d.region]);
+                renderSniFlatTable();
+            }
+        } catch (_) {
+            sniState.vpsLocLoaded = true;
+            if (pill) pill.textContent = 'VPS: Global';
+        }
     }
 
     function openXraySniPicker(targetInputId) {
         xraySniTargetInputId = targetInputId;
         document.getElementById('sni-cfg-popover')?.classList.add('hidden');
-        renderSniGroupedTable();
+        document.getElementById('sni-reg-menu')?.classList.add('hidden');
+        renderSniFlatTable();
         const modal = document.getElementById('xray-sni-picker-modal');
         modal?.classList.remove('hidden');
         modal?.classList.add('flex');
+        ensureVpsLocationDetected();
     }
 
     function closeXraySniPicker() {
         if (sniState.running) stopXrayLocalSniScan();
         document.getElementById('sni-cfg-popover')?.classList.add('hidden');
+        document.getElementById('sni-reg-menu')?.classList.add('hidden');
+        closeSniAddModal();
         const modal = document.getElementById('xray-sni-picker-modal');
         modal?.classList.add('hidden');
         modal?.classList.remove('flex');
     }
 
     function applySelectedSnis() {
-        const chosen = Array.from(sniState.selected);
+        const visibleSet = new Set(_getVisibleSniItems().map(x => x.host));
+        const chosen = Array.from(sniState.selected).filter(h => visibleSet.has(h));
         if (!chosen.length) return;
-        // Put fastest scanned reachable SNI first as Target
+        // Put best proven (VPS TLS 1.3 OK + fastest Local Ping) SNI first as Target
         chosen.sort((a, b) => {
+            const va = sniState.vpsResults[a];
+            const vb = sniState.vpsResults[b];
+            const vOkA = va ? (va.ok ? 0 : 1) : 0;
+            const vOkB = vb ? (vb.ok ? 0 : 1) : 0;
+            if (vOkA !== vOkB) return vOkA - vOkB;
             const ra = sniState.results[a];
             const rb = sniState.results[b];
-            const va = (ra && ra.ok) ? ra.median : 99999;
-            const vb = (rb && rb.ok) ? rb.median : 99999;
-            return va - vb;
+            const ma = (ra && ra.ok) ? ra.median : 99999;
+            const mb = (rb && rb.ok) ? rb.median : 99999;
+            return ma - mb;
         });
         const primary = chosen[0];
         const targetId = xraySniTargetInputId || 'xinb-dest';
@@ -2271,17 +2466,57 @@
         return { ok: true, median: med, jitter, hits: samples.length, rounds, passRate: samples.length / rounds };
     }
 
+    async function runVpsBatchVerify(hosts, timeoutSec) {
+        const CHUNK = 40;
+        for (let i = 0; i < hosts.length; i += CHUNK) {
+            if (sniState.stopFlag) break;
+            const slice = hosts.slice(i, i + CHUNK);
+            slice.forEach(h => {
+                sniState.vpsResults[h] = { pending: true };
+                _updateSingleSniRow(h);
+            });
+            const ctrl = new AbortController();
+            sniState.activeControllers.add(ctrl);
+            try {
+                const res = await fetch('/api/tools/xray/verify-sni-batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ targets: slice, timeout: timeoutSec }),
+                    signal: ctrl.signal,
+                });
+                const d = await res.json();
+                if (d && d.ok && d.results) {
+                    Object.entries(d.results).forEach(([h, info]) => {
+                        sniState.vpsResults[h] = info;
+                        _updateSingleSniRow(h);
+                    });
+                }
+            } catch (_) {
+                slice.forEach(h => {
+                    if (sniState.vpsResults[h]?.pending) {
+                        delete sniState.vpsResults[h];
+                        _updateSingleSniRow(h);
+                    }
+                });
+            } finally {
+                sniState.activeControllers.delete(ctrl);
+            }
+        }
+    }
+
     async function startXrayLocalSniScan() {
         if (sniState.running) return;
         document.getElementById('sni-cfg-popover')?.classList.add('hidden');
-        const pool = sniState.selected.size > 0
-            ? sniState.items.filter(it => sniState.selected.has(it.host))
-            : [...sniState.items];
+        document.getElementById('sni-reg-menu')?.classList.add('hidden');
+
+        const visible = _getVisibleSniItems();
+        const checkedVis = visible.filter(it => sniState.selected.has(it.host));
+        const pool = checkedVis.length > 0 ? checkedVis : visible;
         if (!pool.length) return;
 
-        const rounds = parseInt(document.getElementById('sni-cfg-rounds')?.value || '3', 10);
+        const rounds = parseInt(document.getElementById('sni-cfg-rounds')?.value || '5', 10);
         const workers = parseInt(document.getElementById('sni-cfg-workers')?.value || '10', 10);
-        const timeoutMs = parseInt(document.getElementById('sni-cfg-timeout')?.value || '1800', 10);
+        const timeoutMs = parseInt(document.getElementById('sni-cfg-timeout')?.value || '2000', 10);
 
         sniState.running = true;
         sniState.stopFlag = false;
@@ -2309,7 +2544,12 @@
             }
         }
 
-        await Promise.all(Array.from({ length: concurrency }, () => worker()));
+        // Run Browser Local-ISP probes AND VPS Server-Side TLS 1.3 + HTTP/2 verification in parallel!
+        const vpsPromise = runVpsBatchVerify(pool.map(x => x.host), Math.max(1.5, timeoutMs / 1000));
+        await Promise.all([
+            vpsPromise,
+            ...Array.from({ length: concurrency }, () => worker()),
+        ]);
 
         const wasStopped = sniState.stopFlag;
         sniState.running = false;
@@ -2320,7 +2560,7 @@
             sniState.sortKey = 'latency';
             sniState.sortAsc = true;
         }
-        renderSniGroupedTable();
+        renderSniFlatTable();
     }
 </script>
 {% endblock %}

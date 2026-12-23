@@ -569,21 +569,61 @@ def _validate_store_install_config(
     return {}, None, 200
 
 
+def _load_xray_sni_module():
+    import importlib.util
+    import sys
+
+    cached = sys.modules.get("_bf_xray_sni_mod")
+    if cached is not None:
+        return cached
+    sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
+    spec = importlib.util.spec_from_file_location("_bf_xray_sni_mod", str(sni_path))
+    if not (spec and spec.loader):
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_bf_xray_sni_mod"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 @api_bp.route("/tools/xray/sni-catalog")
 @login_required
 def api_tools_xray_sni_catalog():
-    """Return the curated 57-SNI global & regional catalog even before Xray is installed."""
+    """Return the curated worldwide SNI catalog even before Xray is installed."""
     try:
-        import importlib.util
-        sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
-        spec = importlib.util.spec_from_file_location("_bf_xray_sni_api", str(sni_path))
-        if spec and spec.loader:
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+        mod = _load_xray_sni_module()
+        if mod:
             return jsonify({"ok": True, "catalog": mod.SNI_CATALOG})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
     return jsonify({"ok": True, "catalog": []})
+
+
+@api_bp.route("/tools/xray/vps-location")
+@login_required
+def api_tools_xray_vps_location():
+    """Detect the VPS's physical country & matched SNI catalog region (cached)."""
+    try:
+        mod = _load_xray_sni_module()
+        if not mod:
+            return jsonify({"ok": False, "region": "Global"}), 500
+        pub_ip = ""
+        try:
+            xdb = Path(current_app.config.get("BF_MODULES_ROOT", "")) / "xray" / "data" / "xray.db"
+            if xdb.is_file():
+                import sqlite3
+
+                con = sqlite3.connect(str(xdb), timeout=2.0)
+                row = con.execute("SELECT public_ip FROM settings WHERE id = 1").fetchone()
+                con.close()
+                if row and row[0]:
+                    pub_ip = str(row[0]).strip()
+        except Exception:
+            pass
+        force = str(request.args.get("force") or "").lower() in {"1", "true", "yes"}
+        return jsonify(mod.detect_vps_location(public_ip=pub_ip, force=force))
+    except Exception as exc:
+        return jsonify({"ok": False, "region": "Global", "error": str(exc)}), 500
 
 
 @api_bp.route("/tools/xray/verify-sni", methods=["POST"])
@@ -593,16 +633,34 @@ def api_tools_xray_verify_sni():
     payload = request.get_json(silent=True) or {}
     target = str(payload.get("target") or "").strip()
     try:
-        import importlib.util
-        sni_path = Path(__file__).resolve().parents[2] / "engines" / "xray" / "core" / "sni_catalog.py"
-        spec = importlib.util.spec_from_file_location("_bf_xray_sni_ver", str(sni_path))
-        if spec and spec.loader:
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+        mod = _load_xray_sni_module()
+        if mod:
             return jsonify(mod.verify_sni_target(target))
     except Exception as exc:
         return jsonify({"ok": False, "message": str(exc)}), 500
     return jsonify({"ok": False, "message": "SNI verifier unavailable."}), 500
+
+
+@api_bp.route("/tools/xray/verify-sni-batch", methods=["POST"])
+@login_required
+def api_tools_xray_verify_sni_batch():
+    """Parallel server-side TLS 1.3 + HTTP/2 + VPS ping + Quantum cert verification for multiple SNIs."""
+    payload = request.get_json(silent=True) or {}
+    targets = payload.get("targets") or []
+    if not isinstance(targets, list):
+        return jsonify({"ok": False, "error": "targets must be a list."}), 400
+    try:
+        timeout = max(1.0, min(5.0, float(payload.get("timeout") or 2.5)))
+    except (TypeError, ValueError):
+        timeout = 2.5
+    try:
+        mod = _load_xray_sni_module()
+        if mod:
+            results = mod.verify_sni_batch([str(t) for t in targets], timeout=timeout)
+            return jsonify({"ok": True, "results": results})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+    return jsonify({"ok": False, "error": "SNI verifier unavailable."}), 500
 
 
 @api_bp.route("/tools/amneziawg/stealth-random", methods=["POST"])
