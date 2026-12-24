@@ -1479,16 +1479,25 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
     monkeypatch.setenv("BF_WARP_DISABLE_TRACE", "1")
     monkeypatch.setenv("BF_SKIP_GEOIP", "1")
 
-    # 1) Spin up a real Sub-Server b-ui instance in Sub-Server Mode
+    # 1) Spin up a real Sub-Server b-ui instance in Sub-Server Mode (with Xray installed, OpenVPN NOT installed)
     sub_data = tmp_path / "sub_data"
     sub_mods = tmp_path / "sub_mods"
     sub_mods.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(PANEL_REPO / "engines" / "xray" / "panel_plugin", sub_mods / "xray" / "panel_plugin")
+    shutil.copytree(PANEL_REPO / "engines" / "xray" / "core", sub_mods / "xray" / "core")
+    (sub_mods / "xray" / "data").mkdir(parents=True, exist_ok=True)
+    (sub_mods / "xray" / "data" / ".installed").write_text("", encoding="utf-8")
+    from engines.xray.core.db import update_settings as x_upd
+    x_upd(sub_mods / "xray" / "data" / "xray.db", is_installed=1, public_ip="46.8.230.173")
+
     sub_app = create_app(
         {
             "BF_DATA_DIR": sub_data,
             "BF_MODULES_ROOT": sub_mods,
             "BF_BIN_DIR": tmp_path / "sub_bin",
             "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": sub_mods / "xray" / "data" / "xray.db",
+            "BF_XRAY_CONFIG": tmp_path / "sub_xray.json",
             "TESTING": True,
         }
     )
@@ -1511,16 +1520,25 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
     t.start()
 
     try:
-        # 2) Spin up Main Server and register the real Sub-Server
+        # 2) Spin up Main Server (with OpenVPN + Xray installed) and register the real Sub-Server
         main_data = tmp_path / "main_data"
         main_mods = tmp_path / "main_mods"
         main_mods.mkdir(parents=True, exist_ok=True)
+        for mod_n in ("openvpn", "xray"):
+            shutil.copytree(PANEL_REPO / "engines" / mod_n / "panel_plugin", main_mods / mod_n / "panel_plugin")
+            shutil.copytree(PANEL_REPO / "engines" / mod_n / "core", main_mods / mod_n / "core")
+            (main_mods / mod_n / "data").mkdir(parents=True, exist_ok=True)
+            (main_mods / mod_n / "data" / ".installed").write_text("", encoding="utf-8")
+        x_upd(main_mods / "xray" / "data" / "xray.db", is_installed=1, public_ip="185.181.112.137")
+
         main_app = create_app(
             {
                 "BF_DATA_DIR": main_data,
                 "BF_MODULES_ROOT": main_mods,
                 "BF_BIN_DIR": tmp_path / "main_bin",
                 "BF_CATALOG_FETCH_ENABLED": False,
+                "BF_XRAY_DB_PATH": main_mods / "xray" / "data" / "xray.db",
+                "BF_XRAY_CONFIG": tmp_path / "main_xray.json",
                 "TESTING": True,
             }
         )
@@ -1539,12 +1557,15 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
             },
         )
 
-        # 3) Top-level Servers page & Sidebar link + Header Switcher
+        # 3) Top-level Servers page & Sidebar link + Header Switcher + Fixed Capsule Subtabs & Tool Icons
         pg = c.get("/servers")
         assert pg.status_code == 200
         assert b'id="nav-servers"' in pg.data
         assert b'id="bf-srv-switcher-btn"' in pg.data
-        assert b'id="srv-bulk-modal"' in pg.data
+        assert b'class="bf-subtabs-wrap"' in pg.data
+        assert b'bf-subtab-btn is-active' in pg.data
+        assert b'id="srv-manage-sel-btn"' in pg.data
+        assert b'id="srv-icon-templates"' in pg.data
         assert b"Filter Check" in pg.data
 
         # Sync Sub-Server over real HTTP
@@ -1567,10 +1588,40 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert c.get("/users").status_code == 200
         assert c.get("/servers").status_code == 200
 
+        # 5) Universal Multi-Server Mode (Main VPS + Sub-Server selected together!)
+        sw_multi = c.post("/api/servers/active", json={"server_ids": [0, srv["id"]]})
+        assert sw_multi.status_code == 200
+        assert sw_multi.get_json()["active_server_ids"] == [0, srv["id"]]
+
+        # Option A: OpenVPN installed on 1/2 -> shows management page + Multi-Server Banner + Install on Missing (1)
+        ovpn_multi = c.get("/openvpn/")
+        assert ovpn_multi.status_code == 200
+        assert b'id="bf-multi-banner"' in ovpn_multi.data
+        assert b"Multi-Server Mode" in ovpn_multi.data
+        assert b"Installed on 1/2" in ovpn_multi.data
+        assert b"Install on Missing (1)" in ovpn_multi.data
+
+        # Option A: WireGuard installed on 0/2 -> opens Install page so 1 click installs on ALL selected servers!
+        wg_multi = c.get("/wireguard/")
+        assert wg_multi.status_code == 200
+        assert b'id="bf-multi-banner"' in wg_multi.data
+        assert b"Install WireGuard" in wg_multi.data
+
+        # Universal Parallel Fan-Out on mutating Per-Server tool request (POST /xray/api/settings across BOTH servers!)
+        fan = c.post("/xray/api/settings", json={"block_ads": 1, "warp_outbound": 1})
+        assert fan.status_code == 200
+        fan_j = fan.get_json()
+        assert fan_j["ok"] is True
+        assert fan_j["_bf_multi"]["total"] == 2
+        assert fan_j["_bf_multi"]["succeeded"] == 2
+        from engines.xray.core.db import get_settings as x_get
+        assert x_get(main_mods / "xray" / "data" / "xray.db")["block_ads"] == 1
+        assert x_get(sub_mods / "xray" / "data" / "xray.db")["block_ads"] == 1
+
         # Switch back to Main VPS
         assert c.post("/api/servers/active", json={"server_id": 0}).status_code == 200
 
-        # 5) Bulk Multi-Server Action runs in parallel on Main VPS (0) + Sub-Server (srv["id"])
+        # 6) Fleet Bulk Op runs in parallel on Main VPS (0) + Sub-Server (srv["id"])
         rb = c.post("/api/servers/bulk-op", json={"server_ids": [0, srv["id"]], "op": "essentials_install"})
         assert rb.status_code == 200
         job_id = rb.get_json()["job_id"]
@@ -1587,7 +1638,7 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert (main_mods / "essentials" / "data" / ".installed").is_file()
         assert (sub_mods / "essentials" / "data" / ".installed").is_file()
 
-        # 6) Filter Check settings save cleanly in Servers -> Advanced
+        # 7) Filter Check settings save cleanly in Servers -> Advanced
         rf = c.post("/api/servers/filter-settings", json={"enabled": 1, "countries": ["ir", "ru"], "interval_min": 15})
         assert rf.status_code == 200
         assert rf.get_json()["filter_settings"]["countries"] == ["ir", "ru"]

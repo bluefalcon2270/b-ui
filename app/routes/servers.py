@@ -91,10 +91,16 @@ def api_servers_list():
         srvs = refresh_all_servers(db_path, app_config=current_app.config)
     else:
         srvs = list_servers(db_path, app_config=current_app.config, include_tokens=False)
+    raw_ids = session.get("active_server_ids")
+    if isinstance(raw_ids, list) and raw_ids:
+        active_ids = [int(x) for x in raw_ids]
+    else:
+        active_ids = [int(session.get("active_server_id") or 0)]
     return jsonify(
         {
             "ok": True,
-            "active_server_id": int(session.get("active_server_id") or 0),
+            "active_server_id": active_ids[0],
+            "active_server_ids": active_ids,
             "main": _build_main_vps_summary(db_path, mroot, current_app.config),
             "servers": srvs,
             "identities": list_ssh_identities(db_path, app_config=current_app.config),
@@ -108,18 +114,38 @@ def api_servers_list():
 def api_set_active_server():
     db_path = Path(current_app.config["BF_DB_PATH"])
     payload = request.get_json(silent=True) or {}
+    all_srvs = {int(s["id"]): s for s in list_servers(db_path, app_config=current_app.config, include_tokens=False)}
+
+    if isinstance(payload.get("server_ids"), list):
+        clean_ids: list[int] = []
+        for raw in payload["server_ids"]:
+            try:
+                sid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if sid == 0 or sid in all_srvs:
+                if sid not in clean_ids:
+                    clean_ids.append(sid)
+        if not clean_ids:
+            clean_ids = [0]
+        session["active_server_ids"] = clean_ids
+        session["active_server_id"] = clean_ids[0]
+        return jsonify({"ok": True, "active_server_id": clean_ids[0], "active_server_ids": clean_ids})
+
     try:
         sid = int(payload.get("server_id") or 0)
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Invalid server_id."}), 400
     if sid == 0:
         session["active_server_id"] = 0
-        return jsonify({"ok": True, "active_server_id": 0, "name": get_raw_setting(db_path, "server_name", "Main VPS")})
-    srv = get_server(db_path, sid, include_token=False, app_config=current_app.config)
+        session["active_server_ids"] = [0]
+        return jsonify({"ok": True, "active_server_id": 0, "active_server_ids": [0], "name": get_raw_setting(db_path, "server_name", "Main VPS")})
+    srv = all_srvs.get(sid)
     if not srv:
         return jsonify({"ok": False, "error": "Server not found."}), 404
     session["active_server_id"] = int(srv["id"])
-    return jsonify({"ok": True, "active_server_id": int(srv["id"]), "name": srv["name"]})
+    session["active_server_ids"] = [int(srv["id"])]
+    return jsonify({"ok": True, "active_server_id": int(srv["id"]), "active_server_ids": [int(srv["id"])], "name": srv["name"]})
 
 
 # --- Saved SSH Identities ---
@@ -237,6 +263,11 @@ def api_server_item(server_id: int):
         delete_server(db_path, server_id, app_config=current_app.config)
         if int(session.get("active_server_id") or 0) == server_id:
             session["active_server_id"] = 0
+        cur_ids = session.get("active_server_ids")
+        if isinstance(cur_ids, list):
+            nxt = [int(x) for x in cur_ids if int(x) != server_id] or [0]
+            session["active_server_ids"] = nxt
+            session["active_server_id"] = nxt[0]
         return jsonify({"ok": True, "servers": list_servers(db_path, app_config=current_app.config, include_tokens=False)})
 
     payload = request.get_json(silent=True) or {}

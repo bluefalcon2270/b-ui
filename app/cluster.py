@@ -826,6 +826,8 @@ def build_cluster_context_header(
     theme_id: str,
     color_mode: str,
     app_config: dict[str, Any] | None = None,
+    active_server_ids: list[int] | None = None,
+    multi_tool_summary: dict[str, Any] | None = None,
 ) -> str:
     """Encode Main Server's switcher state so a proxied Sub-Server renders the exact same header."""
     srvs = list_servers(db_path, app_config=app_config, include_tokens=False)
@@ -839,13 +841,17 @@ def build_cluster_context_header(
             "server_type": str(s.get("server_type") or "subserver"),
             "country_code": str(s.get("country_code") or ""),
             "city": str(s.get("city") or ""),
+            "installed_tools": list(s.get("installed_tools") or []),
         }
         for s in srvs
     ]
+    sel_ids = [int(x) for x in active_server_ids] if active_server_ids else [int(active_server_id)]
     payload = {
         "main_name": main_name,
         "servers": compact,
         "active_server_id": int(active_server_id),
+        "active_server_ids": sel_ids,
+        "multi_tool_summary": multi_tool_summary,
         "csrf_token": csrf_token,
         "base_path": base_path,
         "theme_id": theme_id,
@@ -871,7 +877,8 @@ def proxy_request_to_subserver(
     ctx_b64: str,
 ) -> Response | None:
     """Transparently proxy the current Flask request to `server` (full b-ui Sub-Server)."""
-    full_path = request.path
+    req_path = request.path
+    full_path = req_path
     if request.query_string:
         full_path = f"{full_path}?{request.query_string.decode('utf-8', errors='ignore')}"
     body = request.get_data() if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
@@ -910,6 +917,192 @@ def proxy_request_to_subserver(
         out_headers["Cache-Control"] = resp_headers["cache-control"]
 
     return Response(raw, status=status, headers=out_headers, content_type=ctype)
+
+
+def fanout_request_to_servers(
+    app: Any,
+    db_path: Path,
+    server_ids: list[int],
+    local_fanout_secret: str,
+) -> Response:
+    """Universally fan out any mutating Per-Server tool request across 2+ selected servers in parallel."""
+    req_path = request.path
+    full_path = req_path
+    if request.query_string:
+        full_path = f"{full_path}?{request.query_string.decode('utf-8', errors='ignore')}"
+    method = request.method.upper()
+    raw_body = request.get_data()
+    ctype = request.headers.get("Content-Type") or ""
+    accept = request.headers.get("Accept") or "application/json"
+
+    json_body: dict[str, Any] | None = None
+    if "application/json" in ctype.lower() and raw_body:
+        try:
+            parsed = json.loads(raw_body.decode("utf-8", errors="ignore"))
+            if isinstance(parsed, dict):
+                json_body = parsed
+        except Exception:
+            json_body = None
+
+    # Smart Xray Auto-SNI per Server when adding inbounds or installing Xray across multiple servers
+    is_xray_auto_sni = False
+    xray_op = ""
+    xray_params: dict[str, Any] = {}
+    if json_body is not None and method == "POST":
+        if request.path.rstrip("/") == "/xray/api/inbounds":
+            raw_dest = str(json_body.get("dests") or json_body.get("dest") or "").strip().lower()
+            if not raw_dest or raw_dest in {"auto", "www.microsoft.com", "www.microsoft.com:443"} or str(json_body.get("auto_sni") or "0").lower() in {"1", "true", "yes", "on"}:
+                is_xray_auto_sni = True
+                xray_op = "xray_bulk_inbounds"
+                xray_params = {
+                    "count": max(1, min(10, int(json_body.get("count") or 1))),
+                    "transport": str(json_body.get("transport") or "raw"),
+                    "ports": str(json_body.get("ports") or json_body.get("port") or "443"),
+                }
+        elif request.path.rstrip("/") == "/api/store/action" and str(json_body.get("module_id") or "").lower() == "xray" and str(json_body.get("action") or "").lower() == "install":
+            cfg = json_body.get("config") if isinstance(json_body.get("config"), dict) else {}
+            raw_dest = str(cfg.get("dests") or cfg.get("dest") or "").strip().lower()
+            if not raw_dest or raw_dest in {"auto", "www.microsoft.com", "www.microsoft.com:443"}:
+                is_xray_auto_sni = True
+                xray_op = "xray_install"
+                xray_params = {
+                    "count": max(1, min(10, int(cfg.get("count") or 1))),
+                    "transport": str(cfg.get("transport") or "raw"),
+                    "ports": str(cfg.get("ports") or cfg.get("port") or "443"),
+                }
+
+    all_srvs = {int(s["id"]): s for s in list_servers(db_path, app_config=app.config, include_tokens=True)}
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+
+    ordered_targets: list[tuple[int, str, dict[str, Any] | None]] = []
+    seen: set[int] = set()
+    for sid in server_ids:
+        si = int(sid)
+        if si in seen:
+            continue
+        seen.add(si)
+        if si == 0:
+            ordered_targets.append((0, main_name, None))
+        elif si in all_srvs:
+            ordered_targets.append((si, str(all_srvs[si]["name"]), all_srvs[si]))
+
+    def _exec_one(sid: int, name: str, srv: dict[str, Any] | None) -> dict[str, Any]:
+        try:
+            if is_xray_auto_sni:
+                if sid == 0 or srv is None:
+                    res = execute_local_bulk_op(
+                        xray_op,
+                        xray_params,
+                        db_path=db_path,
+                        modules_root=Path(app.config["BF_MODULES_ROOT"]),
+                        app_config=app.config,
+                    )
+                    return {
+                        "server_id": 0,
+                        "name": name,
+                        "ok": bool(res.get("ok")),
+                        "status": 200 if res.get("ok") else 400,
+                        "detail": str(res.get("message") or ("OK" if res.get("ok") else "Failed")),
+                        "body": res,
+                    }
+                if srv.get("server_type") == "legacy_agent":
+                    return {"server_id": sid, "name": name, "ok": False, "status": 409, "detail": "Upgrade to full Sub-Server first.", "body": {}}
+                ok_x, res_x = cluster_json_request(srv, "POST", "/api/cluster/bulk-op", {"op": xray_op, **xray_params}, timeout=180.0)
+                if ok_x and isinstance(res_x.get("inbounds"), list):
+                    sync_server_xray_link(db_path, srv, inbounds=res_x["inbounds"], app_config=app.config)
+                return {
+                    "server_id": sid,
+                    "name": name,
+                    "ok": ok_x,
+                    "status": 200 if ok_x else 400,
+                    "detail": str(res_x.get("message") or res_x.get("error") or ("OK" if ok_x else "Failed")),
+                    "body": res_x,
+                }
+
+            if sid == 0 or srv is None:
+                from werkzeug.test import EnvironBuilder
+                hdrs = {"X-BF-Local-Fanout": local_fanout_secret, "Accept": accept}
+                if ctype:
+                    hdrs["Content-Type"] = ctype
+                env = EnvironBuilder(path=full_path, method=method, data=raw_body, headers=hdrs).get_environ()
+                with app.request_context(env):
+                    resp = app.full_dispatch_request()
+                    raw_out = resp.get_data()
+                    st_code = int(resp.status_code)
+                parsed_out: dict[str, Any] = {}
+                try:
+                    p = json.loads(raw_out.decode("utf-8", errors="ignore")) if raw_out else {}
+                    if isinstance(p, dict):
+                        parsed_out = p
+                except Exception:
+                    pass
+                ok_flag = st_code < 400 and bool(parsed_out.get("ok", True))
+                detail = str(parsed_out.get("message") or parsed_out.get("error") or ("OK" if ok_flag else f"HTTP {st_code}"))
+                return {"server_id": 0, "name": name, "ok": ok_flag, "status": st_code, "detail": detail, "body": parsed_out}
+
+            if srv.get("server_type") == "legacy_agent":
+                return {"server_id": sid, "name": name, "ok": False, "status": 409, "detail": "Upgrade to full Sub-Server first.", "body": {}}
+
+            fwd_hdrs = {"Accept": accept, "X-BF-Proxied-By": "main"}
+            if ctype:
+                fwd_hdrs["Content-Type"] = ctype
+            st_code, _rh, raw_out, err = cluster_raw_request(srv, method, full_path, body=raw_body, extra_headers=fwd_hdrs, timeout=45.0)
+            if st_code == 0:
+                return {"server_id": sid, "name": name, "ok": False, "status": 502, "detail": err or "Unreachable", "body": {}}
+            parsed_out = {}
+            try:
+                p = json.loads(raw_out.decode("utf-8", errors="ignore")) if raw_out else {}
+                if isinstance(p, dict):
+                    parsed_out = p
+            except Exception:
+                pass
+            ok_flag = st_code < 400 and bool(parsed_out.get("ok", True))
+            detail = str(parsed_out.get("message") or parsed_out.get("error") or ("OK" if ok_flag else f"HTTP {st_code}"))
+            # Keep installed_tools cache synced after store install/uninstall
+            if ok_flag and req_path.rstrip("/") == "/api/store/action":
+                try:
+                    ping_and_refresh_server(db_path, sid, app_config=app.config)
+                except Exception:
+                    pass
+            return {"server_id": sid, "name": name, "ok": ok_flag, "status": st_code, "detail": detail, "body": parsed_out}
+        except Exception as exc:
+            return {"server_id": sid, "name": name, "ok": False, "status": 500, "detail": str(exc), "body": {}}
+
+    results_by_idx: dict[int, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(ordered_targets)))) as ex:
+        fut_map = {ex.submit(_exec_one, sid, nm, srv): i for i, (sid, nm, srv) in enumerate(ordered_targets)}
+        for fut in as_completed(fut_map):
+            idx = fut_map[fut]
+            results_by_idx[idx] = fut.result()
+
+    ordered_results = [results_by_idx[i] for i in range(len(ordered_targets))]
+    succeeded = sum(1 for r in ordered_results if r["ok"])
+    failed = len(ordered_results) - succeeded
+
+    primary_body: dict[str, Any] = {}
+    first_ok = next((r for r in ordered_results if r["ok"] and isinstance(r.get("body"), dict) and r["body"]), None)
+    if first_ok:
+        primary_body = dict(first_ok["body"])
+    elif ordered_results and isinstance(ordered_results[0].get("body"), dict):
+        primary_body = dict(ordered_results[0]["body"])
+
+    overall_ok = succeeded > 0
+    primary_body["ok"] = overall_ok
+    if overall_ok:
+        primary_body["message"] = f"Applied to {succeeded}/{len(ordered_results)} servers."
+    else:
+        primary_body["error"] = "; ".join(f"{r['name']}: {r['detail']}" for r in ordered_results[:3]) or "Action failed on all selected servers."
+    primary_body["_bf_multi"] = {
+        "total": len(ordered_results),
+        "succeeded": succeeded,
+        "failed": failed,
+        "results": [
+            {"server_id": r["server_id"], "name": r["name"], "ok": r["ok"], "detail": r["detail"]}
+            for r in ordered_results
+        ],
+    }
+    status_out = 200 if overall_ok else (ordered_results[0]["status"] if ordered_results else 500)
+    return Response(json.dumps(primary_body), status=status_out, content_type="application/json")
 
 
 # ---------------------------------------------------------------------------

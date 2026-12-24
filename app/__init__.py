@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import hmac
 import re
+import secrets
 from typing import Any
 
 from flask import Flask, g, jsonify, render_template, request, session
@@ -13,6 +14,7 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 from .catalog import DeploymentRunner, fetch_catalog
 from .cluster import (
     build_cluster_context_header,
+    fanout_request_to_servers,
     get_server,
     is_per_server_path,
     list_servers,
@@ -76,8 +78,8 @@ class SecretPathMiddleware:
                 environ["PATH_INFO"] = "/_portal" + rest
                 return self.wsgi_app(environ, start_response)
 
-        # Cluster Main->Sub-Server authenticated requests bypass Secret Panel URL prefix cleanly
-        if environ.get("HTTP_X_BF_CLUSTER_TOKEN"):
+        # Cluster Main->Sub-Server & internal local fan-out requests bypass Secret Panel URL prefix cleanly
+        if environ.get("HTTP_X_BF_CLUSTER_TOKEN") or environ.get("HTTP_X_BF_LOCAL_FANOUT"):
             return self.wsgi_app(environ, start_response)
 
         # 2. Optional Admin Secret Panel URL prefix routing
@@ -133,6 +135,7 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         default_panel_urls=default_urls,
     )
     app.secret_key = secret_key
+    app.config["BF_LOCAL_FANOUT_SECRET"] = secrets.token_hex(24)
     app.config.setdefault("SESSION_COOKIE_HTTPONLY", True)
     app.config.setdefault("SESSION_COOKIE_SAMESITE", "Lax")
 
@@ -200,19 +203,39 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
             return True
         return False
 
+    def _get_active_server_ids() -> list[int]:
+        raw_ids = session.get("active_server_ids")
+        if isinstance(raw_ids, list) and raw_ids:
+            out: list[int] = []
+            for x in raw_ids:
+                try:
+                    xi = int(x)
+                    if xi not in out:
+                        out.append(xi)
+                except (TypeError, ValueError):
+                    pass
+            if out:
+                return out
+        return [int(session.get("active_server_id") or 0)]
+
     @app.before_request
     def enforce_security_guards():
-        # 1. Authenticate incoming Main->Sub-Server cluster token requests
+        # 1. Authenticate incoming Main->Sub-Server cluster token OR internal local fan-out calls
         g.cluster_authed = False
         g.cluster_ctx = None
-        incoming_tok = (request.headers.get("X-BF-Cluster-Token") or "").strip()
-        if incoming_tok:
-            expected_tok = get_raw_setting(db_path, "cluster_token", "").strip()
-            if expected_tok and hmac.compare_digest(incoming_tok, expected_tok):
-                g.cluster_authed = True
-                g.cluster_ctx = parse_cluster_context_header(request.headers.get("X-BF-Cluster-Context") or "")
+        g.multi_tool_summary = None
+        local_fanout_hdr = (request.headers.get("X-BF-Local-Fanout") or "").strip()
+        if local_fanout_hdr and hmac.compare_digest(local_fanout_hdr, str(app.config.get("BF_LOCAL_FANOUT_SECRET") or "")):
+            g.cluster_authed = True
+        else:
+            incoming_tok = (request.headers.get("X-BF-Cluster-Token") or "").strip()
+            if incoming_tok:
+                expected_tok = get_raw_setting(db_path, "cluster_token", "").strip()
+                if expected_tok and hmac.compare_digest(incoming_tok, expected_tok):
+                    g.cluster_authed = True
+                    g.cluster_ctx = parse_cluster_context_header(request.headers.get("X-BF-Cluster-Context") or "")
 
-        # 2. Global CSRF validation on mutating requests (skipped for valid Cluster-Token server-to-server calls)
+        # 2. Global CSRF validation on mutating requests (skipped for valid Cluster-Token / internal fan-out calls)
         csrf_enabled = app.config.get(
             "BF_CSRF_ENABLED", not bool(app.config.get("TESTING", False))
         )
@@ -228,40 +251,85 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
                     403,
                 )
 
-        # 3. Transparent Main->Sub-Server Reverse Proxy when a Sub-Server is selected in the Header Switcher
+        # 3. Universal Single + Multi-Server Routing on Per-Server paths
         if (
             not g.cluster_authed
             and session.get("logged_in")
             and not request.headers.get("X-BF-Proxied-By")
-            and int(session.get("active_server_id") or 0) > 0
             and is_per_server_path(request.path)
         ):
-            active_sid = int(session.get("active_server_id") or 0)
-            target_srv = get_server(db_path, active_sid, include_token=True, app_config=app.config)
-            if not target_srv:
-                session["active_server_id"] = 0
-            elif target_srv.get("server_type") == "legacy_agent":
-                if request.path.startswith("/api/") or "/api/" in request.path:
-                    return jsonify({"ok": False, "error": "Upgrade this server to full Sub-Server Mode from the Servers tab."}), 409
-                return render_template("server_offline.html", server=target_srv, is_legacy=True, page_label=target_srv["name"]), 200
-            else:
-                st_cur = get_settings(db_path)
-                secret_cur = (st_cur.get("panel_secret_path") or "").strip().strip("/")
-                ctx_b64 = build_cluster_context_header(
+            active_ids = _get_active_server_ids()
+            is_multi = len(active_ids) > 1
+
+            # 3a. Multi-Server Mutating Action -> Universal Parallel Fan-Out across ALL selected servers!
+            if is_multi and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+                return fanout_request_to_servers(
+                    app=app,
                     db_path=db_path,
-                    active_server_id=active_sid,
-                    csrf_token=get_or_create_csrf_token(),
-                    base_path=f"/{secret_cur}" if (secret_cur and request.script_root) else "",
-                    theme_id=resolve_theme(st_cur.get("ui_theme")).id,
-                    color_mode=normalize_color_mode(st_cur.get("ui_color_mode")),
-                    app_config=app.config,
+                    server_ids=active_ids,
+                    local_fanout_secret=str(app.config["BF_LOCAL_FANOUT_SECRET"]),
                 )
-                proxied = proxy_request_to_subserver(target_srv, ctx_b64)
-                if proxied is not None:
-                    return proxied
-                if request.path.startswith("/api/") or "/api/" in request.path:
-                    return jsonify({"ok": False, "error": f"Server '{target_srv['name']}' is unreachable."}), 502
-                return render_template("server_offline.html", server=target_srv, is_legacy=False, page_label=target_srv["name"]), 502
+
+            # 3b. Determine GET target server (Option A: for a tool tab in Multi-Server Mode, pick first installed server or Install page if 0 installed)
+            target_sid = active_ids[0]
+            clean_path = (request.path or "").strip("/")
+            if is_multi and request.method == "GET" and clean_path in BUILTIN_TOOL_IDS:
+                srvs_map = {int(s["id"]): s for s in list_servers(db_path, app_config=app.config, include_tokens=False)}
+                inst_ids: list[int] = []
+                miss_ids: list[int] = []
+                for sid in active_ids:
+                    if sid == 0:
+                        if is_builtin_tool_installed(clean_path):
+                            inst_ids.append(0)
+                        else:
+                            miss_ids.append(0)
+                    elif sid in srvs_map:
+                        tools_s = set(srvs_map[sid].get("installed_tools") or [])
+                        if clean_path in tools_s:
+                            inst_ids.append(sid)
+                        else:
+                            miss_ids.append(sid)
+                g.multi_tool_summary = {
+                    "tool_id": clean_path,
+                    "installed_ids": inst_ids,
+                    "missing_ids": miss_ids,
+                    "total": len(inst_ids) + len(miss_ids),
+                }
+                if not inst_ids:
+                    # 0/N servers have this tool -> render Install view so 1 click installs on ALL selected servers!
+                    return render_tool_install_page(clean_path)
+                target_sid = inst_ids[0]
+
+            # 3c. Proxy to Sub-Server if target_sid > 0
+            if target_sid > 0:
+                target_srv = get_server(db_path, target_sid, include_token=True, app_config=app.config)
+                if not target_srv:
+                    session["active_server_id"] = 0
+                    session["active_server_ids"] = [0]
+                elif target_srv.get("server_type") == "legacy_agent":
+                    if request.path.startswith("/api/") or "/api/" in request.path:
+                        return jsonify({"ok": False, "error": "Upgrade this server to full Sub-Server Mode from the Servers tab."}), 409
+                    return render_template("server_offline.html", server=target_srv, is_legacy=True, page_label=target_srv["name"]), 200
+                else:
+                    st_cur = get_settings(db_path)
+                    secret_cur = (st_cur.get("panel_secret_path") or "").strip().strip("/")
+                    ctx_b64 = build_cluster_context_header(
+                        db_path=db_path,
+                        active_server_id=target_sid,
+                        active_server_ids=active_ids,
+                        multi_tool_summary=g.multi_tool_summary,
+                        csrf_token=get_or_create_csrf_token(),
+                        base_path=f"/{secret_cur}" if (secret_cur and request.script_root) else "",
+                        theme_id=resolve_theme(st_cur.get("ui_theme")).id,
+                        color_mode=normalize_color_mode(st_cur.get("ui_color_mode")),
+                        app_config=app.config,
+                    )
+                    proxied = proxy_request_to_subserver(target_srv, ctx_b64)
+                    if proxied is not None:
+                        return proxied
+                    if request.path.startswith("/api/") or "/api/" in request.path:
+                        return jsonify({"ok": False, "error": f"Server '{target_srv['name']}' is unreachable."}), 502
+                    return render_template("server_offline.html", server=target_srv, is_legacy=False, page_label=target_srv["name"]), 502
 
         # 4. Seamless Install <-> Active switching for direct per-tool tabs (/<tool_id> or /<tool_id>/)
         if request.method == "GET" and (session.get("logged_in") or g.cluster_authed):
@@ -355,7 +423,9 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         if isinstance(c_ctx, dict):
             cluster_main_name = str(c_ctx.get("main_name") or "Main VPS")
             cluster_servers = c_ctx.get("servers") if isinstance(c_ctx.get("servers"), list) else []
-            active_server_id = int(c_ctx.get("active_server_id") or 0)
+            active_server_ids = [int(x) for x in (c_ctx.get("active_server_ids") or [int(c_ctx.get("active_server_id") or 0)])]
+            active_server_id = active_server_ids[0] if active_server_ids else 0
+            multi_tool_summary = c_ctx.get("multi_tool_summary")
             eff_csrf = str(c_ctx.get("csrf_token") or get_or_create_csrf_token())
             eff_base = str(c_ctx.get("base_path") or "")
             if c_ctx.get("theme_id"):
@@ -365,13 +435,20 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         else:
             cluster_main_name = (settings.get("server_name") or "Main VPS").strip() or "Main VPS"
             cluster_servers = list_servers(db_path, app_config=app.config, include_tokens=False) if session.get("logged_in") else []
-            active_server_id = int(session.get("active_server_id") or 0) if session.get("logged_in") else 0
+            active_server_ids = _get_active_server_ids() if session.get("logged_in") else [0]
+            active_server_id = active_server_ids[0] if active_server_ids else 0
+            multi_tool_summary = getattr(g, "multi_tool_summary", None)
             eff_csrf = get_or_create_csrf_token()
             eff_base = f"/{secret}" if (secret and request.script_root) else ""
 
+        valid_sids = {0} | {int(s.get("id") or 0) for s in cluster_servers}
+        active_server_ids = [sid for sid in active_server_ids if sid in valid_sids] or [0]
+        active_server_id = active_server_ids[0]
         active_server_obj = next((s for s in cluster_servers if int(s.get("id") or 0) == active_server_id), None)
-        if active_server_id and not active_server_obj:
-            active_server_id = 0
+        active_server_names = [
+            cluster_main_name if sid == 0 else next((str(s["name"]) for s in cluster_servers if int(s.get("id") or 0) == sid), f"#{sid}")
+            for sid in active_server_ids
+        ]
 
         return {
             "panel_version": app.config["BF_VERSION"],
@@ -388,7 +465,12 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
             "cluster_main_name": cluster_main_name,
             "cluster_servers": cluster_servers,
             "active_server_id": active_server_id,
+            "active_server_ids": active_server_ids,
             "active_server": active_server_obj,
+            "active_server_names": active_server_names,
+            "is_multi_server_mode": len(active_server_ids) > 1,
+            "is_per_server_page": is_per_server_path(request.path),
+            "multi_tool_summary": multi_tool_summary,
         }
 
     app.wsgi_app = SecretPathMiddleware(app.wsgi_app, db_path)  # type: ignore[method-assign]

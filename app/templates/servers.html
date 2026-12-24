@@ -1,13 +1,59 @@
 {% extends "base.html" %}
-{% from 'partials/brand_icons.html' import action_icon %}
+{% from 'partials/brand_icons.html' import action_icon, module_icon %}
 {% block title %}Servers — BlueFalcon UI{% endblock %}
 {% block header_title %}Servers{% endblock %}
 
 {% block content %}
 <style>
+    .srv-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        text-align: left;
+    }
+    .srv-table thead th {
+        padding: 11px 14px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-muted);
+        background: var(--bf-surface-2);
+        border-bottom: 1px solid var(--bf-border);
+        white-space: nowrap;
+        text-align: left;
+    }
+    .srv-table tbody tr {
+        border-bottom: 1px solid var(--bf-border);
+        transition: background 120ms ease;
+    }
+    .srv-table tbody tr:last-child { border-bottom: none; }
+    .srv-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .srv-table tbody tr:hover { background: rgba(15, 23, 42, 0.03); }
+    .srv-table tbody td {
+        padding: 12px 14px;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    .srv-tool-chip {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text-muted);
+        transition: color 120ms ease, border-color 120ms ease;
+    }
+    .srv-tool-chip:hover {
+        color: var(--bf-text);
+        border-color: var(--bf-border-strong);
+    }
     .srv-float-menu {
         position: fixed;
-        min-width: 175px;
+        min-width: 180px;
         padding: 5px;
         border-radius: 12px;
         background: var(--bf-surface-1);
@@ -65,7 +111,7 @@
         border-color: var(--bf-accent);
         color: #FFFFFF;
     }
-    .srv-bulk-group {
+    .srv-opt-box {
         padding: 14px;
         border-radius: 14px;
         background: var(--bf-surface-2);
@@ -73,30 +119,37 @@
     }
 </style>
 
+{# Hidden official tool icon templates for crisp JS rendering in the Tools column #}
+<div id="srv-icon-templates" class="hidden" aria-hidden="true">
+    {% for tid, tlabel in [('essentials','Essentials'), ('warp','Cloudflare WARP'), ('telegram','Telegram Bot'), ('openvpn','OpenVPN'), ('wireguard','WireGuard'), ('amneziawg','AmneziaWG'), ('xray','Xray')] %}
+    <span data-tool-icon="{{ tid }}" data-tool-label="{{ tlabel }}">{{ module_icon(tid, '', 'w-3.5 h-3.5') }}</span>
+    {% endfor %}
+</div>
+
 <div class="w-full space-y-5 pb-6">
-    <!-- Top Capsule Sub-Tabs -->
-    <div class="flex justify-center">
+    <!-- Unified Floating Capsule Sub-Navigation Tabs (Overview | Advanced) -->
+    <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
-            <button type="button" id="srv-tab-overview" onclick="switchServersTab('overview')" class="bf-subtab {% if initial_tab != 'advanced' %}active{% endif %}">
-                {{ action_icon('servers', 'w-4 h-4 shrink-0') }}
+            <button type="button" id="srv-tab-overview" onclick="switchServersTab('overview')" class="bf-subtab-btn {% if initial_tab != 'advanced' %}is-active{% endif %}">
+                {{ action_icon('servers', 'w-3.5 h-3.5 shrink-0') }}
                 <span>Overview</span>
             </button>
-            <button type="button" id="srv-tab-advanced" onclick="switchServersTab('advanced')" class="bf-subtab {% if initial_tab == 'advanced' %}active{% endif %}">
-                {{ action_icon('settings', 'w-4 h-4 shrink-0') }}
+            <button type="button" id="srv-tab-advanced" onclick="switchServersTab('advanced')" class="bf-subtab-btn {% if initial_tab == 'advanced' %}is-active{% endif %}">
+                {{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}
                 <span>Advanced</span>
             </button>
         </div>
     </div>
 
     <!-- ====================================================================== -->
-    <!-- OVERVIEW TAB: Unified Server Fleet + Checkboxes + Bulk Multi-Server Ops -->
+    <!-- OVERVIEW TAB: Server Fleet Inventory & Universal Multi-Server Launch    -->
     <!-- ====================================================================== -->
     <div id="srv-pane-overview" class="{% if initial_tab == 'advanced' %}hidden{% endif %} space-y-5">
         <div class="material-card p-5 sm:p-6 space-y-4">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
                 <div class="flex items-center gap-2 min-w-0">
                     <h2 class="bf-card-title truncate">Servers</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="BlueFalcon Servers" data-tip="Manage your Main VPS and Sub-Servers from one place. Use the top-right switcher to control any server individually, or check multiple servers below for Bulk Actions."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" class="bf-info-tip" data-tip-title="Universal Server Management" data-tip="Use the top-right switcher (or check servers below and click Manage Selected) to control 1 server or multiple servers together across every tool — Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, and Xray."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
 
                 <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0">
@@ -105,23 +158,34 @@
                 </div>
 
                 <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                    <button type="button" id="srv-bulk-btn" onclick="openBulkModal()" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Bulk Actions (0)</button>
+                    <button type="button" id="srv-manage-sel-btn" onclick="manageSelectedServers()" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Manage Selected (0)</button>
+                    <button type="button" id="srv-test-sel-btn" onclick="runFleetOp('filter_check')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test IPs</button>
+                    <button type="button" id="srv-upd-sel-btn" onclick="runFleetOp('bui_update')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Update b-ui</button>
                     <button type="button" onclick="openSshKeysModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="srv-ident-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
                     <button type="button" id="srv-refresh-btn" onclick="loadServers(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
                     <button type="button" onclick="openAddServersModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
                 </div>
             </div>
 
+            <!-- Live Fleet Op Progress Strip (for Test IPs / Update b-ui) -->
+            <div id="srv-fleet-progress" class="hidden space-y-2 p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="srv-fleet-title" class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Fleet Operation</span>
+                    <button type="button" onclick="document.getElementById('srv-fleet-progress')?.classList.add('hidden')" class="text-[11px] hover:underline" style="color: var(--bf-text-muted);">Hide</button>
+                </div>
+                <div id="srv-fleet-list" class="space-y-1.5"></div>
+            </div>
+
             <div class="bf-table-shell overflow-x-auto">
-                <table class="bf-table w-full">
+                <table class="srv-table">
                     <thead>
                         <tr>
-                            <th class="w-10 text-center"><input type="checkbox" id="srv-chk-all" onchange="toggleSelectAllServers(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                            <th class="w-11 !pl-4 text-center"><input type="checkbox" id="srv-chk-all" onchange="toggleSelectAllServers(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
                             <th>Server</th>
                             <th>Host / IP</th>
-                            <th>Tools</th>
+                            <th>Installed Tools</th>
                             <th>Status</th>
-                            <th class="text-right">Actions</th>
+                            <th class="!text-right !pr-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="srv-table-body">
@@ -133,7 +197,7 @@
     </div>
 
     <!-- ====================================================================== -->
-    <!-- ADVANCED TAB: Filter Check + SSH Keys (Unified Preferences Card Stack)  -->
+    <!-- ADVANCED TAB: Filter Check (Unified Preferences Card Stack)             -->
     <!-- ====================================================================== -->
     <div id="srv-pane-advanced" class="{% if initial_tab != 'advanced' %}hidden{% endif %} max-w-[920px] mx-auto space-y-5">
         <div class="material-card p-5 sm:p-6 space-y-4">
@@ -192,7 +256,7 @@
         <div class="flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
                 <h3 class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Add Sub-Server(s)</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="Full b-ui Sub-Server Mode" data-tip="Installs BlueFalcon UI in Sub-Server Mode over SSH and links it securely to your Main Server so you can manage every tool from one login."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                <button type="button" class="bf-info-tip" data-tip-title="Full b-ui Sub-Server Mode" data-tip="Installs BlueFalcon UI in Sub-Server Mode over SSH and links it securely to your Main Server so you can manage every tool (Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, Xray) from one login."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
             <button type="button" onclick="closeAddServersModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
         </div>
@@ -209,8 +273,8 @@
 
             <div id="srv-add-rows" class="space-y-3"></div>
 
-            <div class="srv-bulk-group space-y-3">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">2. Initial Sub-Server Setup (Optional)</div>
+            <div class="srv-opt-box space-y-3">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">2. Sub-Server Port & Optional Quick Install</div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label for="srv-add-port" class="bf-field-lbl">Sub-Server Panel Port</label>
@@ -260,89 +324,7 @@
 </div>
 
 <!-- ====================================================================== -->
-<!-- MODAL 2: Bulk Multi-Server Actions (Manage 1..N Servers in Parallel)    -->
-<!-- ====================================================================== -->
-<div id="srv-bulk-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeBulkModal()">
-    <div class="material-card max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3 shrink-0">
-            <div class="min-w-0">
-                <h3 id="srv-bulk-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Bulk Server Actions</h3>
-                <p id="srv-bulk-sub" class="text-xs truncate" style="color: var(--bf-text-muted);">Apply actions to all selected servers in parallel.</p>
-            </div>
-            <button type="button" onclick="closeBulkModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
-        </div>
-
-        <div class="overflow-y-auto flex-1 space-y-3.5 pr-0.5">
-            <!-- WARP Bulk -->
-            <div class="srv-bulk-group space-y-2.5">
-                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Cloudflare WARP</div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="runBulkOp('warp_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Install WARP</button>
-                    <button type="button" onclick="runBulkOp('warp_start')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable / Start WARP</button>
-                    <button type="button" onclick="runBulkOp('warp_stop')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Disable / Stop WARP</button>
-                    <button type="button" onclick="runBulkOp('warp_uninstall')" class="bf-row-btn is-danger !h-[32px] !px-3 !text-xs">Uninstall WARP</button>
-                </div>
-            </div>
-
-            <!-- Essentials Bulk -->
-            <div class="srv-bulk-group space-y-2.5">
-                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Essentials & System</div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="runBulkOp('essentials_update')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Update & Upgrade Packages (apt)</button>
-                    <button type="button" onclick="runBulkOp('essentials_bbr')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable TCP BBR</button>
-                    <button type="button" onclick="runBulkOp('essentials_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable Essentials</button>
-                </div>
-            </div>
-
-            <!-- Xray Auto-SNI Bulk -->
-            <div class="srv-bulk-group space-y-2.5">
-                <div>
-                    <div class="text-xs font-extrabold" style="color: var(--bf-text);">Xray Inbounds (Per-Server Auto SNI Scan)</div>
-                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Each selected VPS automatically scans its own Country + Global SNIs and creates the best N inbounds.</div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                        <label for="bulk-xcount" class="bf-field-lbl">Inbounds / Server</label>
-                        <input id="bulk-xcount" type="number" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
-                    </div>
-                    <div>
-                        <label for="bulk-xtrans" class="bf-field-lbl">Transport</label>
-                        <select id="bulk-xtrans" class="w-full px-3 py-2 rounded-xl text-xs">
-                            <option value="raw" selected>RAW (VLESS + Vision)</option>
-                            <option value="xhttp">XHTTP</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="bulk-xports" class="bf-field-lbl">Port(s)</label>
-                        <input id="bulk-xports" type="text" value="443" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
-                    </div>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="runBulkXray('xray_bulk_inbounds')" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs">Create Inbounds on Selected</button>
-                    <button type="button" onclick="runBulkXray('xray_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Install Xray + Inbounds</button>
-                </div>
-            </div>
-
-            <!-- Fleet Maintenance -->
-            <div class="srv-bulk-group space-y-2.5">
-                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Fleet Maintenance</div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="runBulkOp('filter_check')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Test IP Filter (check-host.net)</button>
-                    <button type="button" onclick="runBulkOp('bui_update')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Update BlueFalcon UI (b-ui)</button>
-                </div>
-            </div>
-
-            <!-- Live Bulk Progress -->
-            <div id="srv-bulk-progress" class="hidden space-y-2">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Live Progress</div>
-                <div id="srv-bulk-list" class="space-y-1.5"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ====================================================================== -->
-<!-- MODAL 3: Saved SSH Keys & Passwords                                     -->
+<!-- MODAL 2: Saved SSH Keys & Passwords                                     -->
 <!-- ====================================================================== -->
 <div id="srv-keys-modal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeSshKeysModal()">
     <div class="material-card max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[85vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
@@ -367,7 +349,7 @@
 </div>
 
 <!-- ====================================================================== -->
-<!-- MODAL 4: Edit Server                                                    -->
+<!-- MODAL 3: Edit Server                                                    -->
 <!-- ====================================================================== -->
 <div id="srv-edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeEditServerModal()">
     <div class="material-card max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
@@ -400,13 +382,18 @@ const FILTER_COUNTRY_LIST = [
     { code: 'us', name: 'United States', flag: '🇺🇸' }, { code: 'gb', name: 'United Kingdom', flag: '🇬🇧' },
 ];
 
+const TOOL_ICON_MAP = {};
+document.querySelectorAll('#srv-icon-templates [data-tool-icon]').forEach(el => {
+    TOOL_ICON_MAP[el.dataset.toolIcon] = { svg: el.innerHTML, label: el.dataset.toolLabel || el.dataset.toolIcon };
+});
+
 let srvMain = null;
 let srvList = [];
 let srvIdentities = [];
 let srvSelected = new Set();
 let srvFilterCountries = ['ir'];
 let srvAddRows = [];
-let srvActiveId = 0;
+let srvActiveIds = [0];
 
 function escH(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function toggleSrvSw(id) {
@@ -424,8 +411,8 @@ function isSrvSwOn(id) { return document.getElementById(id)?.classList.contains(
 
 function switchServersTab(tab) {
     const isAdv = tab === 'advanced';
-    document.getElementById('srv-tab-overview')?.classList.toggle('active', !isAdv);
-    document.getElementById('srv-tab-advanced')?.classList.toggle('active', isAdv);
+    document.getElementById('srv-tab-overview')?.classList.toggle('is-active', !isAdv);
+    document.getElementById('srv-tab-advanced')?.classList.toggle('is-active', isAdv);
     document.getElementById('srv-pane-overview')?.classList.toggle('hidden', isAdv);
     document.getElementById('srv-pane-advanced')?.classList.toggle('hidden', !isAdv);
     try { history.replaceState(null, '', isAdv ? '?tab=advanced' : '?tab=overview'); } catch (_) {}
@@ -459,7 +446,7 @@ function _allRowIds() {
     return ids;
 }
 
-function _syncBulkBar() {
+function _syncSelectionBar() {
     const allIds = _allRowIds();
     const selCnt = allIds.filter(id => srvSelected.has(id)).length;
     const master = document.getElementById('srv-chk-all');
@@ -467,11 +454,15 @@ function _syncBulkBar() {
         master.checked = allIds.length > 0 && selCnt === allIds.length;
         master.indeterminate = selCnt > 0 && selCnt < allIds.length;
     }
-    const btn = document.getElementById('srv-bulk-btn');
-    if (btn) {
-        btn.classList.toggle('hidden', selCnt === 0);
-        btn.textContent = `Bulk Actions (${selCnt})`;
+    const mBtn = document.getElementById('srv-manage-sel-btn');
+    const tBtn = document.getElementById('srv-test-sel-btn');
+    const uBtn = document.getElementById('srv-upd-sel-btn');
+    if (mBtn) {
+        mBtn.classList.toggle('hidden', selCnt === 0);
+        mBtn.textContent = selCnt === 1 ? 'Manage Selected (1)' : `Manage Together (${selCnt})`;
     }
+    if (tBtn) tBtn.classList.toggle('hidden', selCnt === 0);
+    if (uBtn) uBtn.classList.toggle('hidden', selCnt === 0);
 }
 
 function toggleSelectAllServers(checked) {
@@ -484,12 +475,22 @@ function toggleSelectAllServers(checked) {
 function toggleSelectServer(id, checked) {
     const nid = Number(id);
     if (checked) srvSelected.add(nid); else srvSelected.delete(nid);
-    _syncBulkBar();
+    _syncSelectionBar();
 }
 
-function _renderToolsBadges(tools) {
-    if (!tools || !tools.length) return '<span class="text-xs" style="color:var(--bf-text-muted);">None</span>';
-    return '<div class="flex flex-wrap gap-1">' + tools.map(t => `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase" style="background:var(--bf-surface-3);color:var(--bf-text);">${escH(t)}</span>`).join('') + '</div>';
+function manageSelectedServers() {
+    const ids = Array.from(srvSelected);
+    if (!ids.length) return;
+    bfSwitchActiveServers(ids, '/dashboard');
+}
+
+function _renderToolsIcons(tools) {
+    if (!tools || !tools.length) return '<span class="text-xs" style="color:var(--bf-text-muted);">—</span>';
+    return '<div class="flex items-center gap-1.5 flex-wrap">' + tools.map(t => {
+        const meta = TOOL_ICON_MAP[String(t).toLowerCase()];
+        if (meta) return `<span class="srv-tool-chip" title="${escH(meta.label)}">${meta.svg}</span>`;
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase" style="background:var(--bf-surface-3);color:var(--bf-text-muted);">${escH(t)}</span>`;
+    }).join('') + '</div>';
 }
 
 function _renderFilterChip(st, detail) {
@@ -512,7 +513,7 @@ function renderServersTable() {
     tbody.innerHTML = rows.map(s => {
         const isMain = Number(s.id) === 0;
         const isLegacy = s.server_type === 'legacy_agent';
-        const isCurrent = Number(s.id) === Number(srvActiveId);
+        const isSelectedNow = srvActiveIds.includes(Number(s.id));
         const chk = srvSelected.has(Number(s.id));
         const loc = [s.city, s.country].filter(Boolean).join(', ');
         const statusChip = s.status === 'offline'
@@ -520,31 +521,30 @@ function renderServersTable() {
             : '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>';
         const typeTag = isMain
             ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>'
-            : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : (s.version ? `<span class="text-[10px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''));
-        const curTag = isCurrent ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400">Viewing</span>' : '';
+            : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : (s.version ? `<span class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''));
         return `
             <tr>
-                <td class="text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${s.id}, this.checked)" class="bf-row-chk"></td>
+                <td class="!pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${s.id}, this.checked)" class="bf-row-chk"></td>
                 <td>
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-bold text-sm" style="color:var(--bf-text);">${escH(s.name)}</span>
-                        ${typeTag} ${curTag}
+                        ${typeTag}
                     </div>
-                    ${loc ? `<div class="text-[11px]" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
+                    ${loc ? `<div class="text-[11px] mt-0.5" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
                 </td>
                 <td class="font-mono text-xs" style="color:var(--bf-text-muted);">${escH(s.host)}</td>
-                <td>${_renderToolsBadges(s.installed_tools)}</td>
+                <td>${_renderToolsIcons(s.installed_tools)}</td>
                 <td><div class="flex items-center gap-1.5 flex-wrap">${statusChip} ${_renderFilterChip(s.filter_status, s.filter_detail)}</div></td>
-                <td class="text-right">
-                    <div class="inline-flex items-center gap-1.5">
-                        ${!isLegacy ? `<button type="button" onclick="bfSwitchActiveServer(${s.id}, '/dashboard')" class="bf-row-btn">${isCurrent ? 'Open' : 'Switch'}</button>` : `<button type="button" onclick="upgradeLegacyServer(${s.id})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`}
+                <td class="!text-right !pr-4">
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        ${!isLegacy ? `<button type="button" onclick="bfSwitchActiveServer(${s.id}, '/dashboard')" class="bf-row-btn">${isSelectedNow ? 'Open' : 'Switch'}</button>` : `<button type="button" onclick="upgradeLegacyServer(${s.id})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`}
                         <button type="button" onclick="testSingleServerFilter(${s.id}, this)" class="bf-row-btn">Test IP</button>
                         ${!isMain ? `<button type="button" data-srv-menu-trigger onclick="openServerMenu(event, ${s.id})" class="bf-row-btn !px-2" aria-label="More actions">⋯</button>` : ''}
                     </div>
                 </td>
             </tr>`;
     }).join('');
-    _syncBulkBar();
+    _syncSelectionBar();
 }
 
 function closeServerMenu() { document.getElementById('srv-float-menu')?.classList.add('hidden'); }
@@ -578,7 +578,7 @@ async function loadServers(refresh = false) {
         srvMain = d.main;
         srvList = d.servers || [];
         srvIdentities = d.identities || [];
-        srvActiveId = Number(d.active_server_id || 0);
+        srvActiveIds = Array.isArray(d.active_server_ids) ? d.active_server_ids.map(Number) : [Number(d.active_server_id || 0)];
         const badge = document.getElementById('srv-ident-badge');
         if (badge) { badge.textContent = String(srvIdentities.length); badge.classList.toggle('hidden', srvIdentities.length === 0); }
         const fs = d.filter_settings || {};
@@ -619,6 +619,40 @@ async function testSingleServerFilter(id, btn) {
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Test IP'; }
     }
+}
+
+async function runFleetOp(op) {
+    const ids = Array.from(srvSelected);
+    if (!ids.length) return;
+    const res = await fetch('/api/servers/bulk-op', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server_ids: ids, op, params: {} }),
+    });
+    const d = await res.json();
+    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Operation failed', 'error'); return; }
+    document.getElementById('srv-fleet-title').textContent = op === 'filter_check' ? 'IP Filter Check Progress' : 'BlueFalcon UI Update Progress';
+    document.getElementById('srv-fleet-progress')?.classList.remove('hidden');
+    pollFleetJob(d.job_id);
+}
+
+async function pollFleetJob(jobId) {
+    const listEl = document.getElementById('srv-fleet-list');
+    try {
+        const res = await fetch(`/api/servers/bulk-op/${jobId}`, { cache: 'no-store' });
+        const d = await res.json();
+        if (listEl && Array.isArray(d.items)) {
+            listEl.innerHTML = d.items.map(it => {
+                const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
+                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-1);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
+            }).join('');
+        }
+        if (!d.done) { setTimeout(() => pollFleetJob(jobId), 1200); return; }
+        if (d.main) srvMain = d.main;
+        if (d.servers) srvList = d.servers;
+        renderServersTable();
+        if (window.bfToast) window.bfToast('Fleet operation completed.', 'success');
+    } catch (_) {}
 }
 
 async function deleteSingleServer(id) {
@@ -790,58 +824,6 @@ async function pollDeployJob(jobId) {
     } catch (_) {
         if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
     }
-}
-
-/* ---------- Bulk Multi-Server Actions Modal ---------- */
-function openBulkModal() {
-    const ids = Array.from(srvSelected);
-    if (!ids.length) return;
-    document.getElementById('srv-bulk-title').textContent = `Bulk Actions (${ids.length} Server${ids.length === 1 ? '' : 's'})`;
-    document.getElementById('srv-bulk-progress')?.classList.add('hidden');
-    const m = document.getElementById('srv-bulk-modal');
-    m?.classList.remove('hidden'); m?.classList.add('flex');
-}
-function closeBulkModal() { const m = document.getElementById('srv-bulk-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
-
-function runBulkXray(op) {
-    runBulkOp(op, {
-        count: parseInt(document.getElementById('bulk-xcount')?.value || '2', 10),
-        transport: document.getElementById('bulk-xtrans')?.value || 'raw',
-        ports: document.getElementById('bulk-xports')?.value || '443',
-    });
-}
-
-async function runBulkOp(op, params = {}) {
-    const ids = Array.from(srvSelected);
-    if (!ids.length) return;
-    const res = await fetch('/api/servers/bulk-op', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ server_ids: ids, op, params }),
-    });
-    const d = await res.json();
-    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Bulk action failed', 'error'); return; }
-    document.getElementById('srv-bulk-progress')?.classList.remove('hidden');
-    pollBulkJob(d.job_id);
-}
-
-async function pollBulkJob(jobId) {
-    const listEl = document.getElementById('srv-bulk-list');
-    try {
-        const res = await fetch(`/api/servers/bulk-op/${jobId}`, { cache: 'no-store' });
-        const d = await res.json();
-        if (listEl && Array.isArray(d.items)) {
-            listEl.innerHTML = d.items.map(it => {
-                const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
-                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
-            }).join('');
-        }
-        if (!d.done) { setTimeout(() => pollBulkJob(jobId), 1200); return; }
-        if (d.main) srvMain = d.main;
-        if (d.servers) srvList = d.servers;
-        renderServersTable();
-        if (window.bfToast) window.bfToast('Bulk operation completed.', 'success');
-    } catch (_) {}
 }
 
 /* ---------- SSH Keys Modal ---------- */

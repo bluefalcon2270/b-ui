@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.64 (2026.12.25)
+
+- ADD - Universal Single + Multi-Server Management Across ALL Tools:
+Upgraded the top-right **Header Server Switcher** with checkboxes and **`All` / `Main`** quick controls so you can select **1 server OR multiple servers** and manage **every single tool** (**Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, and Xray**) through its normal UI — mutating actions automatically fan out in parallel across all selected servers with live per-server progress summaries (`_bf_multi`), Xray multi-server inbounds auto-scan each server's own `VPS Country + Global` SNIs, and a smart **Multi-Server Banner** shows installed coverage (`Installed on X/Y`) with 1-click **`Install on Missing`**.
+
+- FIX - `Servers` Page UI Polish & Official Tool Icon Chips:
+Fixed the broken `Overview | Advanced` capsule sub-tabs in **`Servers`** (`.bf-subtabs-wrap` + `.bf-subtab-btn`), aligned table headers and checkbox padding to match the rest of the panel, replaced loud uppercase text badges with crisp official **tool icon chips**, and replaced the limited bulk popup with universal **`Manage Together (N)`** + fleet **`Test IPs`** / **`Update b-ui`** actions.
+
 ## v1.63 (2026.12.24)
 
 - ADD - Top-Level `Servers` Tab, Full `b-ui` Sub-Server Mode & Header Server Switcher:

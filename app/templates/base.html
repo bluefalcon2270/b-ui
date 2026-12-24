@@ -45,7 +45,22 @@
                                 opts.headers = hdrs;
                             }
                         }
-                        return origFetch(target, opts);
+                        var p = origFetch(target, opts);
+                        if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                            p.then(function(resp) {
+                                try {
+                                    var ct = (resp.headers && resp.headers.get('content-type')) || '';
+                                    if (ct.indexOf('application/json') !== -1) {
+                                        resp.clone().json().then(function(data) {
+                                            if (data && data._bf_multi && typeof window.bfShowMultiSummary === 'function') {
+                                                window.bfShowMultiSummary(data._bf_multi);
+                                            }
+                                        }).catch(function() {});
+                                    }
+                                } catch (_) {}
+                            }).catch(function() {});
+                        }
+                        return p;
                     };
                 }
                 if (basePath) {
@@ -194,25 +209,53 @@
             }).catch(() => {});
         }
 
-        /* --- Global Header Server Switcher (Main VPS <-> Sub-Servers) --- */
+        /* --- Global Header Server Switcher (Universal Single + Multi-Server) --- */
         function bfToggleServerSwitcher(e) {
             if (e) e.stopPropagation();
             const menu = document.getElementById('bf-srv-switcher-menu');
             if (!menu) return;
             menu.classList.toggle('hidden');
         }
-        async function bfSwitchActiveServer(serverId, redirectPath) {
+        function bfOnSwitcherChkChange() {
+            const chks = Array.from(document.querySelectorAll('#bf-srv-switcher-menu .bf-sw-chk'));
+            const picked = chks.filter(c => c.checked).map(c => Number(c.dataset.srvId));
+            const wrap = document.getElementById('bf-sw-apply-wrap');
+            const btn = document.getElementById('bf-sw-apply-btn');
+            if (wrap) wrap.classList.remove('hidden');
+            if (btn) {
+                btn.disabled = picked.length === 0;
+                btn.textContent = picked.length === 0 ? 'Select at least 1 server' : (picked.length === 1 ? 'Switch to 1 Server' : `Apply (${picked.length} Servers)`);
+            }
+        }
+        function bfSelectAllSwitcher(selectAll) {
+            const chks = Array.from(document.querySelectorAll('#bf-srv-switcher-menu .bf-sw-chk'));
+            if (!chks.length) return;
+            if (selectAll) {
+                const ids = chks.map(c => { c.checked = true; return Number(c.dataset.srvId); });
+                bfSwitchActiveServers(ids);
+            } else {
+                bfSwitchActiveServer(0);
+            }
+        }
+        function bfApplySwitcherSelection() {
+            const chks = Array.from(document.querySelectorAll('#bf-srv-switcher-menu .bf-sw-chk'));
+            const picked = chks.filter(c => c.checked).map(c => Number(c.dataset.srvId));
+            if (!picked.length) return;
+            bfSwitchActiveServers(picked);
+        }
+        async function bfSwitchActiveServers(serverIds, redirectPath) {
             const menu = document.getElementById('bf-srv-switcher-menu');
             if (menu) menu.classList.add('hidden');
+            const ids = Array.isArray(serverIds) ? serverIds.map(x => Number(x)) : [Number(serverIds || 0)];
             try {
                 const res = await fetch('/api/servers/active', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ server_id: Number(serverId || 0) })
+                    body: JSON.stringify({ server_ids: ids })
                 });
                 const d = await res.json();
                 if (!res.ok || !d.ok) {
-                    if (typeof window.bfToast === 'function') window.bfToast(d.error || 'Could not switch server.', 'error');
+                    if (typeof window.bfToast === 'function') window.bfToast(d.error || 'Could not switch servers.', 'error');
                     return;
                 }
                 if (redirectPath) {
@@ -224,6 +267,18 @@
                 if (typeof window.bfToast === 'function') window.bfToast('Server switch failed: ' + err, 'error');
             }
         }
+        async function bfSwitchActiveServer(serverId, redirectPath) {
+            return bfSwitchActiveServers([Number(serverId || 0)], redirectPath);
+        }
+        window.bfShowMultiSummary = function(multi) {
+            if (!multi || !Array.isArray(multi.results)) return;
+            const summary = multi.results.map(r => `${r.name}: ${r.ok ? '✔' : '✖ ' + (r.detail || 'Failed')}`).join(' · ');
+            const okAll = Number(multi.failed || 0) === 0;
+            const msg = `Multi-Server (${multi.succeeded}/${multi.total}): ${summary}`;
+            if (typeof window.bfToast === 'function') {
+                window.bfToast(msg, okAll ? 'success' : (multi.succeeded > 0 ? 'info' : 'error'));
+            }
+        };
         document.addEventListener('click', (e) => {
             const wrap = document.getElementById('bf-srv-switcher-wrap');
             const menu = document.getElementById('bf-srv-switcher-menu');
