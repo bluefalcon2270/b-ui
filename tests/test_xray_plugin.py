@@ -1296,9 +1296,12 @@ def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, 
     assert b"Cloud Auto-Deploy" not in pg
     assert b"Auto-Pool Blueprint" not in pg
     assert b"Cloud Providers (API)" not in pg
-    # Smart balancing & Auto-Refresh Sub live in Advanced tab and persist via /xray/api/settings
+    # Smart balancing, Auto-Refresh Sub & Filter Check live in Advanced tab; node menu is floating fixed outside table
     pg_str = pg.decode("utf-8")
     assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-smart-bal"') < pg_str.index('id="xset-pane-nodes"')
+    assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-enabled-toggle"') < pg_str.index('id="xset-pane-nodes"')
+    assert 'id="xr-node-float-menu"' in pg_str
+    assert "st.share_address || st.public_ip" in pg_str
     r_adv = c.post("/xray/api/settings", json={"sub_smart_balance": 0, "sub_update_hours": 12})
     assert r_adv.status_code == 200
     assert get_settings(xray_db)["sub_smart_balance"] == 0

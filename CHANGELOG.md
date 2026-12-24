@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.57 (2026.12.24)
+
+- UPDATE - Move `Filter Check` to `Xray → Advanced` & Show Main VPS IP:
+Moved the collapsible **`Filter Check`** card into **`Xray → Advanced`** so **`Xray → Nodes`** is one ultra-clean **`Servers`** table card, and updated the **Main VPS** row to show its real public IP (`share_address || public_ip`) instead of `This VPS`.
+
+- FIX - Clipped `⋯` Node Action Menu in `Xray → Nodes`:
+Replaced the in-table `position: absolute` dropdown (which was clipped by the table scroll container and cut off `Delete Node`) with a `position: fixed` floating popover anchored to the clicked `⋯` button that auto-flips upward near the viewport bottom and never creates an inner table scrollbar.
+
 ## v1.56 (2026.12.24)
 
 - UPDATE - Minimal & Organized `Xray → Nodes` Tab:

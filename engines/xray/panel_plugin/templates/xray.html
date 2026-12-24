@@ -42,9 +42,8 @@
     .xr-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
     html[data-mode="light"] .xr-table tbody tr:hover { background: rgba(15, 23, 42, 0.025); }
     .xr-table tbody td { padding: 11px 14px; vertical-align: middle; }
-    .xr-node-menu-wrap { position: relative; display: inline-flex; }
     .xr-node-menu {
-        position: absolute; right: 0; top: calc(100% + 6px); min-width: 132px; z-index: 40;
+        position: fixed; min-width: 140px; z-index: 70;
         padding: 5px; border-radius: 12px; background: var(--bf-surface-1, #141418);
         border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16));
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 2px;
@@ -218,36 +217,8 @@
                 <button type="button" onclick="bfUninstallTool('xray', 'Xray')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Xray</button>
             </div>
         </form>
-    </div>
 
-    <!-- ====================================================================== -->
-    <!-- TAB 2: NODES (MINIMAL SERVERS TABLE + TOGGLEABLE FILTER CHECK)         -->
-    <!-- ====================================================================== -->
-    <div id="xset-pane-nodes" class="hidden space-y-5">
-        <!-- Card 1: Unified Servers (Main VPS + Remote Nodes) -->
-        <div class="material-card p-5 sm:p-6 space-y-4">
-            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
-                <div class="flex items-center gap-2 min-w-0">
-                    <h2 class="bf-card-title truncate">Servers</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Servers" data-tip="Your Main VPS and Remote Xray Nodes managed from one place. BlueFalcon installs only Xray + a lightweight Agent (~15 MB RAM) on remote servers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-
-                <div id="xnodes-stat-pair" class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
-                    <span id="xnodes-online-pill" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Online 1</span></span>
-                    <span id="xnodes-offline-pill" class="bf-count-pill hidden"><span>Offline 0</span></span>
-                </div>
-
-                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                    <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="xident-count-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
-                    <button type="button" id="xwd-sweep-btn" onclick="runXrayWatchdogSweepNow()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test All</button>
-                    <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
-                </div>
-            </div>
-
-            <div id="xray-nodes-list"></div>
-        </div>
-
-        <!-- Card 2: Minimal Filter Check (Master Toggle Switch) -->
+        <!-- Minimal Filter Check (Master Toggle Switch) -->
         <div class="material-card p-5 sm:p-6 space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2 min-w-0">
@@ -294,6 +265,34 @@
             </div>
         </div>
     </div>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 2: NODES (SINGLE CLEAN SERVERS TABLE)                              -->
+    <!-- ====================================================================== -->
+    <div id="xset-pane-nodes" class="hidden space-y-5">
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="bf-card-title truncate">Servers</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Servers" data-tip="Your Main VPS and Remote Xray Nodes managed from one place. BlueFalcon installs only Xray + a lightweight Agent (~15 MB RAM) on remote servers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+
+                <div id="xnodes-stat-pair" class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
+                    <span id="xnodes-online-pill" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Online 1</span></span>
+                    <span id="xnodes-offline-pill" class="bf-count-pill hidden"><span>Offline 0</span></span>
+                </div>
+
+                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                    <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="xident-count-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
+                    <button type="button" id="xwd-sweep-btn" onclick="runXrayWatchdogSweepNow()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test All</button>
+                    <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
+                </div>
+            </div>
+
+            <div id="xray-nodes-list"></div>
+        </div>
+    </div>
+    <div id="xr-node-float-menu" class="xr-node-menu hidden"></div>
 </div>
 
 <!-- Add / Edit Xray Inbound Modal -->
@@ -760,10 +759,40 @@
         return '';
     }
 
-    function toggleXrayNodeMenu(menuId, ev) {
+    let _xrNodeMenuActiveId = null;
+    function closeXrayNodeMenu() {
+        const menu = document.getElementById('xr-node-float-menu');
+        if (menu) { menu.classList.add('hidden'); menu.innerHTML = ''; }
+        _xrNodeMenuActiveId = null;
+    }
+    function openXrayNodeMenu(nodeId, btnEl, ev) {
         if (ev) ev.stopPropagation();
-        document.querySelectorAll('.xr-node-menu').forEach(m => { if (m.id !== menuId) m.classList.add('hidden'); });
-        document.getElementById(menuId)?.classList.toggle('hidden');
+        const menu = document.getElementById('xr-node-float-menu');
+        if (!menu || !btnEl) return;
+        if (_xrNodeMenuActiveId === nodeId && !menu.classList.contains('hidden')) {
+            closeXrayNodeMenu();
+            return;
+        }
+        const n = xrayNodesCache.find(x => x.id === nodeId);
+        if (!n) return;
+        const on = !!Number(n.enabled);
+        menu.innerHTML = `
+            <button type="button" onclick="closeXrayNodeMenu(); syncXrayNode(${n.id}, null)">Sync Now</button>
+            <button type="button" onclick="closeXrayNodeMenu(); toggleXrayNodeEnabled(${n.id}, ${on ? 0 : 1})">${on ? 'Pause Node' : 'Enable Node'}</button>
+            <button type="button" class="is-danger" onclick="closeXrayNodeMenu(); openXrayNodeDelModal(${n.id})">Delete Node</button>`;
+        menu.classList.remove('hidden');
+        menu.style.visibility = 'hidden';
+        const rect = btnEl.getBoundingClientRect();
+        const mw = menu.offsetWidth || 140;
+        const mh = menu.offsetHeight || 104;
+        const left = Math.max(8, Math.min(window.innerWidth - mw - 8, rect.right - mw));
+        const top = (rect.bottom + 6 + mh > window.innerHeight - 12)
+            ? Math.max(8, rect.top - mh - 6)
+            : (rect.bottom + 6);
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+        menu.style.visibility = 'visible';
+        _xrNodeMenuActiveId = nodeId;
     }
 
     function renderXrayNodesList() {
@@ -787,7 +816,7 @@
             ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>'
             : '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/20 text-red-400">Stopped</span>';
         const localFilterBadge = _renderFilterBadge(st.local_clean_status, st.local_clean_detail);
-        const localHostTxt = (st.share_address || '').trim() || 'This VPS';
+        const localHostTxt = (st.share_address || st.public_ip || '').trim() || 'This VPS';
         const mainRow = `<tr>
             <td>
                 <div class="flex items-center gap-2">
@@ -812,7 +841,6 @@
                 : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/20 text-red-400" title="${escAttr(n.last_error || '')}">Offline</span>`);
             const cleanBadge = _renderFilterBadge(n.clean_status, n.clean_detail);
             const locTxt = [n.city, n.country].filter(Boolean).join(', ') || n.region || '';
-            const menuId = `xr-nmenu-${n.id}`;
             return `<tr>
                 <td>
                     <div class="font-bold whitespace-nowrap" style="color: var(--bf-text);">${escAttr(n.name)}</div>
@@ -825,14 +853,7 @@
                     <div class="inline-flex items-center justify-end gap-1.5">
                         <button type="button" onclick="checkXrayNodeClean(${n.id}, this)" class="bf-row-btn" title="Test IP via check-host.net">Test IP</button>
                         <button type="button" onclick="openXrayNodeEditModal(${n.id})" class="bf-row-btn">Edit</button>
-                        <div class="xr-node-menu-wrap">
-                            <button type="button" onclick="toggleXrayNodeMenu('${menuId}', event)" class="bf-row-btn !px-2" title="More actions" aria-label="More actions">⋯</button>
-                            <div id="${menuId}" class="xr-node-menu hidden">
-                                <button type="button" onclick="document.getElementById('${menuId}')?.classList.add('hidden'); syncXrayNode(${n.id}, null)">Sync Now</button>
-                                <button type="button" onclick="document.getElementById('${menuId}')?.classList.add('hidden'); toggleXrayNodeEnabled(${n.id}, ${on ? 0 : 1})">${on ? 'Pause Node' : 'Enable Node'}</button>
-                                <button type="button" class="is-danger" onclick="document.getElementById('${menuId}')?.classList.add('hidden'); openXrayNodeDelModal(${n.id})">Delete Node</button>
-                            </div>
-                        </div>
+                        <button type="button" data-xr-nmenu-trigger="1" onclick="openXrayNodeMenu(${n.id}, this, event)" class="bf-row-btn !px-2" title="More actions" aria-label="More actions">⋯</button>
                     </div>
                 </td>
             </tr>`;
@@ -1480,6 +1501,7 @@
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            closeXrayNodeMenu();
             if (!document.getElementById('sni-add-modal')?.classList.contains('hidden')) { closeSniAddModal(); return; }
             if (!document.getElementById('xray-cloud-provider-modal')?.classList.contains('hidden')) { closeXrayCloudProviderModal(); return; }
             if (!document.getElementById('xray-cloud-prov-modal')?.classList.contains('hidden')) { closeXrayCloudProvisionModal(); return; }
@@ -1496,10 +1518,13 @@
         if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) pop.classList.add('hidden');
         const regMenu = document.getElementById('sni-reg-menu'), regBtn = document.getElementById('sni-reg-btn');
         if (regMenu && !regMenu.classList.contains('hidden') && !regMenu.contains(e.target) && (!regBtn || !regBtn.contains(e.target))) regMenu.classList.add('hidden');
-        if (!e.target.closest?.('.xr-node-menu-wrap')) {
-            document.querySelectorAll('.xr-node-menu').forEach(m => m.classList.add('hidden'));
+        const fMenu = document.getElementById('xr-node-float-menu');
+        if (fMenu && !fMenu.classList.contains('hidden') && !fMenu.contains(e.target) && !e.target.closest?.('[data-xr-nmenu-trigger]')) {
+            closeXrayNodeMenu();
         }
     });
+    window.addEventListener('scroll', closeXrayNodeMenu, true);
+    window.addEventListener('resize', closeXrayNodeMenu);
 
     (function initXrayPage() {
         const qTab = new URLSearchParams(window.location.search).get('tab');
