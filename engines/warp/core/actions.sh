@@ -213,6 +213,12 @@ PostDown = iptables -t mangle -D PREROUTING -i ${v4_eth} -m conntrack --ctstate 
 PostDown = iptables -t mangle -D OUTPUT -m connmark --mark 51820 -j CONNMARK --restore-mark 2>/dev/null || true
 EOF
         fi
+        cat >> "${WGCF_CONF}" <<'EOF'
+PostUp = iptables -t mangle -C POSTROUTING -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || iptables -t mangle -I POSTROUTING 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+PostUp = iptables -t mangle -C FORWARD -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || iptables -t mangle -I FORWARD 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+PostDown = iptables -t mangle -D POSTROUTING -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+PostDown = iptables -t mangle -D FORWARD -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+EOF
     fi
 
     if [[ "${target}" == "2" || "${target}" == "3" ]]; then
@@ -236,6 +242,12 @@ PostDown = ip6tables -t mangle -D PREROUTING -i ${v6_eth} -m conntrack --ctstate
 PostDown = ip6tables -t mangle -D OUTPUT -m connmark --mark 51820 -j CONNMARK --restore-mark 2>/dev/null || true
 EOF
         fi
+        cat >> "${WGCF_CONF}" <<'EOF'
+PostUp = ip6tables -t mangle -C POSTROUTING -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || ip6tables -t mangle -I POSTROUTING 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+PostUp = ip6tables -t mangle -C FORWARD -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || ip6tables -t mangle -I FORWARD 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+PostDown = ip6tables -t mangle -D POSTROUTING -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+PostDown = ip6tables -t mangle -D FORWARD -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+EOF
     fi
 
     cat >> "${WGCF_CONF}" <<'EOF'
@@ -258,7 +270,7 @@ EOF
 
 refresh_warp_routing_if_needed() {
     [[ ! -f "${WGCF_CONF}" ]] && return 0
-    if grep -q "CONNMARK --set-mark 51820" "${WGCF_CONF}" 2>/dev/null; then
+    if grep -q "CONNMARK --set-mark 51820" "${WGCF_CONF}" 2>/dev/null && grep -q "TCPMSS --clamp-mss-to-pmtu" "${WGCF_CONF}" 2>/dev/null; then
         return 0
     fi
     local priv_key addr pub_key allowed target="3" was_up=0

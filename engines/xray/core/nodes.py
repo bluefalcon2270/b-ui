@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import http.client
+import ipaddress
 import json
+import os
 from pathlib import Path
+import re
+import subprocess
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -22,6 +27,52 @@ from .db import (
 )
 
 
+def is_public_ipv4(host: str) -> bool:
+    """Return True if host is a non-loopback IPv4 literal."""
+    try:
+        ip = ipaddress.IPv4Address((host or "").strip())
+        return not (ip.is_loopback or ip.is_unspecified)
+    except ValueError:
+        return False
+
+
+def detect_native_bind_ipv4(target_host: str = "") -> str | None:
+    """Return native eth0 IPv4 to bypass WARP (wgcf) MTU-1280 black-holes for VPS-to-VPS calls."""
+    if os.name != "posix":
+        return None
+    if target_host and not is_public_ipv4(target_host):
+        return None
+    if not Path("/sys/class/net/wgcf").exists():
+        return None
+    try:
+        r = subprocess.run(
+            ["ip", "-4", "route", "show", "table", "main", "default"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        out = r.stdout or ""
+        m_src = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)\b", out)
+        if m_src and is_public_ipv4(m_src.group(1)):
+            return m_src.group(1)
+        m_dev = re.search(r"\bdev\s+(\S+)", out)
+        if m_dev and m_dev.group(1) != "wgcf":
+            r2 = subprocess.run(
+                ["ip", "-4", "-o", "addr", "show", "dev", m_dev.group(1), "scope", "global"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            m_ip = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", r2.stdout or "")
+            if m_ip and is_public_ipv4(m_ip.group(1)):
+                return m_ip.group(1)
+    except Exception:
+        return None
+    return None
+
+
 def node_request(
     node: dict[str, Any],
     method: str,
@@ -30,12 +81,12 @@ def node_request(
     timeout: float = 10.0,
 ) -> tuple[bool, dict[str, Any]]:
     """Send an authenticated JSON request to a remote b-ui-xray-agent."""
-    host = str(node.get("host") or "").strip()
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
+    raw_host = str(node.get("host") or "").strip()
+    host = f"[{raw_host}]" if (":" in raw_host and not raw_host.startswith("[")) else raw_host
     port = int(node.get("agent_port") or 2096)
     token = str(node.get("api_token") or "").strip()
-    url = f"http://{host}:{port}/{path.lstrip('/')}"
+    req_path = "/" + path.lstrip("/")
+    url = f"http://{host}:{port}{req_path}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
         "X-BF-Node-Token": token,
@@ -44,6 +95,38 @@ def node_request(
     }
     if data is not None:
         headers["Content-Type"] = "application/json"
+
+    # When WARP (wgcf) is active, bind IPv4 node calls to native VPS IP to bypass MTU 1280
+    bind_ip = detect_native_bind_ipv4(raw_host)
+    if bind_ip:
+        conn: http.client.HTTPConnection | None = None
+        try:
+            conn = http.client.HTTPConnection(
+                raw_host, port, timeout=timeout, source_address=(bind_ip, 0)
+            )
+            conn.request(method.upper(), req_path, body=data, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", errors="ignore")
+            if resp.status >= 400:
+                try:
+                    body = json.loads(raw) if raw else {}
+                    if isinstance(body, dict) and body.get("error"):
+                        return False, body
+                except Exception:
+                    pass
+                return False, {"ok": False, "error": f"HTTP {resp.status}: {resp.reason}"}
+            parsed = json.loads(raw) if raw else {}
+            if not isinstance(parsed, dict):
+                parsed = {"ok": True}
+            return bool(parsed.get("ok", True)), parsed
+        except Exception:
+            pass  # Fall through cleanly to default urllib routing
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     req = Request(url, data=data, headers=headers, method=method.upper())
     try:

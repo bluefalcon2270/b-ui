@@ -93,3 +93,11 @@ def test_warp_plugin_mounts_cleanly_in_panel_core(tmp_path: Path, monkeypatch):
     assert client.post("/warp/api/action", json={"action": "install", "target": "9"}).status_code == 400
     assert client.post("/warp/api/action", json={"action": "upgrade_plus", "license": "   "}).status_code == 400
     assert client.post("/warp/api/action", json={"action": "reboot"}).status_code == 400
+
+
+def test_warp_tcpmss_clamping_rules_present():
+    actions_sh = (REPO_ROOT / "core" / "actions.sh").read_text(encoding="utf-8")
+    assert "iptables -t mangle -I POSTROUTING 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu" in actions_sh
+    assert "ip6tables -t mangle -I POSTROUTING 1 -o wgcf -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu" in actions_sh
+    assert 'grep -q "TCPMSS --clamp-mss-to-pmtu"' in actions_sh
+

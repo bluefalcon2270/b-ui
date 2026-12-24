@@ -847,7 +847,7 @@
     }
     function renderXrayNodeWizardRows() {
         const wrap = document.getElementById('xnode-wiz-rows'); if (!wrap) return;
-        const identOpts = (selId) => `<option value="">Custom Credentials</option>` + xrayIdentitiesCache.map(id => `<option value="${id.id}" ${String(selId) === String(id.id) ? 'selected' : ''}>🔑 ${escAttr(id.label)} (${escAttr(id.username)})</option>`).join('');
+        const identOpts = (selId) => `<option value="">Custom Credentials</option>` + xrayIdentitiesCache.map(id => `<option value="${id.id}" ${String(selId) === String(id.id) ? 'selected' : ''}>${escAttr(id.label)} (${escAttr(id.username)})</option>`).join('');
         wrap.innerHTML = xnodeWizRows.map((r, idx) => {
             let pillStyle = 'background: var(--bf-surface-3); color: var(--bf-text-muted);';
             if (r.status === 'checking') pillStyle = 'background: rgba(56,189,248,0.15); color: #38BDF8;';

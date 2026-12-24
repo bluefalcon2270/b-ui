@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.44 (2026.12.24)
+
+- FIX - WARP MTU-1280 Black-Hole & Xray Node SSH `Connection timed out`:
+Added IPv4/IPv6 `TCPMSS --clamp-mss-to-pmtu` mangle rules to Cloudflare WARP (`wgcf.conf`, with auto-upgrade for existing installs) so large SSH `KEX_ECDH_REPLY` and TLS packets never stall over WARP's 1280 MTU tunnel.
+
+- UPDATE - Hardened Xray Node SSH Deployer & Direct Native-IP Binding:
+Hardened `ssh_deploy.py` and `nodes.py` with `-o IPQoS=none`, `-o GSSAPIAuthentication=no`, non-blocking IPv4 GeoIP checks, a fast TCP port pre-check for clear firewall/port error messages, and automatic native interface IP binding (`-b <vps_ip>`) when WARP is active so VPS-to-VPS SSH deployment and Node Agent API calls bypass WARP cleanly.
+
 ## v1.43 (2026.12.24)
 
 - FIX - Replace Broken Gear & Verified Badge SVGs Across Panel:

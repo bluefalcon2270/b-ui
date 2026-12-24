@@ -978,3 +978,46 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_v144_ssh_deployer_mtu_warp_bypass_and_preflight(monkeypatch):
+    import socket as _sock
+    import subprocess as _sub
+    from engines.xray.core import ssh_deploy
+
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = list(cmd)
+        captured["kwargs"] = dict(kwargs)
+        return _sub.CompletedProcess(cmd, 0, stdout="BF_UID=0\nBF_SUDO=yes\nBF_ARCH=x86_64\nBF_OS=Debian 12\n", stderr="")
+
+    monkeypatch.setattr(ssh_deploy, "_find_ssh_bin", lambda: "/usr/bin/ssh")
+    monkeypatch.setattr(ssh_deploy, "detect_native_bind_ipv4", lambda host="": "185.181.112.137")
+    monkeypatch.setattr(ssh_deploy.subprocess, "run", fake_run)
+
+    code, out, _ = ssh_deploy.run_ssh_command(
+        "185.181.112.125", 22, "root", "key", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----", "", "echo OK"
+    )
+    assert code == 0
+    cmd = captured["cmd"]
+    assert "-b" in cmd and cmd[cmd.index("-b") + 1] == "185.181.112.137"
+    assert "-n" in cmd
+    assert "IPQoS=none" in cmd
+    assert "GSSAPIAuthentication=no" in cmd
+    assert "KbdInteractiveAuthentication=no" in cmd
+    assert "PreferredAuthentications=publickey" in cmd
+    assert captured["kwargs"].get("stdin") == _sub.DEVNULL
+
+    # TCP preflight clearly reports refused/timeout errors before SSH auth
+    def fake_timeout(*args, **kwargs):
+        raise _sock.timeout("timed out")
+
+    monkeypatch.setattr(ssh_deploy.socket, "create_connection", fake_timeout)
+    chk = ssh_deploy.check_ssh_server({"host": "185.181.112.125", "ssh_port": 22, "username": "root", "auth_type": "password", "secret": "pw"})
+    assert chk["ok"] is False
+    assert "Port 22 unreachable" in chk["error"]
+
+    # Friendly error distinguishes handshake timeout
+    assert "MTU" in ssh_deploy._friendly_ssh_error("SSH handshake timed out.", 124)
+

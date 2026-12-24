@@ -11,6 +11,7 @@ import random
 import re
 import secrets
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
@@ -28,7 +29,7 @@ from .db import (
     next_auto_node_name,
     update_node,
 )
-from .nodes import node_request, sync_users_to_node
+from .nodes import detect_native_bind_ipv4, node_request, sync_users_to_node
 from .sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, country_code_to_flag, sanitize_target
 
 AGENT_SRC_PATH = Path(__file__).resolve().parent / "node_agent.py"
@@ -61,6 +62,29 @@ def resolve_ssh_auth(entry: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> 
     return username, auth_type, secret, passphrase
 
 
+def _tcp_preflight(host: str, port: int, timeout: float = 6.0, bind_ip: str | None = None) -> tuple[bool, str]:
+    """Quick TCP reachability probe so closed/firewalled ports report clearly before SSH auth."""
+    src = (bind_ip, 0) if bind_ip else None
+    try:
+        with socket.create_connection((host, port), timeout=timeout, source_address=src):
+            return True, ""
+    except ConnectionRefusedError:
+        return False, f"SSH port {port} refused (check SSH port or sshd)"
+    except socket.gaierror:
+        return False, "Invalid IP / host"
+    except (socket.timeout, TimeoutError):
+        return False, f"Port {port} unreachable / timed out (check IP, SSH port, or firewall)"
+    except OSError as exc:
+        if src:
+            # Retry unbound in case binding native_ip failed on an unusual interface
+            try:
+                with socket.create_connection((host, port), timeout=timeout):
+                    return True, ""
+            except Exception:
+                pass
+        return False, f"Host unreachable ({exc.strerror or exc})"
+
+
 def run_ssh_command(
     host: str,
     port: int,
@@ -70,7 +94,7 @@ def run_ssh_command(
     passphrase: str,
     remote_cmd: str,
     stdin_data: str | None = None,
-    timeout: int = 20,
+    timeout: int = 25,
 ) -> tuple[int, str, str]:
     """Run a command over native OpenSSH using password (SSH_ASKPASS) or private key."""
     ssh_bin = _find_ssh_bin()
@@ -94,10 +118,24 @@ def run_ssh_command(
         "-o",
         "LogLevel=ERROR",
         "-o",
-        "ConnectTimeout=8",
+        "ConnectTimeout=12",
+        "-o",
+        "IPQoS=none",
+        "-o",
+        "GSSAPIAuthentication=no",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
         "-o",
         "NumberOfPasswordPrompts=1",
     ]
+    bind_ip = detect_native_bind_ipv4(host_clean)
+    if bind_ip:
+        cmd += ["-b", bind_ip]
+    if stdin_data is None:
+        cmd += ["-n"]
+
     env = dict(os.environ)
     temp_files: list[Path] = []
 
@@ -115,7 +153,18 @@ def run_ssh_command(
                 os.chmod(key_path, stat.S_IRUSR | stat.S_IWUSR)
             except OSError:
                 pass
-            cmd += ["-i", str(key_path), "-o", "IdentitiesOnly=yes", "-o", "PasswordAuthentication=no"]
+            cmd += [
+                "-i",
+                str(key_path),
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "PasswordAuthentication=no",
+                "-o",
+                "KbdInteractiveAuthentication=no",
+                "-o",
+                "PreferredAuthentications=publickey",
+            ]
             if passphrase:
                 ask = _make_askpass_script()
                 temp_files.append(ask)
@@ -142,18 +191,21 @@ def run_ssh_command(
             ]
 
         cmd += [f"{user_clean}@{host_clean}", remote_cmd]
-        res = subprocess.run(
-            cmd,
-            input=stdin_data,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=timeout,
-            check=False,
-        )
+        run_kwargs: dict[str, Any] = {
+            "capture_output": True,
+            "text": True,
+            "env": env,
+            "timeout": timeout,
+            "check": False,
+        }
+        if stdin_data is not None:
+            run_kwargs["input"] = stdin_data
+        else:
+            run_kwargs["stdin"] = subprocess.DEVNULL
+        res = subprocess.run(cmd, **run_kwargs)
         return res.returncode, res.stdout or "", res.stderr or ""
     except subprocess.TimeoutExpired:
-        return 124, "", "SSH connection timed out."
+        return 124, "", "SSH handshake timed out."
     except Exception as exc:
         return 1, "", str(exc)
     finally:
@@ -178,7 +230,9 @@ def _make_askpass_script() -> Path:
 
 def _friendly_ssh_error(stderr: str, code: int) -> str:
     low = (stderr or "").lower()
-    if code == 124 or "timed out" in low:
+    if code == 124:
+        return "SSH handshake timed out (check MTU / WARP / network)"
+    if "timed out" in low:
         return "Connection timed out"
     if "permission denied" in low or "authentication failed" in low:
         return "Wrong password or key"
@@ -206,6 +260,11 @@ def check_ssh_server(entry: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> 
     except ValueError as exc:
         return {"ok": False, "ready": False, "host": host, "error": str(exc)}
 
+    bind_ip = detect_native_bind_ipv4(host)
+    tcp_ok, tcp_err = _tcp_preflight(host, ssh_port, timeout=6.0, bind_ip=bind_ip)
+    if not tcp_ok:
+        return {"ok": False, "ready": False, "host": host, "error": tcp_err}
+
     probe_cmd = (
         "sh -c '"
         "echo BF_UID=$(id -u); "
@@ -213,11 +272,11 @@ def check_ssh_server(entry: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> 
         "echo BF_ARCH=$(uname -m); "
         "echo BF_PY3=$(command -v python3 >/dev/null 2>&1 && echo yes || echo no); "
         "if [ -f /etc/os-release ]; then . /etc/os-release; echo BF_OS=\"$PRETTY_NAME\"; else echo BF_OS=Linux; fi; "
-        "GEO=$(curl -fsSL --max-time 4 https://ipwho.is/ 2>/dev/null || true); "
+        "GEO=$(curl -4 -fsSL --connect-timeout 2 --max-time 3 https://ipwho.is/ 2>/dev/null || true); "
         "echo BF_GEO_B64=$(printf \"%s\" \"$GEO\" | base64 | tr -d \"\\n\")"
         "'"
     )
-    code, stdout, stderr = run_ssh_command(host, ssh_port, username, auth_type, secret, passphrase, probe_cmd, timeout=14)
+    code, stdout, stderr = run_ssh_command(host, ssh_port, username, auth_type, secret, passphrase, probe_cmd, timeout=25)
     if code != 0:
         return {"ok": False, "ready": False, "host": host, "error": _friendly_ssh_error(stderr, code)}
 
