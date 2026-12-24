@@ -1340,25 +1340,19 @@ html[data-mode="light"] .bf-in-input-btn:hover {
     width: 100%;
     display: flex;
     justify-content: center;
-    overflow: hidden;
 }
 .bf-subtabs {
     display: inline-flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 4px;
     width: fit-content;
     max-width: 100%;
     padding: 4px;
-    border-radius: 9999px;
+    border-radius: 22px;
     background: var(--bf-surface, #111216);
     border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09));
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-}
-.bf-subtabs::-webkit-scrollbar {
-    display: none;
 }
 .bf-subtab-btn {
     flex: 0 0 auto;
@@ -1425,11 +1419,12 @@ html[data-mode="light"] .bf-tool-icon-chip.is-telegram { color: #0284C7; backgro
 html[data-mode="light"] .bf-tool-icon-chip.is-essentials { color: #4F46E5; background: rgba(79, 70, 229, 0.10); border-color: rgba(79, 70, 229, 0.28); }
 @media (max-width: 639px) {
     .bf-subtabs {
-        gap: 3px;
-        padding: 3px;
+        border-radius: 18px;
+        gap: 4px;
+        padding: 4px;
     }
     .bf-subtab-btn {
-        padding: 6px 12px;
+        padding: 6px 11px;
         font-size: 12px;
         gap: 5px;
     }

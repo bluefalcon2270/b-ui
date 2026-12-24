@@ -571,6 +571,9 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     assert b"rgba(239, 68, 68, 0.30)" in common_css.data
     assert b"border-radius: var(--bf-radius-card, 18px);" in common_css.data
     assert b"border-radius: var(--bf-radius-card, 18px);" in glass_css.data
+    # Mobile & narrow sub-tabs auto-wrap cleanly so no tab is clipped off-screen
+    assert b"flex-wrap: wrap;" in common_css.data
+    assert b"border-radius: 18px;" in common_css.data
 
     # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & direct tool tabs
     for path in ("/dashboard", "/openvpn", "/xray", "/preferences"):

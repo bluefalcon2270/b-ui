@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.61 (2026.12.24)
+
+- FIX - Mobile & Narrow-Screen Capsule Sub-Tabs Overflow:
+Updated `.bf-subtabs` in `app/ui/common.css` to use smart auto-wrap (`flex-wrap: wrap; justify-content: center; border-radius: 22px` on desktop / `18px` on phone) so pages with 4–5 tabs or longer labels (such as **Essentials** and **Telegram Bot**) wrap neatly into balanced rows on phone screens instead of clipping off-screen, while 2–3 short tabs remain a single full capsule pill.
+
 ## v1.60 (2026.12.24)
 
 - FIX - `Update Node Agent` 500 JSON Error in Multi-Server WARP:
