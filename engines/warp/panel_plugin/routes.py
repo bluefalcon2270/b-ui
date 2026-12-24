@@ -305,7 +305,10 @@ def create_blueprint(app: Flask) -> Blueprint:
             auth_entry["username"] = str(payload.get("username") or "root").strip() or "root"
             auth_entry["auth_type"] = "password"
             auth_entry["secret"] = str(payload.get("password") or "")
-        ok_u, msg_u = bridge["ssh"].upgrade_node_agent_ssh(node, auth_entry, db_path=bridge["db_path"])
+        try:
+            ok_u, msg_u = bridge["ssh"].upgrade_node_agent_ssh(node, auth_entry, db_path=bridge["db_path"])
+        except Exception as exc:  # noqa: BLE001
+            return jsonify({"ok": False, "error": f"Agent upgrade failed: {exc}"}), 500
         return jsonify({"ok": ok_u, "message": msg_u if ok_u else "", "error": "" if ok_u else msg_u}), (200 if ok_u else 400)
 
     @bp.route("/api/action", methods=["POST"])
@@ -330,18 +333,21 @@ def create_blueprint(app: Flask) -> Blueprint:
             clean_license = re.sub(r"[^A-Za-z0-9\-]", "", raw_license)
             if action == "upgrade_plus" and not clean_license:
                 return jsonify({"ok": False, "error": "Please enter a valid WARP+ license key."}), 400
-            ok_r, res_r = bridge["nodes"].node_request(
-                node,
-                "POST",
-                "/warp/action",
-                {
-                    "action": action,
-                    "target": target,
-                    "license": clean_license or ("free" if action == "install" else ""),
-                    "warp_script_b64": _read_actions_b64(),
-                },
-                timeout=160.0,
-            )
+            try:
+                ok_r, res_r = bridge["nodes"].node_request(
+                    node,
+                    "POST",
+                    "/warp/action",
+                    {
+                        "action": action,
+                        "target": target,
+                        "license": clean_license or ("free" if action == "install" else ""),
+                        "warp_script_b64": _read_actions_b64(),
+                    },
+                    timeout=160.0,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return jsonify({"ok": False, "error": f"Remote WARP request failed: {exc}", "remote": True}), 500
             if not ok_r:
                 return jsonify({"ok": False, "error": res_r.get("error") or "Remote WARP action failed.", "output": res_r.get("output", ""), "remote": True}), 400
             return jsonify({"ok": True, "message": res_r.get("message") or "Done.", "trace": res_r.get("trace") or {}, "remote": True}), 200

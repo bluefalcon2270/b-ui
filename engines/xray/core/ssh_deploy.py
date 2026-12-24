@@ -394,8 +394,9 @@ def check_ssh_servers_batch(entries: list[dict[str, Any]], db_path: Path = DEFAU
 
 
 def _read_warp_actions_b64() -> str:
+    here = Path(__file__).resolve()
     candidates = [
-        MODULE_DIR.parent / "warp" / "core" / "actions.sh",
+        here.parents[2] / "warp" / "core" / "actions.sh",
         Path("/opt/b-ui/engines/warp/core/actions.sh"),
         Path("/opt/b-ui/modules/warp/core/actions.sh"),
     ]

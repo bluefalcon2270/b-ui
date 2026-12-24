@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.60 (2026.12.24)
+
+- FIX - `Update Node Agent` 500 JSON Error in Multi-Server WARP:
+Fixed a `NameError` in `engines/xray/core/ssh_deploy.py` (`_read_warp_actions_b64` referencing undefined `MODULE_DIR` instead of `Path(__file__).resolve().parents[2]`) and hardened `/warp/api/node-upgrade` and remote `/warp/api/action` endpoints to always return clean JSON error responses.
+
 ## v1.59 (2026.12.24)
 
 - ADD - Multi-Server Cloudflare WARP (Main VPS + Remote Nodes):

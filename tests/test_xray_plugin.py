@@ -1425,6 +1425,14 @@ def test_v159_multi_server_warp_remote_nodes(tmp_path: Path, monkeypatch):
             r_un = c.post("/warp/api/action", json={"node_id": node["id"], "action": "uninstall"})
             assert r_un.status_code == 200
             assert r_un.get_json()["trace"]["is_installed"] is False
+
+        # 5) _read_warp_actions_b64 resolves cleanly and /warp/api/node-upgrade always returns JSON
+        from engines.xray.core.ssh_deploy import _read_warp_actions_b64
+        wb64 = _read_warp_actions_b64()
+        assert len(wb64) > 100
+        r_upg = c.post("/warp/api/node-upgrade", json={"node_id": node["id"]})
+        assert r_upg.is_json
+        assert r_upg.status_code in (200, 400)
     finally:
         srv.shutdown()
         srv.server_close()
