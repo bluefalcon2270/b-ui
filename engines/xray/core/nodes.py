@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -29,6 +30,64 @@ from .db import (
 
 _mtu_checked_lock = threading.Lock()
 _mtu_checked_hosts: dict[str, bool] = {}
+_bind_route_lock = threading.Lock()
+_bind_route_cache: dict[str, bool] = {}
+
+
+def mark_target_prefer_unbound(host: str) -> None:
+    """Cache that direct native-IP binding cannot reach `host`, so default/WARP routing is used directly."""
+    h = (host or "").strip()
+    if h:
+        with _bind_route_lock:
+            _bind_route_cache[h] = False
+
+
+def is_target_prefer_unbound(host: str) -> bool:
+    """Return True if `host` was previously observed unreachable via native-IP binding."""
+    h = (host or "").strip()
+    if not h:
+        return False
+    with _bind_route_lock:
+        return _bind_route_cache.get(h) is False
+
+
+def resolve_best_bind_ipv4(host: str, port: int = 22, timeout: float = 3.0) -> str | None:
+    """Return native IPv4 bind address if it reaches `host:port`, else None to use default/WARP routing."""
+    h = (host or "").strip()
+    native_ip = detect_native_bind_ipv4(h)
+    if not native_ip:
+        return None
+    with _bind_route_lock:
+        cached = _bind_route_cache.get(h)
+    if cached is True:
+        return native_ip
+    if cached is False:
+        return None
+
+    # Probe native bind first; if it times out/fails but unbound reaches the host, cache unbound
+    try:
+        with socket.create_connection((h, int(port or 22)), timeout=timeout, source_address=(native_ip, 0)):
+            pass
+        with _bind_route_lock:
+            _bind_route_cache[h] = True
+        return native_ip
+    except ConnectionRefusedError:
+        with _bind_route_lock:
+            _bind_route_cache[h] = True
+        return native_ip
+    except OSError:
+        try:
+            with socket.create_connection((h, int(port or 22)), timeout=timeout):
+                pass
+            with _bind_route_lock:
+                _bind_route_cache[h] = False
+            return None
+        except ConnectionRefusedError:
+            with _bind_route_lock:
+                _bind_route_cache[h] = False
+            return None
+        except OSError:
+            return None
 
 
 def is_public_ipv4(host: str) -> bool:
@@ -158,13 +217,18 @@ def node_request(
     # Auto-clamp TCP MSS to 1300 if path drops 1500-byte frames (e.g. cloud VXLAN bridge)
     ensure_target_mtu_safe(raw_host)
 
-    # When WARP (wgcf) is active, bind IPv4 node calls to native VPS IP to bypass MTU 1280
+    # When WARP (wgcf) is active, bind IPv4 node calls to native VPS IP only when reachable
     bind_ip = detect_native_bind_ipv4(raw_host)
+    with _bind_route_lock:
+        if _bind_route_cache.get(raw_host) is False:
+            bind_ip = None
+    tried_bound = False
     if bind_ip:
+        tried_bound = True
         conn: http.client.HTTPConnection | None = None
         try:
             conn = http.client.HTTPConnection(
-                raw_host, port, timeout=timeout, source_address=(bind_ip, 0)
+                raw_host, port, timeout=min(timeout, 4.0), source_address=(bind_ip, 0)
             )
             conn.request(method.upper(), req_path, body=data, headers=headers)
             resp = conn.getresponse()
@@ -193,6 +257,8 @@ def node_request(
     req = Request(url, data=data, headers=headers, method=method.upper())
     try:
         with urlopen(req, timeout=timeout) as resp:
+            if tried_bound:
+                mark_target_prefer_unbound(raw_host)
             raw = resp.read().decode("utf-8", errors="ignore")
             parsed = json.loads(raw) if raw else {}
             if not isinstance(parsed, dict):

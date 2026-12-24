@@ -29,7 +29,14 @@ from .db import (
     next_auto_node_name,
     update_node,
 )
-from .nodes import detect_native_bind_ipv4, ensure_target_mtu_safe, node_request, sync_users_to_node
+from .nodes import (
+    detect_native_bind_ipv4,
+    ensure_target_mtu_safe,
+    is_target_prefer_unbound,
+    mark_target_prefer_unbound,
+    node_request,
+    sync_users_to_node,
+)
 from .sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, country_code_to_flag, sanitize_target
 
 AGENT_SRC_PATH = Path(__file__).resolve().parent / "node_agent.py"
@@ -63,10 +70,31 @@ def resolve_ssh_auth(entry: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> 
 
 
 def _tcp_preflight(host: str, port: int, timeout: float = 6.0, bind_ip: str | None = None) -> tuple[bool, str]:
-    """Quick TCP reachability probe so closed/firewalled ports report clearly before SSH auth."""
-    src = (bind_ip, 0) if bind_ip else None
+    """Quick TCP reachability probe with automatic fallback from native bind IP to default/WARP route."""
+    if bind_ip:
+        try:
+            with socket.create_connection((host, port), timeout=min(timeout, 3.5), source_address=(bind_ip, 0)):
+                return True, ""
+        except ConnectionRefusedError:
+            return False, f"SSH port {port} refused (check SSH port or sshd)"
+        except socket.gaierror:
+            return False, "Invalid IP / host"
+        except OSError:
+            # Native bind timed out or failed (e.g. cross-subnet OpenStack + WARP); fall back to default route
+            try:
+                with socket.create_connection((host, port), timeout=timeout):
+                    mark_target_prefer_unbound(host)
+                    return True, ""
+            except ConnectionRefusedError:
+                mark_target_prefer_unbound(host)
+                return False, f"SSH port {port} refused (check SSH port or sshd)"
+            except (socket.timeout, TimeoutError):
+                return False, f"Port {port} unreachable / timed out (check IP, SSH port, or firewall)"
+            except OSError as exc2:
+                return False, f"Host unreachable ({exc2.strerror or exc2})"
+
     try:
-        with socket.create_connection((host, port), timeout=timeout, source_address=src):
+        with socket.create_connection((host, port), timeout=timeout):
             return True, ""
     except ConnectionRefusedError:
         return False, f"SSH port {port} refused (check SSH port or sshd)"
@@ -75,13 +103,6 @@ def _tcp_preflight(host: str, port: int, timeout: float = 6.0, bind_ip: str | No
     except (socket.timeout, TimeoutError):
         return False, f"Port {port} unreachable / timed out (check IP, SSH port, or firewall)"
     except OSError as exc:
-        if src:
-            # Retry unbound in case binding native_ip failed on an unusual interface
-            try:
-                with socket.create_connection((host, port), timeout=timeout):
-                    return True, ""
-            except Exception:
-                pass
         return False, f"Host unreachable ({exc.strerror or exc})"
 
 
@@ -142,6 +163,8 @@ def run_ssh_command(
         "HostKeyAlgorithms=ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256",
     ]
     bind_ip = detect_native_bind_ipv4(host_clean)
+    if bind_ip and is_target_prefer_unbound(host_clean):
+        bind_ip = None
     if bind_ip:
         cmd += ["-b", bind_ip]
     if stdin_data is None:
@@ -214,8 +237,29 @@ def run_ssh_command(
         else:
             run_kwargs["stdin"] = subprocess.DEVNULL
         res = subprocess.run(cmd, **run_kwargs)
-        return res.returncode, res.stdout or "", res.stderr or ""
+        out_s, err_s = res.stdout or "", res.stderr or ""
+        if bind_ip and res.returncode in (124, 255) and any(
+            tok in err_s.lower() for tok in ("timed out", "no route to host", "network is unreachable", "cannot assign requested address")
+        ):
+            # Native bind failed at runtime; cache unbound route and retry once without -b
+            mark_target_prefer_unbound(host_clean)
+            retry_cmd = list(cmd)
+            idx = retry_cmd.index("-b")
+            del retry_cmd[idx : idx + 2]
+            res2 = subprocess.run(retry_cmd, **run_kwargs)
+            return res2.returncode, res2.stdout or "", res2.stderr or ""
+        return res.returncode, out_s, err_s
     except subprocess.TimeoutExpired:
+        if bind_ip:
+            mark_target_prefer_unbound(host_clean)
+            try:
+                retry_cmd = list(cmd)
+                idx = retry_cmd.index("-b")
+                del retry_cmd[idx : idx + 2]
+                res2 = subprocess.run(retry_cmd, **run_kwargs)
+                return res2.returncode, res2.stdout or "", res2.stderr or ""
+            except subprocess.TimeoutExpired:
+                pass
         return 124, "", "SSH handshake timed out."
     except Exception as exc:
         return 1, "", str(exc)

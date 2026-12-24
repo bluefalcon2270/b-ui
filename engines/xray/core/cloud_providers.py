@@ -1549,6 +1549,11 @@ def provision_clean_cloud_node(
         }
         _step("deploying", f"Attempt {attempt}/{max_retries}: Deploying Xray on {ip}…")
         dep = deploy_single_node(ssh_entry, inbound_cfg, db_path=db_path)
+        if not dep.get("ok") and "wrong password or key" in str(dep.get("error") or "").lower():
+            # OpenStack/cloud-init may open sshd a few seconds before authorized_keys finishes writing
+            _step("deploying", f"Attempt {attempt}/{max_retries}: Waiting for cloud-init SSH key setup on {ip}…")
+            time.sleep(6.0)
+            dep = deploy_single_node(ssh_entry, inbound_cfg, db_path=db_path)
         if not dep.get("ok") and root_pw:
             # Fallback to provider-issued root password if provider ignored SSH key
             ssh_entry["auth_type"] = "password"

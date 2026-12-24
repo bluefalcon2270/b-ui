@@ -1720,6 +1720,113 @@ def test_v150_cloud_admin_ssh_key_auto_injection(tmp_path: Path, monkeypatch):
     assert b"saveCloudAdminSshAccess" in pg
 
 
+def test_v151_warp_native_bind_timeout_fallback_and_cloud_init_retry(tmp_path: Path, monkeypatch):
+    from engines.xray.core import cloud_providers as cp_mod
+    from engines.xray.core import nodes as nodes_mod
+    from engines.xray.core import ssh_deploy as sd_mod
+    from engines.xray.core.db import create_cloud_provider, create_node, update_settings
+
+    # 1) _tcp_preflight falls back to unbound when native bind times out (HostVDS cross-subnet + WARP)
+    nodes_mod._bind_route_cache.clear()
+    calls = []
+
+    class _DummySock:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def fake_create_conn(addr, timeout=6.0, source_address=None):
+        calls.append((addr, source_address))
+        if source_address is not None:
+            raise TimeoutError("timed out via native bind")
+        return _DummySock()
+
+    monkeypatch.setattr(sd_mod.socket, "create_connection", fake_create_conn)
+    ok_pre, err_pre = sd_mod._tcp_preflight("188.130.207.119", 22, timeout=5.0, bind_ip="185.181.112.137")
+    assert ok_pre is True and err_pre == ""
+    assert len(calls) == 2 and calls[0][1] == ("185.181.112.137", 0) and calls[1][1] is None
+    # And cached as prefer-unbound so resolve_best_bind_ipv4 immediately returns None!
+    monkeypatch.setattr(nodes_mod, "detect_native_bind_ipv4", lambda _h="": "185.181.112.137")
+    assert nodes_mod.resolve_best_bind_ipv4("188.130.207.119", 22) is None
+
+    # 2) run_ssh_command retries once without -b if bound SSH times out
+    nodes_mod._bind_route_cache["188.130.207.200"] = True
+    monkeypatch.setattr(sd_mod, "detect_native_bind_ipv4", lambda _h="": "185.181.112.137")
+    monkeypatch.setattr(sd_mod, "_find_ssh_bin", lambda: "/usr/bin/ssh")
+    monkeypatch.setattr(sd_mod, "ensure_target_mtu_safe", lambda _h: False)
+    seen_cmds = []
+
+    class _FakeRes:
+        def __init__(self, rc, out, err):
+            self.returncode = rc
+            self.stdout = out
+            self.stderr = err
+
+    def fake_subproc_run(cmd, **_kw):
+        seen_cmds.append(list(cmd))
+        if "-b" in cmd:
+            return _FakeRes(255, "", "ssh: connect to host 188.130.207.200 port 22: Connection timed out")
+        return _FakeRes(0, "OK", "")
+
+    monkeypatch.setattr(sd_mod.subprocess, "run", fake_subproc_run)
+    rc, out, _err = sd_mod.run_ssh_command("188.130.207.200", 22, "root", "key", "FAKEKEY", "", "echo OK")
+    assert rc == 0 and out == "OK"
+    assert len(seen_cmds) == 2 and "-b" in seen_cmds[0] and "-b" not in seen_cmds[1]
+    assert nodes_mod._bind_route_cache.get("188.130.207.200") is False
+
+    # 3) provision_clean_cloud_node retries once after cloud-init early 'Wrong password or key'
+    xray_db = tmp_path / "xray.db"
+    update_settings(xray_db, is_installed=1, public_ip="185.181.112.137")
+    prov = create_cloud_provider(
+        {"name": "HostVDS", "driver": "hostvds", "api_token": "pw", "default_region": "eu-west2", "default_plan": "HostVDS-2"},
+        db_path=xray_db,
+    )
+
+    class _FakeDriver(cp_mod.CloudDriver):
+        def validate(self):
+            return True, "ok"
+
+        def create_server(self, name, region, plan, image, ssh_pub_key):
+            return True, {"server_id": "hv-55", "ip": "188.130.207.55"}, ""
+
+        def get_server_ip(self, server_id, region=""):
+            return "188.130.207.55"
+
+        def delete_server(self, server_id, region=""):
+            return True, "deleted"
+
+    deploy_attempts = {"n": 0}
+
+    def fake_deploy(entry, inbound_cfg, db_path=xray_db):
+        deploy_attempts["n"] += 1
+        if deploy_attempts["n"] == 1:
+            return {"ok": False, "error": "Wrong password or key"}
+        node = create_node(
+            {
+                "name": "🇫🇷 Paris 02",
+                "host": entry["host"],
+                "agent_port": 20960,
+                "api_token": "tok",
+                "inbounds": [{"id": 1, "port": 443, "remark": "Paris - Apple", "enabled": 1}],
+            },
+            db_path=db_path,
+        )
+        return {"ok": True, "node": node}
+
+    monkeypatch.setattr(cp_mod, "get_cloud_driver", lambda p: _FakeDriver(p))
+    monkeypatch.setattr(cp_mod, "ensure_panel_ssh_keypair", lambda *_a, **_kw: ("PRIV", "ssh-ed25519 PANELKEY"))
+    monkeypatch.setattr(cp_mod, "_wait_tcp_port", lambda *_a, **_kw: True)
+    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
+    monkeypatch.setattr(cp_mod, "deploy_single_node", fake_deploy)
+    monkeypatch.setattr("engines.xray.core.nodes.sync_users_to_node", lambda *_a, **_kw: (True, {"active": 0}))
+
+    res = cp_mod.provision_clean_cloud_node(prov["id"], {"region": "eu-west2", "verify_iran": False, "max_retries": 1}, db_path=xray_db)
+    assert res["ok"] is True and deploy_attempts["n"] == 2
+
+
+
 
 
 

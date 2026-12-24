@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.51 (2026.12.24)
+
+- FIX - HostVDS Cross-Subnet SSH & Node Deploy `Port 22 unreachable` When WARP Is Active:
+Fixed `_tcp_preflight()`, `run_ssh_command()`, and `node_request()` so when binding to the Main VPS native IP (`-b <eth0_ip>`) times out reaching another cloud subnet (e.g. HostVDS `185.181.112.x` → `188.130.207.x`), BlueFalcon automatically falls back to the working default/WARP route and caches that per-host routing choice.
+
+- ADD - Cloud-Init Early SSH Key Grace Retry:
+Added an automatic 6-second retry during initial Cloud VPS provisioning when `sshd` opens port 22 a few seconds before `cloud-init` finishes installing `/root/.ssh/authorized_keys`, preventing false deploy failures and unnecessary VPS deletions.
+
 ## v1.50 (2026.12.24)
 
 - ADD - Auto-Inject Admin SSH Key on Cloud-Provisioned VPSes:
