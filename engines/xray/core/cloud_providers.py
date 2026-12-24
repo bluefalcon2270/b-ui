@@ -1,8 +1,9 @@
 """Multi-Provider Cloud VPS Auto-Provisioner & check-host.net Iran Clean-IP Tester.
 
 Pure Python standard library (zero external pip dependencies).
-Supports built-in hourly cloud providers (Hetzner, DigitalOcean, Vultr, Linode,
-Scaleway, UpCloud) PLUS a flexible Custom REST API driver for ANY VPS provider.
+Supports built-in hourly cloud providers (HostVDS / OpenStack, Hetzner,
+DigitalOcean, Vultr, Linode, Scaleway, UpCloud) PLUS a flexible Custom REST API
+driver for ANY VPS provider.
 """
 
 from __future__ import annotations
@@ -52,6 +53,36 @@ DEFAULT_IRAN_CHECK_NODES: tuple[str, ...] = (
 
 # Built-in Cloud Provider Metadata & Sensible Defaults for UI Pickers
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
+    "hostvds": {
+        "label": "HostVDS (OpenStack)",
+        "token_hint": "OpenStack Password (or Application Credential Secret)",
+        "default_auth_url": "https://os-api.hostvds.com/identity/v3",
+        "default_region": "eu-west2",
+        "default_plan": "HostVDS-2",
+        "default_image": "Debian-12-amd64",
+        "regions": [
+            ("eu-west2", "🇫🇷 Paris (FR)"),
+            ("eu-west3", "🇳🇱 Amsterdam 2 (NL)"),
+            ("eu-west1", "🇳🇱 Amsterdam 1 (NL)"),
+            ("eu-north3", "🇫🇮 Helsinki (FI)"),
+            ("eu-north1", "🇱🇻 Riga 2 (LV)"),
+            ("eu-north2", "🇱🇻 Riga 1 (LV)"),
+            ("asia-east1", "🇭🇰 Hong Kong (HK)"),
+            ("us-east", "🇺🇸 Dallas (US)"),
+            ("us-east2", "🇺🇸 Kansas City (US)"),
+            ("us-west", "🇺🇸 Silicon Valley (US)"),
+        ],
+        "plans": [
+            ("HostVDS-1", "HostVDS-1 · 1 vCPU / 1 GB · 50M · €1.49"),
+            ("HostVDS-2", "HostVDS-2 · 1 vCPU / 2 GB · 1G · €2.99"),
+            ("HostVDS-4", "HostVDS-4 · 2 vCPU / 4 GB · 10G · €5.99"),
+            ("HostVDS-8", "HostVDS-8 · 2 vCPU / 8 GB · 10G · €11.99"),
+            ("highload-1", "Highload-1 · 1 vCPU / 4 GB · 10G · €4.99"),
+            ("highload-2", "Highload-2 · 2 vCPU / 8 GB · 10G · €9.99"),
+            ("hostvds-high-frequency-shared-1", "Ryzen HF-1 · 1 vCPU / 2 GB · Unlim · €4.99"),
+            ("hostvds-high-frequency-shared-2", "Ryzen HF-2 · 2 vCPU / 4 GB · Unlim · €10.99"),
+        ],
+    },
     "hetzner": {
         "label": "Hetzner Cloud",
         "token_hint": "Hetzner Cloud API Token (Read & Write)",
@@ -180,14 +211,50 @@ _cloud_jobs_lock = threading.Lock()
 _cloud_jobs: dict[str, dict[str, Any]] = {}
 
 
-def _http_json(
+def _extract_http_error(parsed: Any, raw: str, code: int, reason: str) -> str:
+    err_msg = ""
+    if isinstance(parsed, dict):
+        # Standard REST + OpenStack error envelopes (badRequest, itemNotFound, conflictingRequest, overLimit, unauthorized, forbidden)
+        for key in (
+            "error",
+            "message",
+            "detail",
+            "errors",
+            "badRequest",
+            "itemNotFound",
+            "conflictingRequest",
+            "overLimit",
+            "unauthorized",
+            "forbidden",
+            "computeFault",
+            "NeutronError",
+        ):
+            val = parsed.get(key)
+            if not val:
+                continue
+            if isinstance(val, dict):
+                err_msg = str(val.get("message") or val.get("error_message") or val.get("detail") or val.get("title") or val)
+            elif isinstance(val, list) and val:
+                first = val[0]
+                err_msg = str(first.get("reason") or first.get("message") if isinstance(first, dict) else first)
+            else:
+                err_msg = str(val)
+            if err_msg:
+                break
+    if not err_msg and raw and raw.strip():
+        snippet = re.sub(r"\s+", " ", raw.strip())[:240]
+        err_msg = f"HTTP {code}: {snippet}"
+    return err_msg or f"HTTP {code}: {reason}"
+
+
+def _http_json_full(
     method: str,
     url: str,
     headers: dict[str, str] | None = None,
     body: Any = None,
     timeout: float = 20.0,
-) -> tuple[int, Any, str]:
-    """Send an HTTP JSON request and return (status_code, parsed_json_or_none, error_text)."""
+) -> tuple[int, Any, dict[str, str], str]:
+    """Send an HTTP JSON request and return (status_code, parsed_json_or_none, lower_headers, error_text)."""
     hdrs = {"Accept": "application/json", "User-Agent": "BlueFalcon-UI-Cloud/1.0"}
     if headers:
         hdrs.update(headers)
@@ -205,35 +272,40 @@ def _http_json(
     try:
         with urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", errors="ignore")
+            resp_hdrs = {k.lower(): v for k, v in resp.headers.items()}
             try:
                 parsed = json.loads(raw) if raw.strip() else {}
             except Exception:
                 parsed = {"raw": raw}
-            return int(resp.status), parsed, ""
+            return int(resp.status), parsed, resp_hdrs, ""
     except HTTPError as exc:
         raw = ""
         try:
             raw = exc.read().decode("utf-8", errors="ignore")
         except Exception:
             pass
+        resp_hdrs = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
         try:
             parsed = json.loads(raw) if raw.strip() else {}
         except Exception:
             parsed = {}
-        err_msg = ""
-        if isinstance(parsed, dict):
-            err_obj = parsed.get("error") or parsed.get("message") or parsed.get("errors")
-            if isinstance(err_obj, dict):
-                err_msg = str(err_obj.get("message") or err_obj.get("error_message") or err_obj)
-            elif isinstance(err_obj, list) and err_obj:
-                err_msg = str(err_obj[0].get("reason") if isinstance(err_obj[0], dict) else err_obj[0])
-            elif err_obj:
-                err_msg = str(err_obj)
-        return int(exc.code), parsed, err_msg or f"HTTP {exc.code}: {exc.reason}"
+        return int(exc.code), parsed, resp_hdrs, _extract_http_error(parsed, raw, int(exc.code), str(exc.reason))
     except URLError as exc:
-        return 0, None, f"Network error: {exc.reason}"
+        return 0, None, {}, f"Network error: {exc.reason}"
     except Exception as exc:
-        return 0, None, str(exc)
+        return 0, None, {}, str(exc)
+
+
+def _http_json(
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: Any = None,
+    timeout: float = 20.0,
+) -> tuple[int, Any, str]:
+    """Send an HTTP JSON request and return (status_code, parsed_json_or_none, error_text)."""
+    code, parsed, _hdrs, err = _http_json_full(method, url, headers=headers, body=body, timeout=timeout)
+    return code, parsed, err
 
 
 def _json_extract(obj: Any, dotted_path: str) -> Any:
@@ -252,11 +324,23 @@ def _json_extract(obj: Any, dotted_path: str) -> Any:
     return cur
 
 
-def _render_template(tpl: str, vars_map: dict[str, str]) -> str:
+def _render_template(tpl: str, vars_map: dict[str, str], json_escape: bool = False) -> str:
     out = str(tpl or "")
     for k, v in vars_map.items():
-        out = out.replace("{{" + k + "}}", str(v))
+        val_s = json.dumps(str(v))[1:-1] if json_escape else str(v)
+        out = out.replace("{{" + k + "}}", val_s)
     return out
+
+
+def _is_private_ipv4(ip: str) -> bool:
+    s = (ip or "").strip()
+    if not s or ":" in s:
+        return True
+    parts = s.split(".")
+    if len(parts) != 4 or not all(p.isdigit() for p in parts):
+        return True
+    a, b = int(parts[0]), int(parts[1])
+    return a in (10, 127, 0) or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168) or (a == 169 and b == 254) or (a == 100 and 64 <= b <= 127)
 
 
 def ensure_panel_ssh_keypair(data_dir: Path | None = None) -> tuple[str, str]:
@@ -715,16 +799,413 @@ class UpCloudDriver(CloudDriver):
         return (code in (200, 202, 204, 404), err or "Deleted")
 
 
+class HostVDSDriver(CloudDriver):
+    """Native HostVDS / OpenStack Identity v3 + Nova v2.1 + Glance v2 + Neutron v2.0 driver."""
+
+    DEFAULT_AUTH_URL = "https://os-api.hostvds.com/identity/v3"
+
+    def _auth_url(self) -> str:
+        raw = str(self.custom_cfg.get("auth_url") or self.DEFAULT_AUTH_URL).strip().rstrip("/")
+        if raw and not raw.endswith("/v3"):
+            raw = raw + "/v3"
+        return raw or self.DEFAULT_AUTH_URL
+
+    def _os_req(
+        self,
+        method: str,
+        url: str,
+        token: str = "",
+        body: Any = None,
+        timeout: float = 22.0,
+        retries: int = 2,
+    ) -> tuple[int, Any, dict[str, str], str]:
+        hdrs: dict[str, str] = {}
+        if token:
+            hdrs["X-Auth-Token"] = token
+        last: tuple[int, Any, dict[str, str], str] = (0, None, {}, "Request failed")
+        for attempt in range(retries + 1):
+            last = _http_json_full(method, url, headers=hdrs, body=body, timeout=timeout)
+            if last[0] not in (502, 503, 504) or attempt >= retries:
+                return last
+            time.sleep(1.5 * (attempt + 1))
+        return last
+
+    def _authenticate(self, region: str = "") -> tuple[bool, dict[str, Any], str]:
+        auth_url = self._auth_url()
+        auth_type = str(self.custom_cfg.get("auth_type") or "password").strip().lower()
+        username = str(self.custom_cfg.get("username") or "").strip()
+        project_id = str(self.custom_cfg.get("project_id") or "").strip()
+        project_name = str(self.custom_cfg.get("project_name") or "").strip()
+        domain = str(self.custom_cfg.get("domain") or "default").strip() or "default"
+
+        if not self.token:
+            return False, {}, "HostVDS OpenStack password / secret is required."
+
+        if auth_type == "app_credential":
+            if not username:
+                return False, {}, "Application Credential ID is required."
+            payload: dict[str, Any] = {
+                "auth": {
+                    "identity": {
+                        "methods": ["application_credential"],
+                        "application_credential": {"id": username, "secret": self.token},
+                    }
+                }
+            }
+            code, data, hdrs, err = self._os_req("POST", f"{auth_url}/auth/tokens", body=payload, timeout=15.0)
+        else:
+            if not username:
+                return False, {}, "HostVDS OpenStack username (OS_USERNAME, e.g. hostvds-...) is required."
+            identity = {
+                "methods": ["password"],
+                "password": {
+                    "user": {
+                        "name": username,
+                        "domain": {"name": domain},
+                        "password": self.token,
+                    }
+                },
+            }
+            auth_obj: dict[str, Any] = {"identity": identity}
+            if project_id:
+                auth_obj["scope"] = {"project": {"id": project_id}}
+            elif project_name:
+                auth_obj["scope"] = {"project": {"name": project_name, "domain": {"name": domain}}}
+
+            code, data, hdrs, err = self._os_req("POST", f"{auth_url}/auth/tokens", body={"auth": auth_obj}, timeout=15.0)
+            if code not in (200, 201):
+                return False, {}, err or f"Keystone authentication failed (HTTP {code})"
+
+            # If user left project_id/project_name blank, auto-discover their first enabled project and re-scope
+            if not project_id and not project_name:
+                unscoped_tok = str(hdrs.get("x-subject-token") or "").strip()
+                if not unscoped_tok:
+                    return False, {}, "Keystone did not return X-Subject-Token."
+                pc, pdata, _ph, perr = self._os_req("GET", f"{auth_url}/auth/projects", token=unscoped_tok, timeout=12.0)
+                projects = (pdata.get("projects") if isinstance(pdata, dict) else None) or []
+                enabled_p = [p for p in projects if isinstance(p, dict) and p.get("enabled", True) and p.get("id")]
+                if pc != 200 or not enabled_p:
+                    return False, {}, perr or "Could not auto-discover OpenStack Project ID. Please enter OS_PROJECT_ID."
+                project_id = str(enabled_p[0]["id"])
+                auth_obj["scope"] = {"project": {"id": project_id}}
+                code, data, hdrs, err = self._os_req("POST", f"{auth_url}/auth/tokens", body={"auth": auth_obj}, timeout=15.0)
+
+        if code not in (200, 201):
+            return False, {}, err or f"Keystone authentication failed (HTTP {code})"
+        token = str(hdrs.get("x-subject-token") or "").strip()
+        if not token:
+            return False, {}, "Keystone did not return an X-Subject-Token header."
+
+        catalog = (data.get("token") or {}).get("catalog") if isinstance(data, dict) else []
+        target_reg = (region or str(self.provider.get("default_region") or "eu-west2")).strip()
+        endpoints: dict[str, str] = {}
+        regions_found: list[str] = []
+
+        for svc in catalog or []:
+            if not isinstance(svc, dict):
+                continue
+            stype = str(svc.get("type") or "").lower()
+            for ep in svc.get("endpoints") or []:
+                if not isinstance(ep, dict):
+                    continue
+                if str(ep.get("interface") or "public").lower() != "public":
+                    continue
+                ep_reg = str(ep.get("region_id") or ep.get("region") or "").strip()
+                if stype == "compute" and ep_reg and ep_reg not in regions_found:
+                    regions_found.append(ep_reg)
+                if ep_reg.lower() == target_reg.lower() and stype in ("compute", "image", "network"):
+                    endpoints[stype] = str(ep.get("url") or "").rstrip("/")
+
+        # Sensible HostVDS per-region fallback if catalog omits one service or uses single-region endpoints
+        if "os-api.hostvds.com" in auth_url and target_reg:
+            base = f"https://os-api.hostvds.com/{quote(target_reg, safe='')}"
+            endpoints.setdefault("compute", f"{base}/compute/v2.1")
+            endpoints.setdefault("image", f"{base}/image/v2")
+            endpoints.setdefault("network", f"{base}/network/v2.0")
+        else:
+            for svc in catalog or []:
+                if not isinstance(svc, dict):
+                    continue
+                stype = str(svc.get("type") or "").lower()
+                if stype in ("compute", "image", "network") and stype not in endpoints:
+                    for ep in svc.get("endpoints") or []:
+                        if isinstance(ep, dict) and str(ep.get("interface") or "public").lower() == "public" and ep.get("url"):
+                            endpoints[stype] = str(ep["url"]).rstrip("/")
+                            break
+
+        if not endpoints.get("compute"):
+            return False, {}, f"No Compute (Nova) endpoint found for region '{target_reg}'."
+        return True, {"token": token, "endpoints": endpoints, "regions": regions_found, "region": target_reg}, ""
+
+    def validate(self) -> tuple[bool, str]:
+        ok, ctx, err = self._authenticate()
+        if not ok:
+            return False, err
+        compute_url = ctx["endpoints"]["compute"]
+        code, data, _hdrs, ferr = self._os_req("GET", f"{compute_url}/flavors", token=ctx["token"], timeout=12.0)
+        if code != 200:
+            return False, ferr or f"Compute API check failed (HTTP {code})"
+        rcnt = len(ctx.get("regions") or [])
+        fcnt = len((data.get("flavors") if isinstance(data, dict) else None) or [])
+        reg_lbl = f"{rcnt} region(s), " if rcnt else ""
+        return True, f"HostVDS / OpenStack connected ({reg_lbl}{fcnt} plans in {ctx['region']})."
+
+    def _ensure_ssh_key(self, compute_url: str, token: str, ssh_pub_key: str) -> str:
+        pub_core = " ".join(ssh_pub_key.strip().split()[:2])
+        code, data, _h, _e = self._os_req("GET", f"{compute_url}/os-keypairs", token=token, timeout=12.0)
+        if code == 200 and isinstance(data, dict):
+            for wrap in data.get("keypairs") or []:
+                kp = wrap.get("keypair") if isinstance(wrap, dict) and isinstance(wrap.get("keypair"), dict) else wrap
+                if isinstance(kp, dict) and " ".join(str(kp.get("public_key") or "").strip().split()[:2]) == pub_core:
+                    return str(kp.get("name") or "")
+        kp_name = f"bf-xray-{secrets.token_hex(4)}"
+        code2, data2, _h2, _e2 = self._os_req(
+            "POST",
+            f"{compute_url}/os-keypairs",
+            token=token,
+            body={"keypair": {"name": kp_name, "public_key": ssh_pub_key.strip()}},
+            timeout=15.0,
+        )
+        if code2 in (200, 201) and isinstance(data2, dict):
+            kp2 = data2.get("keypair") or {}
+            return str(kp2.get("name") or kp_name)
+        return ""
+
+    def _resolve_flavor(self, compute_url: str, token: str, plan: str) -> tuple[str, str]:
+        want = (plan or "HostVDS-2").strip()
+        code, data, _h, err = self._os_req("GET", f"{compute_url}/flavors/detail", token=token, timeout=15.0)
+        if code != 200 or not isinstance(data, dict):
+            return "", err or f"Could not list OpenStack flavors (HTTP {code})"
+        flavors = [f for f in (data.get("flavors") or []) if isinstance(f, dict) and f.get("id")]
+        wl = want.lower()
+        for f in flavors:
+            if str(f["id"]).lower() == wl or str(f.get("name") or "").strip().lower() == wl:
+                return str(f["id"]), ""
+        for f in flavors:
+            if wl in str(f.get("name") or "").strip().lower():
+                return str(f["id"]), ""
+        sample = ", ".join(str(f.get("name") or f["id"]) for f in flavors[:8])
+        return "", f"Plan/flavor '{want}' not found in this region. Available: {sample}"
+
+    def _resolve_image(self, image_url: str, token: str, image: str) -> tuple[str, str]:
+        want = (image or "Debian-12-amd64").strip()
+        base = image_url.rstrip("/")
+        url = f"{base}/images?limit=200" if base.endswith("/v2") else f"{base}/v2/images?limit=200"
+        code, data, _h, err = self._os_req("GET", url, token=token, timeout=15.0)
+        if code != 200 or not isinstance(data, dict):
+            return "", err or f"Could not list OpenStack images (HTTP {code})"
+        imgs = [i for i in (data.get("images") or []) if isinstance(i, dict) and i.get("id") and str(i.get("status") or "active").lower() == "active"]
+        wl = want.lower()
+        # 1) Exact UUID or exact image name
+        for i in imgs:
+            if str(i["id"]).lower() == wl or str(i.get("name") or "").strip().lower() == wl:
+                return str(i["id"]), ""
+        # 2) Match distro + version (e.g. "debian-12", "Debian-12-amd64", "ubuntu-24.04")
+        m = re.search(r"(debian|ubuntu|alma|rocky|centos|fedora)[^0-9]*([0-9]+(?:\.[0-9]+)?)", wl)
+        if m:
+            distro, ver = m.group(1), m.group(2)
+            for i in imgs:
+                if str(i.get("os_distro") or "").strip().lower() == distro and str(i.get("os_version") or "").strip() == ver:
+                    return str(i["id"]), ""
+            for i in imgs:
+                nm = str(i.get("name") or "").lower()
+                if distro in nm and ver in nm:
+                    return str(i["id"]), ""
+        # 3) Substring match on name
+        for i in imgs:
+            if wl in str(i.get("name") or "").lower():
+                return str(i["id"]), ""
+        sample = ", ".join(str(i.get("name") or i["id"]) for i in imgs[:8])
+        return "", f"OS image '{want}' not found in this region. Available: {sample}"
+
+    def _resolve_networks(self, network_url: str, token: str) -> tuple[list[str], str]:
+        base = network_url.rstrip("/")
+        url = f"{base}/networks" if base.endswith("/v2.0") else f"{base}/v2.0/networks"
+        code, data, _h, err = self._os_req("GET", url, token=token, timeout=15.0)
+        if code != 200 or not isinstance(data, dict):
+            return [], err or f"Could not list OpenStack networks (HTTP {code})"
+        nets = [n for n in (data.get("networks") or []) if isinstance(n, dict) and n.get("id")]
+        pref = str(self.custom_cfg.get("network_name") or "").strip().lower()
+        if pref:
+            for n in nets:
+                if str(n["id"]).lower() == pref or str(n.get("name") or "").strip().lower() == pref:
+                    return [str(n["id"])], ""
+        ranked: list[tuple[int, str]] = []
+        for n in nets:
+            nm = str(n.get("name") or "").strip()
+            nml = nm.lower()
+            if "ipv6" in nml or "v6-only" in nml or "v6_only" in nml:
+                continue
+            is_ext = bool(n.get("router:external"))
+            is_inet = nml.startswith("internet") or "public" in nml or "ext" in nml
+            is_active = str(n.get("status") or "ACTIVE").upper() == "ACTIVE"
+            if not is_ext and not is_inet:
+                continue
+            score = (10 if is_active else 0) + (5 if nml.startswith("internet") else 0) + (3 if is_ext else 0)
+            ranked.append((score, str(n["id"])))
+        ranked.sort(key=lambda x: x[0], reverse=True)
+        if ranked:
+            return [nid for _, nid in ranked], ""
+        # Fallback to any active non-IPv6 network
+        fallback = [str(n["id"]) for n in nets if "ipv6" not in str(n.get("name") or "").lower()]
+        if fallback:
+            return fallback, ""
+        return [], "No IPv4 public network found in this region."
+
+    def _resolve_security_group(self, network_url: str, token: str) -> str:
+        want = str(self.custom_cfg.get("security_group") or "allow_all").strip() or "allow_all"
+        base = network_url.rstrip("/")
+        url = f"{base}/security-groups" if base.endswith("/v2.0") else f"{base}/v2.0/security-groups"
+        code, data, _h, _e = self._os_req("GET", url, token=token, timeout=12.0)
+        if code == 200 and isinstance(data, dict):
+            sgs = [g for g in (data.get("security_groups") or []) if isinstance(g, dict)]
+            for g in sgs:
+                if str(g.get("name") or "").strip().lower() == want.lower():
+                    return str(g["name"])
+            # Create an open security group if the OpenStack cloud does not ship `allow_all`
+            c2, d2, _h2, _e2 = self._os_req(
+                "POST",
+                url,
+                token=token,
+                body={"security_group": {"name": want, "description": "BlueFalcon Xray allow all"}},
+                timeout=12.0,
+            )
+            if c2 in (200, 201) and isinstance(d2, dict) and isinstance(d2.get("security_group"), dict):
+                sg_id = str(d2["security_group"].get("id") or "")
+                rule_url = f"{base}/security-group-rules" if base.endswith("/v2.0") else f"{base}/v2.0/security-group-rules"
+                for eth in ("IPv4", "IPv6"):
+                    self._os_req(
+                        "POST",
+                        rule_url,
+                        token=token,
+                        body={"security_group_rule": {"direction": "ingress", "ethertype": eth, "security_group_id": sg_id}},
+                        timeout=10.0,
+                    )
+                return want
+        return "default"
+
+    @staticmethod
+    def _extract_server_ipv4(srv: dict[str, Any]) -> str:
+        addrs = srv.get("addresses")
+        if not isinstance(addrs, dict):
+            return ""
+        fallback = ""
+        for _net_name, items in addrs.items():
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                ip = str(item.get("addr") or "").strip()
+                ver = item.get("version")
+                if ip and (ver == 4 or ("." in ip and ":" not in ip)):
+                    if not _is_private_ipv4(ip):
+                        return ip
+                    if not fallback:
+                        fallback = ip
+        return fallback
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        ok, ctx, err = self._authenticate(region=region)
+        if not ok:
+            return False, {}, err
+        tok = ctx["token"]
+        eps = ctx["endpoints"]
+        compute_url = eps["compute"]
+        image_url = eps.get("image") or compute_url
+        network_url = eps.get("network") or compute_url
+
+        flavor_id, ferr = self._resolve_flavor(compute_url, tok, plan or str(self.provider.get("default_plan") or "HostVDS-2"))
+        if not flavor_id:
+            return False, {}, ferr
+        image_id, ierr = self._resolve_image(image_url, tok, image or str(self.provider.get("default_image") or "Debian-12-amd64"))
+        if not image_id:
+            return False, {}, ierr
+        net_ids, nerr = self._resolve_networks(network_url, tok)
+        if not net_ids:
+            return False, {}, nerr
+        key_name = self._ensure_ssh_key(compute_url, tok, ssh_pub_key)
+        sg_name = self._resolve_security_group(network_url, tok)
+
+        clean_name = re.sub(r"[^a-zA-Z0-9-]", "-", name).strip("-")[:48] or f"bf-{secrets.token_hex(3)}"
+        last_err = "HostVDS server creation failed."
+        for net_id in net_ids[:4]:
+            srv_body: dict[str, Any] = {
+                "name": clean_name,
+                "imageRef": image_id,
+                "flavorRef": flavor_id,
+                "networks": [{"uuid": net_id}],
+            }
+            if key_name:
+                srv_body["key_name"] = key_name
+            if sg_name:
+                srv_body["security_groups"] = [{"name": sg_name}]
+            code, data, _h, cerr = self._os_req("POST", f"{compute_url}/servers", token=tok, body={"server": srv_body}, timeout=30.0)
+            if code in (200, 201, 202) and isinstance(data, dict) and isinstance(data.get("server"), dict):
+                srv = data["server"]
+                sid = str(srv.get("id") or "")
+                ip = self._extract_server_ipv4(srv)
+                pw = str(srv.get("adminPass") or "")
+                return True, {"server_id": sid, "ip": ip, "root_password": pw}, ""
+            last_err = cerr or f"HostVDS create failed (HTTP {code})"
+            # Only fall through to next public network if the failure looks IP/network-pool related
+            if not any(tok_w in last_err.lower() for tok_w in ("ip", "network", "subnet", "port", "exhausted", "no more")):
+                break
+        return False, {}, last_err
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        ok, ctx, _err = self._authenticate(region=region)
+        if not ok:
+            return ""
+        code, data, _h, _e = self._os_req(
+            "GET",
+            f"{ctx['endpoints']['compute']}/servers/{quote(str(server_id), safe='')}",
+            token=ctx["token"],
+            timeout=15.0,
+        )
+        if code == 200 and isinstance(data, dict) and isinstance(data.get("server"), dict):
+            return self._extract_server_ipv4(data["server"])
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        ok, ctx, err = self._authenticate(region=region)
+        if not ok:
+            return False, err
+        code, _data, _h, derr = self._os_req(
+            "DELETE",
+            f"{ctx['endpoints']['compute']}/servers/{quote(str(server_id), safe='')}",
+            token=ctx["token"],
+            timeout=20.0,
+        )
+        return (code in (200, 202, 204, 404), derr or "Deleted")
+
+
 class CustomRestDriver(CloudDriver):
     """Flexible REST API driver so users can integrate ANY VPS provider with an HTTP API."""
 
     def _hdrs(self) -> dict[str, str]:
         hdrs: dict[str, str] = {}
         auth_h = str(self.custom_cfg.get("auth_header") or "Authorization").strip()
-        auth_p = str(self.custom_cfg.get("auth_prefix") if self.custom_cfg.get("auth_prefix") is not None else "Bearer ").strip()
+        auth_p = str(self.custom_cfg.get("auth_prefix") if self.custom_cfg.get("auth_prefix") is not None else "Bearer").strip()
         if self.token and auth_h:
             hdrs[auth_h] = f"{auth_p} {self.token}".strip() if auth_p else self.token
         extra = self.custom_cfg.get("headers") or {}
+        if isinstance(extra, str) and extra.strip():
+            try:
+                parsed_extra = json.loads(extra)
+                if isinstance(parsed_extra, dict):
+                    extra = parsed_extra
+                else:
+                    extra = {}
+            except Exception:
+                # Also allow "Header-Name: value" newline format
+                parsed_lines: dict[str, str] = {}
+                for ln in extra.splitlines():
+                    if ":" in ln:
+                        k, v = ln.split(":", 1)
+                        if k.strip():
+                            parsed_lines[k.strip()] = v.strip()
+                extra = parsed_lines
         if isinstance(extra, dict):
             for k, v in extra.items():
                 hdrs[str(k)] = _render_template(str(v), {"api_token": self.token})
@@ -734,9 +1215,9 @@ class CustomRestDriver(CloudDriver):
         test_url = str(self.custom_cfg.get("test_url") or "").strip()
         if not test_url:
             create_url = str(self.custom_cfg.get("create_url") or "").strip()
-            return (bool(create_url), "Custom API configuration ready." if create_url else "Create URL is required.")
+            return (bool(create_url), "Custom API configuration ready (no Test URL set)." if create_url else "Create URL is required.")
         code, _, err = _http_json("GET", _render_template(test_url, {"api_token": self.token}), self._hdrs(), timeout=10.0)
-        return (200 <= code < 300, "Custom API reachable." if 200 <= code < 300 else (err or f"HTTP {code}"))
+        return (200 <= code < 300, f"Custom API reachable (HTTP {code})." if 200 <= code < 300 else (err or f"HTTP {code}"))
 
     def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
         create_url = str(self.custom_cfg.get("create_url") or "").strip()
@@ -751,12 +1232,12 @@ class CustomRestDriver(CloudDriver):
             "api_token": self.token,
         }
         url = _render_template(create_url, vars_map)
-        raw_body = str(self.custom_cfg.get("create_body") or "{}")
-        rendered_body = _render_template(raw_body, vars_map)
+        raw_body = str(self.custom_cfg.get("create_body") or "{}").strip() or "{}"
+        rendered_json = _render_template(raw_body, vars_map, json_escape=True)
         try:
-            body_obj = json.loads(rendered_body)
+            body_obj: Any = json.loads(rendered_json)
         except Exception:
-            body_obj = rendered_body
+            body_obj = _render_template(raw_body, vars_map, json_escape=False)
         method = str(self.custom_cfg.get("create_method") or "POST").upper()
         code, data, err = _http_json(method, url, self._hdrs(), body_obj, timeout=25.0)
         if not (200 <= code < 300):
@@ -793,6 +1274,7 @@ class CustomRestDriver(CloudDriver):
 
 
 DRIVERS: dict[str, type[CloudDriver]] = {
+    "hostvds": HostVDSDriver,
     "hetzner": HetznerDriver,
     "digitalocean": DigitalOceanDriver,
     "vultr": VultrDriver,

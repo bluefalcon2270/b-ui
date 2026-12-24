@@ -554,20 +554,22 @@
     </div>
 </div>
 
-<!-- Add Cloud Provider Modal -->
+<!-- Add / Edit Cloud Provider Modal -->
 <div id="xray-cloud-provider-modal" class="fixed inset-0 z-[50] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeXrayCloudProviderModal()">
     <div class="material-card max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
         <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Add Cloud VPS Provider</h3>
+            <h3 id="xcp-modal-title" class="text-base font-extrabold" style="color: var(--bf-text);">Add Cloud VPS Provider</h3>
             <button type="button" onclick="closeXrayCloudProviderModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div id="xcp-err" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
         <form id="xcp-form" onsubmit="submitNewCloudProvider(event)" class="space-y-3">
+            <input type="hidden" id="xcp-edit-id" value="">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div><label class="bf-field-lbl">Label</label><input id="xcp-name" type="text" required placeholder="e.g. Hetzner EU" class="w-full px-3 py-2 rounded-xl text-xs"></div>
+                <div><label class="bf-field-lbl">Label</label><input id="xcp-name" type="text" required placeholder="e.g. HostVDS EU" class="w-full px-3 py-2 rounded-xl text-xs"></div>
                 <div>
                     <label class="bf-field-lbl">Provider</label>
-                    <select id="xcp-driver" onchange="syncCloudProviderDriverForm()" class="w-full px-3 py-2 rounded-xl text-xs">
+                    <select id="xcp-driver" onchange="syncCloudProviderDriverForm(true)" class="w-full px-3 py-2 rounded-xl text-xs">
+                        <option value="hostvds">HostVDS (OpenStack)</option>
                         <option value="hetzner">Hetzner Cloud</option>
                         <option value="digitalocean">DigitalOcean</option>
                         <option value="vultr">Vultr</option>
@@ -578,19 +580,45 @@
                     </select>
                 </div>
             </div>
+            <div id="xcp-hostvds-wrap" class="space-y-2.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold" style="color: var(--bf-text);">HostVDS / OpenStack API <span class="font-normal" style="color: var(--bf-text-muted);">(Account → API)</span></span>
+                    <button type="button" onclick="parseOpenRcIntoHostVds()" class="bf-btn-secondary !h-[24px] !px-2 !text-[10.5px]">Auto-Fill from openrc</button>
+                </div>
+                <textarea id="xcp-os-openrc" rows="2" placeholder="Optional: paste openrc.sh lines here and click Auto-Fill" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div class="sm:col-span-2"><label class="bf-field-lbl">Auth URL (Keystone v3)</label><input id="xcp-os-auth-url" type="text" value="https://os-api.hostvds.com/identity/v3" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                    <div>
+                        <label class="bf-field-lbl">Auth Mode</label>
+                        <select id="xcp-os-auth-type" onchange="syncHostVdsAuthLabels()" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
+                            <option value="password">Password</option>
+                            <option value="app_credential">App Credential</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div><label id="xcp-os-user-lbl" class="bf-field-lbl">Username (OS_USERNAME)</label><input id="xcp-os-user" type="text" placeholder="hostvds-..." autocapitalize="none" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                    <div><label class="bf-field-lbl">Project ID (Optional)</label><input id="xcp-os-project" type="text" placeholder="Auto-detected if blank" autocapitalize="none" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div><label class="bf-field-lbl">Security Group</label><input id="xcp-os-sg" type="text" value="allow_all" placeholder="allow_all" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                    <div><label class="bf-field-lbl">Network (Optional)</label><input id="xcp-os-net" type="text" placeholder="Auto (Public IPv4 Internet-*)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                </div>
+            </div>
             <div>
-                <label class="bf-field-lbl">API Token / Key (Encrypted in DB)</label>
+                <label id="xcp-token-lbl" class="bf-field-lbl">API Token / Key (Encrypted in DB)</label>
                 <input id="xcp-token" type="password" autocomplete="off" placeholder="Paste provider API key" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div><label class="bf-field-lbl">Default Region</label><input id="xcp-region" type="text" placeholder="fsn1" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Default Plan</label><input id="xcp-plan" type="text" placeholder="cx22" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">OS Image</label><input id="xcp-image" type="text" placeholder="debian-12" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
+                <div><label class="bf-field-lbl">Default Region</label><input id="xcp-region" list="xcp-region-list" type="text" placeholder="eu-west2" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcp-region-list"></datalist></div>
+                <div><label class="bf-field-lbl">Default Plan</label><input id="xcp-plan" list="xcp-plan-list" type="text" placeholder="HostVDS-2" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcp-plan-list"></datalist></div>
+                <div><label class="bf-field-lbl">OS Image</label><input id="xcp-image" type="text" placeholder="Debian-12-amd64" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
             </div>
+            {% raw %}
             <div id="xcp-custom-wrap" class="hidden space-y-2.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="text-[11px] font-bold" style="color: var(--bf-text);">Custom REST Endpoints <span class="font-normal" style="color: var(--bf-text-muted);">(vars: {% raw %}{{name}}, {{region}}, {{plan}}, {{image}}, {{ssh_public_key}}, {{server_id}}, {{api_token}}{% endraw %})</span></div>
+                <div class="text-[11px] font-bold" style="color: var(--bf-text);">Custom REST Endpoints <span class="font-normal" style="color: var(--bf-text-muted);">(vars: {{name}}, {{region}}, {{plan}}, {{image}}, {{ssh_public_key}}, {{server_id}}, {{api_token}})</span></div>
                 <div><label class="bf-field-lbl">Create URL (POST)</label><input id="xcp-c-create-url" type="text" placeholder="https://api.provider.com/v1/servers" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Create JSON Body</label><textarea id="xcp-c-create-body" rows="3" placeholder='{"name":"{{name}}","region":"{{region}}","plan":"{{plan}}","ssh_key":"{{ssh_public_key}}"}' class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea></div>
+                <div><label class="bf-field-lbl">Create JSON Body</label><textarea id="xcp-c-create-body" rows="3" placeholder='{"name":"{{name}}","region":"{{region}}","plan":"{{plan}}","image":"{{image}}","ssh_key":"{{ssh_public_key}}"}' class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea></div>
                 <div class="grid grid-cols-2 gap-2">
                     <div><label class="bf-field-lbl">ID JSON Path</label><input id="xcp-c-id-path" type="text" value="id" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
                     <div><label class="bf-field-lbl">IP JSON Path</label><input id="xcp-c-ip-path" type="text" value="ip" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
@@ -600,11 +628,17 @@
                     <div><label class="bf-field-lbl">Delete URL (DELETE)</label><input id="xcp-c-del-url" type="text" placeholder="https://api.provider.com/v1/servers/{{server_id}}" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
+                    <div><label class="bf-field-lbl">Test URL (GET, Optional)</label><input id="xcp-c-test-url" type="text" placeholder="https://api.provider.com/v1/account" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                    <div><label class="bf-field-lbl">Get-IP Path (Optional)</label><input id="xcp-c-get-ip-path" type="text" placeholder="Same as IP path" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
                     <div><label class="bf-field-lbl">Auth Header</label><input id="xcp-c-auth-h" type="text" value="Authorization" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
                     <div><label class="bf-field-lbl">Auth Prefix</label><input id="xcp-c-auth-p" type="text" value="Bearer" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
                 </div>
+                <div><label class="bf-field-lbl">Extra Headers (Optional, Header: Value per line or JSON)</label><textarea id="xcp-c-headers" rows="2" placeholder="X-Custom-Header: value" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea></div>
             </div>
-            <div class="flex justify-center pt-1"><button type="submit" class="bf-btn-primary sm:min-w-[170px] h-[38px] !text-xs">Save Provider</button></div>
+            {% endraw %}
+            <div class="flex justify-center pt-1"><button type="submit" id="xcp-submit-btn" class="bf-btn-primary sm:min-w-[170px] h-[38px] !text-xs">Save Provider</button></div>
         </form>
     </div>
 </div>
@@ -934,7 +968,7 @@
         const el = document.getElementById('xray-cloud-providers-list');
         if (!el) return;
         if (!xrayCloudProvidersCache.length) {
-            el.innerHTML = '<div class="text-xs py-4 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No cloud providers connected yet. Click <strong>+ Add Provider</strong> to connect Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any Custom API.</div>';
+            el.innerHTML = '<div class="text-xs py-4 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No cloud providers connected yet. Click <strong>+ Add Provider</strong> to connect HostVDS, Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any Custom API.</div>';
             return;
         }
         el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">` + xrayCloudProvidersCache.map(p => {
@@ -946,32 +980,124 @@
                 </div>
                 <div class="inline-flex items-center gap-1 shrink-0">
                     <button type="button" onclick="testCloudProvider(${p.id}, this)" class="bf-btn-secondary !h-[26px] !px-2 !text-[11px]">Test</button>
+                    <button type="button" onclick="openXrayCloudProviderModal(${p.id})" class="bf-btn-secondary !h-[26px] !px-2 !text-[11px]">Edit</button>
                     <button type="button" onclick="deleteCloudProvider(${p.id}, '${escAttr(p.name)}')" class="h-[26px] px-2 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold">Del</button>
                 </div>
             </div>`;
         }).join('') + `</div>`;
     }
 
-    function openXrayCloudProviderModal() {
+    function syncHostVdsAuthLabels() {
+        const isApp = (document.getElementById('xcp-os-auth-type')?.value === 'app_credential');
+        const ul = document.getElementById('xcp-os-user-lbl'), ui = document.getElementById('xcp-os-user');
+        if (ul) ul.textContent = isApp ? 'App Credential ID' : 'Username (OS_USERNAME)';
+        if (ui) ui.placeholder = isApp ? 'Application Credential ID' : 'hostvds-...';
+        const isEdit = !!(document.getElementById('xcp-edit-id')?.value || '').trim();
+        const tl = document.getElementById('xcp-token-lbl'), ti = document.getElementById('xcp-token');
+        if (document.getElementById('xcp-driver')?.value === 'hostvds') {
+            if (tl) tl.textContent = (isApp ? 'App Credential Secret' : 'OpenStack Password (OS_PASSWORD)') + ' (Encrypted in DB)';
+            if (ti) ti.placeholder = isEdit ? 'Leave blank to keep saved password' : (isApp ? 'Paste Application Credential Secret' : 'Paste HostVDS OpenStack password');
+        }
+    }
+    function parseOpenRcIntoHostVds() {
+        const raw = document.getElementById('xcp-os-openrc')?.value || '';
+        if (!raw.trim()) { showStoreAlert('Paste your openrc.sh text first.', true); return; }
+        const vars = {};
+        raw.split(/\r?\n/).forEach(line => {
+            const m = line.match(/^\s*(?:export\s+)?(OS_[A-Z0-9_]+)\s*=\s*(.+?)\s*$/);
+            if (!m) return;
+            let val = m[2].trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
+            if (val && !val.startsWith('$')) vars[m[1]] = val;
+        });
+        let filled = 0;
+        const setIf = (id, v) => { if (v) { const el = document.getElementById(id); if (el) { el.value = v; filled++; } } };
+        setIf('xcp-os-auth-url', vars.OS_AUTH_URL);
+        if (vars.OS_APPLICATION_CREDENTIAL_ID) {
+            const sel = document.getElementById('xcp-os-auth-type'); if (sel) sel.value = 'app_credential';
+            setIf('xcp-os-user', vars.OS_APPLICATION_CREDENTIAL_ID);
+            setIf('xcp-token', vars.OS_APPLICATION_CREDENTIAL_SECRET);
+        } else {
+            const sel = document.getElementById('xcp-os-auth-type'); if (sel) sel.value = 'password';
+            setIf('xcp-os-user', vars.OS_USERNAME);
+            setIf('xcp-token', vars.OS_PASSWORD);
+        }
+        setIf('xcp-os-project', vars.OS_PROJECT_ID || vars.OS_PROJECT_NAME);
+        setIf('xcp-region', vars.OS_REGION_NAME);
+        syncHostVdsAuthLabels();
+        showStoreAlert(filled ? `Auto-filled ${filled} field(s) from openrc.` : 'No OS_* variables found in pasted text.', !filled);
+    }
+    function openXrayCloudProviderModal(editId = null) {
         document.getElementById('xcp-err')?.classList.add('hidden');
         document.getElementById('xcp-form')?.reset();
-        syncCloudProviderDriverForm();
+        const editEl = document.getElementById('xcp-edit-id');
+        const titleEl = document.getElementById('xcp-modal-title');
+        const btnEl = document.getElementById('xcp-submit-btn');
+        const prov = editId ? xrayCloudProvidersCache.find(p => Number(p.id) === Number(editId)) : null;
+        if (editEl) editEl.value = prov ? String(prov.id) : '';
+        if (titleEl) titleEl.textContent = prov ? `Edit Cloud Provider · ${prov.name}` : 'Add Cloud VPS Provider';
+        if (btnEl) btnEl.textContent = prov ? 'Update Provider' : 'Save Provider';
+        if (prov) {
+            document.getElementById('xcp-name').value = prov.name || '';
+            document.getElementById('xcp-driver').value = prov.driver || 'hostvds';
+            syncCloudProviderDriverForm(false);
+            document.getElementById('xcp-region').value = prov.default_region || '';
+            document.getElementById('xcp-plan').value = prov.default_plan || '';
+            document.getElementById('xcp-image').value = prov.default_image || '';
+            const cfg = prov.custom_config || {};
+            if (prov.driver === 'hostvds') {
+                document.getElementById('xcp-os-auth-url').value = cfg.auth_url || 'https://os-api.hostvds.com/identity/v3';
+                document.getElementById('xcp-os-auth-type').value = cfg.auth_type || 'password';
+                document.getElementById('xcp-os-user').value = cfg.username || '';
+                document.getElementById('xcp-os-project').value = cfg.project_id || cfg.project_name || '';
+                document.getElementById('xcp-os-sg').value = cfg.security_group || 'allow_all';
+                document.getElementById('xcp-os-net').value = cfg.network_name || '';
+                syncHostVdsAuthLabels();
+            } else if (prov.driver === 'custom') {
+                document.getElementById('xcp-c-create-url').value = cfg.create_url || '';
+                document.getElementById('xcp-c-create-body').value = cfg.create_body || '';
+                document.getElementById('xcp-c-id-path').value = cfg.id_path || 'id';
+                document.getElementById('xcp-c-ip-path').value = cfg.ip_path || 'ip';
+                document.getElementById('xcp-c-get-url').value = cfg.get_url || '';
+                document.getElementById('xcp-c-del-url').value = cfg.delete_url || '';
+                document.getElementById('xcp-c-test-url').value = cfg.test_url || '';
+                document.getElementById('xcp-c-get-ip-path').value = cfg.get_ip_path || '';
+                document.getElementById('xcp-c-auth-h').value = cfg.auth_header !== undefined ? cfg.auth_header : 'Authorization';
+                document.getElementById('xcp-c-auth-p').value = cfg.auth_prefix !== undefined ? cfg.auth_prefix : 'Bearer';
+                document.getElementById('xcp-c-headers').value = typeof cfg.headers === 'object' && cfg.headers ? JSON.stringify(cfg.headers) : (cfg.headers || '');
+            }
+        } else {
+            syncCloudProviderDriverForm(true);
+        }
         const m = document.getElementById('xray-cloud-provider-modal'); m?.classList.remove('hidden'); m?.classList.add('flex');
     }
     function closeXrayCloudProviderModal() { const m = document.getElementById('xray-cloud-provider-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
-    function syncCloudProviderDriverForm() {
-        const drv = document.getElementById('xcp-driver')?.value || 'hetzner';
+    function syncCloudProviderDriverForm(forceDefaults = false) {
+        const drv = document.getElementById('xcp-driver')?.value || 'hostvds';
         const meta = XRAY_CLOUD_CATALOG[drv] || {};
+        const isEdit = !!(document.getElementById('xcp-edit-id')?.value || '').trim();
+        document.getElementById('xcp-hostvds-wrap')?.classList.toggle('hidden', drv !== 'hostvds');
         document.getElementById('xcp-custom-wrap')?.classList.toggle('hidden', drv !== 'custom');
-        const tok = document.getElementById('xcp-token'); if (tok) tok.placeholder = meta.token_hint || 'API Key';
-        const reg = document.getElementById('xcp-region'); if (reg) { reg.placeholder = meta.default_region || ''; if (!reg.value) reg.value = meta.default_region || ''; }
-        const pl = document.getElementById('xcp-plan'); if (pl) { pl.placeholder = meta.default_plan || ''; if (!pl.value) pl.value = meta.default_plan || ''; }
-        const im = document.getElementById('xcp-image'); if (im) { im.placeholder = meta.default_image || ''; if (!im.value) im.value = meta.default_image || ''; }
+        const tl = document.getElementById('xcp-token-lbl'), tok = document.getElementById('xcp-token');
+        if (drv === 'hostvds') {
+            syncHostVdsAuthLabels();
+        } else {
+            if (tl) tl.textContent = 'API Token / Key (Encrypted in DB)';
+            if (tok) tok.placeholder = isEdit ? 'Leave blank to keep saved token' : (meta.token_hint || 'API Key');
+        }
+        const reg = document.getElementById('xcp-region'); if (reg) { reg.placeholder = meta.default_region || ''; if (forceDefaults || !reg.value) reg.value = meta.default_region || ''; }
+        const pl = document.getElementById('xcp-plan'); if (pl) { pl.placeholder = meta.default_plan || ''; if (forceDefaults || !pl.value) pl.value = meta.default_plan || ''; }
+        const im = document.getElementById('xcp-image'); if (im) { im.placeholder = meta.default_image || ''; if (forceDefaults || !im.value) im.value = meta.default_image || ''; }
+        const rl = document.getElementById('xcp-region-list');
+        if (rl) rl.innerHTML = (meta.regions || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
+        const plList = document.getElementById('xcp-plan-list');
+        if (plList) plList.innerHTML = (meta.plans || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
     }
     async function submitNewCloudProvider(e) {
         e.preventDefault();
         const err = document.getElementById('xcp-err'); err?.classList.add('hidden');
-        const drv = document.getElementById('xcp-driver')?.value || 'hetzner';
+        const editId = (document.getElementById('xcp-edit-id')?.value || '').trim();
+        const drv = document.getElementById('xcp-driver')?.value || 'hostvds';
         const body = {
             name: document.getElementById('xcp-name').value.trim(),
             driver: drv,
@@ -980,26 +1106,42 @@
             default_plan: document.getElementById('xcp-plan').value.trim(),
             default_image: document.getElementById('xcp-image').value.trim(),
         };
-        if (drv === 'custom') {
+        if (drv === 'hostvds') {
+            const projVal = document.getElementById('xcp-os-project').value.trim();
+            body.custom_config = {
+                auth_url: document.getElementById('xcp-os-auth-url').value.trim() || 'https://os-api.hostvds.com/identity/v3',
+                auth_type: document.getElementById('xcp-os-auth-type').value || 'password',
+                username: document.getElementById('xcp-os-user').value.trim(),
+                project_id: /^[0-9a-fA-F-]{16,}$/.test(projVal) ? projVal : '',
+                project_name: /^[0-9a-fA-F-]{16,}$/.test(projVal) ? '' : projVal,
+                domain: 'default',
+                security_group: document.getElementById('xcp-os-sg').value.trim() || 'allow_all',
+                network_name: document.getElementById('xcp-os-net').value.trim(),
+            };
+        } else if (drv === 'custom') {
             body.custom_config = {
                 create_url: document.getElementById('xcp-c-create-url').value.trim(),
                 create_body: document.getElementById('xcp-c-create-body').value.trim(),
                 id_path: document.getElementById('xcp-c-id-path').value.trim() || 'id',
                 ip_path: document.getElementById('xcp-c-ip-path').value.trim() || 'ip',
                 get_url: document.getElementById('xcp-c-get-url').value.trim(),
+                get_ip_path: document.getElementById('xcp-c-get-ip-path').value.trim(),
                 delete_url: document.getElementById('xcp-c-del-url').value.trim(),
+                test_url: document.getElementById('xcp-c-test-url').value.trim(),
                 auth_header: document.getElementById('xcp-c-auth-h').value.trim(),
                 auth_prefix: document.getElementById('xcp-c-auth-p').value.trim(),
+                headers: document.getElementById('xcp-c-headers').value.trim(),
             };
         }
-        const res = await fetch('/xray/api/cloud/providers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const url = editId ? `/xray/api/cloud/providers/${editId}` : '/xray/api/cloud/providers';
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const d = await res.json();
         if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not save provider.'; err.classList.remove('hidden'); } return; }
         xrayCloudProvidersCache = d.providers || [];
         closeXrayCloudProviderModal();
         renderXrayCloudProvidersList();
         renderXrayPoolSlots();
-        showStoreAlert('Cloud provider saved.', false);
+        showStoreAlert(editId ? 'Cloud provider updated.' : 'Cloud provider saved.', false);
     }
     async function testCloudProvider(pid, btn) {
         if (btn) { btn.disabled = true; btn.textContent = '…'; }
@@ -1041,14 +1183,34 @@
     }
     function _pollCloudJob(jobId, onDone) {
         const stEl = document.getElementById('xcprov-status');
+        const errEl = document.getElementById('xcprov-err');
         const poll = async () => {
-            const res = await fetch(`/xray/api/cloud/provision/${jobId}`, { cache: 'no-store' });
-            const d = await res.json(); if (!d.ok) return;
-            if (stEl) { stEl.classList.remove('hidden'); stEl.textContent = d.detail || d.stage; }
-            if (d.done) {
+            try {
+                const res = await fetch(`/xray/api/cloud/provision/${jobId}`, { cache: 'no-store' });
+                const d = await res.json();
+                if (!res.ok || d.ok === false) {
+                    if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
+                    if (typeof onDone === 'function') onDone({ ok: false, job_ok: false, error: d.error || 'Provisioning failed.' });
+                    return;
+                }
+                const succeeded = (d.job_ok !== undefined && d.job_ok !== null) ? !!d.job_ok : (d.done ? !d.error : null);
+                if (stEl) {
+                    stEl.classList.remove('hidden');
+                    stEl.textContent = d.detail || d.stage || 'Provisioning…';
+                    stEl.style.color = (d.done && succeeded === false) ? '#F87171' : 'var(--bf-text)';
+                }
+                if (d.done) {
+                    if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
+                    if (d.nodes) { xrayNodesCache = d.nodes; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); }
+                    if (succeeded === false && errEl) {
+                        errEl.textContent = d.error || d.detail || 'Provisioning failed.';
+                        errEl.classList.remove('hidden');
+                    }
+                    if (typeof onDone === 'function') onDone({ ...d, ok: !!succeeded });
+                }
+            } catch (err) {
                 if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
-                if (d.nodes) { xrayNodesCache = d.nodes; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); }
-                if (typeof onDone === 'function') onDone(d);
+                if (typeof onDone === 'function') onDone({ ok: false, job_ok: false, error: String(err) });
             }
         };
         poll();

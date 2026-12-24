@@ -1523,17 +1523,20 @@ def get_cloud_provider_secret(provider_id: int, db_path: Path = DEFAULT_DB_PATH)
         conn.close()
 
 
+VALID_CLOUD_DRIVERS = {"hostvds", "hetzner", "digitalocean", "vultr", "linode", "scaleway", "upcloud", "custom"}
+
+
 def create_cloud_provider(data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
     init_db(db_path)
     name = str(data.get("name") or "").strip()[:64]
     if not name:
         raise ValueError("Provider name is required.")
     driver = str(data.get("driver") or "hetzner").strip().lower()
-    if driver not in {"hetzner", "digitalocean", "vultr", "linode", "scaleway", "upcloud", "custom"}:
+    if driver not in VALID_CLOUD_DRIVERS:
         raise ValueError("Unsupported cloud provider driver.")
     api_token = str(data.get("api_token") or "").strip()
-    if driver != "custom" and not api_token:
-        raise ValueError("API token is required.")
+    if driver not in {"custom"} and not api_token:
+        raise ValueError("API token / password is required.")
     key_hex = get_crypto_key(db_path)
     tok_enc = _encrypt_secret(api_token, key_hex) if api_token else ""
     custom_cfg = data.get("custom_config") or {}
@@ -1568,6 +1571,53 @@ def create_cloud_provider(data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH)
     finally:
         conn.close()
     return next(p for p in list_cloud_providers(db_path) if p["id"] == new_id)
+
+
+def update_cloud_provider(provider_id: int, data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
+    init_db(db_path)
+    existing = get_cloud_provider_secret(int(provider_id), db_path=db_path)
+    if not existing:
+        raise KeyError("Cloud provider not found.")
+    name = str(data.get("name") if "name" in data else existing["name"]).strip()[:64]
+    if not name:
+        raise ValueError("Provider name is required.")
+    driver = str(data.get("driver") if "driver" in data else existing["driver"]).strip().lower()
+    if driver not in VALID_CLOUD_DRIVERS:
+        raise ValueError("Unsupported cloud provider driver.")
+    key_hex = get_crypto_key(db_path)
+    new_tok = str(data.get("api_token") or "").strip()
+    tok_enc = _encrypt_secret(new_tok, key_hex) if new_tok else str(existing.get("api_token_enc") or "")
+    custom_cfg = data.get("custom_config") if "custom_config" in data else (existing.get("custom_config") or {})
+    if isinstance(custom_cfg, str):
+        try:
+            custom_cfg = json.loads(custom_cfg)
+        except Exception:
+            custom_cfg = {}
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE cloud_providers
+            SET name = ?, driver = ?, api_token_enc = ?, default_region = ?, default_plan = ?, default_image = ?, custom_config = ?
+            WHERE id = ?
+            """,
+            (
+                name,
+                driver,
+                tok_enc,
+                str(data.get("default_region") if "default_region" in data else existing.get("default_region") or "").strip()[:64],
+                str(data.get("default_plan") if "default_plan" in data else existing.get("default_plan") or "").strip()[:64],
+                str(data.get("default_image") if "default_image" in data else existing.get("default_image") or "").strip()[:96],
+                json.dumps(custom_cfg or {}),
+                int(provider_id),
+            ),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(f"A cloud provider named '{name}' already exists.") from exc
+    finally:
+        conn.close()
+    return next(p for p in list_cloud_providers(db_path) if p["id"] == int(provider_id))
 
 
 def delete_cloud_provider(provider_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:

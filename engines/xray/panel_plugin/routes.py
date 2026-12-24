@@ -675,11 +675,20 @@ def create_blueprint(app: Any) -> Blueprint:
             return jsonify({"ok": False, "error": str(exc)}), 400
         return jsonify({"ok": True, "provider": prov, "providers": db_mod.list_cloud_providers(db_path)})
 
-    @bp.route("/api/cloud/providers/<int:provider_id>", methods=["DELETE"])
+    @bp.route("/api/cloud/providers/<int:provider_id>", methods=["POST", "PUT", "DELETE"])
     @login_required
-    def api_cloud_provider_delete(provider_id: int):
-        ok = db_mod.delete_cloud_provider(provider_id, db_path=db_path)
-        return jsonify({"ok": ok, "providers": db_mod.list_cloud_providers(db_path)}), (200 if ok else 404)
+    def api_cloud_provider_item(provider_id: int):
+        if request.method == "DELETE":
+            ok = db_mod.delete_cloud_provider(provider_id, db_path=db_path)
+            return jsonify({"ok": ok, "providers": db_mod.list_cloud_providers(db_path)}), (200 if ok else 404)
+        payload = request.get_json(silent=True) or {}
+        try:
+            prov = db_mod.update_cloud_provider(provider_id, payload, db_path=db_path)
+        except KeyError:
+            return jsonify({"ok": False, "error": "Cloud Provider not found."}), 404
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": True, "provider": prov, "providers": db_mod.list_cloud_providers(db_path)})
 
     @bp.route("/api/cloud/providers/<int:provider_id>/test", methods=["POST"])
     @login_required
@@ -712,7 +721,7 @@ def create_blueprint(app: Any) -> Blueprint:
         job = cloud_mod.get_cloud_job(job_id)
         if not job:
             return jsonify({"ok": False, "error": "Provisioning job not found."}), 404
-        out = {"ok": True, **job}
+        out = {**job, "job_ok": job.get("ok"), "ok": True}
         if job.get("done"):
             out["nodes"] = [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]
         return jsonify(out)

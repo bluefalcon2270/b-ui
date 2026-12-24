@@ -1365,4 +1365,233 @@ def test_v148_auto_pool_blueprint_min_nodes_and_watchdog_self_heal(tmp_path: Pat
     assert r_slots["ok"] is True and len(r_slots["pool_slots"]) == 5
 
 
+def test_v149_hostvds_openstack_driver_and_custom_rest_fixes(tmp_path: Path, monkeypatch):
+    from app import create_app
+    from engines.xray.core import cloud_providers as cp_mod
+    from engines.xray.core.db import (
+        create_cloud_provider,
+        get_cloud_provider_secret,
+        update_cloud_provider,
+        update_settings,
+    )
+
+    xray_db = tmp_path / "xray.db"
+    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10")
+
+    # 1) Create HostVDS provider (password encrypted, project_id blank -> auto-discovered!)
+    hv = create_cloud_provider(
+        {
+            "name": "HostVDS Paris",
+            "driver": "hostvds",
+            "api_token": "SuperSecretOsPass!",
+            "default_region": "eu-west2",
+            "default_plan": "HostVDS-2",
+            "default_image": "Debian-12-amd64",
+            "custom_config": {
+                "auth_url": "https://os-api.hostvds.com/identity/v3",
+                "auth_type": "password",
+                "username": "hostvds-user-1",
+                "domain": "default",
+                "security_group": "allow_all",
+            },
+        },
+        db_path=xray_db,
+    )
+    assert hv["driver"] == "hostvds"
+    assert get_cloud_provider_secret(hv["id"], db_path=xray_db)["api_token"] == "SuperSecretOsPass!"
+
+    # Updating provider with blank api_token preserves existing encrypted password!
+    hv_upd = update_cloud_provider(hv["id"], {"name": "HostVDS EU", "api_token": ""}, db_path=xray_db)
+    assert hv_upd["name"] == "HostVDS EU"
+    assert get_cloud_provider_secret(hv["id"], db_path=xray_db)["api_token"] == "SuperSecretOsPass!"
+
+    os_calls = []
+
+    def fake_http_full(method, url, headers=None, body=None, timeout=20.0):
+        os_calls.append((method, url, body))
+        if url.endswith("/auth/tokens") and method == "POST":
+            scoped = isinstance(body, dict) and "scope" in (body.get("auth") or {})
+            if not scoped:
+                return 201, {"token": {}}, {"x-subject-token": "unscoped-tok"}, ""
+            return (
+                201,
+                {
+                    "token": {
+                        "catalog": [
+                            {
+                                "type": "compute",
+                                "endpoints": [
+                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/compute/v2.1"},
+                                    {"interface": "public", "region_id": "eu-west3", "url": "https://os-api.hostvds.com/eu-west3/compute/v2.1"},
+                                ],
+                            },
+                            {
+                                "type": "image",
+                                "endpoints": [
+                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/image"},
+                                ],
+                            },
+                            {
+                                "type": "network",
+                                "endpoints": [
+                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/network"},
+                                ],
+                            },
+                        ]
+                    }
+                },
+                {"x-subject-token": "scoped-tok-123"},
+                "",
+            )
+        if url.endswith("/auth/projects"):
+            return 200, {"projects": [{"id": "proj-uuid-999", "enabled": True}]}, {}, ""
+        if url.endswith("/flavors"):
+            return 200, {"flavors": [{"id": "flv-1", "name": "HostVDS-1"}, {"id": "flv-2", "name": "HostVDS-2"}]}, {}, ""
+        if url.endswith("/flavors/detail"):
+            return 200, {"flavors": [{"id": "flv-1", "name": "HostVDS-1"}, {"id": "flv-2", "name": "HostVDS-2"}]}, {}, ""
+        if "/images" in url:
+            return (
+                200,
+                {
+                    "images": [
+                        {"id": "img-deb12", "name": "Debian-12-amd64", "os_distro": "debian", "os_version": "12", "status": "active"},
+                        {"id": "img-ub24", "name": "Ubuntu-24.04-amd64", "os_distro": "ubuntu", "os_version": "24.04", "status": "active"},
+                    ]
+                },
+                {},
+                "",
+            )
+        if url.endswith("/networks"):
+            return (
+                200,
+                {
+                    "networks": [
+                        {"id": "net-v6", "name": "Internet-IPv6-only", "router:external": True, "status": "ACTIVE"},
+                        {"id": "net-v4-1", "name": "Internet-01", "router:external": True, "status": "ACTIVE"},
+                        {"id": "net-v4-2", "name": "Internet-04", "router:external": True, "status": "ACTIVE"},
+                    ]
+                },
+                {},
+                "",
+            )
+        if url.endswith("/os-keypairs") and method == "GET":
+            return 200, {"keypairs": []}, {}, ""
+        if url.endswith("/os-keypairs") and method == "POST":
+            return 201, {"keypair": {"name": body["keypair"]["name"]}}, {}, ""
+        if url.endswith("/security-groups"):
+            return 200, {"security_groups": [{"id": "sg-1", "name": "default"}, {"id": "sg-2", "name": "allow_all"}]}, {}, ""
+        if url.endswith("/servers") and method == "POST":
+            # Simulate first IPv4 network full -> driver must automatically retry with Internet-04!
+            if body["server"]["networks"][0]["uuid"] == "net-v4-1":
+                return 400, {"badRequest": {"message": "No more IP addresses available on network"}}, {}, "No more IP addresses available on network"
+            assert body["server"]["networks"][0]["uuid"] == "net-v4-2"
+            assert body["server"]["flavorRef"] == "flv-2"
+            assert body["server"]["imageRef"] == "img-deb12"
+            assert body["server"]["security_groups"] == [{"name": "allow_all"}]
+            return 202, {"server": {"id": "os-srv-42"}}, {}, ""
+        if url.endswith("/servers/os-srv-42") and method == "GET":
+            return 200, {"server": {"id": "os-srv-42", "addresses": {"Internet-04": [{"addr": "185.181.112.99", "version": 4}]}}}, {}, ""
+        if url.endswith("/servers/os-srv-42") and method == "DELETE":
+            return 204, {}, {}, ""
+        return 404, {}, {}, "Not found"
+
+    monkeypatch.setattr(cp_mod, "_http_json_full", fake_http_full)
+    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
+
+    drv = cp_mod.get_cloud_driver(get_cloud_provider_secret(hv["id"], db_path=xray_db))
+    ok_v, msg_v = drv.validate()
+    assert ok_v and "2 region(s)" in msg_v and "2 plans" in msg_v
+
+    ok_c, info_c, err_c = drv.create_server("bf-paris-1", "eu-west2", "HostVDS-2", "debian-12", "ssh-ed25519 AAAAC3NzaTest key")
+    assert ok_c and info_c["server_id"] == "os-srv-42", err_c
+    assert drv.get_server_ip("os-srv-42", "eu-west2") == "185.181.112.99"
+    ok_d, _ = drv.delete_server("os-srv-42", "eu-west2")
+    assert ok_d
+
+    # 2) Custom REST API: JSON-safe escaping + newline Extra Headers + Test URL
+    cp_custom = create_cloud_provider(
+        {
+            "name": "Custom Test",
+            "driver": "custom",
+            "api_token": "tok-abc",
+            "custom_config": {
+                "test_url": "https://api.example.test/account",
+                "create_url": "https://api.example.test/servers",
+                "create_body": '{"name":"{{name}}","ssh_key":"{{ssh_public_key}}"}',
+                "id_path": "server.id",
+                "ip_path": "server.ip",
+                "auth_header": "X-API-Key",
+                "auth_prefix": "",
+                "headers": "X-Region: eu\nX-Extra: yes",
+            },
+        },
+        db_path=xray_db,
+    )
+    cdrv = cp_mod.get_cloud_driver(get_cloud_provider_secret(cp_custom["id"], db_path=xray_db))
+    seen_hdrs = {}
+
+    def fake_custom_http(method, url, headers=None, body=None, timeout=20.0):
+        seen_hdrs.update(headers or {})
+        if url.endswith("/account"):
+            return 200, {"ok": True}, ""
+        assert isinstance(body, dict) and body["ssh_key"] == 'ssh-ed25519 AAAA "quoted"'
+        return 201, {"server": {"id": "c-1", "ip": "198.51.100.55"}}, ""
+
+    monkeypatch.setattr(cp_mod, "_http_json", fake_custom_http)
+    assert cdrv.validate()[0] is True
+    assert seen_hdrs.get("X-API-Key") == "tok-abc" and seen_hdrs.get("X-Region") == "eu"
+    ok_cc, info_cc, _ = cdrv.create_server("n1", "eu", "s1", "deb", 'ssh-ed25519 AAAA "quoted"')
+    assert ok_cc and info_cc["server_id"] == "c-1" and info_cc["ip"] == "198.51.100.55"
+
+    # 3) Failed provision job status returns HTTP 200 with ok=True & job_ok=False (never freezes UI!)
+    empty_custom = create_cloud_provider(
+        {"name": "Broken Custom", "driver": "custom", "api_token": "", "custom_config": {"create_url": ""}},
+        db_path=xray_db,
+    )
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    p_start = c.post("/xray/api/cloud/provision", json={"provider_id": empty_custom["id"], "max_retries": 1}).get_json()
+    assert p_start["ok"] is True and p_start.get("job_id")
+    import time as _t
+
+    st = {}
+    for _ in range(40):
+        st = c.get(f"/xray/api/cloud/provision/{p_start['job_id']}").get_json()
+        if st.get("done"):
+            break
+        _t.sleep(0.05)
+    assert st["ok"] is True and st["done"] is True and st["job_ok"] is False
+    assert "create_url" in st["error"] or "ssh-keygen" in st["error"]
+
+    # Edit provider route works & /xray/ renders HostVDS + intact {% raw %} Custom placeholders
+    ed = c.post(f"/xray/api/cloud/providers/{hv['id']}", json={"name": "HostVDS Main"})
+    assert ed.status_code == 200 and ed.get_json()["provider"]["name"] == "HostVDS Main"
+
+    pg = c.get("/xray/").data
+    assert b"HostVDS (OpenStack)" in pg
+    assert b"parseOpenRcIntoHostVds" in pg
+    assert b'{{ssh_public_key}}' in pg
+    assert b'{{server_id}}' in pg
+
+
+
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.49 (2026.12.24)
+
+- ADD - Built-In HostVDS (OpenStack) Cloud Provider Driver:
+Added native **HostVDS (OpenStack Keystone v3 + Nova v2.1 + Glance v2 + Neutron v2.0)** support under **Xray → Nodes → Cloud Providers** with pre-filled `https://os-api.hostvds.com/identity/v3`, automatic Project ID discovery, 1-click `openrc.sh` auto-fill, all 10 HostVDS regions and plans, dynamic per-region Flavor/Debian-12 Image/SSH Keypair resolution, automatic `Internet-*` IPv4 network fallback, and automatic `allow_all` Security Group attachment.
+
+- FIX - Cloud Provisioning Error Freeze & Custom REST API Improvements:
+Fixed the status polling bug where failed cloud creations froze on `Provisioning…` instead of showing the provider error, fixed Jinja2 stripping `{{...}}` placeholders in Custom REST forms, added **Edit Provider**, **Test URL**, and **Extra Headers** support, safely JSON-escaped template variables, and surfaced full OpenStack/REST HTTP error details.
+
 ## v1.48 (2026.12.24)
 
 - ADD - Auto-Pool Blueprint (Minimum Nodes with Per-Node Provider / Region / Plan / Ports):
