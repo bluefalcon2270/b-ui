@@ -1055,678 +1055,12 @@ def test_v144_ssh_deployer_mtu_warp_bypass_and_preflight(monkeypatch):
     assert "MTU" in ssh_deploy._friendly_ssh_error("SSH handshake timed out.", 124)
 
 
-def test_v147_cloud_providers_iran_clean_ip_smart_balance_and_watchdog(tmp_path: Path, monkeypatch):
-    import sqlite3
-    from app import create_app
-    from engines.xray.core import cloud_providers as cp_mod
-    from engines.xray.core import watchdog as wd_mod
-    from engines.xray.core.db import (
-        add_peer,
-        create_cloud_provider,
-        create_node,
-        get_cloud_provider_secret,
-        get_peer,
-        list_nodes,
-        update_settings,
-    )
 
-    xray_db = tmp_path / "xray.db"
-    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10")
 
-    # 1) Cloud provider tokens are encrypted at rest (Hetzner + Custom REST API)
-    hp = create_cloud_provider(
-        {"name": "Hetzner EU", "driver": "hetzner", "api_token": "htz_secret_999", "default_region": "fsn1", "default_plan": "cx22"},
-        db_path=xray_db,
-    )
-    raw_conn = sqlite3.connect(str(xray_db))
-    enc_val = raw_conn.execute("SELECT api_token_enc FROM cloud_providers WHERE id = ?", (hp["id"],)).fetchone()[0]
-    raw_conn.close()
-    assert enc_val.startswith("v1:") and "htz_secret_999" not in enc_val
-    assert get_cloud_provider_secret(hp["id"], db_path=xray_db)["api_token"] == "htz_secret_999"
-
-    # Custom REST driver template rendering & nested JSON extraction
-    custom_p = create_cloud_provider(
-        {
-            "name": "My Local VPS",
-            "driver": "custom",
-            "api_token": "tok_abc",
-            "custom_config": {
-                "create_url": "https://api.myvps.example/create",
-                "create_body": '{"name":"{{name}}","region":"{{region}}"}',
-                "id_path": "data.server.id",
-                "ip_path": "data.server.ipv4",
-                "delete_url": "https://api.myvps.example/delete/{{server_id}}",
-            },
-        },
-        db_path=xray_db,
-    )
-    custom_calls = []
-
-    def fake_http_json(method, url, headers=None, body=None, timeout=20.0):
-        custom_calls.append((method, url, body))
-        if "create" in url:
-            return 201, {"data": {"server": {"id": "srv-77", "ipv4": "198.51.100.77"}}}, ""
-        if "delete/srv-77" in url:
-            return 200, {"ok": True}, ""
-        return 200, {}, ""
-
-    monkeypatch.setattr(cp_mod, "_http_json", fake_http_json)
-    drv = cp_mod.get_cloud_driver(get_cloud_provider_secret(custom_p["id"], db_path=xray_db))
-    ok_c, info_c, _ = drv.create_server("node-x", "eu1", "s1", "debian-12", "ssh-ed25519 AAA")
-    assert ok_c and info_c["server_id"] == "srv-77" and info_c["ip"] == "198.51.100.77"
-    ok_d, _ = drv.delete_server("srv-77")
-    assert ok_d
-
-    # 2) Smart per-user Shared Pool load balancing rotates starting server deterministically
-    sample_links = [
-        {"node_id": 0, "uri": "vless://a@1.1.1.1:443#Local"},
-        {"node_id": 1, "uri": "vless://a@2.2.2.2:443#DE"},
-        {"node_id": 2, "uri": "vless://a@3.3.3.3:443#NL"},
-        {"node_id": 3, "uri": "vless://a@4.4.4.4:443#FR"},
-    ]
-    first_servers = {wd_mod.apply_smart_balance_order(sample_links, f"user{i:02d}")[0]["node_id"] for i in range(1, 25)}
-    assert len(first_servers) >= 3  # Spreads first-pick across multiple servers!
-    # Deterministic for same user
-    assert wd_mod.apply_smart_balance_order(sample_links, "alice") == wd_mod.apply_smart_balance_order(sample_links, "alice")
-
-    # 3) Auto-Provision retries when 1st IP is blocked in Iran, deletes dirty VPS, keeps clean 2nd IP & migrates users
-    old_node = create_node(
-        {
-            "name": "🇩🇪 Frankfurt 01",
-            "host": "198.51.100.10",
-            "agent_port": 20960,
-            "api_token": "tok1",
-            "inbounds": [{"id": 1, "port": 443, "remark": "DE - Apple", "enabled": 1}],
-        },
-        db_path=xray_db,
-    )
-    from engines.xray.core.db import update_node
-
-    update_node(
-        old_node["id"],
-        {"cloud_provider_id": hp["id"], "cloud_server_id": "old-srv-1", "cloud_region": "fsn1", "cloud_plan": "cx22"},
-        db_path=xray_db,
-    )
-    add_peer("alice", allowed_inbounds=[f"node:{old_node['id']}:1"], db_path=xray_db)
-
-    created_seq = iter([("dirty-srv", "198.51.100.20"), ("clean-srv", "198.51.100.30")])
-    deleted_srvs = []
-
-    class _FakeDriver(cp_mod.CloudDriver):
-        def validate(self):
-            return True, "ok"
-
-        def create_server(self, name, region, plan, image, ssh_pub_key):
-            sid, ip = next(created_seq)
-            return True, {"server_id": sid, "ip": ip}, ""
-
-        def get_server_ip(self, server_id, region=""):
-            return ""
-
-        def delete_server(self, server_id, region=""):
-            deleted_srvs.append(server_id)
-            return True, "deleted"
-
-    monkeypatch.setattr(cp_mod, "get_cloud_driver", lambda prov: _FakeDriver(prov))
-    monkeypatch.setattr(cp_mod, "ensure_panel_ssh_keypair", lambda *_a, **_kw: ("PRIV", "ssh-ed25519 PUB"))
-    monkeypatch.setattr(cp_mod, "_wait_tcp_port", lambda *_a, **_kw: True)
-    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
-    monkeypatch.setattr("engines.xray.core.nodes.sync_users_to_node", lambda *_a, **_kw: (True, {"active": 1}))
-
-    def fake_deploy(entry, inbound_cfg, db_path=xray_db):
-        n = create_node(
-            {
-                "name": f"🇩🇪 Node {entry['host'][-2:]}",
-                "host": entry["host"],
-                "agent_port": 20961,
-                "api_token": "tok2",
-                "inbounds": [{"id": 5, "port": 443, "remark": "DE - MS", "enabled": 1}],
-            },
-            db_path=db_path,
-        )
-        return {"ok": True, "node": n}
-
-    monkeypatch.setattr(cp_mod, "deploy_single_node", fake_deploy)
-    monkeypatch.setattr(
-        cp_mod,
-        "check_host_iran_tcp",
-        lambda ip, port=443: (
-            {"ok": True, "passed": 0, "total": 3, "detail": "0/3 Iran nodes OK"}
-            if ip.endswith(".20")
-            else {"ok": True, "passed": 3, "total": 3, "avg_ms": 42.0, "detail": "3/3 Iran nodes OK · 42ms"}
-        ),
-    )
-
-    rep = cp_mod.provision_clean_cloud_node(
-        hp["id"],
-        {"region": "fsn1", "plan": "cx22", "max_retries": 3, "min_pass": 1, "verify_iran": True},
-        db_path=xray_db,
-        replace_node_id=old_node["id"],
-    )
-    assert rep["ok"] is True and rep["attempts"] == 2
-    assert "dirty-srv" in deleted_srvs  # Blocked IP destroyed automatically
-    assert "old-srv-1" in deleted_srvs  # Replaced filtered VPS destroyed automatically
-    remaining = list_nodes(xray_db)
-    assert len(remaining) == 1 and remaining[0]["host"] == "198.51.100.30" and remaining[0]["clean_status"] == "clean"
-    # User 'alice' was seamlessly migrated from old node to new clean node!
-    alice_after = get_peer("alice", db_path=xray_db)
-    assert f"node:{remaining[0]['id']}:5" in alice_after["allowed_inbounds"]
-    assert f"node:{old_node['id']}:1" not in alice_after["allowed_inbounds"]
-
-    # 4) Panel UI & Watchdog/Cloud API routes mount cleanly
-    modules_root = tmp_path / "modules"
-    mod_dir = modules_root / "xray"
-    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
-    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
-    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
-    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
-
-    panel_app = create_app(
-        {
-            "BF_DATA_DIR": tmp_path / "panel_data",
-            "BF_MODULES_ROOT": modules_root,
-            "BF_BIN_DIR": tmp_path / "bin",
-            "BF_CATALOG_FETCH_ENABLED": False,
-            "BF_XRAY_DB_PATH": xray_db,
-            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
-            "TESTING": True,
-        }
-    )
-    c = panel_app.test_client()
-    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
-
-    pg = c.get("/xray/").data
-    assert b"Cloud Auto-Deploy" in pg
-    assert b"Shared Pool &amp; Filter Watchdog" in pg
-    assert b"Cloud Providers (API)" in pg
-
-    r_wd = c.post(
-        "/xray/api/watchdog/settings",
-        json={"sub_smart_balance": True, "sub_update_hours": 6, "watchdog_enabled": True, "watchdog_auto_replace": True, "watchdog_interval_min": 15},
-    )
-    assert r_wd.status_code == 200 and r_wd.get_json()["settings"]["sub_update_hours"] == 6
-    assert c.get("/xray/api/cloud/providers").get_json()["ok"] is True
-
-
-def test_v148_auto_pool_blueprint_min_nodes_and_watchdog_self_heal(tmp_path: Path, monkeypatch):
-    from app import create_app
-    from engines.xray.core import cloud_providers as cp_mod
-    from engines.xray.core import watchdog as wd_mod
-    from engines.xray.core.db import (
-        create_cloud_provider,
-        create_node,
-        delete_node,
-        list_nodes,
-        list_pool_slots,
-        save_pool_slots,
-        update_settings,
-    )
-
-    xray_db = tmp_path / "xray.db"
-    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10", watchdog_auto_maintain=1)
-
-    p_hetz = create_cloud_provider(
-        {"name": "Hetzner", "driver": "hetzner", "api_token": "tok_h", "default_region": "fsn1", "default_plan": "cx22"},
-        db_path=xray_db,
-    )
-    p_vultr = create_cloud_provider(
-        {"name": "Vultr", "driver": "vultr", "api_token": "tok_v", "default_region": "cdg", "default_plan": "vc2-1c-1gb"},
-        db_path=xray_db,
-    )
-
-    # Define 5 distinct slots (different providers, regions, plans, ports)
-    blueprint = [
-        {"provider_id": p_vultr["id"], "region": "cdg", "plan": "vc2-1c-1gb", "inbound_count": 1, "ports": "443"},
-        {"provider_id": p_hetz["id"], "region": "fsn1", "plan": "cx22", "inbound_count": 2, "ports": "443 8443"},
-        {"provider_id": p_hetz["id"], "region": "hel1", "plan": "cax11", "inbound_count": 1, "ports": "443"},
-        {"provider_id": p_vultr["id"], "region": "ams", "plan": "vc2-1c-512mb", "inbound_count": 1, "ports": "2053"},
-        {"provider_id": p_hetz["id"], "region": "nbg1", "plan": "cx22", "inbound_count": 1, "ports": "443"},
-    ]
-    saved_slots = save_pool_slots(blueprint, db_path=xray_db)
-    assert len(saved_slots) == 5
-    assert all(s["node_id"] is None for s in saved_slots)
-
-    prov_calls = []
-    seq = {"n": 10}
-
-    def fake_prov(provider_id, options, db_path=xray_db, progress_cb=None, replace_node_id=None, slot_id=None):
-        seq["n"] += 1
-        prov_calls.append((provider_id, options["region"], options["plan"], options["ports"], slot_id))
-        node = create_node(
-            {
-                "name": f"Node {options['region']} {seq['n']}",
-                "host": f"198.51.100.{seq['n']}",
-                "agent_port": 20900 + seq["n"],
-                "api_token": f"tok_{seq['n']}",
-                "inbounds": [{"id": 1, "port": 443, "remark": "Auto", "enabled": 1}],
-            },
-            db_path=db_path,
-        )
-        if slot_id is not None:
-            from engines.xray.core.db import link_pool_slot_node
-
-            link_pool_slot_node(slot_id, node["id"], db_path=db_path)
-        return {"ok": True, "node": node}
-
-    monkeypatch.setattr(cp_mod, "provision_clean_cloud_node", fake_prov)
-
-    # 1) Provision Missing fills all 5 slots with each slot's exact provider/region/plan/ports
-    res = cp_mod.provision_missing_pool_slots(db_path=xray_db)
-    assert len(res) == 5 and all(r["ok"] for r in res)
-    assert prov_calls[0][0:4] == (p_vultr["id"], "cdg", "vc2-1c-1gb", "443")
-    assert prov_calls[1][0:4] == (p_hetz["id"], "fsn1", "cx22", "443 8443")
-    assert prov_calls[3][0:4] == (p_vultr["id"], "ams", "vc2-1c-512mb", "2053")
-
-    slots_after = list_pool_slots(xray_db)
-    assert all(s["node_id"] is not None for s in slots_after)
-    assert len(list_nodes(xray_db)) == 5
-
-    # 2) Deleting slot #1's node cleanly unlinks only slot #1 (4/5 active)
-    slot1_node_id = slots_after[0]["node_id"]
-    delete_node(slot1_node_id, db_path=xray_db)
-    slots_mid = list_pool_slots(xray_db)
-    assert slots_mid[0]["node_id"] is None
-    assert sum(1 for s in slots_mid if s["node_id"]) == 4
-
-    # 3) Watchdog sweep with watchdog_auto_maintain=1 self-heals the 1 missing France (cdg) slot back to 5/5!
-    monkeypatch.setattr(wd_mod, "node_request", lambda *_a, **_kw: (True, {"ok": True}))
-    monkeypatch.setattr(wd_mod, "check_host_iran_tcp", lambda *_a, **_kw: {"ok": True, "passed": 3, "total": 3, "detail": "3/3 OK"})
-    prov_calls.clear()
-    events = wd_mod.run_watchdog_sweep(db_path=xray_db)
-    assert any(e.get("status") == "pool_provisioned" for e in events)
-    assert len(prov_calls) == 1 and prov_calls[0][1] == "cdg" and prov_calls[0][2] == "vc2-1c-1gb"
-    assert sum(1 for s in list_pool_slots(xray_db) if s["node_id"]) == 5
-
-    # 4) Panel routes & UI render Auto-Pool Blueprint cleanly
-    modules_root = tmp_path / "modules"
-    mod_dir = modules_root / "xray"
-    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
-    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
-    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
-    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
-
-    panel_app = create_app(
-        {
-            "BF_DATA_DIR": tmp_path / "panel_data",
-            "BF_MODULES_ROOT": modules_root,
-            "BF_BIN_DIR": tmp_path / "bin",
-            "BF_CATALOG_FETCH_ENABLED": False,
-            "BF_XRAY_DB_PATH": xray_db,
-            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
-            "TESTING": True,
-        }
-    )
-    c = panel_app.test_client()
-    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
-    pg = c.get("/xray/").data
-    assert b"Auto-Pool Blueprint" in pg
-    assert b"xpool-min-count" in pg
-    r_slots = c.get("/xray/api/cloud/pool/slots").get_json()
-    assert r_slots["ok"] is True and len(r_slots["pool_slots"]) == 5
-
-
-def test_v149_hostvds_openstack_driver_and_custom_rest_fixes(tmp_path: Path, monkeypatch):
-    from app import create_app
-    from engines.xray.core import cloud_providers as cp_mod
-    from engines.xray.core.db import (
-        create_cloud_provider,
-        get_cloud_provider_secret,
-        update_cloud_provider,
-        update_settings,
-    )
-
-    xray_db = tmp_path / "xray.db"
-    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10")
-
-    # 1) Create HostVDS provider (password encrypted, project_id blank -> auto-discovered!)
-    hv = create_cloud_provider(
-        {
-            "name": "HostVDS Paris",
-            "driver": "hostvds",
-            "api_token": "SuperSecretOsPass!",
-            "default_region": "eu-west2",
-            "default_plan": "HostVDS-2",
-            "default_image": "Debian-12-amd64",
-            "custom_config": {
-                "auth_url": "https://os-api.hostvds.com/identity/v3",
-                "auth_type": "password",
-                "username": "hostvds-user-1",
-                "domain": "default",
-                "security_group": "allow_all",
-            },
-        },
-        db_path=xray_db,
-    )
-    assert hv["driver"] == "hostvds"
-    assert get_cloud_provider_secret(hv["id"], db_path=xray_db)["api_token"] == "SuperSecretOsPass!"
-
-    # Updating provider with blank api_token preserves existing encrypted password!
-    hv_upd = update_cloud_provider(hv["id"], {"name": "HostVDS EU", "api_token": ""}, db_path=xray_db)
-    assert hv_upd["name"] == "HostVDS EU"
-    assert get_cloud_provider_secret(hv["id"], db_path=xray_db)["api_token"] == "SuperSecretOsPass!"
-
-    os_calls = []
-
-    def fake_http_full(method, url, headers=None, body=None, timeout=20.0):
-        os_calls.append((method, url, body))
-        if url.endswith("/auth/tokens") and method == "POST":
-            scoped = isinstance(body, dict) and "scope" in (body.get("auth") or {})
-            if not scoped:
-                return 201, {"token": {}}, {"x-subject-token": "unscoped-tok"}, ""
-            return (
-                201,
-                {
-                    "token": {
-                        "catalog": [
-                            {
-                                "type": "compute",
-                                "endpoints": [
-                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/compute/v2.1"},
-                                    {"interface": "public", "region_id": "eu-west3", "url": "https://os-api.hostvds.com/eu-west3/compute/v2.1"},
-                                ],
-                            },
-                            {
-                                "type": "image",
-                                "endpoints": [
-                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/image"},
-                                ],
-                            },
-                            {
-                                "type": "network",
-                                "endpoints": [
-                                    {"interface": "public", "region_id": "eu-west2", "url": "https://os-api.hostvds.com/eu-west2/network"},
-                                ],
-                            },
-                        ]
-                    }
-                },
-                {"x-subject-token": "scoped-tok-123"},
-                "",
-            )
-        if url.endswith("/auth/projects"):
-            return 200, {"projects": [{"id": "proj-uuid-999", "enabled": True}]}, {}, ""
-        if url.endswith("/flavors"):
-            return 200, {"flavors": [{"id": "flv-1", "name": "HostVDS-1"}, {"id": "flv-2", "name": "HostVDS-2"}]}, {}, ""
-        if url.endswith("/flavors/detail"):
-            return 200, {"flavors": [{"id": "flv-1", "name": "HostVDS-1"}, {"id": "flv-2", "name": "HostVDS-2"}]}, {}, ""
-        if "/images" in url:
-            return (
-                200,
-                {
-                    "images": [
-                        {"id": "img-deb12", "name": "Debian-12-amd64", "os_distro": "debian", "os_version": "12", "status": "active"},
-                        {"id": "img-ub24", "name": "Ubuntu-24.04-amd64", "os_distro": "ubuntu", "os_version": "24.04", "status": "active"},
-                    ]
-                },
-                {},
-                "",
-            )
-        if url.endswith("/networks"):
-            return (
-                200,
-                {
-                    "networks": [
-                        {"id": "net-v6", "name": "Internet-IPv6-only", "router:external": True, "status": "ACTIVE"},
-                        {"id": "net-v4-1", "name": "Internet-01", "router:external": True, "status": "ACTIVE"},
-                        {"id": "net-v4-2", "name": "Internet-04", "router:external": True, "status": "ACTIVE"},
-                    ]
-                },
-                {},
-                "",
-            )
-        if url.endswith("/os-keypairs") and method == "GET":
-            return 200, {"keypairs": []}, {}, ""
-        if url.endswith("/os-keypairs") and method == "POST":
-            return 201, {"keypair": {"name": body["keypair"]["name"]}}, {}, ""
-        if url.endswith("/security-groups"):
-            return 200, {"security_groups": [{"id": "sg-1", "name": "default"}, {"id": "sg-2", "name": "allow_all"}]}, {}, ""
-        if url.endswith("/servers") and method == "POST":
-            # Simulate first IPv4 network full -> driver must automatically retry with Internet-04!
-            if body["server"]["networks"][0]["uuid"] == "net-v4-1":
-                return 400, {"badRequest": {"message": "No more IP addresses available on network"}}, {}, "No more IP addresses available on network"
-            assert body["server"]["networks"][0]["uuid"] == "net-v4-2"
-            assert body["server"]["flavorRef"] == "flv-2"
-            assert body["server"]["imageRef"] == "img-deb12"
-            assert body["server"]["security_groups"] == [{"name": "allow_all"}]
-            return 202, {"server": {"id": "os-srv-42"}}, {}, ""
-        if url.endswith("/servers/os-srv-42") and method == "GET":
-            return 200, {"server": {"id": "os-srv-42", "addresses": {"Internet-04": [{"addr": "185.181.112.99", "version": 4}]}}}, {}, ""
-        if url.endswith("/servers/os-srv-42") and method == "DELETE":
-            return 204, {}, {}, ""
-        return 404, {}, {}, "Not found"
-
-    monkeypatch.setattr(cp_mod, "_http_json_full", fake_http_full)
-    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
-
-    drv = cp_mod.get_cloud_driver(get_cloud_provider_secret(hv["id"], db_path=xray_db))
-    ok_v, msg_v = drv.validate()
-    assert ok_v and "2 region(s)" in msg_v and "2 plans" in msg_v
-
-    ok_c, info_c, err_c = drv.create_server("bf-paris-1", "eu-west2", "HostVDS-2", "debian-12", "ssh-ed25519 AAAAC3NzaTest key")
-    assert ok_c and info_c["server_id"] == "os-srv-42", err_c
-    assert drv.get_server_ip("os-srv-42", "eu-west2") == "185.181.112.99"
-    ok_d, _ = drv.delete_server("os-srv-42", "eu-west2")
-    assert ok_d
-
-    # 2) Custom REST API: JSON-safe escaping + newline Extra Headers + Test URL
-    cp_custom = create_cloud_provider(
-        {
-            "name": "Custom Test",
-            "driver": "custom",
-            "api_token": "tok-abc",
-            "custom_config": {
-                "test_url": "https://api.example.test/account",
-                "create_url": "https://api.example.test/servers",
-                "create_body": '{"name":"{{name}}","ssh_key":"{{ssh_public_key}}"}',
-                "id_path": "server.id",
-                "ip_path": "server.ip",
-                "auth_header": "X-API-Key",
-                "auth_prefix": "",
-                "headers": "X-Region: eu\nX-Extra: yes",
-            },
-        },
-        db_path=xray_db,
-    )
-    cdrv = cp_mod.get_cloud_driver(get_cloud_provider_secret(cp_custom["id"], db_path=xray_db))
-    seen_hdrs = {}
-
-    def fake_custom_http(method, url, headers=None, body=None, timeout=20.0):
-        seen_hdrs.update(headers or {})
-        if url.endswith("/account"):
-            return 200, {"ok": True}, ""
-        assert isinstance(body, dict) and body["ssh_key"] == 'ssh-ed25519 AAAA "quoted"'
-        return 201, {"server": {"id": "c-1", "ip": "198.51.100.55"}}, ""
-
-    monkeypatch.setattr(cp_mod, "_http_json", fake_custom_http)
-    assert cdrv.validate()[0] is True
-    assert seen_hdrs.get("X-API-Key") == "tok-abc" and seen_hdrs.get("X-Region") == "eu"
-    ok_cc, info_cc, _ = cdrv.create_server("n1", "eu", "s1", "deb", 'ssh-ed25519 AAAA "quoted"')
-    assert ok_cc and info_cc["server_id"] == "c-1" and info_cc["ip"] == "198.51.100.55"
-
-    # 3) Failed provision job status returns HTTP 200 with ok=True & job_ok=False (never freezes UI!)
-    empty_custom = create_cloud_provider(
-        {"name": "Broken Custom", "driver": "custom", "api_token": "", "custom_config": {"create_url": ""}},
-        db_path=xray_db,
-    )
-    modules_root = tmp_path / "modules"
-    mod_dir = modules_root / "xray"
-    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
-    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
-    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
-    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
-
-    panel_app = create_app(
-        {
-            "BF_DATA_DIR": tmp_path / "panel_data",
-            "BF_MODULES_ROOT": modules_root,
-            "BF_BIN_DIR": tmp_path / "bin",
-            "BF_CATALOG_FETCH_ENABLED": False,
-            "BF_XRAY_DB_PATH": xray_db,
-            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
-            "TESTING": True,
-        }
-    )
-    c = panel_app.test_client()
-    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
-
-    p_start = c.post("/xray/api/cloud/provision", json={"provider_id": empty_custom["id"], "max_retries": 1}).get_json()
-    assert p_start["ok"] is True and p_start.get("job_id")
-    import time as _t
-
-    st = {}
-    for _ in range(40):
-        st = c.get(f"/xray/api/cloud/provision/{p_start['job_id']}").get_json()
-        if st.get("done"):
-            break
-        _t.sleep(0.05)
-    assert st["ok"] is True and st["done"] is True and st["job_ok"] is False
-    assert "create_url" in st["error"] or "ssh-keygen" in st["error"]
-
-    # Edit provider route works & /xray/ renders HostVDS + intact {% raw %} Custom placeholders
-    ed = c.post(f"/xray/api/cloud/providers/{hv['id']}", json={"name": "HostVDS Main"})
-    assert ed.status_code == 200 and ed.get_json()["provider"]["name"] == "HostVDS Main"
-
-    pg = c.get("/xray/").data
-    assert b"HostVDS (OpenStack)" in pg
-    assert b"parseOpenRcIntoHostVds" in pg
-    assert b'{{ssh_public_key}}' in pg
-    assert b'{{server_id}}' in pg
-
-
-def test_v150_cloud_admin_ssh_key_auto_injection(tmp_path: Path, monkeypatch):
-    from app import create_app
-    from engines.xray.core import cloud_providers as cp_mod
-    from engines.xray.core.db import (
-        create_cloud_provider,
-        create_node,
-        create_ssh_identity,
-        delete_ssh_identity,
-        get_settings,
-        update_settings,
-    )
-
-    xray_db = tmp_path / "xray.db"
-    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10")
-
-    # 1) Public key parser validates valid keys, deduplicates, and flags bad lines
-    k1 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyOne12345678901234567890 blue@termius"
-    k2 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDMockKeyTwo12345678901234567890 pc@home"
-    valid, bad = cp_mod.parse_ssh_public_keys(f"{k1}\n# comment\n{k1}\n{k2}\nnot-a-valid-key")
-    assert len(valid) == 2 and len(bad) == 1
-
-    # 2) Saved SSH Key Identity + pasted public key combine & deduplicate cleanly
-    ident_key = create_ssh_identity("Blue Key", "root", "key", "-----BEGIN OPENSSH PRIVATE KEY-----\nFAKE\n-----END OPENSSH PRIVATE KEY-----", db_path=xray_db)
-    ident_pw = create_ssh_identity("Root Pass", "root", "password", "secret123", db_path=xray_db)
-    monkeypatch.setattr(cp_mod, "derive_public_key_from_private", lambda priv, pw="": k1)
-
-    update_settings(xray_db, cloud_admin_identity_id=ident_key["id"], cloud_admin_ssh_keys=f"{k1}\n{k2}")
-    resolved, linked_id = cp_mod.resolve_cloud_admin_public_keys(db_path=xray_db)
-    assert linked_id == ident_key["id"]
-    assert len(resolved) == 2 and resolved[0] == k1 and resolved[1] == k2
-
-    # 3) provision_clean_cloud_node auto-injects resolved keys into /root/.ssh/authorized_keys & links identity_id
-    prov = create_cloud_provider(
-        {"name": "HostVDS Test", "driver": "hostvds", "api_token": "pw", "default_region": "eu-west2", "default_plan": "HostVDS-2"},
-        db_path=xray_db,
-    )
-
-    class _FakeDriver(cp_mod.CloudDriver):
-        def validate(self):
-            return True, "ok"
-
-        def create_server(self, name, region, plan, image, ssh_pub_key):
-            return True, {"server_id": "hv-101", "ip": "185.181.112.201"}, ""
-
-        def get_server_ip(self, server_id, region=""):
-            return "185.181.112.201"
-
-        def delete_server(self, server_id, region=""):
-            return True, "deleted"
-
-    injected_calls = []
-
-    def fake_run_ssh(host, port, user, auth_type, secret, passphrase, cmd, timeout=20, stdin_data=None):
-        injected_calls.append((host, user, auth_type, cmd, stdin_data))
-        return 0, "", ""
-
-    def fake_deploy(entry, inbound_cfg, db_path=xray_db):
-        n = create_node(
-            {
-                "name": "🇫🇷 Paris 01",
-                "host": entry["host"],
-                "agent_port": 20960,
-                "api_token": "tok-node",
-                "inbounds": [{"id": 1, "port": 443, "remark": "Paris - Apple", "enabled": 1}],
-            },
-            db_path=db_path,
-        )
-        return {"ok": True, "node": n}
-
-    monkeypatch.setattr(cp_mod, "get_cloud_driver", lambda p: _FakeDriver(p))
-    monkeypatch.setattr(cp_mod, "ensure_panel_ssh_keypair", lambda *_a, **_kw: ("PRIV", "ssh-ed25519 PANELKEY"))
-    monkeypatch.setattr(cp_mod, "_wait_tcp_port", lambda *_a, **_kw: True)
-    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
-    monkeypatch.setattr(cp_mod, "deploy_single_node", fake_deploy)
-    monkeypatch.setattr(cp_mod, "run_ssh_command", fake_run_ssh)
-    monkeypatch.setattr("engines.xray.core.nodes.sync_users_to_node", lambda *_a, **_kw: (True, {"active": 0}))
-
-    res = cp_mod.provision_clean_cloud_node(prov["id"], {"region": "eu-west2", "verify_iran": False}, db_path=xray_db)
-    assert res["ok"] is True
-    assert res["node"]["identity_id"] == ident_key["id"]
-    assert len(injected_calls) == 1
-    assert injected_calls[0][0] == "185.181.112.201"
-    assert "authorized_keys" in injected_calls[0][3]
-    assert k1 in (injected_calls[0][4] or "") and k2 in (injected_calls[0][4] or "")
-
-    # 4) Panel route /xray/api/cloud/ssh-access validates inputs & UI renders picker
-    modules_root = tmp_path / "modules"
-    mod_dir = modules_root / "xray"
-    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
-    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
-    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
-    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
-
-    panel_app = create_app(
-        {
-            "BF_DATA_DIR": tmp_path / "panel_data",
-            "BF_MODULES_ROOT": modules_root,
-            "BF_BIN_DIR": tmp_path / "bin",
-            "BF_CATALOG_FETCH_ENABLED": False,
-            "BF_XRAY_DB_PATH": xray_db,
-            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
-            "TESTING": True,
-        }
-    )
-    c = panel_app.test_client()
-    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
-
-    # Rejects password-type identity and invalid public keys
-    r_bad_id = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_identity_id": ident_pw["id"]})
-    assert r_bad_id.status_code == 400
-    r_bad_key = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_ssh_keys": "garbage-key"})
-    assert r_bad_key.status_code == 400
-
-    # Saves valid public key cleanly
-    r_ok = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_identity_id": ident_key["id"], "cloud_admin_ssh_keys": k2})
-    assert r_ok.status_code == 200 and r_ok.get_json()["ok"] is True
-
-    # Deleting linked identity cleanly resets cloud_admin_identity_id to None
-    delete_ssh_identity(ident_key["id"], db_path=xray_db)
-    assert get_settings(xray_db)["cloud_admin_identity_id"] is None
-
-    pg = c.get("/xray/").data
-    assert b"xcloud-admin-ident" in pg
-    assert b"xcloud-admin-pubkeys" in pg
-    assert b"saveCloudAdminSshAccess" in pg
-
-
-def test_v151_warp_native_bind_timeout_fallback_and_cloud_init_retry(tmp_path: Path, monkeypatch):
-    from engines.xray.core import cloud_providers as cp_mod
+def test_v151_warp_native_bind_timeout_fallback(monkeypatch):
     from engines.xray.core import nodes as nodes_mod
     from engines.xray.core import ssh_deploy as sd_mod
-    from engines.xray.core.db import create_cloud_provider, create_node, update_settings
 
-    # 1) _tcp_preflight falls back to unbound when native bind times out (HostVDS cross-subnet + WARP)
     nodes_mod._bind_route_cache.clear()
     calls = []
 
@@ -1747,11 +1081,10 @@ def test_v151_warp_native_bind_timeout_fallback_and_cloud_init_retry(tmp_path: P
     ok_pre, err_pre = sd_mod._tcp_preflight("188.130.207.119", 22, timeout=5.0, bind_ip="185.181.112.137")
     assert ok_pre is True and err_pre == ""
     assert len(calls) == 2 and calls[0][1] == ("185.181.112.137", 0) and calls[1][1] is None
-    # And cached as prefer-unbound so resolve_best_bind_ipv4 immediately returns None!
     monkeypatch.setattr(nodes_mod, "detect_native_bind_ipv4", lambda _h="": "185.181.112.137")
     assert nodes_mod.resolve_best_bind_ipv4("188.130.207.119", 22) is None
 
-    # 2) run_ssh_command retries once without -b if bound SSH times out
+    # run_ssh_command retries once without -b if bound SSH times out
     nodes_mod._bind_route_cache["188.130.207.200"] = True
     monkeypatch.setattr(sd_mod, "detect_native_bind_ipv4", lambda _h="": "185.181.112.137")
     monkeypatch.setattr(sd_mod, "_find_ssh_bin", lambda: "/usr/bin/ssh")
@@ -1776,57 +1109,183 @@ def test_v151_warp_native_bind_timeout_fallback_and_cloud_init_retry(tmp_path: P
     assert len(seen_cmds) == 2 and "-b" in seen_cmds[0] and "-b" not in seen_cmds[1]
     assert nodes_mod._bind_route_cache.get("188.130.207.200") is False
 
-    # 3) provision_clean_cloud_node retries once after cloud-init early 'Wrong password or key'
+
+def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, monkeypatch):
+    from app import create_app
+    from engines.xray.core import watchdog as wd_mod
+    from engines.xray.core.db import create_inbound, create_node, get_node, get_settings, update_settings
+
     xray_db = tmp_path / "xray.db"
-    update_settings(xray_db, is_installed=1, public_ip="185.181.112.137")
-    prov = create_cloud_provider(
-        {"name": "HostVDS", "driver": "hostvds", "api_token": "pw", "default_region": "eu-west2", "default_plan": "HostVDS-2"},
+    update_settings(
+        xray_db,
+        is_installed=1,
+        public_ip="185.181.112.137",
+        watchdog_countries="ir,ru",
+        watchdog_min_pass=1,
+        watchdog_fail_threshold=2,
+        watchdog_notify_telegram=1,
+    )
+    create_inbound({"remark": "Main Paris", "port": 443, "dest": "www.apple.com:443"}, db_path=xray_db)
+    node = create_node(
+        {
+            "name": "🇫🇷 Paris 01",
+            "host": "185.181.112.125",
+            "agent_port": 20960,
+            "api_token": "tok1",
+            "inbounds": [{"id": 1, "port": 443, "remark": "Paris - MS", "enabled": 1}],
+        },
         db_path=xray_db,
     )
 
-    class _FakeDriver(cp_mod.CloudDriver):
-        def validate(self):
-            return True, "ok"
+    # 1) Smart per-user Shared Pool load balancing rotates deterministically
+    sample_links = [
+        {"node_id": 0, "uri": "vless://a@1.1.1.1:443#Local"},
+        {"node_id": 1, "uri": "vless://a@2.2.2.2:443#DE"},
+        {"node_id": 2, "uri": "vless://a@3.3.3.3:443#NL"},
+        {"node_id": 3, "uri": "vless://a@4.4.4.4:443#FR"},
+    ]
+    first_servers = {wd_mod.apply_smart_balance_order(sample_links, f"user{i:02d}")[0]["node_id"] for i in range(1, 25)}
+    assert len(first_servers) >= 3
+    assert wd_mod.apply_smart_balance_order(sample_links, "alice") == wd_mod.apply_smart_balance_order(sample_links, "alice")
 
-        def create_server(self, name, region, plan, image, ssh_pub_key):
-            return True, {"server_id": "hv-55", "ip": "188.130.207.55"}, ""
+    # 2) Multi-country check-host.net test (Iran + Russia) parses per-country pass/fail & blocked_countries
+    wd_mod._ch_nodes_cache.clear()
+    wd_mod._ch_nodes_fetched_at = 0.0
 
-        def get_server_ip(self, server_id, region=""):
-            return "188.130.207.55"
+    def fake_ch_get(url, timeout=10.0):
+        if "/nodes/hosts" in url:
+            return (
+                200,
+                {
+                    "nodes": {
+                        "ir1.node.check-host.net": {"location": ["ir", "Iran", "Tehran"]},
+                        "ir3.node.check-host.net": {"location": ["ir", "Iran", "Shiraz"]},
+                        "ru1.node.check-host.net": {"location": ["ru", "Russia", "Moscow"]},
+                        "ru2.node.check-host.net": {"location": ["ru", "Russia", "SPb"]},
+                    }
+                },
+                "",
+            )
+        if "/check-tcp?" in url:
+            return (
+                200,
+                {
+                    "request_id": "req-multi-1",
+                    "nodes": {
+                        "ir1.node.check-host.net": [],
+                        "ir3.node.check-host.net": [],
+                        "ru1.node.check-host.net": [],
+                        "ru2.node.check-host.net": [],
+                    },
+                },
+                "",
+            )
+        if "/check-result/req-multi-1" in url:
+            return (
+                200,
+                {
+                    "ir1.node.check-host.net": [{"error": "Connection timed out"}],
+                    "ir3.node.check-host.net": [{"error": "Connection timed out"}],
+                    "ru1.node.check-host.net": [{"time": 0.042}],
+                    "ru2.node.check-host.net": [{"time": 0.038}],
+                },
+                "",
+            )
+        return 404, None, "not found"
 
-        def delete_server(self, server_id, region=""):
-            return True, "deleted"
+    monkeypatch.setattr(wd_mod, "_http_get_json", fake_ch_get)
+    monkeypatch.setattr(wd_mod.time, "sleep", lambda *_a: None)
 
-    deploy_attempts = {"n": 0}
+    chk = wd_mod.check_host_countries_tcp("185.181.112.125", 443, countries=["ir", "ru"], min_pass=1)
+    assert chk["ok"] is True and chk["clean"] is False
+    assert chk["blocked_countries"] == ["ir"]
+    assert chk["by_country"]["ir"]["passed"] == 0 and chk["by_country"]["ru"]["passed"] == 2
+    assert "IR: 0/2 OK" in chk["detail"] and "RU: 2/2 OK" in chk["detail"]
 
-    def fake_deploy(entry, inbound_cfg, db_path=xray_db):
-        deploy_attempts["n"] += 1
-        if deploy_attempts["n"] == 1:
-            return {"ok": False, "error": "Wrong password or key"}
-        node = create_node(
-            {
-                "name": "🇫🇷 Paris 02",
-                "host": entry["host"],
-                "agent_port": 20960,
-                "api_token": "tok",
-                "inbounds": [{"id": 1, "port": 443, "remark": "Paris - Apple", "enabled": 1}],
-            },
-            db_path=db_path,
-        )
-        return {"ok": True, "node": node}
+    # 3) Anti-spam Telegram alerts on sweep:
+    #    Sweep #1 -> degraded (streak=1 < threshold=2, no alert yet)
+    #    Sweep #2 -> filtered (streak=2 >= threshold=2, sends 1 alert!)
+    #    Sweep #3 -> still filtered (already notified, ZERO duplicate spam!)
+    #    Sweep #4 -> clean again -> sends 1 Recovery alert!
+    tg_msgs = []
+    monkeypatch.setattr(wd_mod, "_notify_admin_telegram", lambda _pdb, msg: (tg_msgs.append(msg) or True))
+    monkeypatch.setattr(wd_mod, "node_request", lambda *_a, **_kw: (True, {"ok": True}))
 
-    monkeypatch.setattr(cp_mod, "get_cloud_driver", lambda p: _FakeDriver(p))
-    monkeypatch.setattr(cp_mod, "ensure_panel_ssh_keypair", lambda *_a, **_kw: ("PRIV", "ssh-ed25519 PANELKEY"))
-    monkeypatch.setattr(cp_mod, "_wait_tcp_port", lambda *_a, **_kw: True)
-    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
-    monkeypatch.setattr(cp_mod, "deploy_single_node", fake_deploy)
-    monkeypatch.setattr("engines.xray.core.nodes.sync_users_to_node", lambda *_a, **_kw: (True, {"active": 0}))
+    state = {"remote_clean": False}
 
-    res = cp_mod.provision_clean_cloud_node(prov["id"], {"region": "eu-west2", "verify_iran": False, "max_retries": 1}, db_path=xray_db)
-    assert res["ok"] is True and deploy_attempts["n"] == 2
+    def fake_multi_check(host, port=443, countries="ir", min_pass=1, timeout=13.0):
+        if host == "185.181.112.137":
+            return {"ok": True, "clean": True, "blocked_countries": [], "detail": "🇮🇷 IR: 2/2 OK · 🇷🇺 RU: 2/2 OK"}
+        if state["remote_clean"]:
+            return {"ok": True, "clean": True, "blocked_countries": [], "detail": "🇮🇷 IR: 2/2 OK · 🇷🇺 RU: 2/2 OK"}
+        return {"ok": True, "clean": False, "blocked_countries": ["ir"], "detail": "🇮🇷 IR: 0/2 OK · 🇷🇺 RU: 2/2 OK"}
 
+    monkeypatch.setattr(wd_mod, "check_host_countries_tcp", fake_multi_check)
 
+    # Sweep 1: Local clean, Remote degraded (streak 1 -> no Telegram alert)
+    ev1 = wd_mod.run_watchdog_sweep(db_path=xray_db)
+    assert any(e["node_id"] == 0 and e["status"] == "clean" for e in ev1)
+    assert any(e["node_id"] == node["id"] and e["status"] == "degraded" for e in ev1)
+    assert len(tg_msgs) == 0
 
+    # Sweep 2: Remote hits threshold=2 -> Filtered + 1 Telegram alert!
+    ev2 = wd_mod.run_watchdog_sweep(db_path=xray_db)
+    assert any(e["node_id"] == node["id"] and e["status"] == "filtered" and e["notified"] is True for e in ev2)
+    assert len(tg_msgs) == 1 and "Filtered" in tg_msgs[0] and "Iran" in tg_msgs[0]
 
+    # Sweep 3: Still filtered -> NO duplicate spam!
+    wd_mod.run_watchdog_sweep(db_path=xray_db)
+    assert len(tg_msgs) == 1
 
+    # Sweep 4: Recovers -> sends 1 Recovery alert & resets clean_notified!
+    state["remote_clean"] = True
+    wd_mod.run_watchdog_sweep(db_path=xray_db)
+    assert len(tg_msgs) == 2 and "Recovered" in tg_msgs[1]
+    assert get_node(node["id"], db_path=xray_db)["clean_notified"] == 0
 
+    # 4) Panel routes & cleaned UI (NO Cloud Auto-Node / Auto-Pool Blueprint, HAS Multi-Country picker!)
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    r_wd = c.post(
+        "/xray/api/watchdog/settings",
+        json={
+            "sub_smart_balance": True,
+            "sub_update_hours": 6,
+            "watchdog_enabled": True,
+            "watchdog_notify_telegram": True,
+            "watchdog_interval_min": 15,
+            "watchdog_min_pass": 1,
+            "watchdog_fail_threshold": 2,
+            "watchdog_countries": ["ir", "ru", "cn"],
+        },
+    )
+    assert r_wd.status_code == 200
+    assert r_wd.get_json()["settings"]["watchdog_countries"] == "ir,ru,cn"
+    assert get_settings(xray_db)["watchdog_countries"] == "ir,ru,cn"
+
+    pg = c.get("/xray/").data
+    assert b"xwd-countries-grid" in pg
+    assert b"xwd-notify-tg" in pg
+    assert b"xwd-local-pill" in pg
+    assert b"Cloud Auto-Deploy" not in pg
+    assert b"Auto-Pool Blueprint" not in pg
+    assert b"Cloud Providers (API)" not in pg

@@ -66,37 +66,6 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 created_at INTEGER NOT NULL DEFAULT 0
             );
 
-            CREATE TABLE IF NOT EXISTS cloud_providers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT UNIQUE NOT NULL,
-                driver TEXT NOT NULL DEFAULT 'hetzner',
-                api_token_enc TEXT NOT NULL DEFAULT '',
-                default_region TEXT NOT NULL DEFAULT '',
-                default_plan TEXT NOT NULL DEFAULT '',
-                default_image TEXT NOT NULL DEFAULT '',
-                custom_config TEXT NOT NULL DEFAULT '{}',
-                created_at INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS pool_slots (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                slot_order INTEGER NOT NULL DEFAULT 1,
-                label TEXT NOT NULL DEFAULT '',
-                provider_id INTEGER,
-                region TEXT NOT NULL DEFAULT '',
-                plan TEXT NOT NULL DEFAULT '',
-                image TEXT NOT NULL DEFAULT '',
-                inbound_count INTEGER NOT NULL DEFAULT 1,
-                ports TEXT NOT NULL DEFAULT '443',
-                transport TEXT NOT NULL DEFAULT 'raw',
-                security TEXT NOT NULL DEFAULT 'reality',
-                verify_iran INTEGER NOT NULL DEFAULT 1,
-                assign_all INTEGER NOT NULL DEFAULT 1,
-                node_id INTEGER,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                created_at INTEGER NOT NULL DEFAULT 0
-            );
-
             CREATE TABLE IF NOT EXISTS nodes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -192,21 +161,21 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
-        if "watchdog_auto_maintain" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
-        if "cloud_admin_identity_id" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
-        if "cloud_admin_ssh_keys" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
+        if "watchdog_countries" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_countries TEXT NOT NULL DEFAULT 'ir'")
+        if "watchdog_notify_telegram" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_notify_telegram INTEGER NOT NULL DEFAULT 1")
+        if "local_clean_status" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_status TEXT NOT NULL DEFAULT ''")
+        if "local_clean_detail" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_detail TEXT NOT NULL DEFAULT ''")
+        if "local_clean_checked_at" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_checked_at INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_fail_streak" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_notified" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_notified INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
-        if "cloud_provider_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
-        if "cloud_server_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_server_id TEXT NOT NULL DEFAULT ''")
-        if "cloud_region" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_region TEXT NOT NULL DEFAULT ''")
-        if "cloud_plan" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_plan TEXT NOT NULL DEFAULT ''")
         if "clean_status" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_status TEXT NOT NULL DEFAULT ''")
         if "clean_detail" not in ncols:
@@ -215,6 +184,8 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_checked_at INTEGER NOT NULL DEFAULT 0")
         if "clean_fail_streak" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "clean_notified" not in ncols:
+            conn.execute("ALTER TABLE nodes ADD COLUMN clean_notified INTEGER NOT NULL DEFAULT 0")
         row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
         if row is not None and not str(row["crypto_key"] or "").strip():
             conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
@@ -283,13 +254,15 @@ def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str,
         "sub_update_hours",
         "watchdog_enabled",
         "watchdog_interval_min",
-        "watchdog_auto_replace",
         "watchdog_min_pass",
-        "watchdog_max_retries",
         "watchdog_fail_threshold",
-        "watchdog_auto_maintain",
-        "cloud_admin_identity_id",
-        "cloud_admin_ssh_keys",
+        "watchdog_countries",
+        "watchdog_notify_telegram",
+        "local_clean_status",
+        "local_clean_detail",
+        "local_clean_checked_at",
+        "local_clean_fail_streak",
+        "local_clean_notified",
     }
     updates = {k: v for k, v in kwargs.items() if k in allowed}
     if not updates:
@@ -860,21 +833,21 @@ def update_peer_limits(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
-        if "watchdog_auto_maintain" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
-        if "cloud_admin_identity_id" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
-        if "cloud_admin_ssh_keys" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
+        if "watchdog_countries" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_countries TEXT NOT NULL DEFAULT 'ir'")
+        if "watchdog_notify_telegram" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_notify_telegram INTEGER NOT NULL DEFAULT 1")
+        if "local_clean_status" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_status TEXT NOT NULL DEFAULT ''")
+        if "local_clean_detail" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_detail TEXT NOT NULL DEFAULT ''")
+        if "local_clean_checked_at" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_checked_at INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_fail_streak" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_notified" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_notified INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
-        if "cloud_provider_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
-        if "cloud_server_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_server_id TEXT NOT NULL DEFAULT ''")
-        if "cloud_region" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_region TEXT NOT NULL DEFAULT ''")
-        if "cloud_plan" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_plan TEXT NOT NULL DEFAULT ''")
         if "clean_status" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_status TEXT NOT NULL DEFAULT ''")
         if "clean_detail" not in ncols:
@@ -883,6 +856,8 @@ def update_peer_limits(
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_checked_at INTEGER NOT NULL DEFAULT 0")
         if "clean_fail_streak" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "clean_notified" not in ncols:
+            conn.execute("ALTER TABLE nodes ADD COLUMN clean_notified INTEGER NOT NULL DEFAULT 0")
         row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
         if row is not None and not str(row["crypto_key"] or "").strip():
             conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
@@ -935,21 +910,21 @@ def add_peer_traffic_deltas(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
-        if "watchdog_auto_maintain" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
-        if "cloud_admin_identity_id" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
-        if "cloud_admin_ssh_keys" not in cols:
-            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
+        if "watchdog_countries" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_countries TEXT NOT NULL DEFAULT 'ir'")
+        if "watchdog_notify_telegram" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_notify_telegram INTEGER NOT NULL DEFAULT 1")
+        if "local_clean_status" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_status TEXT NOT NULL DEFAULT ''")
+        if "local_clean_detail" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_detail TEXT NOT NULL DEFAULT ''")
+        if "local_clean_checked_at" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_checked_at INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_fail_streak" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "local_clean_notified" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN local_clean_notified INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
-        if "cloud_provider_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
-        if "cloud_server_id" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_server_id TEXT NOT NULL DEFAULT ''")
-        if "cloud_region" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_region TEXT NOT NULL DEFAULT ''")
-        if "cloud_plan" not in ncols:
-            conn.execute("ALTER TABLE nodes ADD COLUMN cloud_plan TEXT NOT NULL DEFAULT ''")
         if "clean_status" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_status TEXT NOT NULL DEFAULT ''")
         if "clean_detail" not in ncols:
@@ -958,6 +933,8 @@ def add_peer_traffic_deltas(
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_checked_at INTEGER NOT NULL DEFAULT 0")
         if "clean_fail_streak" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN clean_fail_streak INTEGER NOT NULL DEFAULT 0")
+        if "clean_notified" not in ncols:
+            conn.execute("ALTER TABLE nodes ADD COLUMN clean_notified INTEGER NOT NULL DEFAULT 0")
         row = conn.execute("SELECT crypto_key FROM settings WHERE id = 1").fetchone()
         if row is not None and not str(row["crypto_key"] or "").strip():
             conn.execute("UPDATE settings SET crypto_key = ? WHERE id = 1", (secrets.token_hex(32),))
@@ -1298,7 +1275,6 @@ def delete_ssh_identity(identity_id: int, db_path: Path = DEFAULT_DB_PATH) -> bo
     conn = get_connection(db_path)
     try:
         conn.execute("UPDATE nodes SET identity_id = NULL WHERE identity_id = ?", (int(identity_id),))
-        conn.execute("UPDATE settings SET cloud_admin_identity_id = NULL WHERE cloud_admin_identity_id = ?", (int(identity_id),))
         cur = conn.execute("DELETE FROM ssh_identities WHERE id = ?", (int(identity_id),))
         conn.commit()
         return cur.rowcount > 0
@@ -1452,14 +1428,11 @@ def update_node(node_id: int, data: dict[str, Any], db_path: Path = DEFAULT_DB_P
         "status",
         "last_error",
         "last_seen",
-        "cloud_provider_id",
-        "cloud_server_id",
-        "cloud_region",
-        "cloud_plan",
         "clean_status",
         "clean_detail",
         "clean_checked_at",
         "clean_fail_streak",
+        "clean_notified",
     )
     for col in simple_cols:
         if col in data and data[col] is not None:
@@ -1485,349 +1458,11 @@ def delete_node(node_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
     init_db(db_path)
     conn = get_connection(db_path)
     try:
-        conn.execute("UPDATE pool_slots SET node_id = NULL WHERE node_id = ?", (int(node_id),))
         cur = conn.execute("DELETE FROM nodes WHERE id = ?", (int(node_id),))
         conn.commit()
         return cur.rowcount > 0
     finally:
         conn.close()
-
-
-# ---------------------------------------------------------------------------
-# Cloud Providers (Encrypted API Tokens) & Shared Pool User Migration
-# ---------------------------------------------------------------------------
-
-
-def list_cloud_providers(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
-    init_db(db_path)
-    conn = get_connection(db_path)
-    try:
-        rows = conn.execute(
-            "SELECT id, name, driver, default_region, default_plan, default_image, custom_config, created_at "
-            "FROM cloud_providers ORDER BY name COLLATE NOCASE ASC"
-        ).fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            try:
-                d["custom_config"] = json.loads(d.get("custom_config") or "{}")
-            except Exception:
-                d["custom_config"] = {}
-            out.append(d)
-        return out
-    finally:
-        conn.close()
-
-
-def get_cloud_provider_secret(provider_id: int, db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any] | None:
-    init_db(db_path)
-    key_hex = get_crypto_key(db_path)
-    conn = get_connection(db_path)
-    try:
-        row = conn.execute("SELECT * FROM cloud_providers WHERE id = ?", (int(provider_id),)).fetchone()
-        if not row:
-            return None
-        d = dict(row)
-        d["api_token"] = _decrypt_secret(str(d.get("api_token_enc") or ""), key_hex)
-        try:
-            d["custom_config"] = json.loads(d.get("custom_config") or "{}")
-        except Exception:
-            d["custom_config"] = {}
-        return d
-    finally:
-        conn.close()
-
-
-VALID_CLOUD_DRIVERS = {"hostvds", "hetzner", "digitalocean", "vultr", "linode", "scaleway", "upcloud", "custom"}
-
-
-def create_cloud_provider(data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
-    init_db(db_path)
-    name = str(data.get("name") or "").strip()[:64]
-    if not name:
-        raise ValueError("Provider name is required.")
-    driver = str(data.get("driver") or "hetzner").strip().lower()
-    if driver not in VALID_CLOUD_DRIVERS:
-        raise ValueError("Unsupported cloud provider driver.")
-    api_token = str(data.get("api_token") or "").strip()
-    if driver not in {"custom"} and not api_token:
-        raise ValueError("API token / password is required.")
-    key_hex = get_crypto_key(db_path)
-    tok_enc = _encrypt_secret(api_token, key_hex) if api_token else ""
-    custom_cfg = data.get("custom_config") or {}
-    if isinstance(custom_cfg, str):
-        try:
-            custom_cfg = json.loads(custom_cfg)
-        except Exception:
-            custom_cfg = {}
-    conn = get_connection(db_path)
-    try:
-        cur = conn.execute(
-            """
-            INSERT INTO cloud_providers (
-                name, driver, api_token_enc, default_region, default_plan, default_image, custom_config, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                name,
-                driver,
-                tok_enc,
-                str(data.get("default_region") or "").strip()[:64],
-                str(data.get("default_plan") or "").strip()[:64],
-                str(data.get("default_image") or "").strip()[:96],
-                json.dumps(custom_cfg),
-                int(time.time()),
-            ),
-        )
-        conn.commit()
-        new_id = int(cur.lastrowid)
-    except sqlite3.IntegrityError as exc:
-        raise ValueError(f"A cloud provider named '{name}' already exists.") from exc
-    finally:
-        conn.close()
-    return next(p for p in list_cloud_providers(db_path) if p["id"] == new_id)
-
-
-def update_cloud_provider(provider_id: int, data: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> dict[str, Any]:
-    init_db(db_path)
-    existing = get_cloud_provider_secret(int(provider_id), db_path=db_path)
-    if not existing:
-        raise KeyError("Cloud provider not found.")
-    name = str(data.get("name") if "name" in data else existing["name"]).strip()[:64]
-    if not name:
-        raise ValueError("Provider name is required.")
-    driver = str(data.get("driver") if "driver" in data else existing["driver"]).strip().lower()
-    if driver not in VALID_CLOUD_DRIVERS:
-        raise ValueError("Unsupported cloud provider driver.")
-    key_hex = get_crypto_key(db_path)
-    new_tok = str(data.get("api_token") or "").strip()
-    tok_enc = _encrypt_secret(new_tok, key_hex) if new_tok else str(existing.get("api_token_enc") or "")
-    custom_cfg = data.get("custom_config") if "custom_config" in data else (existing.get("custom_config") or {})
-    if isinstance(custom_cfg, str):
-        try:
-            custom_cfg = json.loads(custom_cfg)
-        except Exception:
-            custom_cfg = {}
-    conn = get_connection(db_path)
-    try:
-        conn.execute(
-            """
-            UPDATE cloud_providers
-            SET name = ?, driver = ?, api_token_enc = ?, default_region = ?, default_plan = ?, default_image = ?, custom_config = ?
-            WHERE id = ?
-            """,
-            (
-                name,
-                driver,
-                tok_enc,
-                str(data.get("default_region") if "default_region" in data else existing.get("default_region") or "").strip()[:64],
-                str(data.get("default_plan") if "default_plan" in data else existing.get("default_plan") or "").strip()[:64],
-                str(data.get("default_image") if "default_image" in data else existing.get("default_image") or "").strip()[:96],
-                json.dumps(custom_cfg or {}),
-                int(provider_id),
-            ),
-        )
-        conn.commit()
-    except sqlite3.IntegrityError as exc:
-        raise ValueError(f"A cloud provider named '{name}' already exists.") from exc
-    finally:
-        conn.close()
-    return next(p for p in list_cloud_providers(db_path) if p["id"] == int(provider_id))
-
-
-def delete_cloud_provider(provider_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
-    init_db(db_path)
-    conn = get_connection(db_path)
-    try:
-        conn.execute("UPDATE nodes SET cloud_provider_id = NULL WHERE cloud_provider_id = ?", (int(provider_id),))
-        conn.execute("UPDATE pool_slots SET provider_id = NULL WHERE provider_id = ?", (int(provider_id),))
-        cur = conn.execute("DELETE FROM cloud_providers WHERE id = ?", (int(provider_id),))
-        conn.commit()
-        return cur.rowcount > 0
-    finally:
-        conn.close()
-
-
-# ---------------------------------------------------------------------------
-# Auto-Pool Blueprint Slots (Minimum Nodes with Per-Node Region/Plan/Provider)
-# ---------------------------------------------------------------------------
-
-
-def list_pool_slots(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
-    init_db(db_path)
-    conn = get_connection(db_path)
-    try:
-        rows = conn.execute(
-            """
-            SELECT s.*, n.name AS node_name, n.host AS node_host, n.status AS node_status, n.clean_status AS node_clean_status
-            FROM pool_slots s
-            LEFT JOIN nodes n ON n.id = s.node_id
-            ORDER BY s.slot_order ASC, s.id ASC
-            """
-        ).fetchall()
-        out: list[dict[str, Any]] = []
-        for r in rows:
-            d = dict(r)
-            # Clear stale node_id if node no longer exists
-            if d.get("node_id") and not d.get("node_host"):
-                d["node_id"] = None
-            out.append(d)
-        return out
-    finally:
-        conn.close()
-
-
-def save_pool_slots(slots: list[dict[str, Any]], db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
-    """Save the ordered Auto-Pool Blueprint slots while preserving existing linked node_ids."""
-    init_db(db_path)
-    if len(slots) > 25:
-        raise ValueError("Maximum 25 pool slots allowed.")
-    conn = get_connection(db_path)
-    try:
-        existing_rows = conn.execute("SELECT id, node_id FROM pool_slots").fetchall()
-        existing_map = {int(r["id"]): r["node_id"] for r in existing_rows}
-        keep_ids: list[int] = []
-        now = int(time.time())
-
-        for idx, s in enumerate(slots, 1):
-            raw_id = s.get("id")
-            sid = int(raw_id) if (raw_id is not None and str(raw_id).isdigit() and int(raw_id) in existing_map) else None
-            pid_raw = s.get("provider_id")
-            pid = int(pid_raw) if (pid_raw is not None and str(pid_raw).isdigit() and int(pid_raw) > 0) else None
-            label = str(s.get("label") or "").strip()[:64]
-            region = str(s.get("region") or "").strip()[:64]
-            plan = str(s.get("plan") or "").strip()[:64]
-            image = str(s.get("image") or "").strip()[:96]
-            inb_cnt = max(1, min(10, int(s.get("inbound_count") or 1)))
-            ports = str(s.get("ports") or "443").strip()[:64] or "443"
-            tr = "xhttp" if str(s.get("transport") or "raw").strip().lower() == "xhttp" else "raw"
-            sec = "tls" if str(s.get("security") or "reality").strip().lower() == "tls" else "reality"
-            verify_ir = 0 if str(s.get("verify_iran", "1")).lower() in {"0", "false", "no", "off"} else 1
-            assign_all = 0 if str(s.get("assign_all", "1")).lower() in {"0", "false", "no", "off"} else 1
-            enabled = 0 if str(s.get("enabled", "1")).lower() in {"0", "false", "no", "off"} else 1
-
-            if sid is not None:
-                conn.execute(
-                    """
-                    UPDATE pool_slots
-                    SET slot_order = ?, label = ?, provider_id = ?, region = ?, plan = ?, image = ?,
-                        inbound_count = ?, ports = ?, transport = ?, security = ?,
-                        verify_iran = ?, assign_all = ?, enabled = ?
-                    WHERE id = ?
-                    """,
-                    (idx, label, pid, region, plan, image, inb_cnt, ports, tr, sec, verify_ir, assign_all, enabled, sid),
-                )
-                keep_ids.append(sid)
-            else:
-                cur = conn.execute(
-                    """
-                    INSERT INTO pool_slots (
-                        slot_order, label, provider_id, region, plan, image,
-                        inbound_count, ports, transport, security,
-                        verify_iran, assign_all, node_id, enabled, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-                    """,
-                    (idx, label, pid, region, plan, image, inb_cnt, ports, tr, sec, verify_ir, assign_all, enabled, now),
-                )
-                keep_ids.append(int(cur.lastrowid))
-
-        if keep_ids:
-            qmarks = ",".join("?" for _ in keep_ids)
-            conn.execute(f"DELETE FROM pool_slots WHERE id NOT IN ({qmarks})", keep_ids)
-        else:
-            conn.execute("DELETE FROM pool_slots")
-        conn.commit()
-    finally:
-        conn.close()
-    return list_pool_slots(db_path)
-
-
-def link_pool_slot_node(slot_id: int, node_id: int | None, db_path: Path = DEFAULT_DB_PATH) -> None:
-    init_db(db_path)
-    conn = get_connection(db_path)
-    try:
-        conn.execute("UPDATE pool_slots SET node_id = ? WHERE id = ?", (int(node_id) if node_id else None, int(slot_id)))
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def relink_pool_slot_on_replace(old_node_id: int, new_node_id: int, db_path: Path = DEFAULT_DB_PATH) -> None:
-    init_db(db_path)
-    conn = get_connection(db_path)
-    try:
-        conn.execute("UPDATE pool_slots SET node_id = ? WHERE node_id = ?", (int(new_node_id), int(old_node_id)))
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def assign_node_inbounds_to_all_users(
-    node_id: int,
-    inbound_ids: list[int],
-    db_path: Path = DEFAULT_DB_PATH,
-) -> int:
-    """Add a new Shared Pool node's inbound keys to all existing Xray users and sync to the node."""
-    init_db(db_path)
-    new_keys = [f"node:{int(node_id)}:{int(iid)}" for iid in inbound_ids if int(iid) > 0]
-    if not new_keys:
-        return 0
-    conn = get_connection(db_path)
-    updated = 0
-    try:
-        rows = conn.execute("SELECT id, allowed_inbounds FROM users").fetchall()
-        for r in rows:
-            parsed = parse_allowed_inbounds(r["allowed_inbounds"])
-            if parsed is None:
-                continue  # wildcard already includes everything
-            merged = list(dict.fromkeys(parsed + new_keys))
-            if merged != parsed:
-                conn.execute("UPDATE users SET allowed_inbounds = ? WHERE id = ?", (json.dumps(merged), int(r["id"])))
-                updated += 1
-        conn.commit()
-    finally:
-        conn.close()
-    node = get_node(int(node_id), db_path=db_path)
-    if node:
-        from .nodes import sync_users_to_node
-
-        sync_users_to_node(node, list_peers(db_path))
-    return updated
-
-
-def migrate_node_inbounds_to_users(
-    old_node_id: int,
-    new_node_id: int,
-    new_inbound_ids: list[int],
-    db_path: Path = DEFAULT_DB_PATH,
-) -> int:
-    """Swap all users' inbound assignments from a replaced/filtered node to the fresh replacement node."""
-    init_db(db_path)
-    old_prefix = f"node:{int(old_node_id)}:"
-    new_keys = [f"node:{int(new_node_id)}:{int(iid)}" for iid in new_inbound_ids if int(iid) > 0]
-    conn = get_connection(db_path)
-    migrated = 0
-    try:
-        rows = conn.execute("SELECT id, allowed_inbounds FROM users").fetchall()
-        for r in rows:
-            parsed = parse_allowed_inbounds(r["allowed_inbounds"])
-            if parsed is None:
-                continue
-            had_old = any(k.startswith(old_prefix) for k in parsed)
-            cleaned = [k for k in parsed if not k.startswith(old_prefix)]
-            if had_old:
-                cleaned = list(dict.fromkeys(cleaned + new_keys))
-                conn.execute("UPDATE users SET allowed_inbounds = ? WHERE id = ?", (json.dumps(cleaned), int(r["id"])))
-                migrated += 1
-        conn.commit()
-    finally:
-        conn.close()
-    new_node = get_node(int(new_node_id), db_path=db_path)
-    if new_node:
-        from .nodes import sync_users_to_node
-
-        sync_users_to_node(new_node, list_peers(db_path))
-    return migrated
 
 
 if __name__ == "__main__":

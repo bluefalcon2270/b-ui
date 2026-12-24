@@ -214,7 +214,6 @@
 
                 <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
                     <button type="button" id="xnodes-refresh-btn" onclick="refreshAllXrayNodes()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs">Refresh</button>
-                    <button type="button" onclick="openXrayCloudProvisionModal()" class="bf-btn-secondary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('globe', 'w-3.5 h-3.5 shrink-0') }}<span>Cloud Auto-Deploy</span></button>
                     <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server(s)</span></button>
                 </div>
             </div>
@@ -222,46 +221,19 @@
             <div id="xray-nodes-list"></div>
         </div>
 
-        <!-- Auto-Pool Blueprint (Minimum Nodes with Per-Node Provider / Region / Plan) -->
+        <!-- Shared Pool Load Balancing & Multi-Country Filter Watchdog -->
         <div class="material-card p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2 min-w-0">
-                    {{ action_icon('network', 'w-4 h-4 shrink-0 text-sky-400') }}
-                    <h2 class="bf-card-title truncate">Auto-Pool Blueprint</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Auto-Pool Blueprint (Min Nodes)" data-tip="Set your target minimum number of nodes (e.g. 5) and customize each slot's Provider, Region, Plan, and Ports individually. Click Provision Missing to auto-create clean nodes for every empty slot, or turn on Auto-Maintain so the Watchdog keeps your pool full 24/7."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    <span id="xpool-status-pill" class="bf-count-pill">0 / 0 Active</span>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="inline-flex items-center gap-1.5 rounded-xl px-2.5 h-[32px]" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                        <span class="text-[11px] font-bold" style="color: var(--bf-text-muted);">Min Nodes</span>
-                        <input id="xpool-min-count" type="number" min="0" max="25" value="0" onchange="setPoolSlotCount(this.value)" class="w-12 bg-transparent border-none text-center text-xs font-mono font-bold focus:outline-none" style="color: var(--bf-text); padding: 0 !important;">
-                    </div>
-                    <button type="button" onclick="copyPoolSlot1ToAll()" class="bf-btn-secondary !h-[32px] !px-2.5 !text-[11px]">Copy #1 to All</button>
-                    <button type="button" id="xpool-prov-btn" onclick="provisionMissingPoolNow()" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs">Provision Missing</button>
-                </div>
-            </div>
-
-            <div id="xray-pool-slots-list" class="space-y-2.5"></div>
-            <div id="xpool-prov-progress" class="hidden space-y-1.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
-
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label class="inline-flex items-center gap-2 cursor-pointer">
-                    <input id="xpool-auto-maintain" type="checkbox" class="bf-row-chk">
-                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Auto-Maintain Pool in Watchdog (auto-create missing slots)</span>
-                </label>
-                <button type="button" onclick="savePoolBlueprint()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save Blueprint</button>
-            </div>
-        </div>
-
-        <!-- Shared Pool Load Balancing & Iran Filter Watchdog -->
-        <div class="material-card p-5 sm:p-6 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
                     {{ action_icon('shield', 'w-4 h-4 shrink-0 text-emerald-400') }}
                     <h2 class="bf-card-title truncate">Shared Pool &amp; Filter Watchdog</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Shared Pool & Watchdog" data-tip="Smart Balancing rotates Shared Pool server order per user so traffic spreads evenly across all VPSes. Watchdog periodically tests active nodes from Iran via check-host.net, alerts you in Telegram, and can auto-replace filtered Cloud VPSes."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" class="bf-info-tip" data-tip-title="Shared Pool & Multi-Country Watchdog" data-tip="Smart Balancing rotates server order per user so traffic spreads evenly across your VPSes. Filter Watchdog checks your Main VPS and Remote Nodes from the countries you pick (Iran, Russia, China, Turkey, etc.) via check-host.net and sends a Telegram Bot alert when any server gets filtered or recovers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <span id="xwd-local-pill" class="bf-count-pill">Main VPS: —</span>
                 </div>
-                <button type="button" id="xwd-sweep-btn" onclick="runXrayWatchdogSweepNow()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Test All IPs Now</button>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" id="xwd-local-btn" onclick="checkLocalXrayClean(this)" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Test Main IP</button>
+                    <button type="button" id="xwd-sweep-btn" onclick="runXrayWatchdogSweepNow()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Test All IPs Now</button>
+                </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div class="bf-warp-subpanel space-y-2.5">
@@ -276,14 +248,14 @@
                     </div>
                 </div>
                 <div class="bf-warp-subpanel space-y-2.5">
-                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Iran Filter Watchdog (check-host.net)</div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Filter Watchdog (check-host.net)</div>
                     <label class="bf-warp-kv cursor-pointer">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Enable Periodic Iran Check</span>
+                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Enable Periodic Filter Check</span>
                         <input id="xwd-enabled" type="checkbox" class="bf-row-chk">
                     </label>
                     <label class="bf-warp-kv cursor-pointer">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Auto-Replace Filtered Cloud VPS</span>
-                        <input id="xwd-auto-replace" type="checkbox" class="bf-row-chk">
+                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Notify via Telegram Bot</span>
+                        <input id="xwd-notify-tg" type="checkbox" checked class="bf-row-chk">
                     </label>
                     <div class="grid grid-cols-3 gap-2 pt-1">
                         <div>
@@ -295,47 +267,21 @@
                             <input id="xwd-min-pass" type="number" min="1" max="4" value="1" class="w-full px-2 py-1 rounded-xl text-xs font-mono text-center">
                         </div>
                         <div>
-                            <label class="block text-[10px] uppercase font-bold mb-1" style="color: var(--bf-text-muted);">Max Retries</label>
-                            <input id="xwd-retries" type="number" min="1" max="10" value="5" class="w-full px-2 py-1 rounded-xl text-xs font-mono text-center">
+                            <label class="block text-[10px] uppercase font-bold mb-1" style="color: var(--bf-text-muted);">Fail Streak</label>
+                            <input id="xwd-threshold" type="number" min="1" max="10" value="2" class="w-full px-2 py-1 rounded-xl text-xs font-mono text-center">
                         </div>
                     </div>
                 </div>
             </div>
+            <div class="bf-warp-subpanel space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Check Countries (Select 1 or More)</span>
+                    <span id="xwd-countries-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);"></span>
+                </div>
+                <div id="xwd-countries-grid" class="flex flex-wrap gap-1.5"></div>
+            </div>
             <div class="flex justify-center pt-0.5">
                 <button type="button" onclick="saveXrayWatchdogSettings()" class="bf-btn-primary sm:min-w-[190px] h-[36px] !text-xs">Save Pool &amp; Watchdog</button>
-            </div>
-        </div>
-
-        <!-- Cloud Providers (Any VPS API) -->
-        <div class="material-card p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2 min-w-0">
-                    {{ action_icon('globe', 'w-4 h-4 shrink-0 text-sky-400') }}
-                    <h2 class="bf-card-title truncate">Cloud Providers (API)</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Cloud VPS Providers" data-tip="Connect Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any Custom REST API provider to auto-create VPSes, test clean IPs from Iran, and auto-replace filtered nodes."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-                <button type="button" onclick="openXrayCloudProviderModal()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">+ Add Provider</button>
-            </div>
-            <div id="xray-cloud-providers-list"></div>
-            <div class="pt-3.5 space-y-2.5" style="border-top: 1px solid var(--bf-border);">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-xs font-extrabold" style="color: var(--bf-text);">Admin SSH Key (Auto-Inject on New Cloud VPSes)</span>
-                        <button type="button" class="bf-info-tip" data-tip-title="Your SSH Key on Cloud VPSes" data-tip="Automatically appends your own SSH key to /root/.ssh/authorized_keys on every newly created Cloud VPS (Auto-Deploy, Auto-Pool, and Watchdog Auto-Replace) so you can log in directly from Termius or your PC."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                        <span id="xcloud-ssh-pill" class="bf-count-pill">Not Set</span>
-                    </div>
-                    <button type="button" id="xcloud-ssh-save-btn" onclick="saveCloudAdminSshAccess()" class="bf-btn-secondary !h-[30px] !px-3 !text-[11px]">Save SSH Key</button>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                    <div class="md:col-span-5">
-                        <label class="bf-field-lbl">From Saved SSH Key Identity</label>
-                        <select id="xcloud-admin-ident" class="w-full px-3 py-2 rounded-xl text-xs"></select>
-                    </div>
-                    <div class="md:col-span-7">
-                        <label class="bf-field-lbl">Or Paste Public SSH Key(s) <span class="font-normal opacity-75">(Optional, 1 per line)</span></label>
-                        <textarea id="xcloud-admin-pubkeys" rows="2" placeholder="ssh-ed25519 AAAA... user@termius" class="w-full px-3 py-1.5 rounded-xl text-[11px] font-mono"></textarea>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -563,7 +509,6 @@
         <div class="flex items-center justify-between gap-3"><h3 class="text-base font-extrabold text-[#F28B82]">Remove Remote Node</h3><button type="button" onclick="closeXrayNodeDelModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <input type="hidden" id="xnode-del-id">
         <p id="xnode-del-msg" class="text-xs leading-relaxed" style="color: var(--bf-text-muted);"></p>
-        <label id="xnode-del-cloud-wrap" class="hidden flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3);"><span class="text-xs font-semibold text-red-300">Also destroy Cloud VPS via Provider API</span><input id="xnode-del-cloud" type="checkbox" class="bf-row-chk"></label>
         <label class="flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><span class="text-xs font-semibold" style="color: var(--bf-text);">Also uninstall Xray &amp; Agent on remote VPS</span><input id="xnode-del-uninstall" type="checkbox" onchange="document.getElementById('xnode-del-ssh-wrap')?.classList.toggle('hidden', !this.checked)" class="bf-row-chk"></label>
         <div id="xnode-del-ssh-wrap" class="hidden space-y-2.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
             <div class="text-[11px]" style="color: var(--bf-text-muted);">Pick a saved Identity (auto-filled if linked) or enter one-time SSH password:</div>
@@ -574,136 +519,9 @@
     </div>
 </div>
 
-<!-- Add / Edit Cloud Provider Modal -->
-<div id="xray-cloud-provider-modal" class="fixed inset-0 z-[50] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeXrayCloudProviderModal()">
-    <div class="material-card max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <h3 id="xcp-modal-title" class="text-base font-extrabold" style="color: var(--bf-text);">Add Cloud VPS Provider</h3>
-            <button type="button" onclick="closeXrayCloudProviderModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-        <div id="xcp-err" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-        <form id="xcp-form" onsubmit="submitNewCloudProvider(event)" class="space-y-3">
-            <input type="hidden" id="xcp-edit-id" value="">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div><label class="bf-field-lbl">Label</label><input id="xcp-name" type="text" required placeholder="e.g. HostVDS EU" class="w-full px-3 py-2 rounded-xl text-xs"></div>
-                <div>
-                    <label class="bf-field-lbl">Provider</label>
-                    <select id="xcp-driver" onchange="syncCloudProviderDriverForm(true)" class="w-full px-3 py-2 rounded-xl text-xs">
-                        <option value="hostvds">HostVDS (OpenStack)</option>
-                        <option value="hetzner">Hetzner Cloud</option>
-                        <option value="digitalocean">DigitalOcean</option>
-                        <option value="vultr">Vultr</option>
-                        <option value="linode">Linode / Akamai</option>
-                        <option value="scaleway">Scaleway</option>
-                        <option value="upcloud">UpCloud</option>
-                        <option value="custom">Custom REST API (Any Provider)</option>
-                    </select>
-                </div>
-            </div>
-            <div id="xcp-hostvds-wrap" class="space-y-2.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold" style="color: var(--bf-text);">HostVDS / OpenStack API <span class="font-normal" style="color: var(--bf-text-muted);">(Account → API)</span></span>
-                    <button type="button" onclick="parseOpenRcIntoHostVds()" class="bf-btn-secondary !h-[24px] !px-2 !text-[10.5px]">Auto-Fill from openrc</button>
-                </div>
-                <textarea id="xcp-os-openrc" rows="2" placeholder="Optional: paste openrc.sh lines here and click Auto-Fill" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div class="sm:col-span-2"><label class="bf-field-lbl">Auth URL (Keystone v3)</label><input id="xcp-os-auth-url" type="text" value="https://os-api.hostvds.com/identity/v3" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div>
-                        <label class="bf-field-lbl">Auth Mode</label>
-                        <select id="xcp-os-auth-type" onchange="syncHostVdsAuthLabels()" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
-                            <option value="password">Password</option>
-                            <option value="app_credential">App Credential</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div><label id="xcp-os-user-lbl" class="bf-field-lbl">Username (OS_USERNAME)</label><input id="xcp-os-user" type="text" placeholder="hostvds-..." autocapitalize="none" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">Project ID (Optional)</label><input id="xcp-os-project" type="text" placeholder="Auto-detected if blank" autocapitalize="none" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div><label class="bf-field-lbl">Security Group</label><input id="xcp-os-sg" type="text" value="allow_all" placeholder="allow_all" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">Network (Optional)</label><input id="xcp-os-net" type="text" placeholder="Auto (Public IPv4 Internet-*)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-            </div>
-            <div>
-                <label id="xcp-token-lbl" class="bf-field-lbl">API Token / Key (Encrypted in DB)</label>
-                <input id="xcp-token" type="password" autocomplete="off" placeholder="Paste provider API key" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div><label class="bf-field-lbl">Default Region</label><input id="xcp-region" list="xcp-region-list" type="text" placeholder="eu-west2" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcp-region-list"></datalist></div>
-                <div><label class="bf-field-lbl">Default Plan</label><input id="xcp-plan" list="xcp-plan-list" type="text" placeholder="HostVDS-2" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcp-plan-list"></datalist></div>
-                <div><label class="bf-field-lbl">OS Image</label><input id="xcp-image" type="text" placeholder="Debian-12-amd64" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
-            </div>
-            {% raw %}
-            <div id="xcp-custom-wrap" class="hidden space-y-2.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="text-[11px] font-bold" style="color: var(--bf-text);">Custom REST Endpoints <span class="font-normal" style="color: var(--bf-text-muted);">(vars: {{name}}, {{region}}, {{plan}}, {{image}}, {{ssh_public_key}}, {{server_id}}, {{api_token}})</span></div>
-                <div><label class="bf-field-lbl">Create URL (POST)</label><input id="xcp-c-create-url" type="text" placeholder="https://api.provider.com/v1/servers" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Create JSON Body</label><textarea id="xcp-c-create-body" rows="3" placeholder='{"name":"{{name}}","region":"{{region}}","plan":"{{plan}}","image":"{{image}}","ssh_key":"{{ssh_public_key}}"}' class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea></div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div><label class="bf-field-lbl">ID JSON Path</label><input id="xcp-c-id-path" type="text" value="id" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">IP JSON Path</label><input id="xcp-c-ip-path" type="text" value="ip" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div><label class="bf-field-lbl">Get-IP URL (Optional)</label><input id="xcp-c-get-url" type="text" placeholder="https://api.provider.com/v1/servers/{{server_id}}" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">Delete URL (DELETE)</label><input id="xcp-c-del-url" type="text" placeholder="https://api.provider.com/v1/servers/{{server_id}}" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div><label class="bf-field-lbl">Test URL (GET, Optional)</label><input id="xcp-c-test-url" type="text" placeholder="https://api.provider.com/v1/account" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">Get-IP Path (Optional)</label><input id="xcp-c-get-ip-path" type="text" placeholder="Same as IP path" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div><label class="bf-field-lbl">Auth Header</label><input id="xcp-c-auth-h" type="text" value="Authorization" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                    <div><label class="bf-field-lbl">Auth Prefix</label><input id="xcp-c-auth-p" type="text" value="Bearer" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-                <div><label class="bf-field-lbl">Extra Headers (Optional, Header: Value per line or JSON)</label><textarea id="xcp-c-headers" rows="2" placeholder="X-Custom-Header: value" class="w-full px-2.5 py-1.5 rounded-xl text-[11px] font-mono"></textarea></div>
-            </div>
-            {% endraw %}
-            <div class="flex justify-center pt-1"><button type="submit" id="xcp-submit-btn" class="bf-btn-primary sm:min-w-[170px] h-[38px] !text-xs">Save Provider</button></div>
-        </form>
-    </div>
-</div>
-
-<!-- Cloud Auto-Deploy Clean Node Modal -->
-<div id="xray-cloud-prov-modal" class="fixed inset-0 z-[50] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeXrayCloudProvisionModal()">
-    <div class="material-card max-w-xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
-        <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2 min-w-0">
-                <h3 class="text-base sm:text-lg font-extrabold truncate" style="color: var(--bf-text);">Cloud Auto-Deploy Clean Node</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="Auto Clean-IP Provisioning" data-tip="Creates a VPS via Cloud API, deploys Xray + Agent, tests the IP from Iran via check-host.net, automatically destroys blocked IPs and retries until a clean IP is found, and adds it to your Shared Pool."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-            </div>
-            <button type="button" onclick="closeXrayCloudProvisionModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-        <div id="xcprov-err" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-        <div class="space-y-3">
-            <div>
-                <label class="bf-field-lbl">Cloud Provider</label>
-                <select id="xcprov-provider" onchange="onCloudProvProviderChange()" class="w-full px-3.5 py-2 rounded-xl text-xs"></select>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div><label class="bf-field-lbl">Region</label><input id="xcprov-region" list="xcprov-region-list" type="text" placeholder="e.g. fsn1" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcprov-region-list"></datalist></div>
-                <div><label class="bf-field-lbl">Server Plan / Size</label><input id="xcprov-plan" list="xcprov-plan-list" type="text" placeholder="e.g. cx22" class="w-full px-3 py-2 rounded-xl text-xs font-mono"><datalist id="xcprov-plan-list"></datalist></div>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div><label class="bf-field-lbl">Inbounds</label><input id="xcprov-count" type="number" min="1" max="10" value="1" class="w-full px-2.5 py-2 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Port(s)</label><input id="xcprov-ports" type="text" value="443" class="w-full px-2.5 py-2 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Max Retries</label><input id="xcprov-retries" type="number" min="1" max="10" value="5" class="w-full px-2.5 py-2 rounded-xl text-xs font-mono"></div>
-                <div><label class="bf-field-lbl">Min Iran Pass</label><input id="xcprov-min-pass" type="number" min="1" max="4" value="1" class="w-full px-2.5 py-2 rounded-xl text-xs font-mono"></div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><span class="text-xs font-semibold" style="color: var(--bf-text);">Verify Clean IP (Iran)</span><input id="xcprov-verify-iran" type="checkbox" checked class="bf-row-chk"></label>
-                <label class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"><span class="text-xs font-semibold" style="color: var(--bf-text);">Add to Shared Pool (All Users)</span><input id="xcprov-assign-all" type="checkbox" checked class="bf-row-chk"></label>
-            </div>
-            <div id="xcprov-status" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);"></div>
-            <div class="flex justify-center pt-1">
-                <button type="button" id="xcprov-start-btn" onclick="startCloudAutoProvision()" class="bf-btn-primary sm:min-w-[200px] h-[40px] !text-xs">Create &amp; Deploy Clean Node</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <script>
     const XRAY_SNI_CATALOG = {{ (xray_sni_catalog or []) | tojson }};
-    const XRAY_CLOUD_CATALOG = {{ (cloud_provider_catalog or {}) | tojson }};
+    const XRAY_WATCHDOG_COUNTRIES = {{ (watchdog_countries or []) | tojson }};
     const ROLL_SVG = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>';
 
     function escAttr(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -740,7 +558,8 @@
     }
 
     let xrayRunningState = {{ 'true' if running else 'false' }};
-    let xrayInboundsCache = [], xrayNodesCache = [], xrayIdentitiesCache = [], xrayCloudProvidersCache = [], xrayPoolSlotsCache = [], xraySettingsCache = {};
+    let xrayInboundsCache = [], xrayNodesCache = [], xrayIdentitiesCache = [], xraySettingsCache = {};
+    let xrayWatchdogCountries = ['ir'];
     let xrayInboundsServerFilter = 'all', xrayEditingId = null, xrayEditingNodeId = null;
     let xraySniTargetInputId = null, xraySniCountInputId = null, xraySniVerifyNodeId = null;
 
@@ -792,8 +611,6 @@
             xrayInboundsCache = data.inbounds || [];
             xrayNodesCache = data.nodes || [];
             xrayIdentitiesCache = data.identities || [];
-            xrayCloudProvidersCache = data.cloud_providers || [];
-            xrayPoolSlotsCache = (data.pool_slots || []).map(s => ({ ...s }));
             xraySettingsCache = data.settings || {};
             xrayRunningState = !!data.running;
 
@@ -811,10 +628,7 @@
             _syncNodesBadge();
             renderXrayInboundsList();
             renderXrayNodesList();
-            renderXrayCloudProvidersList();
-            renderXrayPoolSlots();
             renderXrayIdentitiesInline();
-            renderCloudAdminSshPicker();
             const st = xraySettingsCache;
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
             const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!Number(v); };
@@ -828,11 +642,14 @@
             setChk('xwd-smart-bal', st.sub_smart_balance ?? 1);
             setVal('xwd-sub-hours', st.sub_update_hours ?? 4);
             setChk('xwd-enabled', st.watchdog_enabled ?? 0);
-            setChk('xwd-auto-replace', st.watchdog_auto_replace ?? 0);
-            setChk('xpool-auto-maintain', st.watchdog_auto_maintain ?? 0);
+            setChk('xwd-notify-tg', st.watchdog_notify_telegram ?? 1);
             setVal('xwd-interval', st.watchdog_interval_min ?? 20);
             setVal('xwd-min-pass', st.watchdog_min_pass ?? 1);
-            setVal('xwd-retries', st.watchdog_max_retries ?? 5);
+            setVal('xwd-threshold', st.watchdog_fail_threshold ?? 2);
+            const rawCC = String(st.watchdog_countries || 'ir').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            xrayWatchdogCountries = rawCC.length ? rawCC : ['ir'];
+            renderWatchdogCountriesPicker();
+            renderLocalWatchdogPill();
         } catch (err) { showXraySetErr('Failed to load Xray: ' + err); }
     }
 
@@ -959,7 +776,6 @@
                         ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-500/20 text-amber-300" title="${escAttr(n.clean_detail || '')}">Check</span>`
                         : '<span class="text-[11px]" style="color: var(--bf-text-muted);">—</span>'));
             const locTxt = [n.city, n.country].filter(Boolean).join(', ') || n.region || 'Global';
-            const repBtn = n.cloud_provider_id ? `<button type="button" onclick="replaceCloudXrayNode(${n.id}, '${escAttr(n.name)}', this)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px] text-amber-300" title="Auto-create a fresh clean VPS and migrate all users">Replace</button>` : '';
             return `<tr>
                 <td class="font-bold whitespace-nowrap" style="color: var(--bf-text);">${escAttr(n.name)}</td>
                 <td class="font-mono text-xs" style="color: var(--bf-text-muted);">${escAttr(n.host)}</td>
@@ -969,8 +785,7 @@
                 <td>${cleanBadge}</td>
                 <td class="text-right">
                     <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
-                        <button type="button" onclick="checkXrayNodeClean(${n.id}, this)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]" title="Test IP reachability from Iran via check-host.net">Test IP</button>
-                        ${repBtn}
+                        <button type="button" onclick="checkXrayNodeClean(${n.id}, this)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]" title="Test IP reachability across selected countries via check-host.net">Test IP</button>
                         <button type="button" onclick="syncXrayNode(${n.id}, this)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync</button>
                         <button type="button" onclick="toggleXrayNodeEnabled(${n.id}, ${on ? 0 : 1})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">${on ? 'Pause' : 'Enable'}</button>
                         <button type="button" onclick="openXrayNodeEditModal(${n.id})" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Edit</button>
@@ -980,284 +795,71 @@
             </tr>`;
         }).join('');
         listEl.innerHTML = `<div class="xr-table-wrap"><table class="xr-table">
-            <thead><tr><th>Node</th><th>Host</th><th>Location</th><th>Inbounds</th><th>Status</th><th>Iran IP</th><th class="text-right">Actions</th></tr></thead>
+            <thead><tr><th>Node</th><th>Host</th><th>Location</th><th>Inbounds</th><th>Status</th><th>Filter Status</th><th class="text-right">Actions</th></tr></thead>
             <tbody>${trs}</tbody>
         </table></div>`;
     }
 
-    function renderXrayCloudProvidersList() {
-        const el = document.getElementById('xray-cloud-providers-list');
-        if (!el) return;
-        if (!xrayCloudProvidersCache.length) {
-            el.innerHTML = '<div class="text-xs py-4 text-center rounded-xl" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No cloud providers connected yet. Click <strong>+ Add Provider</strong> to connect HostVDS, Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, or any Custom API.</div>';
-            return;
+    function renderWatchdogCountriesPicker() {
+        const grid = document.getElementById('xwd-countries-grid');
+        const sumEl = document.getElementById('xwd-countries-summary');
+        if (grid) {
+            grid.innerHTML = (XRAY_WATCHDOG_COUNTRIES || []).map(c => {
+                const active = xrayWatchdogCountries.includes(c.code);
+                const style = active
+                    ? 'background: var(--bf-accent); color: var(--bf-accent-fg); border: 1px solid transparent;'
+                    : 'background: var(--bf-surface-1); color: var(--bf-text-muted); border: 1px solid var(--bf-border);';
+                return `<button type="button" onclick="toggleWatchdogCountry('${escAttr(c.code)}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap" style="${style}">${escAttr(c.flag)} ${escAttr(c.name)}</button>`;
+            }).join('');
         }
-        el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">` + xrayCloudProvidersCache.map(p => {
-            const meta = XRAY_CLOUD_CATALOG[p.driver] || { label: p.driver };
-            return `<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="min-w-0">
-                    <div class="text-xs font-bold truncate" style="color: var(--bf-text);">${escAttr(p.name)}</div>
-                    <div class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">${escAttr(meta.label)}${p.default_region ? ' · ' + escAttr(p.default_region) : ''}${p.default_plan ? ' · ' + escAttr(p.default_plan) : ''}</div>
-                </div>
-                <div class="inline-flex items-center gap-1 shrink-0">
-                    <button type="button" onclick="testCloudProvider(${p.id}, this)" class="bf-btn-secondary !h-[26px] !px-2 !text-[11px]">Test</button>
-                    <button type="button" onclick="openXrayCloudProviderModal(${p.id})" class="bf-btn-secondary !h-[26px] !px-2 !text-[11px]">Edit</button>
-                    <button type="button" onclick="deleteCloudProvider(${p.id}, '${escAttr(p.name)}')" class="h-[26px] px-2 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold">Del</button>
-                </div>
-            </div>`;
-        }).join('') + `</div>`;
-    }
-
-    function syncHostVdsAuthLabels() {
-        const isApp = (document.getElementById('xcp-os-auth-type')?.value === 'app_credential');
-        const ul = document.getElementById('xcp-os-user-lbl'), ui = document.getElementById('xcp-os-user');
-        if (ul) ul.textContent = isApp ? 'App Credential ID' : 'Username (OS_USERNAME)';
-        if (ui) ui.placeholder = isApp ? 'Application Credential ID' : 'hostvds-...';
-        const isEdit = !!(document.getElementById('xcp-edit-id')?.value || '').trim();
-        const tl = document.getElementById('xcp-token-lbl'), ti = document.getElementById('xcp-token');
-        if (document.getElementById('xcp-driver')?.value === 'hostvds') {
-            if (tl) tl.textContent = (isApp ? 'App Credential Secret' : 'OpenStack Password (OS_PASSWORD)') + ' (Encrypted in DB)';
-            if (ti) ti.placeholder = isEdit ? 'Leave blank to keep saved password' : (isApp ? 'Paste Application Credential Secret' : 'Paste HostVDS OpenStack password');
+        if (sumEl) {
+            const labels = xrayWatchdogCountries.map(code => {
+                const m = (XRAY_WATCHDOG_COUNTRIES || []).find(x => x.code === code);
+                return m ? `${m.flag} ${m.code.toUpperCase()}` : code.toUpperCase();
+            });
+            sumEl.textContent = labels.join(' · ');
         }
     }
-    function parseOpenRcIntoHostVds() {
-        const raw = document.getElementById('xcp-os-openrc')?.value || '';
-        if (!raw.trim()) { showStoreAlert('Paste your openrc.sh text first.', true); return; }
-        const vars = {};
-        raw.split(/\r?\n/).forEach(line => {
-            const m = line.match(/^\s*(?:export\s+)?(OS_[A-Z0-9_]+)\s*=\s*(.+?)\s*$/);
-            if (!m) return;
-            let val = m[2].trim();
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
-            if (val && !val.startsWith('$')) vars[m[1]] = val;
-        });
-        let filled = 0;
-        const setIf = (id, v) => { if (v) { const el = document.getElementById(id); if (el) { el.value = v; filled++; } } };
-        setIf('xcp-os-auth-url', vars.OS_AUTH_URL);
-        if (vars.OS_APPLICATION_CREDENTIAL_ID) {
-            const sel = document.getElementById('xcp-os-auth-type'); if (sel) sel.value = 'app_credential';
-            setIf('xcp-os-user', vars.OS_APPLICATION_CREDENTIAL_ID);
-            setIf('xcp-token', vars.OS_APPLICATION_CREDENTIAL_SECRET);
+    function toggleWatchdogCountry(code) {
+        const idx = xrayWatchdogCountries.indexOf(code);
+        if (idx >= 0) {
+            if (xrayWatchdogCountries.length <= 1) { showStoreAlert('Select at least 1 country to monitor.', true); return; }
+            xrayWatchdogCountries.splice(idx, 1);
         } else {
-            const sel = document.getElementById('xcp-os-auth-type'); if (sel) sel.value = 'password';
-            setIf('xcp-os-user', vars.OS_USERNAME);
-            setIf('xcp-token', vars.OS_PASSWORD);
+            xrayWatchdogCountries.push(code);
         }
-        setIf('xcp-os-project', vars.OS_PROJECT_ID || vars.OS_PROJECT_NAME);
-        setIf('xcp-region', vars.OS_REGION_NAME);
-        syncHostVdsAuthLabels();
-        showStoreAlert(filled ? `Auto-filled ${filled} field(s) from openrc.` : 'No OS_* variables found in pasted text.', !filled);
+        renderWatchdogCountriesPicker();
     }
-    function openXrayCloudProviderModal(editId = null) {
-        document.getElementById('xcp-err')?.classList.add('hidden');
-        document.getElementById('xcp-form')?.reset();
-        const editEl = document.getElementById('xcp-edit-id');
-        const titleEl = document.getElementById('xcp-modal-title');
-        const btnEl = document.getElementById('xcp-submit-btn');
-        const prov = editId ? xrayCloudProvidersCache.find(p => Number(p.id) === Number(editId)) : null;
-        if (editEl) editEl.value = prov ? String(prov.id) : '';
-        if (titleEl) titleEl.textContent = prov ? `Edit Cloud Provider · ${prov.name}` : 'Add Cloud VPS Provider';
-        if (btnEl) btnEl.textContent = prov ? 'Update Provider' : 'Save Provider';
-        if (prov) {
-            document.getElementById('xcp-name').value = prov.name || '';
-            document.getElementById('xcp-driver').value = prov.driver || 'hostvds';
-            syncCloudProviderDriverForm(false);
-            document.getElementById('xcp-region').value = prov.default_region || '';
-            document.getElementById('xcp-plan').value = prov.default_plan || '';
-            document.getElementById('xcp-image').value = prov.default_image || '';
-            const cfg = prov.custom_config || {};
-            if (prov.driver === 'hostvds') {
-                document.getElementById('xcp-os-auth-url').value = cfg.auth_url || 'https://os-api.hostvds.com/identity/v3';
-                document.getElementById('xcp-os-auth-type').value = cfg.auth_type || 'password';
-                document.getElementById('xcp-os-user').value = cfg.username || '';
-                document.getElementById('xcp-os-project').value = cfg.project_id || cfg.project_name || '';
-                document.getElementById('xcp-os-sg').value = cfg.security_group || 'allow_all';
-                document.getElementById('xcp-os-net').value = cfg.network_name || '';
-                syncHostVdsAuthLabels();
-            } else if (prov.driver === 'custom') {
-                document.getElementById('xcp-c-create-url').value = cfg.create_url || '';
-                document.getElementById('xcp-c-create-body').value = cfg.create_body || '';
-                document.getElementById('xcp-c-id-path').value = cfg.id_path || 'id';
-                document.getElementById('xcp-c-ip-path').value = cfg.ip_path || 'ip';
-                document.getElementById('xcp-c-get-url').value = cfg.get_url || '';
-                document.getElementById('xcp-c-del-url').value = cfg.delete_url || '';
-                document.getElementById('xcp-c-test-url').value = cfg.test_url || '';
-                document.getElementById('xcp-c-get-ip-path').value = cfg.get_ip_path || '';
-                document.getElementById('xcp-c-auth-h').value = cfg.auth_header !== undefined ? cfg.auth_header : 'Authorization';
-                document.getElementById('xcp-c-auth-p').value = cfg.auth_prefix !== undefined ? cfg.auth_prefix : 'Bearer';
-                document.getElementById('xcp-c-headers').value = typeof cfg.headers === 'object' && cfg.headers ? JSON.stringify(cfg.headers) : (cfg.headers || '');
-            }
+    function renderLocalWatchdogPill() {
+        const pill = document.getElementById('xwd-local-pill');
+        if (!pill) return;
+        const st = xraySettingsCache || {};
+        const cs = String(st.local_clean_status || '');
+        const detail = String(st.local_clean_detail || '');
+        pill.title = detail || 'Click Test Main IP to check your Local Main VPS';
+        if (cs === 'clean') {
+            pill.className = 'bf-count-pill is-ok';
+            pill.textContent = 'Main VPS: Clean';
+        } else if (cs === 'filtered') {
+            pill.className = 'bf-count-pill is-err';
+            pill.textContent = 'Main VPS: Filtered';
+        } else if (cs === 'degraded') {
+            pill.className = 'bf-count-pill';
+            pill.textContent = 'Main VPS: Check';
         } else {
-            syncCloudProviderDriverForm(true);
+            pill.className = 'bf-count-pill';
+            pill.textContent = 'Main VPS: —';
         }
-        const m = document.getElementById('xray-cloud-provider-modal'); m?.classList.remove('hidden'); m?.classList.add('flex');
     }
-    function closeXrayCloudProviderModal() { const m = document.getElementById('xray-cloud-provider-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
-    function syncCloudProviderDriverForm(forceDefaults = false) {
-        const drv = document.getElementById('xcp-driver')?.value || 'hostvds';
-        const meta = XRAY_CLOUD_CATALOG[drv] || {};
-        const isEdit = !!(document.getElementById('xcp-edit-id')?.value || '').trim();
-        document.getElementById('xcp-hostvds-wrap')?.classList.toggle('hidden', drv !== 'hostvds');
-        document.getElementById('xcp-custom-wrap')?.classList.toggle('hidden', drv !== 'custom');
-        const tl = document.getElementById('xcp-token-lbl'), tok = document.getElementById('xcp-token');
-        if (drv === 'hostvds') {
-            syncHostVdsAuthLabels();
-        } else {
-            if (tl) tl.textContent = 'API Token / Key (Encrypted in DB)';
-            if (tok) tok.placeholder = isEdit ? 'Leave blank to keep saved token' : (meta.token_hint || 'API Key');
-        }
-        const reg = document.getElementById('xcp-region'); if (reg) { reg.placeholder = meta.default_region || ''; if (forceDefaults || !reg.value) reg.value = meta.default_region || ''; }
-        const pl = document.getElementById('xcp-plan'); if (pl) { pl.placeholder = meta.default_plan || ''; if (forceDefaults || !pl.value) pl.value = meta.default_plan || ''; }
-        const im = document.getElementById('xcp-image'); if (im) { im.placeholder = meta.default_image || ''; if (forceDefaults || !im.value) im.value = meta.default_image || ''; }
-        const rl = document.getElementById('xcp-region-list');
-        if (rl) rl.innerHTML = (meta.regions || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-        const plList = document.getElementById('xcp-plan-list');
-        if (plList) plList.innerHTML = (meta.plans || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-    }
-    async function submitNewCloudProvider(e) {
-        e.preventDefault();
-        const err = document.getElementById('xcp-err'); err?.classList.add('hidden');
-        const editId = (document.getElementById('xcp-edit-id')?.value || '').trim();
-        const drv = document.getElementById('xcp-driver')?.value || 'hostvds';
-        const body = {
-            name: document.getElementById('xcp-name').value.trim(),
-            driver: drv,
-            api_token: document.getElementById('xcp-token').value.trim(),
-            default_region: document.getElementById('xcp-region').value.trim(),
-            default_plan: document.getElementById('xcp-plan').value.trim(),
-            default_image: document.getElementById('xcp-image').value.trim(),
-        };
-        if (drv === 'hostvds') {
-            const projVal = document.getElementById('xcp-os-project').value.trim();
-            body.custom_config = {
-                auth_url: document.getElementById('xcp-os-auth-url').value.trim() || 'https://os-api.hostvds.com/identity/v3',
-                auth_type: document.getElementById('xcp-os-auth-type').value || 'password',
-                username: document.getElementById('xcp-os-user').value.trim(),
-                project_id: /^[0-9a-fA-F-]{16,}$/.test(projVal) ? projVal : '',
-                project_name: /^[0-9a-fA-F-]{16,}$/.test(projVal) ? '' : projVal,
-                domain: 'default',
-                security_group: document.getElementById('xcp-os-sg').value.trim() || 'allow_all',
-                network_name: document.getElementById('xcp-os-net').value.trim(),
-            };
-        } else if (drv === 'custom') {
-            body.custom_config = {
-                create_url: document.getElementById('xcp-c-create-url').value.trim(),
-                create_body: document.getElementById('xcp-c-create-body').value.trim(),
-                id_path: document.getElementById('xcp-c-id-path').value.trim() || 'id',
-                ip_path: document.getElementById('xcp-c-ip-path').value.trim() || 'ip',
-                get_url: document.getElementById('xcp-c-get-url').value.trim(),
-                get_ip_path: document.getElementById('xcp-c-get-ip-path').value.trim(),
-                delete_url: document.getElementById('xcp-c-del-url').value.trim(),
-                test_url: document.getElementById('xcp-c-test-url').value.trim(),
-                auth_header: document.getElementById('xcp-c-auth-h').value.trim(),
-                auth_prefix: document.getElementById('xcp-c-auth-p').value.trim(),
-                headers: document.getElementById('xcp-c-headers').value.trim(),
-            };
-        }
-        const url = editId ? `/xray/api/cloud/providers/${editId}` : '/xray/api/cloud/providers';
-        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not save provider.'; err.classList.remove('hidden'); } return; }
-        xrayCloudProvidersCache = d.providers || [];
-        closeXrayCloudProviderModal();
-        renderXrayCloudProvidersList();
-        renderXrayPoolSlots();
-        showStoreAlert(editId ? 'Cloud provider updated.' : 'Cloud provider saved.', false);
-    }
-    async function testCloudProvider(pid, btn) {
-        if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    async function checkLocalXrayClean(btn) {
+        if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
         try {
-            const res = await fetch(`/xray/api/cloud/providers/${pid}/test`, { method: 'POST' });
+            const res = await fetch('/xray/api/watchdog/check-local', { method: 'POST' });
             const d = await res.json();
-            showStoreAlert(d.message || d.error || 'Checked.', !res.ok || !d.ok);
-        } finally { if (btn) { btn.disabled = false; btn.textContent = 'Test'; } }
-    }
-    async function deleteCloudProvider(pid, name) {
-        if (!confirm(`Delete cloud provider "${name}"?`)) return;
-        const res = await fetch(`/xray/api/cloud/providers/${pid}`, { method: 'DELETE' });
-        const d = await res.json();
-        if (d.ok) { xrayCloudProvidersCache = d.providers || []; renderXrayCloudProvidersList(); }
-    }
-
-    let xcloudPollTimer = null;
-    function openXrayCloudProvisionModal() {
-        if (!xrayCloudProvidersCache.length) { showStoreAlert('Add a Cloud Provider first.', true); openXrayCloudProviderModal(); return; }
-        document.getElementById('xcprov-err')?.classList.add('hidden');
-        document.getElementById('xcprov-status')?.classList.add('hidden');
-        const sel = document.getElementById('xcprov-provider');
-        if (sel) sel.innerHTML = xrayCloudProvidersCache.map(p => `<option value="${p.id}">${escAttr(p.name)} (${escAttr(p.driver)})</option>`).join('');
-        onCloudProvProviderChange();
-        const btn = document.getElementById('xcprov-start-btn'); if (btn) { btn.disabled = false; btn.textContent = 'Create & Deploy Clean Node'; }
-        const m = document.getElementById('xray-cloud-prov-modal'); m?.classList.remove('hidden'); m?.classList.add('flex');
-    }
-    function closeXrayCloudProvisionModal() { if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; } const m = document.getElementById('xray-cloud-prov-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
-    function onCloudProvProviderChange() {
-        const pid = parseInt(document.getElementById('xcprov-provider')?.value || '0', 10);
-        const prov = xrayCloudProvidersCache.find(p => p.id === pid); if (!prov) return;
-        const meta = XRAY_CLOUD_CATALOG[prov.driver] || {};
-        document.getElementById('xcprov-region').value = prov.default_region || meta.default_region || '';
-        document.getElementById('xcprov-plan').value = prov.default_plan || meta.default_plan || '';
-        const rl = document.getElementById('xcprov-region-list');
-        if (rl) rl.innerHTML = (meta.regions || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-        const pl = document.getElementById('xcprov-plan-list');
-        if (pl) pl.innerHTML = (meta.plans || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-    }
-    function _pollCloudJob(jobId, onDone) {
-        const stEl = document.getElementById('xcprov-status');
-        const errEl = document.getElementById('xcprov-err');
-        const poll = async () => {
-            try {
-                const res = await fetch(`/xray/api/cloud/provision/${jobId}`, { cache: 'no-store' });
-                const d = await res.json();
-                if (!res.ok || d.ok === false) {
-                    if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
-                    if (typeof onDone === 'function') onDone({ ok: false, job_ok: false, error: d.error || 'Provisioning failed.' });
-                    return;
-                }
-                const succeeded = (d.job_ok !== undefined && d.job_ok !== null) ? !!d.job_ok : (d.done ? !d.error : null);
-                if (stEl) {
-                    stEl.classList.remove('hidden');
-                    stEl.textContent = d.detail || d.stage || 'Provisioning…';
-                    stEl.style.color = (d.done && succeeded === false) ? '#F87171' : 'var(--bf-text)';
-                }
-                if (d.done) {
-                    if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
-                    if (d.nodes) { xrayNodesCache = d.nodes; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); }
-                    if (succeeded === false && errEl) {
-                        errEl.textContent = d.error || d.detail || 'Provisioning failed.';
-                        errEl.classList.remove('hidden');
-                    }
-                    if (typeof onDone === 'function') onDone({ ...d, ok: !!succeeded });
-                }
-            } catch (err) {
-                if (xcloudPollTimer) { clearInterval(xcloudPollTimer); xcloudPollTimer = null; }
-                if (typeof onDone === 'function') onDone({ ok: false, job_ok: false, error: String(err) });
-            }
-        };
-        poll();
-        xcloudPollTimer = setInterval(poll, 2000);
-    }
-    async function startCloudAutoProvision() {
-        const err = document.getElementById('xcprov-err'); err?.classList.add('hidden');
-        const btn = document.getElementById('xcprov-start-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Provisioning…'; }
-        const body = {
-            provider_id: parseInt(document.getElementById('xcprov-provider').value || '0', 10),
-            region: document.getElementById('xcprov-region').value.trim(),
-            plan: document.getElementById('xcprov-plan').value.trim(),
-            count: parseInt(document.getElementById('xcprov-count').value || '1', 10),
-            ports: document.getElementById('xcprov-ports').value.trim() || '443',
-            max_retries: parseInt(document.getElementById('xcprov-retries').value || '5', 10),
-            min_pass: parseInt(document.getElementById('xcprov-min-pass').value || '1', 10),
-            verify_iran: !!document.getElementById('xcprov-verify-iran')?.checked,
-            assign_all: !!document.getElementById('xcprov-assign-all')?.checked,
-        };
-        const res = await fetch('/xray/api/cloud/provision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not start provisioning.'; err.classList.remove('hidden'); } if (btn) { btn.disabled = false; btn.textContent = 'Create & Deploy Clean Node'; } return; }
-        _pollCloudJob(d.job_id, (fin) => {
-            if (btn) { btn.disabled = false; btn.textContent = 'Create & Deploy Clean Node'; }
-            showStoreAlert(fin.ok ? (fin.detail || 'Clean node added!') : (fin.error || 'Provisioning failed.'), !fin.ok);
-        });
+            if (d.settings) { xraySettingsCache = d.settings; renderLocalWatchdogPill(); }
+            if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Main VPS check failed.', true); return; }
+            showStoreAlert(`Main VPS ${d.clean ? 'Clean' : 'Filtered'}: ${d.check?.detail || ''}`, !d.clean);
+        } finally { if (btn) { btn.disabled = false; btn.textContent = 'Test Main IP'; } }
     }
     async function checkXrayNodeClean(nodeId, btn) {
         if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
@@ -1269,30 +871,20 @@
             showStoreAlert(`${d.clean ? 'Clean IP' : 'Filtered'}: ${d.check?.detail || ''}`, !d.clean);
         } finally { if (btn) { btn.disabled = false; btn.textContent = 'Test IP'; } }
     }
-    async function replaceCloudXrayNode(nodeId, name, btn) {
-        if (!confirm(`Auto-replace "${name}" with a fresh clean Cloud VPS, migrate all users, and destroy the old VPS?`)) return;
-        if (btn) { btn.disabled = true; btn.textContent = 'Replacing…'; }
-        const res = await fetch(`/xray/api/nodes/${nodeId}/replace`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Replace failed.', true); if (btn) { btn.disabled = false; btn.textContent = 'Replace'; } return; }
-        showStoreAlert('Replacement started — creating clean VPS & migrating users…', false);
-        _pollCloudJob(d.job_id, (fin) => {
-            if (btn) { btn.disabled = false; btn.textContent = 'Replace'; }
-            showStoreAlert(fin.ok ? (fin.detail || 'Node replaced!') : (fin.error || 'Replace failed.'), !fin.ok);
-        });
-    }
     async function saveXrayWatchdogSettings() {
         const body = {
             sub_smart_balance: !!document.getElementById('xwd-smart-bal')?.checked,
             sub_update_hours: parseInt(document.getElementById('xwd-sub-hours')?.value || '4', 10),
             watchdog_enabled: !!document.getElementById('xwd-enabled')?.checked,
-            watchdog_auto_replace: !!document.getElementById('xwd-auto-replace')?.checked,
+            watchdog_notify_telegram: !!document.getElementById('xwd-notify-tg')?.checked,
             watchdog_interval_min: parseInt(document.getElementById('xwd-interval')?.value || '20', 10),
             watchdog_min_pass: parseInt(document.getElementById('xwd-min-pass')?.value || '1', 10),
-            watchdog_max_retries: parseInt(document.getElementById('xwd-retries')?.value || '5', 10),
+            watchdog_fail_threshold: parseInt(document.getElementById('xwd-threshold')?.value || '2', 10),
+            watchdog_countries: xrayWatchdogCountries,
         };
         const res = await fetch('/xray/api/watchdog/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const d = await res.json();
+        if (d.settings) xraySettingsCache = d.settings;
         showStoreAlert(d.message || d.error || 'Saved.', !res.ok || !d.ok);
     }
     async function runXrayWatchdogSweepNow() {
@@ -1300,212 +892,12 @@
         try {
             const res = await fetch('/xray/api/watchdog/sweep', { method: 'POST' });
             const d = await res.json();
+            if (d.settings) { xraySettingsCache = d.settings; renderLocalWatchdogPill(); }
             if (d.nodes) { xrayNodesCache = d.nodes; renderXrayNodesList(); }
-            if (d.pool_slots) { xrayPoolSlotsCache = d.pool_slots.map(s => ({ ...s })); renderXrayPoolSlots(); }
-            showStoreAlert(`Checked ${(d.events || []).length} node(s) from Iran.`, !res.ok || !d.ok);
+            const evs = d.events || [];
+            const filtCnt = evs.filter(e => e.status === 'filtered' || e.status === 'degraded').length;
+            showStoreAlert(filtCnt ? `Checked ${evs.length} server(s) — ${filtCnt} filtered/degraded!` : `Checked ${evs.length} server(s) — all clean!`, filtCnt > 0);
         } finally { if (btn) { btn.disabled = false; btn.textContent = 'Test All IPs Now'; } }
-    }
-
-    // --- Auto-Pool Blueprint (Min Nodes with Per-Slot Provider / Region / Plan / Ports) ---
-    let xpoolPollTimer = null;
-    function _makeEmptyPoolSlot(idx) {
-        const defProv = xrayCloudProvidersCache[0] || null;
-        const meta = defProv ? (XRAY_CLOUD_CATALOG[defProv.driver] || {}) : {};
-        return {
-            id: null,
-            slot_order: idx + 1,
-            label: '',
-            provider_id: defProv ? defProv.id : null,
-            region: defProv ? (defProv.default_region || meta.default_region || '') : '',
-            plan: defProv ? (defProv.default_plan || meta.default_plan || '') : '',
-            inbound_count: 1,
-            ports: '443',
-            transport: 'raw',
-            security: 'reality',
-            verify_iran: 1,
-            assign_all: 1,
-            node_id: null,
-            enabled: 1,
-        };
-    }
-    function setPoolSlotCount(raw) {
-        const target = Math.max(0, Math.min(25, parseInt(raw || '0', 10) || 0));
-        while (xrayPoolSlotsCache.length < target) xrayPoolSlotsCache.push(_makeEmptyPoolSlot(xrayPoolSlotsCache.length));
-        if (xrayPoolSlotsCache.length > target) xrayPoolSlotsCache = xrayPoolSlotsCache.slice(0, target);
-        renderXrayPoolSlots();
-    }
-    function updatePoolSlotField(idx, field, val) {
-        const s = xrayPoolSlotsCache[idx]; if (!s) return;
-        if (field === 'provider_id') {
-            s.provider_id = val ? parseInt(val, 10) : null;
-            const prov = xrayCloudProvidersCache.find(p => p.id === s.provider_id);
-            if (prov) {
-                const meta = XRAY_CLOUD_CATALOG[prov.driver] || {};
-                s.region = prov.default_region || meta.default_region || '';
-                s.plan = prov.default_plan || meta.default_plan || '';
-            }
-            renderXrayPoolSlots();
-            return;
-        }
-        s[field] = val;
-    }
-    function removePoolSlot(idx) {
-        xrayPoolSlotsCache.splice(idx, 1);
-        renderXrayPoolSlots();
-    }
-    function copyPoolSlot1ToAll() {
-        if (xrayPoolSlotsCache.length < 2) return;
-        const src = xrayPoolSlotsCache[0];
-        for (let i = 1; i < xrayPoolSlotsCache.length; i++) {
-            Object.assign(xrayPoolSlotsCache[i], {
-                provider_id: src.provider_id,
-                region: src.region,
-                plan: src.plan,
-                inbound_count: src.inbound_count,
-                ports: src.ports,
-            });
-        }
-        renderXrayPoolSlots();
-        showStoreAlert('Copied Slot #1 settings to all slots.', false);
-    }
-    function renderXrayPoolSlots() {
-        const listEl = document.getElementById('xray-pool-slots-list');
-        const cntEl = document.getElementById('xpool-min-count');
-        const pillEl = document.getElementById('xpool-status-pill');
-        if (cntEl) cntEl.value = String(xrayPoolSlotsCache.length);
-        const activeCnt = xrayPoolSlotsCache.filter(s => !!s.node_id).length;
-        if (pillEl) {
-            pillEl.textContent = `${activeCnt} / ${xrayPoolSlotsCache.length} Active`;
-            pillEl.className = (xrayPoolSlotsCache.length > 0 && activeCnt === xrayPoolSlotsCache.length) ? 'bf-count-pill is-ok' : 'bf-count-pill';
-        }
-        if (!listEl) return;
-        if (!xrayPoolSlotsCache.length) {
-            listEl.innerHTML = `<div class="text-xs py-5 px-4 text-center rounded-xl" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">Set <strong>Min Nodes</strong> above (e.g. <strong>5</strong>) to define each node's Provider, Region, Plan, and Ports for automatic pool provisioning.</div>`;
-            return;
-        }
-        listEl.innerHTML = xrayPoolSlotsCache.map((s, idx) => {
-            const prov = xrayCloudProvidersCache.find(p => Number(p.id) === Number(s.provider_id));
-            const meta = prov ? (XRAY_CLOUD_CATALOG[prov.driver] || {}) : {};
-            const regListId = `xpool-rl-${idx}`, planListId = `xpool-pl-${idx}`;
-            const regOpts = (meta.regions || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-            const planOpts = (meta.plans || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
-            const provOpts = `<option value="">Select Provider…</option>` + xrayCloudProvidersCache.map(p => `<option value="${p.id}" ${Number(s.provider_id) === Number(p.id) ? 'selected' : ''}>${escAttr(p.name)} (${escAttr(p.driver)})</option>`).join('');
-            const badge = s.node_id
-                ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Active · ${escAttr(s.node_name || s.node_host || ('#' + s.node_id))}</span>`
-                : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-500/15 text-amber-300">Missing</span>`;
-            return `<div class="rounded-2xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">#${idx + 1}</span>
-                        ${badge}
-                    </div>
-                    <button type="button" onclick="removePoolSlot(${idx})" class="w-[24px] h-[24px] rounded-lg inline-flex items-center justify-center text-xs hover:text-red-400" style="background: var(--bf-surface-3); color: var(--bf-text-muted);" title="Remove slot">✕</button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <div class="sm:col-span-3"><select onchange="updatePoolSlotField(${idx}, 'provider_id', this.value)" class="w-full px-2.5 py-1.5 rounded-xl text-xs">${provOpts}</select></div>
-                    <div class="sm:col-span-3"><input type="text" list="${regListId}" value="${escAttr(s.region || '')}" oninput="updatePoolSlotField(${idx}, 'region', this.value)" placeholder="Region (e.g. fsn1, cdg)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"><datalist id="${regListId}">${regOpts}</datalist></div>
-                    <div class="sm:col-span-3"><input type="text" list="${planListId}" value="${escAttr(s.plan || '')}" oninput="updatePoolSlotField(${idx}, 'plan', this.value)" placeholder="Plan (e.g. cx22)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"><datalist id="${planListId}">${planOpts}</datalist></div>
-                    <div class="sm:col-span-1"><input type="number" min="1" max="10" value="${escAttr(s.inbound_count || 1)}" oninput="updatePoolSlotField(${idx}, 'inbound_count', parseInt(this.value || '1', 10))" title="Inbounds" placeholder="1" class="w-full px-2 py-1.5 rounded-xl text-xs font-mono text-center"></div>
-                    <div class="sm:col-span-2"><input type="text" value="${escAttr(s.ports || '443')}" oninput="updatePoolSlotField(${idx}, 'ports', this.value)" title="TCP Port(s)" placeholder="443" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
-                </div>
-            </div>`;
-        }).join('');
-    }
-    async function savePoolBlueprint() {
-        const body = {
-            slots: xrayPoolSlotsCache,
-            watchdog_auto_maintain: !!document.getElementById('xpool-auto-maintain')?.checked,
-        };
-        const res = await fetch('/xray/api/cloud/pool/slots', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not save blueprint.', true); return false; }
-        xrayPoolSlotsCache = (d.pool_slots || []).map(s => ({ ...s }));
-        renderXrayPoolSlots();
-        showStoreAlert(d.message || 'Blueprint saved.', false);
-        return true;
-    }
-    async function provisionMissingPoolNow() {
-        if (!xrayPoolSlotsCache.length) { showStoreAlert('Set Min Nodes > 0 first.', true); return; }
-        const okSave = await savePoolBlueprint();
-        if (!okSave) return;
-        const btn = document.getElementById('xpool-prov-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Provisioning…'; }
-        const progEl = document.getElementById('xpool-prov-progress');
-        try {
-            const res = await fetch('/xray/api/cloud/pool/provision', { method: 'POST' });
-            const d = await res.json();
-            if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not start provisioning.', true); if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; } return; }
-            if (d.missing === 0) { showStoreAlert(d.message || 'All pool slots are active.', false); if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; } return; }
-            if (xpoolPollTimer) clearInterval(xpoolPollTimer);
-            const poll = async () => {
-                const pr = await fetch(`/xray/api/cloud/pool/provision/${d.job_id}`, { cache: 'no-store' });
-                const pd = await pr.json(); if (!pd.ok) return;
-                if (progEl) {
-                    progEl.classList.remove('hidden');
-                    progEl.innerHTML = (pd.items || []).map(it => {
-                        const cls = it.ok === true ? 'text-emerald-400' : (it.ok === false ? 'text-red-400' : 'text-sky-400');
-                        return `<div class="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);"><span class="font-mono font-bold" style="color: var(--bf-text);">#${it.slot_order} ${escAttr(it.region || it.label)}</span><span class="${cls} font-semibold truncate">${escAttr(it.detail || it.stage)}</span></div>`;
-                    }).join('');
-                }
-                if (pd.done) {
-                    clearInterval(xpoolPollTimer); xpoolPollTimer = null;
-                    if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; }
-                    if (pd.nodes) { xrayNodesCache = pd.nodes; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); }
-                    if (pd.pool_slots) { xrayPoolSlotsCache = pd.pool_slots.map(s => ({ ...s })); renderXrayPoolSlots(); }
-                    const okCnt = (pd.items || []).filter(x => x.ok === true).length;
-                    showStoreAlert(`Auto-Pool finished: ${okCnt}/${(pd.items || []).length} node(s) ready.`, okCnt === 0);
-                }
-            };
-            poll();
-            xpoolPollTimer = setInterval(poll, 2000);
-        } catch (err) {
-            showStoreAlert('Pool provisioning failed: ' + err, true);
-            if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; }
-        }
-    }
-
-    function renderCloudAdminSshPicker() {
-        const sel = document.getElementById('xcloud-admin-ident');
-        const txt = document.getElementById('xcloud-admin-pubkeys');
-        const pill = document.getElementById('xcloud-ssh-pill');
-        const st = xraySettingsCache || {};
-        const keyIdents = (xrayIdentitiesCache || []).filter(i => i.auth_type === 'key');
-        const curIdentId = st.cloud_admin_identity_id ? String(st.cloud_admin_identity_id) : '';
-        if (sel) {
-            sel.innerHTML = `<option value="">None (Only Panel Key)</option>` + keyIdents.map(i => `<option value="${i.id}" ${curIdentId === String(i.id) ? 'selected' : ''}>${escAttr(i.label)} (${escAttr(i.username)})</option>`).join('');
-        }
-        if (txt && document.activeElement !== txt) {
-            txt.value = st.cloud_admin_ssh_keys || '';
-        }
-        if (pill) {
-            const pastedCnt = String(st.cloud_admin_ssh_keys || '').split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#')).length;
-            const hasIdent = !!(curIdentId && keyIdents.some(i => String(i.id) === curIdentId));
-            const total = pastedCnt + (hasIdent ? 1 : 0);
-            pill.textContent = total > 0 ? `Active · ${total} key${total === 1 ? '' : 's'}` : 'Not Set';
-            pill.className = total > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill';
-        }
-    }
-    async function saveCloudAdminSshAccess() {
-        const btn = document.getElementById('xcloud-ssh-save-btn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-        try {
-            const identVal = document.getElementById('xcloud-admin-ident')?.value || '';
-            const keysVal = document.getElementById('xcloud-admin-pubkeys')?.value || '';
-            const res = await fetch('/xray/api/cloud/ssh-access', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    cloud_admin_identity_id: identVal ? parseInt(identVal, 10) : null,
-                    cloud_admin_ssh_keys: keysVal,
-                }),
-            });
-            const d = await res.json();
-            if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not save SSH key settings.', true); return; }
-            if (d.settings) xraySettingsCache = d.settings;
-            renderCloudAdminSshPicker();
-            showStoreAlert(d.message || 'Admin SSH key saved.', false);
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Save SSH Key'; }
-        }
     }
 
     function renderXrayIdentitiesInline() {
@@ -1573,8 +965,6 @@
         const n = xrayNodesCache.find(x => x.id === nodeId); if (!n) return;
         document.getElementById('xnode-del-id').value = String(n.id);
         document.getElementById('xnode-del-msg').textContent = `Remove "${n.name}" (${n.host}) from BlueFalcon UI?`;
-        const cw = document.getElementById('xnode-del-cloud-wrap'), cc = document.getElementById('xnode-del-cloud');
-        if (cw && cc) { cw.classList.toggle('hidden', !n.cloud_provider_id); cc.checked = false; }
         document.getElementById('xnode-del-uninstall').checked = false;
         document.getElementById('xnode-del-ssh-wrap')?.classList.add('hidden');
         document.getElementById('xnode-del-ident').innerHTML = `<option value="">One-time root password below</option>` + xrayIdentitiesCache.map(id => `<option value="${id.id}" ${Number(n.identity_id) === id.id ? 'selected' : ''}>${escAttr(id.label)} (${escAttr(id.username)} · ${id.auth_type})</option>`).join('');
@@ -1584,9 +974,8 @@
     function closeXrayNodeDelModal() { const m = document.getElementById('xray-node-del-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
     async function confirmDeleteXrayNode() {
         const id = parseInt(document.getElementById('xnode-del-id').value, 10);
-        const destroyCloud = !!document.getElementById('xnode-del-cloud')?.checked;
         const uninstall = !!document.getElementById('xnode-del-uninstall')?.checked;
-        const body = { destroy_cloud: destroyCloud, uninstall_remote: uninstall };
+        const body = { uninstall_remote: uninstall };
         if (uninstall) {
             const identId = document.getElementById('xnode-del-ident')?.value || ''; if (identId) body.identity_id = parseInt(identId, 10);
             const pass = document.getElementById('xnode-del-pass')?.value || ''; if (pass) { body.username = 'root'; body.auth_type = 'password'; body.secret = pass; }
@@ -1610,13 +999,13 @@
         const d = await res.json();
         if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not save.'; err.classList.remove('hidden'); } return; }
         xrayIdentitiesCache = d.identities || []; document.getElementById('xident-form')?.reset(); document.getElementById('xident-user').value = 'root'; toggleXidentAuthType();
-        closeXrayIdentitiesModal(); renderXrayIdentitiesInline(); renderCloudAdminSshPicker(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
+        closeXrayIdentitiesModal(); renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
     }
     async function deleteSshIdentity(id, label) {
         if (!confirm(`Delete SSH Identity "${label}"?`)) return;
         const res = await fetch(`/xray/api/identities/${id}`, { method: 'DELETE' });
         const d = await res.json();
-        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesInline(); renderCloudAdminSshPicker(); renderXrayNodeWizardRows(); }
+        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); }
     }
 
     let xnodeWizRows = [], xnodeWizSeq = 1, xnodeDeployPollTimer = null;

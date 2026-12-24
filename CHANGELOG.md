@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.52 (2026.12.24)
+
+- ADD - Multi-Country Filter Watchdog (`check-host.net`) & Anti-Spam Telegram Bot Alerts:
+Upgraded the Xray Filter Watchdog so you can select 1 or more target countries (**Iran, Russia, China, Turkey, Belarus, Kazakhstan, UAE, Ukraine, Germany, Netherlands, USA, UK**) with live `check-host.net/nodes/hosts` discovery, monitoring both your **Local Main VPS** (`Test Main IP`) and all enabled **Remote Nodes** (`Test IP` / `Test All IPs Now`), and sending clear **🚨 Filtered** and **✅ Recovered** Telegram Bot notifications without alert spam.
+
+- UPDATE - Removed Cloud Auto-Node & Auto-Pool Blueprint:
+Removed Cloud Providers (API), Cloud Auto-Deploy, Auto-Pool Blueprint, and Cloud Auto-Replace to keep **Xray → Nodes** clean, fast, and focused on reliable SSH Remote Nodes, Shared Pool Smart Balancing, and Multi-Country Filter Watchdog alerts.
+
 ## v1.51 (2026.12.24)
 
 - FIX - HostVDS Cross-Subnet SSH & Node Deploy `Port 22 unreachable` When WARP Is Active:
