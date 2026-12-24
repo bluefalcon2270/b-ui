@@ -1,0 +1,1051 @@
+"""Multi-Provider Cloud VPS Auto-Provisioner & check-host.net Iran Clean-IP Tester.
+
+Pure Python standard library (zero external pip dependencies).
+Supports built-in hourly cloud providers (Hetzner, DigitalOcean, Vultr, Linode,
+Scaleway, UpCloud) PLUS a flexible Custom REST API driver for ANY VPS provider.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import stat
+import subprocess
+import threading
+import time
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from .db import (
+    DEFAULT_DB_PATH,
+    assign_node_inbounds_to_all_users,
+    delete_node,
+    get_cloud_provider_secret,
+    get_node,
+    list_nodes,
+    migrate_node_inbounds_to_users,
+    update_node,
+)
+from .ssh_deploy import deploy_single_node
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+# Built-in check-host.net Iranian vantage points
+DEFAULT_IRAN_CHECK_NODES: tuple[str, ...] = (
+    "ir1.node.check-host.net",
+    "ir3.node.check-host.net",
+    "ir5.node.check-host.net",
+    "ir6.node.check-host.net",
+)
+
+# Built-in Cloud Provider Metadata & Sensible Defaults for UI Pickers
+PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
+    "hetzner": {
+        "label": "Hetzner Cloud",
+        "token_hint": "Hetzner Cloud API Token (Read & Write)",
+        "default_region": "fsn1",
+        "default_plan": "cx22",
+        "default_image": "debian-12",
+        "regions": [
+            ("fsn1", "🇩🇪 Falkenstein (DE)"),
+            ("nbg1", "🇩🇪 Nuremberg (DE)"),
+            ("hel1", "🇫🇮 Helsinki (FI)"),
+            ("ash", "🇺🇸 Ashburn (US)"),
+            ("hil", "🇺🇸 Hillsboro (US)"),
+            ("sin", "🇸🇬 Singapore (SG)"),
+        ],
+        "plans": [
+            ("cx22", "CX22 · 2 vCPU / 4 GB"),
+            ("cpx11", "CPX11 · 2 vCPU / 2 GB"),
+            ("cax11", "CAX11 · 2 ARM / 4 GB"),
+            ("cx32", "CX32 · 4 vCPU / 8 GB"),
+        ],
+    },
+    "digitalocean": {
+        "label": "DigitalOcean",
+        "token_hint": "DigitalOcean Personal Access Token",
+        "default_region": "fra1",
+        "default_plan": "s-1vcpu-1gb",
+        "default_image": "debian-12-x64",
+        "regions": [
+            ("fra1", "🇩🇪 Frankfurt (DE)"),
+            ("ams3", "🇳🇱 Amsterdam (NL)"),
+            ("lon1", "🇬🇧 London (UK)"),
+            ("sgp1", "🇸🇬 Singapore (SG)"),
+            ("nyc1", "🇺🇸 New York (US)"),
+        ],
+        "plans": [
+            ("s-1vcpu-512mb-10gb", "Basic · 1 vCPU / 512 MB"),
+            ("s-1vcpu-1gb", "Basic · 1 vCPU / 1 GB"),
+            ("s-1vcpu-2gb", "Basic · 1 vCPU / 2 GB"),
+        ],
+    },
+    "vultr": {
+        "label": "Vultr",
+        "token_hint": "Vultr API v2 Key",
+        "default_region": "fra",
+        "default_plan": "vc2-1c-1gb",
+        "default_image": "2136",  # Debian 12 x64
+        "regions": [
+            ("fra", "🇩🇪 Frankfurt (DE)"),
+            ("ams", "🇳🇱 Amsterdam (NL)"),
+            ("cdg", "🇫🇷 Paris (FR)"),
+            ("lhr", "🇬🇧 London (UK)"),
+            ("sgp", "🇸🇬 Singapore (SG)"),
+            ("ewr", "🇺🇸 New Jersey (US)"),
+        ],
+        "plans": [
+            ("vc2-1c-512mb", "Cloud · 1 vCPU / 512 MB"),
+            ("vc2-1c-1gb", "Cloud · 1 vCPU / 1 GB"),
+            ("vc2-1c-2gb", "Cloud · 1 vCPU / 2 GB"),
+        ],
+    },
+    "linode": {
+        "label": "Linode / Akamai",
+        "token_hint": "Linode API v4 Personal Token",
+        "default_region": "eu-central",
+        "default_plan": "g6-nanode-1",
+        "default_image": "linode/debian12",
+        "regions": [
+            ("eu-central", "🇩🇪 Frankfurt (DE)"),
+            ("fr-par", "🇫🇷 Paris (FR)"),
+            ("nl-ams", "🇳🇱 Amsterdam (NL)"),
+            ("gb-lon", "🇬🇧 London (UK)"),
+            ("ap-south", "🇸🇬 Singapore (SG)"),
+            ("us-east", "🇺🇸 Newark (US)"),
+        ],
+        "plans": [
+            ("g6-nanode-1", "Nanode · 1 vCPU / 1 GB"),
+            ("g6-standard-1", "Linode 2GB · 1 vCPU / 2 GB"),
+        ],
+    },
+    "scaleway": {
+        "label": "Scaleway",
+        "token_hint": "Scaleway Secret Key (X-Auth-Token)",
+        "default_region": "fr-par-1",
+        "default_plan": "DEV1-S",
+        "default_image": "debian_bookworm",
+        "regions": [
+            ("fr-par-1", "🇫🇷 Paris 1 (FR)"),
+            ("nl-ams-1", "🇳🇱 Amsterdam 1 (NL)"),
+            ("pl-waw-1", "🇵🇱 Warsaw 1 (PL)"),
+        ],
+        "plans": [
+            ("STARDUST1-S", "Stardust · 1 vCPU / 1 GB"),
+            ("DEV1-S", "DEV1-S · 2 vCPU / 2 GB"),
+        ],
+    },
+    "upcloud": {
+        "label": "UpCloud",
+        "token_hint": "UpCloud API Token (Bearer) or user:pass",
+        "default_region": "de-fra1",
+        "default_plan": "1xCPU-1GB",
+        "default_image": "Debian GNU/Linux 12 (Bookworm)",
+        "regions": [
+            ("de-fra1", "🇩🇪 Frankfurt (DE)"),
+            ("nl-ams1", "🇳🇱 Amsterdam (NL)"),
+            ("fi-hel1", "🇫🇮 Helsinki (FI)"),
+            ("uk-lon1", "🇬🇧 London (UK)"),
+            ("sg-sin1", "🇸🇬 Singapore (SG)"),
+        ],
+        "plans": [
+            ("1xCPU-1GB", "1 vCPU / 1 GB"),
+            ("1xCPU-2GB", "1 vCPU / 2 GB"),
+        ],
+    },
+    "custom": {
+        "label": "Custom REST API (Any Provider)",
+        "token_hint": "API Key / Bearer Token (substituted as {{api_token}})",
+        "default_region": "eu-1",
+        "default_plan": "small",
+        "default_image": "debian-12",
+        "regions": [],
+        "plans": [],
+    },
+}
+
+_cloud_jobs_lock = threading.Lock()
+_cloud_jobs: dict[str, dict[str, Any]] = {}
+
+
+def _http_json(
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: Any = None,
+    timeout: float = 20.0,
+) -> tuple[int, Any, str]:
+    """Send an HTTP JSON request and return (status_code, parsed_json_or_none, error_text)."""
+    hdrs = {"Accept": "application/json", "User-Agent": "BlueFalcon-UI-Cloud/1.0"}
+    if headers:
+        hdrs.update(headers)
+    data: bytes | None = None
+    if body is not None:
+        if isinstance(body, (bytes, bytearray)):
+            data = bytes(body)
+        elif isinstance(body, str):
+            data = body.encode("utf-8")
+        else:
+            data = json.dumps(body).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json")
+
+    req = Request(url, data=data, headers=hdrs, method=method.upper())
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="ignore")
+            try:
+                parsed = json.loads(raw) if raw.strip() else {}
+            except Exception:
+                parsed = {"raw": raw}
+            return int(resp.status), parsed, ""
+    except HTTPError as exc:
+        raw = ""
+        try:
+            raw = exc.read().decode("utf-8", errors="ignore")
+        except Exception:
+            pass
+        try:
+            parsed = json.loads(raw) if raw.strip() else {}
+        except Exception:
+            parsed = {}
+        err_msg = ""
+        if isinstance(parsed, dict):
+            err_obj = parsed.get("error") or parsed.get("message") or parsed.get("errors")
+            if isinstance(err_obj, dict):
+                err_msg = str(err_obj.get("message") or err_obj.get("error_message") or err_obj)
+            elif isinstance(err_obj, list) and err_obj:
+                err_msg = str(err_obj[0].get("reason") if isinstance(err_obj[0], dict) else err_obj[0])
+            elif err_obj:
+                err_msg = str(err_obj)
+        return int(exc.code), parsed, err_msg or f"HTTP {exc.code}: {exc.reason}"
+    except URLError as exc:
+        return 0, None, f"Network error: {exc.reason}"
+    except Exception as exc:
+        return 0, None, str(exc)
+
+
+def _json_extract(obj: Any, dotted_path: str) -> Any:
+    """Safely extract a nested JSON value using dot notation (supports numeric list indices)."""
+    cur = obj
+    for part in [p for p in (dotted_path or "").strip().split(".") if p]:
+        if isinstance(cur, list) and part.isdigit():
+            idx = int(part)
+            cur = cur[idx] if 0 <= idx < len(cur) else None
+        elif isinstance(cur, dict):
+            cur = cur.get(part)
+        else:
+            return None
+        if cur is None:
+            return None
+    return cur
+
+
+def _render_template(tpl: str, vars_map: dict[str, str]) -> str:
+    out = str(tpl or "")
+    for k, v in vars_map.items():
+        out = out.replace("{{" + k + "}}", str(v))
+    return out
+
+
+def ensure_panel_ssh_keypair(data_dir: Path | None = None) -> tuple[str, str]:
+    """Ensure a dedicated Ed25519 SSH keypair exists for zero-touch Cloud VPS deployment."""
+    base = Path(data_dir) if data_dir else DATA_DIR
+    base.mkdir(parents=True, exist_ok=True)
+    priv_path = base / "cloud_ed25519"
+    pub_path = base / "cloud_ed25519.pub"
+    if priv_path.is_file() and pub_path.is_file():
+        return priv_path.read_text(encoding="utf-8").strip(), pub_path.read_text(encoding="utf-8").strip()
+
+    keygen = shutil.which("ssh-keygen")
+    if not keygen:
+        raise RuntimeError("`ssh-keygen` is not installed on this server.")
+    for p in (priv_path, pub_path):
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
+    res = subprocess.run(
+        [keygen, "-t", "ed25519", "-N", "", "-C", "bluefalcon-cloud-node", "-f", str(priv_path)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if res.returncode != 0 or not priv_path.is_file() or not pub_path.is_file():
+        raise RuntimeError(f"Could not generate SSH keypair: {(res.stderr or res.stdout).strip()}")
+    try:
+        os.chmod(priv_path, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+    return priv_path.read_text(encoding="utf-8").strip(), pub_path.read_text(encoding="utf-8").strip()
+
+
+# ---------------------------------------------------------------------------
+# check-host.net Real Iranian Clean-IP Verification
+# ---------------------------------------------------------------------------
+
+
+def check_host_iran_tcp(
+    host: str,
+    port: int = 443,
+    nodes: tuple[str, ...] | list[str] | None = None,
+    timeout: float = 12.0,
+) -> dict[str, Any]:
+    """Test TCP reachability to host:port from real Iranian check-host.net vantage points."""
+    target_host = (host or "").strip()
+    target_port = max(1, min(65535, int(port or 443)))
+    if not target_host:
+        return {"ok": False, "passed": 0, "total": 0, "avg_ms": None, "nodes": {}, "error": "Host is empty"}
+
+    node_list = list(nodes) if nodes else list(DEFAULT_IRAN_CHECK_NODES)
+    qs = f"host={quote(f'{target_host}:{target_port}', safe='')}" + "".join(
+        f"&node={quote(n, safe='')}" for n in node_list
+    )
+    code, init_data, err = _http_json("GET", f"https://check-host.net/check-tcp?{qs}", timeout=8.0)
+    if code != 200 or not isinstance(init_data, dict) or not init_data.get("request_id"):
+        return {
+            "ok": False,
+            "passed": 0,
+            "total": 0,
+            "avg_ms": None,
+            "nodes": {},
+            "error": err or "check-host.net did not return a request_id",
+        }
+
+    req_id = str(init_data["request_id"])
+    assigned = list((init_data.get("nodes") or {}).keys()) or node_list
+    deadline = time.time() + max(4.0, float(timeout))
+    latest: dict[str, Any] = {}
+
+    while time.time() < deadline:
+        time.sleep(1.4)
+        rc, res_data, _ = _http_json("GET", f"https://check-host.net/check-result/{quote(req_id, safe='')}", timeout=6.0)
+        if rc == 200 and isinstance(res_data, dict):
+            latest = res_data
+            if assigned and all(latest.get(n) is not None for n in assigned):
+                break
+
+    per_node: dict[str, dict[str, Any]] = {}
+    passed = 0
+    total = 0
+    latencies: list[float] = []
+
+    for node_name, val in latest.items():
+        if val is None:
+            continue
+        short = node_name.split(".")[0]
+        total += 1
+        entry = val[0] if isinstance(val, list) and val else val
+        if isinstance(entry, dict) and entry.get("time") is not None and not entry.get("error"):
+            ms = round(float(entry["time"]) * 1000.0, 1)
+            passed += 1
+            latencies.append(ms)
+            per_node[short] = {"ok": True, "ms": ms}
+        else:
+            err_txt = str(entry.get("error") if isinstance(entry, dict) else "unreachable")
+            per_node[short] = {"ok": False, "error": err_txt}
+
+    avg_ms = round(sum(latencies) / len(latencies), 1) if latencies else None
+    detail = (
+        f"{passed}/{total} Iran nodes OK" + (f" · {int(round(avg_ms))}ms" if avg_ms is not None else "")
+        if total > 0
+        else "check-host.net returned no results"
+    )
+    return {
+        "ok": total > 0,
+        "passed": passed,
+        "total": total,
+        "avg_ms": avg_ms,
+        "nodes": per_node,
+        "detail": detail,
+        "request_id": req_id,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pluggable Cloud Provider Drivers
+# ---------------------------------------------------------------------------
+
+
+class CloudDriver:
+    """Base interface for hourly VPS Cloud API drivers."""
+
+    def __init__(self, provider: dict[str, Any]):
+        self.provider = provider
+        self.token = str(provider.get("api_token") or "").strip()
+        self.custom_cfg = provider.get("custom_config") or {}
+        if isinstance(self.custom_cfg, str):
+            try:
+                self.custom_cfg = json.loads(self.custom_cfg)
+            except Exception:
+                self.custom_cfg = {}
+
+    def validate(self) -> tuple[bool, str]:
+        raise NotImplementedError
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        """Return (ok, {'server_id': ..., 'ip': ... (optional), 'root_password': ... (optional)}, error)."""
+        raise NotImplementedError
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        raise NotImplementedError
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        raise NotImplementedError
+
+
+class HetznerDriver(CloudDriver):
+    BASE = "https://api.hetzner.cloud/v1"
+
+    def _hdrs(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def validate(self) -> tuple[bool, str]:
+        code, _, err = _http_json("GET", f"{self.BASE}/locations", self._hdrs(), timeout=10.0)
+        return (code == 200, "Hetzner API token valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def _ensure_ssh_key(self, ssh_pub_key: str) -> int | None:
+        code, data, _ = _http_json("GET", f"{self.BASE}/ssh_keys?per_page=50", self._hdrs())
+        pub_core = " ".join(ssh_pub_key.strip().split()[:2])
+        if code == 200 and isinstance(data, dict):
+            for k in data.get("ssh_keys") or []:
+                if " ".join(str(k.get("public_key") or "").strip().split()[:2]) == pub_core:
+                    return int(k["id"])
+        code2, data2, _ = _http_json(
+            "POST",
+            f"{self.BASE}/ssh_keys",
+            self._hdrs(),
+            {"name": f"bf-{secrets.token_hex(4)}", "public_key": ssh_pub_key},
+        )
+        if code2 in (200, 201) and isinstance(data2, dict) and data2.get("ssh_key"):
+            return int(data2["ssh_key"]["id"])
+        return None
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        key_id = self._ensure_ssh_key(ssh_pub_key)
+        body: dict[str, Any] = {
+            "name": re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")[:48] or f"bf-{secrets.token_hex(3)}",
+            "server_type": plan or "cx22",
+            "location": region or "fsn1",
+            "image": image or "debian-12",
+            "start_after_create": True,
+        }
+        if key_id is not None:
+            body["ssh_keys"] = [key_id]
+        code, data, err = _http_json("POST", f"{self.BASE}/servers", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201) or not isinstance(data, dict) or not data.get("server"):
+            return False, {}, err or f"Hetzner create failed (HTTP {code})"
+        srv = data["server"]
+        ip = str(_json_extract(srv, "public_net.ipv4.ip") or "")
+        return True, {"server_id": str(srv["id"]), "ip": ip, "root_password": str(data.get("root_password") or "")}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        code, data, _ = _http_json("GET", f"{self.BASE}/servers/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict):
+            return str(_json_extract(data, "server.public_net.ipv4.ip") or "")
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        code, _, err = _http_json("DELETE", f"{self.BASE}/servers/{quote(str(server_id), safe='')}", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class DigitalOceanDriver(CloudDriver):
+    BASE = "https://api.digitalocean.com/v2"
+
+    def _hdrs(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def validate(self) -> tuple[bool, str]:
+        code, _, err = _http_json("GET", f"{self.BASE}/account", self._hdrs(), timeout=10.0)
+        return (code == 200, "DigitalOcean API token valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def _ensure_ssh_key(self, ssh_pub_key: str) -> int | None:
+        code, data, _ = _http_json("GET", f"{self.BASE}/account/keys?per_page=100", self._hdrs())
+        pub_core = " ".join(ssh_pub_key.strip().split()[:2])
+        if code == 200 and isinstance(data, dict):
+            for k in data.get("ssh_keys") or []:
+                if " ".join(str(k.get("public_key") or "").strip().split()[:2]) == pub_core:
+                    return int(k["id"])
+        code2, data2, _ = _http_json(
+            "POST",
+            f"{self.BASE}/account/keys",
+            self._hdrs(),
+            {"name": f"bf-{secrets.token_hex(4)}", "public_key": ssh_pub_key},
+        )
+        if code2 in (200, 201) and isinstance(data2, dict) and data2.get("ssh_key"):
+            return int(data2["ssh_key"]["id"])
+        return None
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        key_id = self._ensure_ssh_key(ssh_pub_key)
+        body: dict[str, Any] = {
+            "name": re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")[:48] or f"bf-{secrets.token_hex(3)}",
+            "region": region or "fra1",
+            "size": plan or "s-1vcpu-1gb",
+            "image": image or "debian-12-x64",
+            "ipv6": True,
+        }
+        if key_id is not None:
+            body["ssh_keys"] = [key_id]
+        code, data, err = _http_json("POST", f"{self.BASE}/droplets", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201, 202) or not isinstance(data, dict) or not data.get("droplet"):
+            return False, {}, err or f"DigitalOcean create failed (HTTP {code})"
+        return True, {"server_id": str(data["droplet"]["id"]), "ip": ""}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        code, data, _ = _http_json("GET", f"{self.BASE}/droplets/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict):
+            for net in _json_extract(data, "droplet.networks.v4") or []:
+                if isinstance(net, dict) and net.get("type") == "public" and net.get("ip_address"):
+                    return str(net["ip_address"])
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        code, _, err = _http_json("DELETE", f"{self.BASE}/droplets/{quote(str(server_id), safe='')}", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class VultrDriver(CloudDriver):
+    BASE = "https://api.vultr.com/v2"
+
+    def _hdrs(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def validate(self) -> tuple[bool, str]:
+        code, _, err = _http_json("GET", f"{self.BASE}/account", self._hdrs(), timeout=10.0)
+        return (code == 200, "Vultr API key valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def _ensure_ssh_key(self, ssh_pub_key: str) -> str | None:
+        code, data, _ = _http_json("GET", f"{self.BASE}/ssh-keys", self._hdrs())
+        pub_core = " ".join(ssh_pub_key.strip().split()[:2])
+        if code == 200 and isinstance(data, dict):
+            for k in data.get("ssh_keys") or []:
+                if " ".join(str(k.get("ssh_key") or "").strip().split()[:2]) == pub_core:
+                    return str(k["id"])
+        code2, data2, _ = _http_json(
+            "POST",
+            f"{self.BASE}/ssh-keys",
+            self._hdrs(),
+            {"name": f"bf-{secrets.token_hex(4)}", "ssh_key": ssh_pub_key},
+        )
+        if code2 in (200, 201) and isinstance(data2, dict) and data2.get("ssh_key"):
+            return str(data2["ssh_key"]["id"])
+        return None
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        key_id = self._ensure_ssh_key(ssh_pub_key)
+        os_id = int(image) if str(image or "").isdigit() else 2136
+        body: dict[str, Any] = {
+            "region": region or "fra",
+            "plan": plan or "vc2-1c-1gb",
+            "os_id": os_id,
+            "label": name[:48],
+            "enable_ipv6": True,
+        }
+        if key_id:
+            body["sshkey_id"] = [key_id]
+        code, data, err = _http_json("POST", f"{self.BASE}/instances", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201, 202) or not isinstance(data, dict) or not data.get("instance"):
+            return False, {}, err or f"Vultr create failed (HTTP {code})"
+        inst = data["instance"]
+        ip = str(inst.get("main_ip") or "")
+        if ip in ("0.0.0.0", ""):
+            ip = ""
+        return True, {"server_id": str(inst["id"]), "ip": ip}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        code, data, _ = _http_json("GET", f"{self.BASE}/instances/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict):
+            ip = str(_json_extract(data, "instance.main_ip") or "")
+            return "" if ip in ("0.0.0.0", "") else ip
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        code, _, err = _http_json("DELETE", f"{self.BASE}/instances/{quote(str(server_id), safe='')}", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class LinodeDriver(CloudDriver):
+    BASE = "https://api.linode.com/v4"
+
+    def _hdrs(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def validate(self) -> tuple[bool, str]:
+        code, _, err = _http_json("GET", f"{self.BASE}/profile", self._hdrs(), timeout=10.0)
+        return (code == 200, "Linode API token valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        root_pw = f"Bf!{secrets.token_urlsafe(18)}9a"
+        body: dict[str, Any] = {
+            "label": re.sub(r"[^a-zA-Z0-9_-]", "-", name)[:32] or f"bf-{secrets.token_hex(3)}",
+            "region": region or "eu-central",
+            "type": plan or "g6-nanode-1",
+            "image": image or "linode/debian12",
+            "root_pass": root_pw,
+            "authorized_keys": [ssh_pub_key.strip()],
+            "booted": True,
+        }
+        code, data, err = _http_json("POST", f"{self.BASE}/linode/instances", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201) or not isinstance(data, dict) or not data.get("id"):
+            return False, {}, err or f"Linode create failed (HTTP {code})"
+        ips = data.get("ipv4") or []
+        ip = str(ips[0]) if ips else ""
+        return True, {"server_id": str(data["id"]), "ip": ip, "root_password": root_pw}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        code, data, _ = _http_json("GET", f"{self.BASE}/linode/instances/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict) and data.get("ipv4"):
+            return str(data["ipv4"][0])
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        code, _, err = _http_json("DELETE", f"{self.BASE}/linode/instances/{quote(str(server_id), safe='')}", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class ScalewayDriver(CloudDriver):
+    BASE = "https://api.scaleway.com/instance/v1/zones"
+
+    def _hdrs(self) -> dict[str, str]:
+        return {"X-Auth-Token": self.token}
+
+    def validate(self) -> tuple[bool, str]:
+        zone = str(self.provider.get("default_region") or "fr-par-1")
+        code, _, err = _http_json("GET", f"{self.BASE}/{quote(zone, safe='')}/servers?per_page=1", self._hdrs(), timeout=10.0)
+        return (code == 200, "Scaleway API token valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        zone = region or "fr-par-1"
+        body: dict[str, Any] = {
+            "name": re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")[:48] or f"bf-{secrets.token_hex(3)}",
+            "commercial_type": plan or "DEV1-S",
+            "image": image or "debian_bookworm",
+            "dynamic_ip_required": True,
+            "enable_ipv6": True,
+        }
+        code, data, err = _http_json("POST", f"{self.BASE}/{quote(zone, safe='')}/servers", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201) or not isinstance(data, dict) or not data.get("server"):
+            return False, {}, err or f"Scaleway create failed (HTTP {code})"
+        sid = str(data["server"]["id"])
+        # Power on server
+        _http_json("POST", f"{self.BASE}/{quote(zone, safe='')}/servers/{quote(sid, safe='')}/action", self._hdrs(), {"action": "poweron"})
+        ip = str(_json_extract(data, "server.public_ip.address") or "")
+        return True, {"server_id": sid, "ip": ip}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        zone = region or str(self.provider.get("default_region") or "fr-par-1")
+        code, data, _ = _http_json("GET", f"{self.BASE}/{quote(zone, safe='')}/servers/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict):
+            return str(_json_extract(data, "server.public_ip.address") or "")
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        zone = region or str(self.provider.get("default_region") or "fr-par-1")
+        _http_json("POST", f"{self.BASE}/{quote(zone, safe='')}/servers/{quote(str(server_id), safe='')}/action", self._hdrs(), {"action": "terminate"})
+        code, _, err = _http_json("DELETE", f"{self.BASE}/{quote(zone, safe='')}/servers/{quote(str(server_id), safe='')}", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class UpCloudDriver(CloudDriver):
+    BASE = "https://api.upcloud.com/1.3"
+
+    def _hdrs(self) -> dict[str, str]:
+        if ":" in self.token and not self.token.startswith("ucat_"):
+            b64 = base64.b64encode(self.token.encode("utf-8")).decode("ascii")
+            return {"Authorization": f"Basic {b64}"}
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def validate(self) -> tuple[bool, str]:
+        code, _, err = _http_json("GET", f"{self.BASE}/account", self._hdrs(), timeout=10.0)
+        return (code == 200, "UpCloud API credentials valid." if code == 200 else (err or f"HTTP {code}"))
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        host_lbl = re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")[:32] or f"bf-{secrets.token_hex(3)}"
+        body = {
+            "server": {
+                "zone": region or "de-fra1",
+                "title": name[:48],
+                "hostname": f"{host_lbl}.local",
+                "plan": plan or "1xCPU-1GB",
+                "storage_devices": {
+                    "storage_device": [
+                        {"action": "clone", "storage": image or "Debian GNU/Linux 12 (Bookworm)", "title": f"{host_lbl}-disk", "size": 25, "tier": "maxiops"}
+                    ]
+                },
+                "login_user": {"username": "root", "ssh_keys": {"ssh_key": [ssh_pub_key.strip()]}},
+            }
+        }
+        code, data, err = _http_json("POST", f"{self.BASE}/server", self._hdrs(), body, timeout=25.0)
+        if code not in (200, 201, 202) or not isinstance(data, dict) or not data.get("server"):
+            return False, {}, err or f"UpCloud create failed (HTTP {code})"
+        srv = data["server"]
+        ip = ""
+        for item in _json_extract(srv, "ip_addresses.ip_address") or []:
+            if isinstance(item, dict) and item.get("access") == "public" and item.get("family") == "IPv4":
+                ip = str(item.get("address") or "")
+                break
+        return True, {"server_id": str(srv["uuid"]), "ip": ip}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        code, data, _ = _http_json("GET", f"{self.BASE}/server/{quote(str(server_id), safe='')}", self._hdrs())
+        if code == 200 and isinstance(data, dict):
+            for item in _json_extract(data, "server.ip_addresses.ip_address") or []:
+                if isinstance(item, dict) and item.get("access") == "public" and item.get("family") == "IPv4":
+                    return str(item.get("address") or "")
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        _http_json("POST", f"{self.BASE}/server/{quote(str(server_id), safe='')}/stop", self._hdrs(), {"stop_server": {"stop_type": "hard"}})
+        time.sleep(2.0)
+        code, _, err = _http_json("DELETE", f"{self.BASE}/server/{quote(str(server_id), safe='')}?storages=1", self._hdrs())
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+class CustomRestDriver(CloudDriver):
+    """Flexible REST API driver so users can integrate ANY VPS provider with an HTTP API."""
+
+    def _hdrs(self) -> dict[str, str]:
+        hdrs: dict[str, str] = {}
+        auth_h = str(self.custom_cfg.get("auth_header") or "Authorization").strip()
+        auth_p = str(self.custom_cfg.get("auth_prefix") if self.custom_cfg.get("auth_prefix") is not None else "Bearer ").strip()
+        if self.token and auth_h:
+            hdrs[auth_h] = f"{auth_p} {self.token}".strip() if auth_p else self.token
+        extra = self.custom_cfg.get("headers") or {}
+        if isinstance(extra, dict):
+            for k, v in extra.items():
+                hdrs[str(k)] = _render_template(str(v), {"api_token": self.token})
+        return hdrs
+
+    def validate(self) -> tuple[bool, str]:
+        test_url = str(self.custom_cfg.get("test_url") or "").strip()
+        if not test_url:
+            create_url = str(self.custom_cfg.get("create_url") or "").strip()
+            return (bool(create_url), "Custom API configuration ready." if create_url else "Create URL is required.")
+        code, _, err = _http_json("GET", _render_template(test_url, {"api_token": self.token}), self._hdrs(), timeout=10.0)
+        return (200 <= code < 300, "Custom API reachable." if 200 <= code < 300 else (err or f"HTTP {code}"))
+
+    def create_server(self, name: str, region: str, plan: str, image: str, ssh_pub_key: str) -> tuple[bool, dict[str, Any], str]:
+        create_url = str(self.custom_cfg.get("create_url") or "").strip()
+        if not create_url:
+            return False, {}, "Custom provider `create_url` is not configured."
+        vars_map = {
+            "name": name,
+            "region": region,
+            "plan": plan,
+            "image": image,
+            "ssh_public_key": ssh_pub_key,
+            "api_token": self.token,
+        }
+        url = _render_template(create_url, vars_map)
+        raw_body = str(self.custom_cfg.get("create_body") or "{}")
+        rendered_body = _render_template(raw_body, vars_map)
+        try:
+            body_obj = json.loads(rendered_body)
+        except Exception:
+            body_obj = rendered_body
+        method = str(self.custom_cfg.get("create_method") or "POST").upper()
+        code, data, err = _http_json(method, url, self._hdrs(), body_obj, timeout=25.0)
+        if not (200 <= code < 300):
+            return False, {}, err or f"Custom create failed (HTTP {code})"
+        id_path = str(self.custom_cfg.get("id_path") or "id").strip()
+        ip_path = str(self.custom_cfg.get("ip_path") or "ip").strip()
+        pw_path = str(self.custom_cfg.get("password_path") or "").strip()
+        sid = str(_json_extract(data, id_path) or "")
+        ip = str(_json_extract(data, ip_path) or "")
+        pw = str(_json_extract(data, pw_path) or "") if pw_path else ""
+        if not sid and not ip:
+            return False, {}, f"Could not extract server ID (`{id_path}`) or IP (`{ip_path}`) from response."
+        return True, {"server_id": sid or ip, "ip": ip, "root_password": pw}, ""
+
+    def get_server_ip(self, server_id: str, region: str = "") -> str:
+        get_url = str(self.custom_cfg.get("get_url") or "").strip()
+        if not get_url:
+            return ""
+        url = _render_template(get_url, {"server_id": server_id, "region": region, "api_token": self.token})
+        code, data, _ = _http_json("GET", url, self._hdrs(), timeout=12.0)
+        if 200 <= code < 300 and data is not None:
+            ip_path = str(self.custom_cfg.get("get_ip_path") or self.custom_cfg.get("ip_path") or "ip").strip()
+            return str(_json_extract(data, ip_path) or "")
+        return ""
+
+    def delete_server(self, server_id: str, region: str = "") -> tuple[bool, str]:
+        del_url = str(self.custom_cfg.get("delete_url") or "").strip()
+        if not del_url:
+            return True, "No delete_url configured"
+        url = _render_template(del_url, {"server_id": server_id, "region": region, "api_token": self.token})
+        method = str(self.custom_cfg.get("delete_method") or "DELETE").upper()
+        code, _, err = _http_json(method, url, self._hdrs(), timeout=15.0)
+        return (code in (200, 202, 204, 404), err or "Deleted")
+
+
+DRIVERS: dict[str, type[CloudDriver]] = {
+    "hetzner": HetznerDriver,
+    "digitalocean": DigitalOceanDriver,
+    "vultr": VultrDriver,
+    "linode": LinodeDriver,
+    "scaleway": ScalewayDriver,
+    "upcloud": UpCloudDriver,
+    "custom": CustomRestDriver,
+}
+
+
+def get_cloud_driver(provider: dict[str, Any]) -> CloudDriver:
+    drv_name = str(provider.get("driver") or "hetzner").strip().lower()
+    cls = DRIVERS.get(drv_name)
+    if not cls:
+        raise ValueError(f"Unsupported cloud driver: {drv_name}")
+    return cls(provider)
+
+
+def destroy_cloud_instance_for_node(node: dict[str, Any], db_path: Path = DEFAULT_DB_PATH) -> tuple[bool, str]:
+    """Delete a Cloud-managed node's remote VPS via its linked Cloud Provider API."""
+    pid = node.get("cloud_provider_id")
+    sid = str(node.get("cloud_server_id") or "").strip()
+    if not pid or not sid:
+        return False, "Node is not linked to a Cloud Provider server ID."
+    prov = get_cloud_provider_secret(int(pid), db_path=db_path)
+    if not prov:
+        return False, "Linked Cloud Provider was not found."
+    driver = get_cloud_driver(prov)
+    return driver.delete_server(sid, region=str(node.get("cloud_region") or prov.get("default_region") or ""))
+
+
+def _wait_tcp_port(host: str, port: int = 22, max_wait: float = 95.0) -> bool:
+    deadline = time.time() + max_wait
+    while time.time() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=3.0):
+                return True
+        except OSError:
+            time.sleep(3.0)
+    return False
+
+
+def provision_clean_cloud_node(
+    provider_id: int,
+    options: dict[str, Any],
+    db_path: Path = DEFAULT_DB_PATH,
+    progress_cb: Any = None,
+    replace_node_id: int | None = None,
+) -> dict[str, Any]:
+    """Create VPS via Cloud API -> install Xray+Agent -> verify clean IP via check-host.net Iran -> keep or retry."""
+    def _step(stage: str, detail: str) -> None:
+        if callable(progress_cb):
+            progress_cb(stage, detail)
+
+    prov = get_cloud_provider_secret(int(provider_id), db_path=db_path)
+    if not prov:
+        return {"ok": False, "error": "Selected Cloud Provider was not found."}
+    driver = get_cloud_driver(prov)
+
+    region = str(options.get("region") or prov.get("default_region") or "").strip()
+    plan = str(options.get("plan") or prov.get("default_plan") or "").strip()
+    image = str(options.get("image") or prov.get("default_image") or "").strip()
+    max_retries = max(1, min(10, int(options.get("max_retries") or 5)))
+    min_pass = max(1, min(4, int(options.get("min_pass") or 1)))
+    verify_iran = str(options.get("verify_iran", "1")).lower() not in {"0", "false", "no", "off"}
+    assign_all = str(options.get("assign_all", "1")).lower() not in {"0", "false", "no", "off"}
+    inbound_cfg = options.get("inbound_cfg") if isinstance(options.get("inbound_cfg"), dict) else {}
+    if not inbound_cfg:
+        inbound_cfg = {
+            "count": max(1, min(10, int(options.get("count") or 1))),
+            "ports": str(options.get("ports") or "443"),
+            "transport": str(options.get("transport") or "raw"),
+            "security": str(options.get("security") or "reality"),
+            "sni_mode": "auto",
+        }
+
+    try:
+        priv_key, pub_key = ensure_panel_ssh_keypair(db_path.parent)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+    last_err = "Could not provision a clean server."
+    for attempt in range(1, max_retries + 1):
+        srv_name = f"bf-xray-{secrets.token_hex(3)}"
+        _step("creating", f"Attempt {attempt}/{max_retries}: Creating VPS ({prov['name']} · {region or 'default'})…")
+        ok_cr, srv_info, err_cr = driver.create_server(srv_name, region, plan, image, pub_key)
+        if not ok_cr:
+            last_err = f"Cloud API create error: {err_cr}"
+            continue
+
+        server_id = str(srv_info.get("server_id") or "")
+        ip = str(srv_info.get("ip") or "").strip()
+        root_pw = str(srv_info.get("root_password") or "").strip()
+
+        # Poll for public IPv4 if async
+        if not ip and server_id:
+            _step("booting", f"Attempt {attempt}/{max_retries}: Waiting for IPv4 assignment…")
+            for _ in range(25):
+                time.sleep(2.5)
+                ip = driver.get_server_ip(server_id, region=region).strip()
+                if ip:
+                    break
+        if not ip:
+            last_err = "Cloud provider did not assign an IPv4 address in time."
+            if server_id:
+                driver.delete_server(server_id, region=region)
+            continue
+
+        _step("booting", f"Attempt {attempt}/{max_retries}: Waiting for SSH on {ip}…")
+        if not _wait_tcp_port(ip, 22, max_wait=95.0):
+            last_err = f"VPS {ip} did not open SSH port 22 in time."
+            if server_id:
+                driver.delete_server(server_id, region=region)
+            continue
+        # Brief grace period for sshd key setup after cloud-init
+        time.sleep(3.0)
+
+        ssh_entry: dict[str, Any] = {
+            "host": ip,
+            "ssh_port": 22,
+            "username": "root",
+            "auth_type": "key" if not root_pw else "key",
+            "secret": priv_key,
+            "name": str(options.get("name") or "").strip(),
+        }
+        _step("deploying", f"Attempt {attempt}/{max_retries}: Deploying Xray on {ip}…")
+        dep = deploy_single_node(ssh_entry, inbound_cfg, db_path=db_path)
+        if not dep.get("ok") and root_pw:
+            # Fallback to provider-issued root password if provider ignored SSH key
+            ssh_entry["auth_type"] = "password"
+            ssh_entry["secret"] = root_pw
+            dep = deploy_single_node(ssh_entry, inbound_cfg, db_path=db_path)
+        if not dep.get("ok"):
+            last_err = f"Deploy on {ip} failed: {dep.get('error')}"
+            if server_id:
+                driver.delete_server(server_id, region=region)
+            continue
+
+        node = dep["node"]
+        inbs = node.get("inbounds") or []
+        test_port = int(inbs[0]["port"]) if inbs else 443
+
+        clean_status = "clean"
+        clean_detail = "Clean check skipped"
+        if verify_iran:
+            _step("testing_ip", f"Attempt {attempt}/{max_retries}: Testing {ip}:{test_port} from Iran (check-host.net)…")
+            chk = check_host_iran_tcp(ip, test_port)
+            if chk.get("ok") and int(chk.get("passed") or 0) < min_pass:
+                last_err = f"IP {ip}:{test_port} appears blocked in Iran ({chk.get('detail')}). Retrying…"
+                _step("discarding", f"Attempt {attempt}/{max_retries}: {ip} blocked ({chk.get('passed')}/{chk.get('total')}), deleting VPS…")
+                delete_node(int(node["id"]), db_path=db_path)
+                if server_id:
+                    driver.delete_server(server_id, region=region)
+                continue
+            clean_status = "clean" if int(chk.get("passed") or 0) >= min_pass else ""
+            clean_detail = str(chk.get("detail") or "")
+
+        # Persist Cloud linkage + clean status on the new node
+        node = update_node(
+            int(node["id"]),
+            {
+                "cloud_provider_id": int(provider_id),
+                "cloud_server_id": server_id,
+                "cloud_region": region,
+                "cloud_plan": plan,
+                "clean_status": clean_status,
+                "clean_detail": clean_detail,
+                "clean_checked_at": int(time.time()),
+                "clean_fail_streak": 0,
+            },
+            db_path=db_path,
+        )
+
+        new_inb_ids = [int(i["id"]) for i in inbs if i.get("id")]
+        if replace_node_id is not None:
+            _step("migrating", "Migrating users from filtered node & destroying old VPS…")
+            old_node = get_node(int(replace_node_id), db_path=db_path)
+            migrate_node_inbounds_to_users(int(replace_node_id), int(node["id"]), new_inb_ids, db_path=db_path)
+            if old_node:
+                destroy_cloud_instance_for_node(old_node, db_path=db_path)
+                delete_node(int(replace_node_id), db_path=db_path)
+        elif assign_all and new_inb_ids:
+            assign_node_inbounds_to_all_users(int(node["id"]), new_inb_ids, db_path=db_path)
+
+        _step("done", f"Online · {node['name']} ({ip}) · {clean_detail}")
+        return {"ok": True, "node": node, "attempts": attempt}
+
+    return {"ok": False, "error": f"Failed after {max_retries} attempt(s): {last_err}"}
+
+
+def start_cloud_provision_job(
+    provider_id: int,
+    options: dict[str, Any],
+    db_path: Path = DEFAULT_DB_PATH,
+    replace_node_id: int | None = None,
+) -> str:
+    """Launch an async Cloud Auto-Provision (or Auto-Replace) job and return pollable job_id."""
+    job_id = secrets.token_hex(8)
+    with _cloud_jobs_lock:
+        cutoff = time.time() - 7200
+        for k in [k for k, v in _cloud_jobs.items() if v.get("created_at", 0) < cutoff]:
+            _cloud_jobs.pop(k, None)
+        _cloud_jobs[job_id] = {
+            "job_id": job_id,
+            "done": False,
+            "ok": None,
+            "stage": "queued",
+            "detail": "Starting cloud provisioning…",
+            "error": "",
+            "node_id": None,
+            "created_at": time.time(),
+        }
+
+    def _cb(stage: str, detail: str) -> None:
+        with _cloud_jobs_lock:
+            if job_id in _cloud_jobs:
+                _cloud_jobs[job_id]["stage"] = stage
+                _cloud_jobs[job_id]["detail"] = detail
+
+    def _run() -> None:
+        try:
+            res = provision_clean_cloud_node(
+                provider_id,
+                options,
+                db_path=db_path,
+                progress_cb=_cb,
+                replace_node_id=replace_node_id,
+            )
+            with _cloud_jobs_lock:
+                if res.get("ok"):
+                    node = res["node"]
+                    _cloud_jobs[job_id]["ok"] = True
+                    _cloud_jobs[job_id]["stage"] = "done"
+                    _cloud_jobs[job_id]["node_id"] = node["id"]
+                    _cloud_jobs[job_id]["detail"] = f"Ready · {node['name']} ({node['host']})"
+                else:
+                    _cloud_jobs[job_id]["ok"] = False
+                    _cloud_jobs[job_id]["stage"] = "error"
+                    _cloud_jobs[job_id]["error"] = str(res.get("error") or "Provisioning failed")
+                    _cloud_jobs[job_id]["detail"] = _cloud_jobs[job_id]["error"]
+        except Exception as exc:
+            with _cloud_jobs_lock:
+                _cloud_jobs[job_id]["ok"] = False
+                _cloud_jobs[job_id]["stage"] = "error"
+                _cloud_jobs[job_id]["error"] = str(exc)
+                _cloud_jobs[job_id]["detail"] = str(exc)
+        finally:
+            with _cloud_jobs_lock:
+                if job_id in _cloud_jobs:
+                    _cloud_jobs[job_id]["done"] = True
+
+    t = threading.Thread(target=_run, name=f"bf-cloud-prov-{job_id}", daemon=True)
+    t.start()
+    return job_id
+
+
+def get_cloud_job(job_id: str) -> dict[str, Any] | None:
+    with _cloud_jobs_lock:
+        j = _cloud_jobs.get(job_id)
+        return dict(j) if j else None

@@ -22,7 +22,7 @@ def _load_core_modules():
         sys.modules[pkg_name] = pkg
 
     loaded = {}
-    for mod in ("sni_catalog", "db", "config_gen", "nodes", "service", "ssh_deploy"):
+    for mod in ("sni_catalog", "db", "config_gen", "nodes", "service", "ssh_deploy", "cloud_providers", "watchdog"):
         full = f"{pkg_name}.{mod}"
         if full in sys.modules:
             loaded[mod] = sys.modules[full]
@@ -33,16 +33,31 @@ def _load_core_modules():
         sys.modules[full] = m
         spec.loader.exec_module(m)
         loaded[mod] = m
-    return loaded["db"], loaded["service"], loaded["sni_catalog"], loaded["config_gen"], loaded["nodes"], loaded["ssh_deploy"]
+    return (
+        loaded["db"],
+        loaded["service"],
+        loaded["sni_catalog"],
+        loaded["config_gen"],
+        loaded["nodes"],
+        loaded["ssh_deploy"],
+        loaded["cloud_providers"],
+        loaded["watchdog"],
+    )
 
 
 def create_blueprint(app: Any) -> Blueprint:
     bf_ext = app.extensions["bluefalcon"]
     login_required = bf_ext["login_required"]
-    db_mod, svc_mod, sni_mod, _, nodes_mod, ssh_mod = _load_core_modules()
+    db_mod, svc_mod, sni_mod, _, nodes_mod, ssh_mod, cloud_mod, wd_mod = _load_core_modules()
     db_path = Path(app.config.get("BF_XRAY_DB_PATH") or (MODULE_DIR / "data" / "xray.db"))
     cfg_path = Path(app.config.get("BF_XRAY_CONFIG") or svc_mod.XRAY_CONFIG_PATH)
+    panel_db_path = Path(app.config["BF_DB_PATH"]) if app.config.get("BF_DB_PATH") else None
     db_mod.init_db(db_path)
+
+    wd = wd_mod.XrayNodeWatchdog(db_path=db_path, panel_db_path=panel_db_path)
+    bf_ext["xray_watchdog"] = wd
+    if not app.config.get("TESTING", False):
+        wd.start()
 
     bp = Blueprint("bf_xray", __name__, template_folder="templates")
 
@@ -52,6 +67,7 @@ def create_blueprint(app: Any) -> Blueprint:
         return render_template(
             "xray.html",
             xray_sni_catalog=sni_mod.SNI_CATALOG,
+            cloud_provider_catalog=cloud_mod.PROVIDER_CATALOG,
             running=svc_mod.is_service_running(),
         )
 
@@ -80,6 +96,7 @@ def create_blueprint(app: Any) -> Blueprint:
                     "inbounds": db_mod.list_inbounds(db_path),
                     "nodes": [_safe_node_dict(n) for n in node_list],
                     "identities": db_mod.list_ssh_identities(db_path),
+                    "cloud_providers": db_mod.list_cloud_providers(db_path),
                     "running": svc_mod.is_service_running(),
                     "active_users": len(active_users),
                 }
@@ -545,7 +562,10 @@ def create_blueprint(app: Any) -> Blueprint:
         if request.method == "DELETE":
             payload = request.get_json(silent=True) or {}
             uninstall_msg = ""
-            if str(payload.get("uninstall_remote") or "0").lower() in {"1", "true", "yes", "on"}:
+            if str(payload.get("destroy_cloud") or "0").lower() in {"1", "true", "yes", "on"} and node.get("cloud_provider_id"):
+                ok_c, msg_c = cloud_mod.destroy_cloud_instance_for_node(node, db_path=db_path)
+                uninstall_msg = "Cloud VPS destroyed & node removed." if ok_c else f"Node removed (cloud delete warning: {msg_c})"
+            elif str(payload.get("uninstall_remote") or "0").lower() in {"1", "true", "yes", "on"}:
                 auth_entry = dict(payload)
                 if not auth_entry.get("identity_id") and not auth_entry.get("secret") and node.get("identity_id"):
                     auth_entry["identity_id"] = node["identity_id"]
@@ -633,5 +653,139 @@ def create_blueprint(app: Any) -> Blueprint:
         if not ok:
             return jsonify({"ok": False, "error": res.get("error") or "Remote SNI verification failed."}), 400
         return jsonify({"ok": True, "results": res.get("results") or {}})
+
+    # --- Cloud Providers (Any VPS API), Auto-Provision Clean IP & Iran Filter Watchdog ---
+
+    @bp.route("/api/cloud/providers", methods=["GET", "POST"])
+    @login_required
+    def api_cloud_providers():
+        if request.method == "GET":
+            return jsonify(
+                {
+                    "ok": True,
+                    "providers": db_mod.list_cloud_providers(db_path),
+                    "catalog": cloud_mod.PROVIDER_CATALOG,
+                }
+            )
+        payload = request.get_json(silent=True) or {}
+        try:
+            prov = db_mod.create_cloud_provider(payload, db_path=db_path)
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": True, "provider": prov, "providers": db_mod.list_cloud_providers(db_path)})
+
+    @bp.route("/api/cloud/providers/<int:provider_id>", methods=["DELETE"])
+    @login_required
+    def api_cloud_provider_delete(provider_id: int):
+        ok = db_mod.delete_cloud_provider(provider_id, db_path=db_path)
+        return jsonify({"ok": ok, "providers": db_mod.list_cloud_providers(db_path)}), (200 if ok else 404)
+
+    @bp.route("/api/cloud/providers/<int:provider_id>/test", methods=["POST"])
+    @login_required
+    def api_cloud_provider_test(provider_id: int):
+        prov = db_mod.get_cloud_provider_secret(provider_id, db_path=db_path)
+        if not prov:
+            return jsonify({"ok": False, "error": "Cloud Provider not found."}), 404
+        try:
+            ok, msg = cloud_mod.get_cloud_driver(prov).validate()
+        except Exception as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
+
+    @bp.route("/api/cloud/provision", methods=["POST"])
+    @login_required
+    def api_cloud_provision():
+        payload = request.get_json(silent=True) or {}
+        try:
+            pid = int(payload.get("provider_id") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid <= 0 or not db_mod.get_cloud_provider_secret(pid, db_path=db_path):
+            return jsonify({"ok": False, "error": "Select a valid Cloud Provider."}), 400
+        job_id = cloud_mod.start_cloud_provision_job(pid, payload, db_path=db_path)
+        return jsonify({"ok": True, "job_id": job_id})
+
+    @bp.route("/api/cloud/provision/<job_id>", methods=["GET"])
+    @login_required
+    def api_cloud_provision_status(job_id: str):
+        job = cloud_mod.get_cloud_job(job_id)
+        if not job:
+            return jsonify({"ok": False, "error": "Provisioning job not found."}), 404
+        out = {"ok": True, **job}
+        if job.get("done"):
+            out["nodes"] = [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]
+        return jsonify(out)
+
+    @bp.route("/api/nodes/<int:node_id>/check-clean", methods=["POST"])
+    @login_required
+    def api_node_check_clean(node_id: int):
+        res = wd_mod.check_single_node_clean(node_id, db_path=db_path)
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(
+            {
+                "ok": True,
+                "clean": res["clean"],
+                "check": res["check"],
+                "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+            }
+        )
+
+    @bp.route("/api/nodes/<int:node_id>/replace", methods=["POST"])
+    @login_required
+    def api_node_replace(node_id: int):
+        node = db_mod.get_node(node_id, db_path)
+        if not node:
+            return jsonify({"ok": False, "error": "Node not found."}), 404
+        payload = request.get_json(silent=True) or {}
+        pid = int(payload.get("provider_id") or node.get("cloud_provider_id") or 0)
+        if pid <= 0 or not db_mod.get_cloud_provider_secret(pid, db_path=db_path):
+            return jsonify({"ok": False, "error": "Select or link a Cloud Provider to auto-replace this node."}), 400
+        st = db_mod.get_settings(db_path)
+        inbs = node.get("inbounds") or []
+        opts = {
+            "region": str(payload.get("region") or node.get("cloud_region") or ""),
+            "plan": str(payload.get("plan") or node.get("cloud_plan") or ""),
+            "max_retries": int(payload.get("max_retries") or st.get("watchdog_max_retries") or 5),
+            "min_pass": int(payload.get("min_pass") or st.get("watchdog_min_pass") or 1),
+            "verify_iran": True,
+            "count": max(1, len(inbs)),
+            "ports": " ".join(str(i.get("port") or 443) for i in inbs) if inbs else "443",
+        }
+        job_id = cloud_mod.start_cloud_provision_job(pid, opts, db_path=db_path, replace_node_id=node_id)
+        return jsonify({"ok": True, "job_id": job_id})
+
+    @bp.route("/api/watchdog/settings", methods=["POST"])
+    @login_required
+    def api_watchdog_settings():
+        payload = request.get_json(silent=True) or {}
+        updates: dict[str, Any] = {}
+        for bk in ("sub_smart_balance", "watchdog_enabled", "watchdog_auto_replace"):
+            if bk in payload:
+                updates[bk] = 1 if str(payload[bk]).lower() in {"1", "true", "yes", "on"} else 0
+        if "sub_update_hours" in payload:
+            updates["sub_update_hours"] = max(1, min(168, int(payload["sub_update_hours"] or 4)))
+        if "watchdog_interval_min" in payload:
+            updates["watchdog_interval_min"] = max(5, min(1440, int(payload["watchdog_interval_min"] or 20)))
+        if "watchdog_min_pass" in payload:
+            updates["watchdog_min_pass"] = max(1, min(4, int(payload["watchdog_min_pass"] or 1)))
+        if "watchdog_max_retries" in payload:
+            updates["watchdog_max_retries"] = max(1, min(10, int(payload["watchdog_max_retries"] or 5)))
+        if "watchdog_fail_threshold" in payload:
+            updates["watchdog_fail_threshold"] = max(1, min(10, int(payload["watchdog_fail_threshold"] or 2)))
+        st = db_mod.update_settings(db_path, **updates)
+        return jsonify({"ok": True, "settings": st, "message": "Shared Pool & Watchdog settings saved."})
+
+    @bp.route("/api/watchdog/sweep", methods=["POST"])
+    @login_required
+    def api_watchdog_sweep():
+        events = wd_mod.run_watchdog_sweep(db_path=db_path, panel_db_path=panel_db_path)
+        return jsonify(
+            {
+                "ok": True,
+                "events": events,
+                "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+            }
+        )
 
     return bp

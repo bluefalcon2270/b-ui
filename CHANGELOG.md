@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.47 (2026.12.24)
+
+- ADD - Multi-Provider Cloud Auto-Provisioner & `check-host.net` Iran Clean-IP Testing:
+Added pluggable Cloud VPS API drivers (Hetzner, DigitalOcean, Vultr, Linode, Scaleway, UpCloud, plus a Custom REST API driver for any provider) with encrypted API tokens; one-click **Cloud Auto-Deploy** creates a VPS, installs Xray + lightweight Agent, verifies TCP reachability from Iranian `check-host.net` nodes, auto-destroys blocked IPs and retries until clean, and adds it to your Shared Pool.
+
+- ADD - Smart Load-Balanced Shared Pool & Iran Filter Auto-Replace Watchdog:
+Added deterministic per-user Shared Pool server rotation and configurable `Profile-Update-Interval` auto-refresh headers on `/sub/<token>` so traffic spreads evenly across all VPSes, plus a periodic Iran Filter Watchdog (`Test IP` / `Test All IPs Now` / `Replace` / optional Auto-Replace) that alerts via Telegram, spins up a fresh clean replacement VPS, migrates all users seamlessly, and deletes the filtered VPS.
+
 ## v1.46 (2026.12.24)
 
 - UPDATE - Reorganized Telegram Bot Tabs (`Bot` + `Store` Gated by `Store Bot` Toggle):

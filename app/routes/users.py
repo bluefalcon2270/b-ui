@@ -748,11 +748,15 @@ def public_xray_subscription(token: str):
 
     title = str(bundle["settings"].get("sub_title") or server_name).strip() or "BlueFalcon UI"
     title_b64 = base64.b64encode(title.encode("utf-8")).decode("ascii")
+    try:
+        upd_hours = max(1, min(168, int(bundle["settings"].get("sub_update_hours") or 4)))
+    except (TypeError, ValueError):
+        upd_hours = 4
     body = bundle["base64"] if is_active else ""
     headers = {
         "Subscription-Userinfo": f"upload={up_bytes}; download={down_bytes}; total={total_limit}; expire={expire_ts}",
         "Profile-Title": f"base64:{title_b64}",
-        "Profile-Update-Interval": "12",
+        "Profile-Update-Interval": str(upd_hours),
         "Cache-Control": "no-store, no-cache, must-revalidate",
         "Content-Disposition": f'inline; filename="{xpeer["system_name"]}.txt"',
     }

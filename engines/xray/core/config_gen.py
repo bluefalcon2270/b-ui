@@ -287,8 +287,17 @@ def build_subscription_payload(
         uri = str(item.get("uri") or "").strip()
         if not uri:
             continue
-        raw_uris.append(uri)
         links.append(item)
+
+    if int(settings.get("sub_smart_balance", 1)) and len(links) > 1:
+        try:
+            from .watchdog import apply_smart_balance_order
+
+            links = apply_smart_balance_order(links, str(user.get("system_name") or user.get("uuid") or ""))
+        except Exception:
+            pass
+
+    raw_uris = [str(item.get("uri") or "").strip() for item in links if str(item.get("uri") or "").strip()]
     plain = "\n".join(raw_uris)
     b64 = base64.b64encode(plain.encode("utf-8")).decode("ascii") if plain else ""
     return {
