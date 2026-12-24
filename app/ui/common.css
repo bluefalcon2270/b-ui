@@ -1362,9 +1362,13 @@ html[data-mode="light"] .bf-in-input-btn:hover {
 }
 .bf-subtab-btn {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     white-space: nowrap;
     border-radius: 9999px;
-    padding: 7px 18px;
+    padding: 7px 16px;
     font-size: 13px;
     font-weight: 700;
     line-height: 1.25;
@@ -1374,6 +1378,15 @@ html[data-mode="light"] .bf-in-input-btn:hover {
     cursor: pointer;
     text-decoration: none;
     transition: background-color 0.16s ease, color 0.16s ease;
+}
+.bf-subtab-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    opacity: 0.85;
+}
+.bf-subtab-btn.is-active svg {
+    opacity: 1;
 }
 .bf-subtab-btn:hover {
     color: var(--bf-text, #F8FAFC);
@@ -1385,14 +1398,44 @@ html[data-mode="light"] .bf-in-input-btn:hover {
     color: var(--bf-accent-fg, #FFFFFF) !important;
     font-weight: 700 !important;
 }
+/* Unified Tool Header Icon Chip (Adapts Cleanly to Dark & Light Mode) */
+.bf-tool-icon-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: var(--bf-surface-2);
+    border: 1px solid var(--bf-border);
+    color: var(--bf-text);
+}
+.bf-tool-icon-chip.is-openvpn { color: #FB923C; background: rgba(251, 146, 60, 0.12); border-color: rgba(251, 146, 60, 0.30); }
+.bf-tool-icon-chip.is-wireguard { color: #F87171; background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.30); }
+.bf-tool-icon-chip.is-warp { color: #F97316; background: rgba(249, 115, 22, 0.12); border-color: rgba(249, 115, 22, 0.30); }
+.bf-tool-icon-chip.is-amneziawg { color: #FBBF24; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.30); }
+.bf-tool-icon-chip.is-xray { color: #38BDF8; background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.30); }
+.bf-tool-icon-chip.is-telegram { color: #29B6F6; background: rgba(41, 182, 246, 0.12); border-color: rgba(41, 182, 246, 0.30); }
+.bf-tool-icon-chip.is-essentials { color: #818CF8; background: rgba(129, 140, 248, 0.12); border-color: rgba(129, 140, 248, 0.30); }
+html[data-mode="light"] .bf-tool-icon-chip.is-openvpn { color: #EA580C; background: rgba(234, 88, 12, 0.10); border-color: rgba(234, 88, 12, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-wireguard { color: #DC2626; background: rgba(220, 38, 38, 0.10); border-color: rgba(220, 38, 38, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-warp { color: #EA580C; background: rgba(234, 88, 12, 0.10); border-color: rgba(234, 88, 12, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-amneziawg { color: #D97706; background: rgba(217, 119, 6, 0.10); border-color: rgba(217, 119, 6, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-xray { color: #0284C7; background: rgba(2, 132, 199, 0.10); border-color: rgba(2, 132, 199, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-telegram { color: #0284C7; background: rgba(2, 132, 199, 0.10); border-color: rgba(2, 132, 199, 0.28); }
+html[data-mode="light"] .bf-tool-icon-chip.is-essentials { color: #4F46E5; background: rgba(79, 70, 229, 0.10); border-color: rgba(79, 70, 229, 0.28); }
 @media (max-width: 639px) {
     .bf-subtabs {
         gap: 3px;
         padding: 3px;
     }
     .bf-subtab-btn {
-        padding: 6px 13px;
+        padding: 6px 12px;
         font-size: 12px;
+        gap: 5px;
+    }
+    .bf-subtab-btn svg {
+        width: 13px;
+        height: 13px;
     }
 }
 
@@ -1901,6 +1944,10 @@ html[data-mode="light"] .bf-danger-zone {
     gap: 4px;
 }
 .bf-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     padding: 7px 14px;
     border-radius: 9999px;
     font-size: 12.5px;
@@ -1910,6 +1957,11 @@ html[data-mode="light"] .bf-danger-zone {
     border: none;
     cursor: pointer;
     transition: background-color 0.16s ease, color 0.16s ease;
+}
+.bf-seg-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
 }
 .bf-seg-btn.active {
     background: var(--bf-accent, #3B82F6);

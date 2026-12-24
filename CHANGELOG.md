@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.43 (2026.12.24)
+
+- FIX - Replace Broken Gear & Verified Badge SVGs Across Panel:
+Replaced all 5 crooked hand-typed gear SVGs (`Preferences`, theme icons, WARP settings, and Xray SNI scanner) with the verified symmetric Lucide `settings` gear, and replaced the lopsided `BlueFalcon` verified badge on tool pages with the symmetric Material Symbols `verified` rosette.
+
+- UPDATE - Official Brand Tool Icons & Panel-Wide Lucide UI Icons:
+Upgraded all 7 built-in tools to verified official brand SVGs (OpenVPN, WireGuard, Cloudflare WARP, Telegram, AmneziaWG, Xray, and Essentials) with matching tinted header icon chips, and added crisp Lucide icons across sub-tabs (`Preferences`, `Telegram Bot`, `Essentials`, `Xray`), Dashboard metric headers, and Users toolbar actions.
+
 ## v1.42 (2026.12.24)
 
 - UPDATE - Remove Tools Management & Add Permanent Per-Tool Sidebar Tabs:

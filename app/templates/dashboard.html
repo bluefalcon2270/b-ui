@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import action_icon %}
 {% block title %}Dashboard | BlueFalcon UI{% endblock %}
 {% block header_title %}Dashboard{% endblock %}
 
@@ -320,7 +321,7 @@
     <section class="bf-dash-section">
         <div class="bf-dash-section-head">
             <span class="bf-dash-section-title">
-                <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                {{ action_icon('cpu', 'w-3.5 h-3.5 text-sky-400 shrink-0') }}
                 <span>System Resources</span>
             </span>
             {{ group_range_dropdown('resources', 'System Resources') }}
@@ -331,7 +332,7 @@
             <div class="material-card p-4 flex flex-col gap-3" id="card-res-cpu">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span>
+                        {{ action_icon('cpu', 'w-4 h-4 text-sky-400 shrink-0') }}
                         <span class="font-bold text-sm truncate" style="color: var(--bf-text);">CPU</span>
                         <span id="val_cpu_cores" class="text-[10.5px] font-mono px-1.5 py-0.5 rounded-md shrink-0" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">--</span>
                     </div>
@@ -358,7 +359,7 @@
             <div class="material-card p-4 flex flex-col gap-3" id="card-res-ram">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full bg-violet-400 shrink-0"></span>
+                        {{ action_icon('ram', 'w-4 h-4 text-violet-400 shrink-0') }}
                         <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Memory</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -380,7 +381,7 @@
             <div class="material-card p-4 flex flex-col gap-3" id="card-res-swap">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+                        {{ action_icon('swap', 'w-4 h-4 text-amber-400 shrink-0') }}
                         <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Swap</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -402,7 +403,7 @@
             <div class="material-card p-4 flex flex-col gap-3" id="card-res-disk">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                        {{ action_icon('disk', 'w-4 h-4 text-emerald-400 shrink-0') }}
                         <span class="font-bold text-sm truncate" style="color: var(--bf-text);">Storage</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -426,7 +427,7 @@
     <section class="bf-dash-section" id="net-section-root">
         <div class="bf-dash-section-head">
             <span class="bf-dash-section-title">
-                <span class="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
+                {{ action_icon('activity', 'w-3.5 h-3.5 text-pink-400 shrink-0') }}
                 <span>Network Monitors</span>
             </span>
             {{ group_range_dropdown('network', 'Network Monitors') }}

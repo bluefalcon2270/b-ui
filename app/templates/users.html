@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'partials/vpn_macros.html' import vpn_user_filter_bar, vpn_users_table_head %}
+{% from 'partials/brand_icons.html' import action_icon %}
 {% block title %}Users | BlueFalcon UI{% endblock %}
 {% block header_title %}Users{% endblock %}
 
@@ -145,8 +146,8 @@
                 <span class="bf-count-pill {{ 'is-ok' if (users | length) > 0 else '' }}"><span id="uni-user-count">{{ users | length }}</span></span>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                <button type="button" id="uni-bulk-edit-btn" onclick="openUniBulkEditModal()" class="bf-btn-secondary hidden !py-1.5 !px-3.5 !text-xs whitespace-nowrap">Bulk Edit</button>
-                <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs whitespace-nowrap">+ Add User</button>
+                <button type="button" id="uni-bulk-edit-btn" onclick="openUniBulkEditModal()" class="bf-btn-secondary hidden !py-1.5 !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>Bulk Edit</span></button>
+                <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('user_plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add User</span></button>
             </div>
         </div>
 

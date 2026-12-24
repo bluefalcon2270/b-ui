@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Xray | BlueFalcon UI{% endblock %}
 {% block header_title %}Xray{% endblock %}
 
@@ -86,8 +87,8 @@
     <!-- Floating Capsule Sub-Navigation Tabs (Inbounds | Nodes) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
-            <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn is-active">Inbounds</button>
-            <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-subtab-btn">Nodes <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/15">0</span></button>
+            <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn is-active">{{ action_icon('radio', 'w-3.5 h-3.5 shrink-0') }}<span>Inbounds</span></button>
+            <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-subtab-btn">{{ action_icon('network', 'w-3.5 h-3.5 shrink-0') }}<span>Nodes</span> <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/15">0</span></button>
         </div>
     </div>
 
@@ -100,6 +101,7 @@
         <div class="material-card p-5 sm:p-6 space-y-5">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
                 <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="bf-tool-icon-chip is-xray w-8 h-8 rounded-xl">{{ module_icon('xray', 'zap', 'w-4 h-4 shrink-0') }}</span>
                     <h2 class="bf-card-title truncate">Inbounds</h2>
                     <button type="button" class="bf-info-tip" data-tip-title="Xray Inbounds" data-tip="VLESS + REALITY listeners across your Local VPS and Remote Nodes. New inbounds are never auto-assigned — assign them to users in the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     <button type="button" id="xray-svc-toggle-btn" onclick="toggleXrayPageService()" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
@@ -113,7 +115,7 @@
                 </div>
 
                 <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2">
-                    <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary !h-[36px] !px-4 !text-xs w-full sm:w-auto">+ Add Inbound</button>
+                    <button type="button" onclick="openXrayInboundModal(null)" class="bf-btn-primary !h-[36px] !px-4 !text-xs w-full sm:w-auto">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Inbound</span></button>
                 </div>
             </div>
 
@@ -243,8 +245,8 @@
             <button type="button" onclick="closeXrayInboundModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="bf-seg-switch shrink-0">
-            <button type="button" id="xinb-tab-general" onclick="switchXinbModalTab('general')" class="bf-seg-btn active">General</button>
-            <button type="button" id="xinb-tab-advanced" onclick="switchXinbModalTab('advanced')" class="bf-seg-btn">Advanced</button>
+            <button type="button" id="xinb-tab-general" onclick="switchXinbModalTab('general')" class="bf-seg-btn active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+            <button type="button" id="xinb-tab-advanced" onclick="switchXinbModalTab('advanced')" class="bf-seg-btn">{{ action_icon('cpu', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
         </div>
         <div id="xinb-modal-err" class="hidden shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
         <form id="xray-inbound-form" onsubmit="submitXrayInboundForm(event)" class="overflow-y-auto flex-1 pr-0.5 space-y-4"></form>
@@ -269,7 +271,7 @@
             <div class="order-2 sm:order-3 flex items-center gap-2 shrink-0">
                 <button type="button" id="sni-use-btn" onclick="applySelectedSnis()" disabled class="bf-btn-primary !h-[36px] !px-3.5 !text-xs disabled:opacity-45 disabled:pointer-events-none">Use</button>
                 <div class="bf-sni-pop-wrap">
-                    <button type="button" id="sni-cfg-btn" onclick="toggleSniSettingsPopover(event)" class="bf-gear-btn !w-[36px] !h-[36px]" title="Scanner Settings"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+                    <button type="button" id="sni-cfg-btn" onclick="toggleSniSettingsPopover(event)" class="bf-gear-btn !w-[36px] !h-[36px]" title="Scanner Settings" aria-label="Scanner Settings">{{ action_icon('settings', 'w-4 h-4') }}</button>
                     <div id="sni-cfg-popover" class="bf-sni-popover hidden space-y-3" onclick="event.stopPropagation()">
                         <div class="text-xs font-extrabold" style="color: var(--bf-text);">Scanner Settings</div>
                         <div class="grid grid-cols-2 gap-2">
@@ -721,7 +723,7 @@
         el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">` + xrayIdentitiesCache.map(id => `
             <div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                 <div class="min-w-0">
-                    <div class="text-xs font-bold truncate" style="color: var(--bf-text);">🔑 ${escAttr(id.label)}</div>
+                    <div class="text-xs font-bold truncate flex items-center gap-1.5" style="color: var(--bf-text);"><svg class="w-3.5 h-3.5 shrink-0 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg><span class="truncate">${escAttr(id.label)}</span></div>
                     <div class="text-[11px] font-mono" style="color: var(--bf-text-muted);">${escAttr(id.username)} · ${id.auth_type === 'key' ? 'SSH Key' : 'Password'}</div>
                 </div>
                 <button type="button" onclick="deleteSshIdentity(${id.id}, '${escAttr(id.label)}')" class="h-[26px] px-2.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-[11px] font-semibold shrink-0">Delete</button>

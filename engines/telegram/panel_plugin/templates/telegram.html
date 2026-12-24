@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Telegram Bot | BlueFalcon UI{% endblock %}
 {% block header_title %}Telegram Bot{% endblock %}
 
@@ -29,13 +30,13 @@
     <!-- Floating Capsule Sub-Tabs (5 Clean Single-Purpose Tabs) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
-            <button type="button" onclick="switchTgTab('bot')" id="tg-tab-btn-bot" class="tg-tab bf-subtab-btn is-active">Bot</button>
-            <button type="button" onclick="switchTgTab('notifications')" id="tg-tab-btn-notifications" class="tg-tab bf-subtab-btn">Notifications</button>
-            <button type="button" onclick="switchTgTab('store')" id="tg-tab-btn-store" class="tg-tab bf-subtab-btn">Store</button>
+            <button type="button" onclick="switchTgTab('bot')" id="tg-tab-btn-bot" class="tg-tab bf-subtab-btn is-active">{{ action_icon('bot', 'w-3.5 h-3.5 shrink-0') }}<span>Bot</span></button>
+            <button type="button" onclick="switchTgTab('notifications')" id="tg-tab-btn-notifications" class="tg-tab bf-subtab-btn">{{ action_icon('bell', 'w-3.5 h-3.5 shrink-0') }}<span>Notifications</span></button>
+            <button type="button" onclick="switchTgTab('store')" id="tg-tab-btn-store" class="tg-tab bf-subtab-btn">{{ action_icon('store', 'w-3.5 h-3.5 shrink-0') }}<span>Store</span></button>
             <button type="button" onclick="switchTgTab('payments')" id="tg-tab-btn-payments" class="tg-tab bf-subtab-btn">
-                Payments{% if stats.pending_payments > 0 %} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white">{{ stats.pending_payments }}</span>{% endif %}
+                {{ action_icon('payments', 'w-3.5 h-3.5 shrink-0') }}<span>Payments</span>{% if stats.pending_payments > 0 %} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white">{{ stats.pending_payments }}</span>{% endif %}
             </button>
-            <button type="button" onclick="switchTgTab('customers')" id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn">Customers</button>
+            <button type="button" onclick="switchTgTab('customers')" id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn">{{ action_icon('users', 'w-3.5 h-3.5 shrink-0') }}<span>Customers</span></button>
         </div>
     </div>
 
@@ -44,7 +45,8 @@
         <div class="bf-tg-stack">
             <div class="material-card p-5 sm:p-6 space-y-4">
                 <div class="flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2 min-w-0">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="bf-tool-icon-chip is-telegram w-8 h-8 rounded-xl">{{ module_icon('telegram', 'send', 'w-4 h-4 shrink-0') }}</span>
                         <h2 class="bf-card-title">Bot Connection</h2>
                         <button type="button" class="bf-info-tip" data-tip-title="Telegram Bot" data-tip="Create a bot in @BotFather, paste its token, press Start in the bot, then click Auto-Detect." aria-label="Info about Telegram Bot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>

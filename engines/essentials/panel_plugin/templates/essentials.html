@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Essentials | BlueFalcon UI{% endblock %}
 {% block header_title %}Essentials{% endblock %}
 
@@ -196,13 +197,13 @@
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
             {% set tabs = [
-                ('system', 'System & Packages'),
-                ('ssh', 'SSH Settings'),
-                ('hardening', 'Hardening & Tuning')
+                ('system', 'System & Packages', 'package'),
+                ('ssh', 'SSH Settings', 'key'),
+                ('hardening', 'Hardening & Tuning', 'shield')
             ] %}
-            {% for key, label in tabs %}
+            {% for key, label, ico in tabs %}
             <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn {% if active_tab == key %}is-active{% endif %}">
-                {{ label }}
+                {{ action_icon(ico, 'w-3.5 h-3.5 shrink-0') }}<span>{{ label }}</span>
             </a>
             {% endfor %}
         </div>
@@ -218,7 +219,8 @@
     {% set missing_cnt = (packages | length) - installed_cnt %}
     <div class="material-card p-5 space-y-4">
         <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
-            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="bf-tool-icon-chip is-essentials w-8 h-8 rounded-xl">{{ module_icon('essentials', 'server', 'w-4 h-4 shrink-0') }}</span>
                 <h2 class="bf-card-title truncate">System &amp; Packages</h2>
                 {{ info_tip('System & Packages', 'Choose packages to install. Update Package Lists is checked automatically.') }}
             </div>

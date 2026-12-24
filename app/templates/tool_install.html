@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'partials/brand_icons.html' import module_icon %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% set short_name = tool.short_name or tool.name %}
 {% block title %}{{ short_name }} | BlueFalcon UI{% endblock %}
 {% block header_title %}{{ short_name }}{% endblock %}
@@ -103,13 +103,13 @@
         <!-- Tool Header -->
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-                <span class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
-                    {{ module_icon(tool_id, tool.icon or 'box') }}
+                <span class="bf-tool-icon-chip is-{{ tool_id }} w-11 h-11 rounded-2xl">
+                    {{ module_icon(tool_id, tool.icon or 'box', 'w-6 h-6 shrink-0') }}
                 </span>
                 <div class="min-w-0">
                     <h2 class="bf-card-title truncate">{{ short_name }}</h2>
                     <a href="{{ tool.developer_url or 'https://github.com/bluefalcon2270' }}" target="_blank" rel="noopener" class="bf-dev-link">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.39 1.9 3.04-.17 1.15 2.82 2.52 1.72-.48 3.01L22 14l-1.38 2.72.48 3.01-2.52 1.72-1.15 2.82-3.04-.17L12 22l-2.39-1.9-3.04.17-1.15-2.82-2.52-1.72.48-3.01L2 14l1.38-2.72-.48-3.01 2.52-1.72 1.15-2.82 3.04.17L12 2zm-1.1 13.4l5.2-5.2-1.4-1.4-3.8 3.8-1.6-1.6-1.4 1.4 3 3z"/></svg>
+                        {{ action_icon('verified', 'w-3.5 h-3.5 shrink-0') }}
                         <span>{{ tool.developer or 'BlueFalcon' }}</span>
                     </a>
                 </div>
@@ -173,7 +173,7 @@
                 <button type="button" id="sni-use-btn" onclick="applySelectedSnis()" disabled class="bf-btn-primary !h-[36px] !px-3.5 !text-xs disabled:opacity-45 disabled:pointer-events-none">Use</button>
                 <div class="bf-sni-pop-wrap">
                     <button type="button" id="sni-cfg-btn" onclick="toggleSniSettingsPopover(event)" class="bf-gear-btn !w-[36px] !h-[36px]" title="Scanner Settings" aria-label="Scanner Settings">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        {{ action_icon('settings', 'w-4 h-4') }}
                     </button>
                     <div id="sni-cfg-popover" class="bf-sni-popover hidden space-y-3" onclick="event.stopPropagation()">
                         <div class="text-xs font-extrabold" style="color: var(--bf-text);">Scanner Settings</div>

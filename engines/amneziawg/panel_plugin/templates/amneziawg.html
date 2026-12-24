@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon %}
 {% block title %}AmneziaWG | BlueFalcon UI{% endblock %}
 {% block header_title %}AmneziaWG{% endblock %}
 
@@ -24,6 +25,7 @@
     <form onsubmit="submitAwgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-tool-icon-chip is-amneziawg w-8 h-8 rounded-xl">{{ module_icon('amneziawg', 'shield', 'w-4 h-4 shrink-0') }}</span>
                 <h2 class="bf-card-title truncate">AmneziaWG</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG" data-tip="Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 <button type="button" onclick="toggleAwgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">

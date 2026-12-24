@@ -1416,5 +1416,49 @@ def test_unified_user_smart_validation_and_openvpn_password_sync(isolated_env, t
     assert "user03:9:0:active:0\n" in txt
 
 
+def test_panel_icons_integrity_and_official_brands(authed_client):
+    """Ensure zero broken hand-typed SVGs exist and official tool & UI icons render cleanly."""
+    import re
+
+    repo_root = Path(__file__).resolve().parent.parent
+    templates = list(repo_root.glob("app/**/*.html")) + list(repo_root.glob("engines/**/*.html"))
+    assert len(templates) >= 15
+
+    broken_paths = (
+        "M19.4 15a1.65",          # legacy crooked gear arc path
+        "M12 2l2.39 1.9",         # legacy melted verified rosette path
+    )
+    for tpl in templates:
+        content = tpl.read_text(encoding="utf-8")
+        for bad in broken_paths:
+            assert bad not in content, f"Broken SVG path {bad!r} still present in {tpl}"
+        for m in re.finditer(r"<svg\b[^>]*>", content):
+            assert "viewBox=" in m.group(0), f"Missing viewBox on <svg> in {tpl}: {m.group(0)}"
+
+    # Sidebar & Dashboard render symmetric Lucide settings gear + official brand tool marks
+    dash = authed_client.get("/dashboard")
+    assert dash.status_code == 200
+    assert b"M9.671 4.136a2.34" in dash.data   # verified symmetric Lucide settings gear
+    assert b"M12 .357C5.385.357" in dash.data  # official OpenVPN icon
+    assert b"M23.98 11.645S24.533" in dash.data  # official WireGuard icon
+    assert b"M16.5088 16.8447" in dash.data    # official Cloudflare WARP icon
+    assert b"M11.944 0A12 12 0 0 0" in dash.data  # official Telegram icon
+    assert b'points="530,530 900,530 650,650 530,1000"' in dash.data  # official Xray icon
+    assert b"M511.8 185.5c.3.3.3.6" in dash.data  # official AmneziaVPN icon
+
+    # Tool install screen renders verified symmetric Material Symbols badge + brand chip
+    tg_install = authed_client.get("/telegram")
+    assert tg_install.status_code == 200
+    assert b"m9.023 21.23-1.67-2.814" in tg_install.data
+    assert b"bf-tool-icon-chip is-telegram" in tg_install.data
+
+    # Preferences sub-tabs render crisp Lucide icons
+    pref = authed_client.get("/preferences")
+    assert pref.status_code == 200
+    assert b"M10 5H3" in pref.data
+    assert b"M12 20v-9" in pref.data
+
+
+
 
 

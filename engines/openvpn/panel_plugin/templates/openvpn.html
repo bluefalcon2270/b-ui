@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon %}
 {% block title %}OpenVPN | BlueFalcon UI{% endblock %}
 {% block header_title %}OpenVPN{% endblock %}
 
@@ -27,6 +28,7 @@
     <form id="ovpn-settings-form" onsubmit="submitOvpnSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-tool-icon-chip is-openvpn w-8 h-8 rounded-xl">{{ module_icon('openvpn', 'shield', 'w-4 h-4 shrink-0') }}</span>
                 <h2 class="bf-card-title truncate">OpenVPN</h2>
                 <button type="button" class="bf-info-tip" data-tip-title="OpenVPN" data-tip="Dual-stack UDP/TCP OpenVPN server with Easy-RSA PKI and username + password auth. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 <button type="button" onclick="toggleOvpnService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
