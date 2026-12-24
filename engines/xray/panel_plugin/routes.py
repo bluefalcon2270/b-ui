@@ -97,6 +97,7 @@ def create_blueprint(app: Any) -> Blueprint:
                     "nodes": [_safe_node_dict(n) for n in node_list],
                     "identities": db_mod.list_ssh_identities(db_path),
                     "cloud_providers": db_mod.list_cloud_providers(db_path),
+                    "pool_slots": db_mod.list_pool_slots(db_path),
                     "running": svc_mod.is_service_running(),
                     "active_users": len(active_users),
                 }
@@ -760,7 +761,7 @@ def create_blueprint(app: Any) -> Blueprint:
     def api_watchdog_settings():
         payload = request.get_json(silent=True) or {}
         updates: dict[str, Any] = {}
-        for bk in ("sub_smart_balance", "watchdog_enabled", "watchdog_auto_replace"):
+        for bk in ("sub_smart_balance", "watchdog_enabled", "watchdog_auto_replace", "watchdog_auto_maintain"):
             if bk in payload:
                 updates[bk] = 1 if str(payload[bk]).lower() in {"1", "true", "yes", "on"} else 0
         if "sub_update_hours" in payload:
@@ -785,7 +786,55 @@ def create_blueprint(app: Any) -> Blueprint:
                 "ok": True,
                 "events": events,
                 "nodes": [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)],
+                "pool_slots": db_mod.list_pool_slots(db_path),
             }
         )
+
+    # --- Auto-Pool Blueprint (Minimum Nodes with Per-Node Region/Plan/Provider) ---
+
+    @bp.route("/api/cloud/pool/slots", methods=["GET", "POST"])
+    @login_required
+    def api_cloud_pool_slots():
+        if request.method == "GET":
+            return jsonify({"ok": True, "pool_slots": db_mod.list_pool_slots(db_path), "settings": db_mod.get_settings(db_path)})
+        payload = request.get_json(silent=True) or {}
+        slots = payload.get("slots")
+        if not isinstance(slots, list):
+            return jsonify({"ok": False, "error": "Provide a list of pool slots."}), 400
+        try:
+            saved = db_mod.save_pool_slots(slots, db_path=db_path)
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        if "watchdog_auto_maintain" in payload:
+            val = 1 if str(payload["watchdog_auto_maintain"]).lower() in {"1", "true", "yes", "on"} else 0
+            db_mod.update_settings(db_path, watchdog_auto_maintain=val)
+        return jsonify(
+            {
+                "ok": True,
+                "pool_slots": saved,
+                "settings": db_mod.get_settings(db_path),
+                "message": f"Saved Auto-Pool Blueprint ({len(saved)} slot{'s' if len(saved) != 1 else ''}).",
+            }
+        )
+
+    @bp.route("/api/cloud/pool/provision", methods=["POST"])
+    @login_required
+    def api_cloud_pool_provision():
+        job_id, missing_cnt = cloud_mod.start_pool_provision_job(db_path=db_path)
+        if missing_cnt == 0:
+            return jsonify({"ok": True, "job_id": job_id, "missing": 0, "message": "All enabled pool slots already have active nodes."})
+        return jsonify({"ok": True, "job_id": job_id, "missing": missing_cnt})
+
+    @bp.route("/api/cloud/pool/provision/<job_id>", methods=["GET"])
+    @login_required
+    def api_cloud_pool_provision_status(job_id: str):
+        job = cloud_mod.get_pool_job(job_id)
+        if not job:
+            return jsonify({"ok": False, "error": "Pool provisioning job not found."}), 404
+        out = {"ok": True, **job}
+        if job.get("done"):
+            out["nodes"] = [_safe_node_dict(n) for n in db_mod.list_nodes(db_path)]
+            out["pool_slots"] = db_mod.list_pool_slots(db_path)
+        return jsonify(out)
 
     return bp

@@ -78,6 +78,25 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 created_at INTEGER NOT NULL DEFAULT 0
             );
 
+            CREATE TABLE IF NOT EXISTS pool_slots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slot_order INTEGER NOT NULL DEFAULT 1,
+                label TEXT NOT NULL DEFAULT '',
+                provider_id INTEGER,
+                region TEXT NOT NULL DEFAULT '',
+                plan TEXT NOT NULL DEFAULT '',
+                image TEXT NOT NULL DEFAULT '',
+                inbound_count INTEGER NOT NULL DEFAULT 1,
+                ports TEXT NOT NULL DEFAULT '443',
+                transport TEXT NOT NULL DEFAULT 'raw',
+                security TEXT NOT NULL DEFAULT 'reality',
+                verify_iran INTEGER NOT NULL DEFAULT 1,
+                assign_all INTEGER NOT NULL DEFAULT 1,
+                node_id INTEGER,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS nodes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -173,6 +192,8 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
+        if "watchdog_auto_maintain" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -262,6 +283,7 @@ def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str,
         "watchdog_min_pass",
         "watchdog_max_retries",
         "watchdog_fail_threshold",
+        "watchdog_auto_maintain",
     }
     updates = {k: v for k, v in kwargs.items() if k in allowed}
     if not updates:
@@ -832,6 +854,8 @@ def update_peer_limits(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
+        if "watchdog_auto_maintain" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -901,6 +925,8 @@ def add_peer_traffic_deltas(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_max_retries INTEGER NOT NULL DEFAULT 5")
         if "watchdog_fail_threshold" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
+        if "watchdog_auto_maintain" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -1444,6 +1470,7 @@ def delete_node(node_id: int, db_path: Path = DEFAULT_DB_PATH) -> bool:
     init_db(db_path)
     conn = get_connection(db_path)
     try:
+        conn.execute("UPDATE pool_slots SET node_id = NULL WHERE node_id = ?", (int(node_id),))
         cur = conn.execute("DELETE FROM nodes WHERE id = ?", (int(node_id),))
         conn.commit()
         return cur.rowcount > 0
@@ -1548,9 +1575,124 @@ def delete_cloud_provider(provider_id: int, db_path: Path = DEFAULT_DB_PATH) -> 
     conn = get_connection(db_path)
     try:
         conn.execute("UPDATE nodes SET cloud_provider_id = NULL WHERE cloud_provider_id = ?", (int(provider_id),))
+        conn.execute("UPDATE pool_slots SET provider_id = NULL WHERE provider_id = ?", (int(provider_id),))
         cur = conn.execute("DELETE FROM cloud_providers WHERE id = ?", (int(provider_id),))
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Auto-Pool Blueprint Slots (Minimum Nodes with Per-Node Region/Plan/Provider)
+# ---------------------------------------------------------------------------
+
+
+def list_pool_slots(db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT s.*, n.name AS node_name, n.host AS node_host, n.status AS node_status, n.clean_status AS node_clean_status
+            FROM pool_slots s
+            LEFT JOIN nodes n ON n.id = s.node_id
+            ORDER BY s.slot_order ASC, s.id ASC
+            """
+        ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            # Clear stale node_id if node no longer exists
+            if d.get("node_id") and not d.get("node_host"):
+                d["node_id"] = None
+            out.append(d)
+        return out
+    finally:
+        conn.close()
+
+
+def save_pool_slots(slots: list[dict[str, Any]], db_path: Path = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    """Save the ordered Auto-Pool Blueprint slots while preserving existing linked node_ids."""
+    init_db(db_path)
+    if len(slots) > 25:
+        raise ValueError("Maximum 25 pool slots allowed.")
+    conn = get_connection(db_path)
+    try:
+        existing_rows = conn.execute("SELECT id, node_id FROM pool_slots").fetchall()
+        existing_map = {int(r["id"]): r["node_id"] for r in existing_rows}
+        keep_ids: list[int] = []
+        now = int(time.time())
+
+        for idx, s in enumerate(slots, 1):
+            raw_id = s.get("id")
+            sid = int(raw_id) if (raw_id is not None and str(raw_id).isdigit() and int(raw_id) in existing_map) else None
+            pid_raw = s.get("provider_id")
+            pid = int(pid_raw) if (pid_raw is not None and str(pid_raw).isdigit() and int(pid_raw) > 0) else None
+            label = str(s.get("label") or "").strip()[:64]
+            region = str(s.get("region") or "").strip()[:64]
+            plan = str(s.get("plan") or "").strip()[:64]
+            image = str(s.get("image") or "").strip()[:96]
+            inb_cnt = max(1, min(10, int(s.get("inbound_count") or 1)))
+            ports = str(s.get("ports") or "443").strip()[:64] or "443"
+            tr = "xhttp" if str(s.get("transport") or "raw").strip().lower() == "xhttp" else "raw"
+            sec = "tls" if str(s.get("security") or "reality").strip().lower() == "tls" else "reality"
+            verify_ir = 0 if str(s.get("verify_iran", "1")).lower() in {"0", "false", "no", "off"} else 1
+            assign_all = 0 if str(s.get("assign_all", "1")).lower() in {"0", "false", "no", "off"} else 1
+            enabled = 0 if str(s.get("enabled", "1")).lower() in {"0", "false", "no", "off"} else 1
+
+            if sid is not None:
+                conn.execute(
+                    """
+                    UPDATE pool_slots
+                    SET slot_order = ?, label = ?, provider_id = ?, region = ?, plan = ?, image = ?,
+                        inbound_count = ?, ports = ?, transport = ?, security = ?,
+                        verify_iran = ?, assign_all = ?, enabled = ?
+                    WHERE id = ?
+                    """,
+                    (idx, label, pid, region, plan, image, inb_cnt, ports, tr, sec, verify_ir, assign_all, enabled, sid),
+                )
+                keep_ids.append(sid)
+            else:
+                cur = conn.execute(
+                    """
+                    INSERT INTO pool_slots (
+                        slot_order, label, provider_id, region, plan, image,
+                        inbound_count, ports, transport, security,
+                        verify_iran, assign_all, node_id, enabled, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                    """,
+                    (idx, label, pid, region, plan, image, inb_cnt, ports, tr, sec, verify_ir, assign_all, enabled, now),
+                )
+                keep_ids.append(int(cur.lastrowid))
+
+        if keep_ids:
+            qmarks = ",".join("?" for _ in keep_ids)
+            conn.execute(f"DELETE FROM pool_slots WHERE id NOT IN ({qmarks})", keep_ids)
+        else:
+            conn.execute("DELETE FROM pool_slots")
+        conn.commit()
+    finally:
+        conn.close()
+    return list_pool_slots(db_path)
+
+
+def link_pool_slot_node(slot_id: int, node_id: int | None, db_path: Path = DEFAULT_DB_PATH) -> None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        conn.execute("UPDATE pool_slots SET node_id = ? WHERE id = ?", (int(node_id) if node_id else None, int(slot_id)))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def relink_pool_slot_on_replace(old_node_id: int, new_node_id: int, db_path: Path = DEFAULT_DB_PATH) -> None:
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        conn.execute("UPDATE pool_slots SET node_id = ? WHERE node_id = ?", (int(new_node_id), int(old_node_id)))
+        conn.commit()
     finally:
         conn.close()
 

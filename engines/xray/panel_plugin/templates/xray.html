@@ -222,6 +222,37 @@
             <div id="xray-nodes-list"></div>
         </div>
 
+        <!-- Auto-Pool Blueprint (Minimum Nodes with Per-Node Provider / Region / Plan) -->
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2 min-w-0">
+                    {{ action_icon('network', 'w-4 h-4 shrink-0 text-sky-400') }}
+                    <h2 class="bf-card-title truncate">Auto-Pool Blueprint</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Auto-Pool Blueprint (Min Nodes)" data-tip="Set your target minimum number of nodes (e.g. 5) and customize each slot's Provider, Region, Plan, and Ports individually. Click Provision Missing to auto-create clean nodes for every empty slot, or turn on Auto-Maintain so the Watchdog keeps your pool full 24/7."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <span id="xpool-status-pill" class="bf-count-pill">0 / 0 Active</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex items-center gap-1.5 rounded-xl px-2.5 h-[32px]" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                        <span class="text-[11px] font-bold" style="color: var(--bf-text-muted);">Min Nodes</span>
+                        <input id="xpool-min-count" type="number" min="0" max="25" value="0" onchange="setPoolSlotCount(this.value)" class="w-12 bg-transparent border-none text-center text-xs font-mono font-bold focus:outline-none" style="color: var(--bf-text); padding: 0 !important;">
+                    </div>
+                    <button type="button" onclick="copyPoolSlot1ToAll()" class="bf-btn-secondary !h-[32px] !px-2.5 !text-[11px]">Copy #1 to All</button>
+                    <button type="button" id="xpool-prov-btn" onclick="provisionMissingPoolNow()" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs">Provision Missing</button>
+                </div>
+            </div>
+
+            <div id="xray-pool-slots-list" class="space-y-2.5"></div>
+            <div id="xpool-prov-progress" class="hidden space-y-1.5 rounded-xl p-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input id="xpool-auto-maintain" type="checkbox" class="bf-row-chk">
+                    <span class="text-xs font-semibold" style="color: var(--bf-text);">Auto-Maintain Pool in Watchdog (auto-create missing slots)</span>
+                </label>
+                <button type="button" onclick="savePoolBlueprint()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save Blueprint</button>
+            </div>
+        </div>
+
         <!-- Shared Pool Load Balancing & Iran Filter Watchdog -->
         <div class="material-card p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -655,7 +686,7 @@
     }
 
     let xrayRunningState = {{ 'true' if running else 'false' }};
-    let xrayInboundsCache = [], xrayNodesCache = [], xrayIdentitiesCache = [], xrayCloudProvidersCache = [], xraySettingsCache = {};
+    let xrayInboundsCache = [], xrayNodesCache = [], xrayIdentitiesCache = [], xrayCloudProvidersCache = [], xrayPoolSlotsCache = [], xraySettingsCache = {};
     let xrayInboundsServerFilter = 'all', xrayEditingId = null, xrayEditingNodeId = null;
     let xraySniTargetInputId = null, xraySniCountInputId = null, xraySniVerifyNodeId = null;
 
@@ -708,6 +739,7 @@
             xrayNodesCache = data.nodes || [];
             xrayIdentitiesCache = data.identities || [];
             xrayCloudProvidersCache = data.cloud_providers || [];
+            xrayPoolSlotsCache = (data.pool_slots || []).map(s => ({ ...s }));
             xraySettingsCache = data.settings || {};
             xrayRunningState = !!data.running;
 
@@ -726,6 +758,7 @@
             renderXrayInboundsList();
             renderXrayNodesList();
             renderXrayCloudProvidersList();
+            renderXrayPoolSlots();
             renderXrayIdentitiesInline();
             const st = xraySettingsCache;
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
@@ -741,6 +774,7 @@
             setVal('xwd-sub-hours', st.sub_update_hours ?? 4);
             setChk('xwd-enabled', st.watchdog_enabled ?? 0);
             setChk('xwd-auto-replace', st.watchdog_auto_replace ?? 0);
+            setChk('xpool-auto-maintain', st.watchdog_auto_maintain ?? 0);
             setVal('xwd-interval', st.watchdog_interval_min ?? 20);
             setVal('xwd-min-pass', st.watchdog_min_pass ?? 1);
             setVal('xwd-retries', st.watchdog_max_retries ?? 5);
@@ -964,6 +998,7 @@
         xrayCloudProvidersCache = d.providers || [];
         closeXrayCloudProviderModal();
         renderXrayCloudProvidersList();
+        renderXrayPoolSlots();
         showStoreAlert('Cloud provider saved.', false);
     }
     async function testCloudProvider(pid, btn) {
@@ -1083,8 +1118,166 @@
             const res = await fetch('/xray/api/watchdog/sweep', { method: 'POST' });
             const d = await res.json();
             if (d.nodes) { xrayNodesCache = d.nodes; renderXrayNodesList(); }
+            if (d.pool_slots) { xrayPoolSlotsCache = d.pool_slots.map(s => ({ ...s })); renderXrayPoolSlots(); }
             showStoreAlert(`Checked ${(d.events || []).length} node(s) from Iran.`, !res.ok || !d.ok);
         } finally { if (btn) { btn.disabled = false; btn.textContent = 'Test All IPs Now'; } }
+    }
+
+    // --- Auto-Pool Blueprint (Min Nodes with Per-Slot Provider / Region / Plan / Ports) ---
+    let xpoolPollTimer = null;
+    function _makeEmptyPoolSlot(idx) {
+        const defProv = xrayCloudProvidersCache[0] || null;
+        const meta = defProv ? (XRAY_CLOUD_CATALOG[defProv.driver] || {}) : {};
+        return {
+            id: null,
+            slot_order: idx + 1,
+            label: '',
+            provider_id: defProv ? defProv.id : null,
+            region: defProv ? (defProv.default_region || meta.default_region || '') : '',
+            plan: defProv ? (defProv.default_plan || meta.default_plan || '') : '',
+            inbound_count: 1,
+            ports: '443',
+            transport: 'raw',
+            security: 'reality',
+            verify_iran: 1,
+            assign_all: 1,
+            node_id: null,
+            enabled: 1,
+        };
+    }
+    function setPoolSlotCount(raw) {
+        const target = Math.max(0, Math.min(25, parseInt(raw || '0', 10) || 0));
+        while (xrayPoolSlotsCache.length < target) xrayPoolSlotsCache.push(_makeEmptyPoolSlot(xrayPoolSlotsCache.length));
+        if (xrayPoolSlotsCache.length > target) xrayPoolSlotsCache = xrayPoolSlotsCache.slice(0, target);
+        renderXrayPoolSlots();
+    }
+    function updatePoolSlotField(idx, field, val) {
+        const s = xrayPoolSlotsCache[idx]; if (!s) return;
+        if (field === 'provider_id') {
+            s.provider_id = val ? parseInt(val, 10) : null;
+            const prov = xrayCloudProvidersCache.find(p => p.id === s.provider_id);
+            if (prov) {
+                const meta = XRAY_CLOUD_CATALOG[prov.driver] || {};
+                s.region = prov.default_region || meta.default_region || '';
+                s.plan = prov.default_plan || meta.default_plan || '';
+            }
+            renderXrayPoolSlots();
+            return;
+        }
+        s[field] = val;
+    }
+    function removePoolSlot(idx) {
+        xrayPoolSlotsCache.splice(idx, 1);
+        renderXrayPoolSlots();
+    }
+    function copyPoolSlot1ToAll() {
+        if (xrayPoolSlotsCache.length < 2) return;
+        const src = xrayPoolSlotsCache[0];
+        for (let i = 1; i < xrayPoolSlotsCache.length; i++) {
+            Object.assign(xrayPoolSlotsCache[i], {
+                provider_id: src.provider_id,
+                region: src.region,
+                plan: src.plan,
+                inbound_count: src.inbound_count,
+                ports: src.ports,
+            });
+        }
+        renderXrayPoolSlots();
+        showStoreAlert('Copied Slot #1 settings to all slots.', false);
+    }
+    function renderXrayPoolSlots() {
+        const listEl = document.getElementById('xray-pool-slots-list');
+        const cntEl = document.getElementById('xpool-min-count');
+        const pillEl = document.getElementById('xpool-status-pill');
+        if (cntEl) cntEl.value = String(xrayPoolSlotsCache.length);
+        const activeCnt = xrayPoolSlotsCache.filter(s => !!s.node_id).length;
+        if (pillEl) {
+            pillEl.textContent = `${activeCnt} / ${xrayPoolSlotsCache.length} Active`;
+            pillEl.className = (xrayPoolSlotsCache.length > 0 && activeCnt === xrayPoolSlotsCache.length) ? 'bf-count-pill is-ok' : 'bf-count-pill';
+        }
+        if (!listEl) return;
+        if (!xrayPoolSlotsCache.length) {
+            listEl.innerHTML = `<div class="text-xs py-5 px-4 text-center rounded-xl" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">Set <strong>Min Nodes</strong> above (e.g. <strong>5</strong>) to define each node's Provider, Region, Plan, and Ports for automatic pool provisioning.</div>`;
+            return;
+        }
+        listEl.innerHTML = xrayPoolSlotsCache.map((s, idx) => {
+            const prov = xrayCloudProvidersCache.find(p => Number(p.id) === Number(s.provider_id));
+            const meta = prov ? (XRAY_CLOUD_CATALOG[prov.driver] || {}) : {};
+            const regListId = `xpool-rl-${idx}`, planListId = `xpool-pl-${idx}`;
+            const regOpts = (meta.regions || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
+            const planOpts = (meta.plans || []).map(([k, lbl]) => `<option value="${escAttr(k)}">${escAttr(lbl)}</option>`).join('');
+            const provOpts = `<option value="">Select Provider…</option>` + xrayCloudProvidersCache.map(p => `<option value="${p.id}" ${Number(s.provider_id) === Number(p.id) ? 'selected' : ''}>${escAttr(p.name)} (${escAttr(p.driver)})</option>`).join('');
+            const badge = s.node_id
+                ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Active · ${escAttr(s.node_name || s.node_host || ('#' + s.node_id))}</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-500/15 text-amber-300">Missing</span>`;
+            return `<div class="rounded-2xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" style="background: var(--bf-surface-3); color: var(--bf-text-muted);">#${idx + 1}</span>
+                        ${badge}
+                    </div>
+                    <button type="button" onclick="removePoolSlot(${idx})" class="w-[24px] h-[24px] rounded-lg inline-flex items-center justify-center text-xs hover:text-red-400" style="background: var(--bf-surface-3); color: var(--bf-text-muted);" title="Remove slot">✕</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div class="sm:col-span-3"><select onchange="updatePoolSlotField(${idx}, 'provider_id', this.value)" class="w-full px-2.5 py-1.5 rounded-xl text-xs">${provOpts}</select></div>
+                    <div class="sm:col-span-3"><input type="text" list="${regListId}" value="${escAttr(s.region || '')}" oninput="updatePoolSlotField(${idx}, 'region', this.value)" placeholder="Region (e.g. fsn1, cdg)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"><datalist id="${regListId}">${regOpts}</datalist></div>
+                    <div class="sm:col-span-3"><input type="text" list="${planListId}" value="${escAttr(s.plan || '')}" oninput="updatePoolSlotField(${idx}, 'plan', this.value)" placeholder="Plan (e.g. cx22)" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"><datalist id="${planListId}">${planOpts}</datalist></div>
+                    <div class="sm:col-span-1"><input type="number" min="1" max="10" value="${escAttr(s.inbound_count || 1)}" oninput="updatePoolSlotField(${idx}, 'inbound_count', parseInt(this.value || '1', 10))" title="Inbounds" placeholder="1" class="w-full px-2 py-1.5 rounded-xl text-xs font-mono text-center"></div>
+                    <div class="sm:col-span-2"><input type="text" value="${escAttr(s.ports || '443')}" oninput="updatePoolSlotField(${idx}, 'ports', this.value)" title="TCP Port(s)" placeholder="443" class="w-full px-2.5 py-1.5 rounded-xl text-xs font-mono"></div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+    async function savePoolBlueprint() {
+        const body = {
+            slots: xrayPoolSlotsCache,
+            watchdog_auto_maintain: !!document.getElementById('xpool-auto-maintain')?.checked,
+        };
+        const res = await fetch('/xray/api/cloud/pool/slots', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await res.json();
+        if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not save blueprint.', true); return false; }
+        xrayPoolSlotsCache = (d.pool_slots || []).map(s => ({ ...s }));
+        renderXrayPoolSlots();
+        showStoreAlert(d.message || 'Blueprint saved.', false);
+        return true;
+    }
+    async function provisionMissingPoolNow() {
+        if (!xrayPoolSlotsCache.length) { showStoreAlert('Set Min Nodes > 0 first.', true); return; }
+        const okSave = await savePoolBlueprint();
+        if (!okSave) return;
+        const btn = document.getElementById('xpool-prov-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Provisioning…'; }
+        const progEl = document.getElementById('xpool-prov-progress');
+        try {
+            const res = await fetch('/xray/api/cloud/pool/provision', { method: 'POST' });
+            const d = await res.json();
+            if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not start provisioning.', true); if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; } return; }
+            if (d.missing === 0) { showStoreAlert(d.message || 'All pool slots are active.', false); if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; } return; }
+            if (xpoolPollTimer) clearInterval(xpoolPollTimer);
+            const poll = async () => {
+                const pr = await fetch(`/xray/api/cloud/pool/provision/${d.job_id}`, { cache: 'no-store' });
+                const pd = await pr.json(); if (!pd.ok) return;
+                if (progEl) {
+                    progEl.classList.remove('hidden');
+                    progEl.innerHTML = (pd.items || []).map(it => {
+                        const cls = it.ok === true ? 'text-emerald-400' : (it.ok === false ? 'text-red-400' : 'text-sky-400');
+                        return `<div class="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);"><span class="font-mono font-bold" style="color: var(--bf-text);">#${it.slot_order} ${escAttr(it.region || it.label)}</span><span class="${cls} font-semibold truncate">${escAttr(it.detail || it.stage)}</span></div>`;
+                    }).join('');
+                }
+                if (pd.done) {
+                    clearInterval(xpoolPollTimer); xpoolPollTimer = null;
+                    if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; }
+                    if (pd.nodes) { xrayNodesCache = pd.nodes; _syncNodesBadge(); renderXrayNodesList(); renderXrayInboundsList(); }
+                    if (pd.pool_slots) { xrayPoolSlotsCache = pd.pool_slots.map(s => ({ ...s })); renderXrayPoolSlots(); }
+                    const okCnt = (pd.items || []).filter(x => x.ok === true).length;
+                    showStoreAlert(`Auto-Pool finished: ${okCnt}/${(pd.items || []).length} node(s) ready.`, okCnt === 0);
+                }
+            };
+            poll();
+            xpoolPollTimer = setInterval(poll, 2000);
+        } catch (err) {
+            showStoreAlert('Pool provisioning failed: ' + err, true);
+            if (btn) { btn.disabled = false; btn.textContent = 'Provision Missing'; }
+        }
     }
 
     function renderXrayIdentitiesInline() {

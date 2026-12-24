@@ -30,8 +30,12 @@ from .db import (
     delete_node,
     get_cloud_provider_secret,
     get_node,
+    get_settings,
+    link_pool_slot_node,
     list_nodes,
+    list_pool_slots,
     migrate_node_inbounds_to_users,
+    relink_pool_slot_on_replace,
     update_node,
 )
 from .ssh_deploy import deploy_single_node
@@ -837,6 +841,7 @@ def provision_clean_cloud_node(
     db_path: Path = DEFAULT_DB_PATH,
     progress_cb: Any = None,
     replace_node_id: int | None = None,
+    slot_id: int | None = None,
 ) -> dict[str, Any]:
     """Create VPS via Cloud API -> install Xray+Agent -> verify clean IP via check-host.net Iran -> keep or retry."""
     def _step(stage: str, detail: str) -> None:
@@ -967,11 +972,15 @@ def provision_clean_cloud_node(
             _step("migrating", "Migrating users from filtered node & destroying old VPS…")
             old_node = get_node(int(replace_node_id), db_path=db_path)
             migrate_node_inbounds_to_users(int(replace_node_id), int(node["id"]), new_inb_ids, db_path=db_path)
+            relink_pool_slot_on_replace(int(replace_node_id), int(node["id"]), db_path=db_path)
             if old_node:
                 destroy_cloud_instance_for_node(old_node, db_path=db_path)
                 delete_node(int(replace_node_id), db_path=db_path)
-        elif assign_all and new_inb_ids:
-            assign_node_inbounds_to_all_users(int(node["id"]), new_inb_ids, db_path=db_path)
+        else:
+            if slot_id is not None:
+                link_pool_slot_node(int(slot_id), int(node["id"]), db_path=db_path)
+            if assign_all and new_inb_ids:
+                assign_node_inbounds_to_all_users(int(node["id"]), new_inb_ids, db_path=db_path)
 
         _step("done", f"Online · {node['name']} ({ip}) · {clean_detail}")
         return {"ok": True, "node": node, "attempts": attempt}
@@ -1049,3 +1058,134 @@ def get_cloud_job(job_id: str) -> dict[str, Any] | None:
     with _cloud_jobs_lock:
         j = _cloud_jobs.get(job_id)
         return dict(j) if j else None
+
+
+_pool_jobs_lock = threading.Lock()
+_pool_jobs: dict[str, dict[str, Any]] = {}
+
+
+def provision_missing_pool_slots(
+    db_path: Path = DEFAULT_DB_PATH,
+    progress_cb: Any = None,
+) -> list[dict[str, Any]]:
+    """Provision every enabled Auto-Pool Blueprint slot that currently lacks an active node."""
+    slots = list_pool_slots(db_path)
+    st = get_settings(db_path)
+    max_retries = max(1, min(10, int(st.get("watchdog_max_retries") or 5)))
+    min_pass = max(1, min(4, int(st.get("watchdog_min_pass") or 1)))
+    missing = [s for s in slots if int(s.get("enabled", 1)) and not s.get("node_id")]
+    results: list[dict[str, Any]] = []
+
+    for slot in missing:
+        sid = int(slot["id"])
+        pid = slot.get("provider_id")
+        if not pid:
+            err = "No Cloud Provider selected for this slot."
+            if callable(progress_cb):
+                progress_cb(sid, "error", err, False, None)
+            results.append({"slot_id": sid, "ok": False, "error": err})
+            continue
+
+        def _scb(stage: str, detail: str, _sid: int = sid) -> None:
+            if callable(progress_cb):
+                progress_cb(_sid, stage, detail, None, None)
+
+        opts = {
+            "name": str(slot.get("label") or "").strip(),
+            "region": str(slot.get("region") or "").strip(),
+            "plan": str(slot.get("plan") or "").strip(),
+            "image": str(slot.get("image") or "").strip(),
+            "count": max(1, min(10, int(slot.get("inbound_count") or 1))),
+            "ports": str(slot.get("ports") or "443").strip() or "443",
+            "transport": str(slot.get("transport") or "raw"),
+            "security": str(slot.get("security") or "reality"),
+            "verify_iran": bool(int(slot.get("verify_iran", 1))),
+            "assign_all": bool(int(slot.get("assign_all", 1))),
+            "max_retries": max_retries,
+            "min_pass": min_pass,
+        }
+        res = provision_clean_cloud_node(
+            int(pid),
+            opts,
+            db_path=db_path,
+            progress_cb=_scb,
+            slot_id=sid,
+        )
+        if res.get("ok"):
+            node = res["node"]
+            if callable(progress_cb):
+                progress_cb(sid, "done", f"Online · {node['name']} ({node['host']})", True, node["id"])
+            results.append({"slot_id": sid, "ok": True, "node": node})
+        else:
+            err = str(res.get("error") or "Provision failed")
+            if callable(progress_cb):
+                progress_cb(sid, "error", err, False, None)
+            results.append({"slot_id": sid, "ok": False, "error": err})
+    return results
+
+
+def start_pool_provision_job(db_path: Path = DEFAULT_DB_PATH) -> tuple[str, int]:
+    """Launch async provisioning for all missing enabled pool slots and return (job_id, missing_count)."""
+    slots = [s for s in list_pool_slots(db_path) if int(s.get("enabled", 1)) and not s.get("node_id")]
+    job_id = secrets.token_hex(8)
+    items = [
+        {
+            "slot_id": int(s["id"]),
+            "slot_order": int(s.get("slot_order") or idx + 1),
+            "label": str(s.get("label") or f"Slot #{idx + 1}"),
+            "region": str(s.get("region") or ""),
+            "stage": "queued",
+            "detail": "Queued…",
+            "ok": None,
+            "node_id": None,
+        }
+        for idx, s in enumerate(slots)
+    ]
+    with _pool_jobs_lock:
+        cutoff = time.time() - 7200
+        for k in [k for k, v in _pool_jobs.items() if v.get("created_at", 0) < cutoff]:
+            _pool_jobs.pop(k, None)
+        _pool_jobs[job_id] = {
+            "job_id": job_id,
+            "done": len(items) == 0,
+            "created_at": time.time(),
+            "items": items,
+        }
+
+    if not items:
+        return job_id, 0
+
+    def _cb(slot_id: int, stage: str, detail: str, ok_flag: bool | None, node_id: int | None) -> None:
+        with _pool_jobs_lock:
+            job = _pool_jobs.get(job_id)
+            if not job:
+                return
+            for it in job["items"]:
+                if it["slot_id"] == slot_id:
+                    it["stage"] = stage
+                    it["detail"] = detail
+                    if ok_flag is not None:
+                        it["ok"] = ok_flag
+                    if node_id is not None:
+                        it["node_id"] = node_id
+                    break
+
+    def _run() -> None:
+        try:
+            provision_missing_pool_slots(db_path=db_path, progress_cb=_cb)
+        finally:
+            with _pool_jobs_lock:
+                if job_id in _pool_jobs:
+                    _pool_jobs[job_id]["done"] = True
+
+    t = threading.Thread(target=_run, name=f"bf-pool-prov-{job_id}", daemon=True)
+    t.start()
+    return job_id, len(items)
+
+
+def get_pool_job(job_id: str) -> dict[str, Any] | None:
+    with _pool_jobs_lock:
+        j = _pool_jobs.get(job_id)
+        if not j:
+            return None
+        return {"job_id": j["job_id"], "done": j["done"], "items": [dict(x) for x in j["items"]]}

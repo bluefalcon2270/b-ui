@@ -1248,3 +1248,121 @@ def test_v147_cloud_providers_iran_clean_ip_smart_balance_and_watchdog(tmp_path:
     assert c.get("/xray/api/cloud/providers").get_json()["ok"] is True
 
 
+def test_v148_auto_pool_blueprint_min_nodes_and_watchdog_self_heal(tmp_path: Path, monkeypatch):
+    from app import create_app
+    from engines.xray.core import cloud_providers as cp_mod
+    from engines.xray.core import watchdog as wd_mod
+    from engines.xray.core.db import (
+        create_cloud_provider,
+        create_node,
+        delete_node,
+        list_nodes,
+        list_pool_slots,
+        save_pool_slots,
+        update_settings,
+    )
+
+    xray_db = tmp_path / "xray.db"
+    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10", watchdog_auto_maintain=1)
+
+    p_hetz = create_cloud_provider(
+        {"name": "Hetzner", "driver": "hetzner", "api_token": "tok_h", "default_region": "fsn1", "default_plan": "cx22"},
+        db_path=xray_db,
+    )
+    p_vultr = create_cloud_provider(
+        {"name": "Vultr", "driver": "vultr", "api_token": "tok_v", "default_region": "cdg", "default_plan": "vc2-1c-1gb"},
+        db_path=xray_db,
+    )
+
+    # Define 5 distinct slots (different providers, regions, plans, ports)
+    blueprint = [
+        {"provider_id": p_vultr["id"], "region": "cdg", "plan": "vc2-1c-1gb", "inbound_count": 1, "ports": "443"},
+        {"provider_id": p_hetz["id"], "region": "fsn1", "plan": "cx22", "inbound_count": 2, "ports": "443 8443"},
+        {"provider_id": p_hetz["id"], "region": "hel1", "plan": "cax11", "inbound_count": 1, "ports": "443"},
+        {"provider_id": p_vultr["id"], "region": "ams", "plan": "vc2-1c-512mb", "inbound_count": 1, "ports": "2053"},
+        {"provider_id": p_hetz["id"], "region": "nbg1", "plan": "cx22", "inbound_count": 1, "ports": "443"},
+    ]
+    saved_slots = save_pool_slots(blueprint, db_path=xray_db)
+    assert len(saved_slots) == 5
+    assert all(s["node_id"] is None for s in saved_slots)
+
+    prov_calls = []
+    seq = {"n": 10}
+
+    def fake_prov(provider_id, options, db_path=xray_db, progress_cb=None, replace_node_id=None, slot_id=None):
+        seq["n"] += 1
+        prov_calls.append((provider_id, options["region"], options["plan"], options["ports"], slot_id))
+        node = create_node(
+            {
+                "name": f"Node {options['region']} {seq['n']}",
+                "host": f"198.51.100.{seq['n']}",
+                "agent_port": 20900 + seq["n"],
+                "api_token": f"tok_{seq['n']}",
+                "inbounds": [{"id": 1, "port": 443, "remark": "Auto", "enabled": 1}],
+            },
+            db_path=db_path,
+        )
+        if slot_id is not None:
+            from engines.xray.core.db import link_pool_slot_node
+
+            link_pool_slot_node(slot_id, node["id"], db_path=db_path)
+        return {"ok": True, "node": node}
+
+    monkeypatch.setattr(cp_mod, "provision_clean_cloud_node", fake_prov)
+
+    # 1) Provision Missing fills all 5 slots with each slot's exact provider/region/plan/ports
+    res = cp_mod.provision_missing_pool_slots(db_path=xray_db)
+    assert len(res) == 5 and all(r["ok"] for r in res)
+    assert prov_calls[0][0:4] == (p_vultr["id"], "cdg", "vc2-1c-1gb", "443")
+    assert prov_calls[1][0:4] == (p_hetz["id"], "fsn1", "cx22", "443 8443")
+    assert prov_calls[3][0:4] == (p_vultr["id"], "ams", "vc2-1c-512mb", "2053")
+
+    slots_after = list_pool_slots(xray_db)
+    assert all(s["node_id"] is not None for s in slots_after)
+    assert len(list_nodes(xray_db)) == 5
+
+    # 2) Deleting slot #1's node cleanly unlinks only slot #1 (4/5 active)
+    slot1_node_id = slots_after[0]["node_id"]
+    delete_node(slot1_node_id, db_path=xray_db)
+    slots_mid = list_pool_slots(xray_db)
+    assert slots_mid[0]["node_id"] is None
+    assert sum(1 for s in slots_mid if s["node_id"]) == 4
+
+    # 3) Watchdog sweep with watchdog_auto_maintain=1 self-heals the 1 missing France (cdg) slot back to 5/5!
+    monkeypatch.setattr(wd_mod, "node_request", lambda *_a, **_kw: (True, {"ok": True}))
+    monkeypatch.setattr(wd_mod, "check_host_iran_tcp", lambda *_a, **_kw: {"ok": True, "passed": 3, "total": 3, "detail": "3/3 OK"})
+    prov_calls.clear()
+    events = wd_mod.run_watchdog_sweep(db_path=xray_db)
+    assert any(e.get("status") == "pool_provisioned" for e in events)
+    assert len(prov_calls) == 1 and prov_calls[0][1] == "cdg" and prov_calls[0][2] == "vc2-1c-1gb"
+    assert sum(1 for s in list_pool_slots(xray_db) if s["node_id"]) == 5
+
+    # 4) Panel routes & UI render Auto-Pool Blueprint cleanly
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+    pg = c.get("/xray/").data
+    assert b"Auto-Pool Blueprint" in pg
+    assert b"xpool-min-count" in pg
+    r_slots = c.get("/xray/api/cloud/pool/slots").get_json()
+    assert r_slots["ok"] is True and len(r_slots["pool_slots"]) == 5
+
+
+

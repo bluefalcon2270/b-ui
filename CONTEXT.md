@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.47`
+- **Current Version:** `v1.48`
 
 ### Directory Layout
 ```text
@@ -28,12 +28,12 @@
 │   ├── wireguard/           # WireGuard server engine (unified users + API-only; /wireguard/ redirects to /store)
 │   ├── amneziawg/           # AmneziaWG stealth engine — AWG 3.1 / 2.0 / 1.5 + I1 decoys (unified users + API-only; /amneziawg/ redirects to /store)
 │   └── xray/                # Native Xray-core VLESS + REALITY engine — RAW Vision, XHTTP, ML-DSA-65, ML-KEM-768, 57-SNI scanner, live /sub/<token> (unified users + API-only; /xray/ redirects to /store)
-├── tests/                   # Unified pytest suite (core + engines — 53 tests)
+├── tests/                   # Unified pytest suite (core + engines — 54 tests)
 ├── catalog.json             # Built-in module catalog & specs
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.47`)
+├── VERSION                  # Single version source of truth (`v1.48`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE

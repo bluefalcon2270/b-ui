@@ -8,8 +8,8 @@ import threading
 import time
 from typing import Any
 
-from .cloud_providers import check_host_iran_tcp, provision_clean_cloud_node
-from .db import DEFAULT_DB_PATH, get_node, get_settings, list_nodes, update_node
+from .cloud_providers import check_host_iran_tcp, provision_clean_cloud_node, provision_missing_pool_slots
+from .db import DEFAULT_DB_PATH, get_node, get_settings, list_nodes, list_pool_slots, update_node
 from .nodes import node_request
 
 
@@ -189,6 +189,28 @@ def run_watchdog_sweep(
                 events.append({"node_id": node["id"], "status": "replace_failed", "error": rep.get("error")})
         else:
             events.append({"node_id": node["id"], "name": node["name"], "status": "filtered"})
+
+    # Auto-maintain minimum pool blueprint if enabled
+    if bool(int(st.get("watchdog_auto_maintain") or 0)):
+        missing_slots = [s for s in list_pool_slots(db_path) if int(s.get("enabled", 1)) and not s.get("node_id") and s.get("provider_id")]
+        if missing_slots:
+            prov_res = provision_missing_pool_slots(db_path=db_path)
+            for pr in prov_res:
+                if pr.get("ok") and pr.get("node"):
+                    nn = pr["node"]
+                    _notify_admin_telegram(
+                        panel_db_path,
+                        f"🚀 <b>Auto-Pool Provisioned Missing Slot</b>\n"
+                        f"• Node: <b>{nn['name']}</b> (<code>{nn['host']}</code>)\n"
+                        f"• Added to Shared Pool automatically.",
+                    )
+                    events.append({"slot_id": pr["slot_id"], "status": "pool_provisioned", "node_id": nn["id"]})
+                else:
+                    _notify_admin_telegram(
+                        panel_db_path,
+                        f"⚠️ <b>Auto-Pool Slot #{pr['slot_id']} Failed</b>: {pr.get('error')}",
+                    )
+                    events.append({"slot_id": pr["slot_id"], "status": "pool_failed", "error": pr.get("error")})
 
     return events
 

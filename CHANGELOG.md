@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.48 (2026.12.24)
+
+- ADD - Auto-Pool Blueprint (Minimum Nodes with Per-Node Provider / Region / Plan / Ports):
+Added a per-slot `Auto-Pool Blueprint` inside **Xray → Nodes** where you set your target minimum node count (e.g. `5`) and customize each individual slot's Cloud Provider, Region, Plan/Size, Inbounds count, and Port(s), with 1-click **Provision Missing** to auto-create clean nodes for every empty slot.
+
+- ADD - Watchdog Self-Healing Pool Maintenance:
+Added `Auto-Maintain Pool in Watchdog` so if any blueprint slot becomes empty (deleted or destroyed after filtering), the Watchdog automatically provisions a fresh clean VPS matching that exact slot's Provider, Region, Plan, and Ports to keep your Shared Pool at full size 24/7.
+
 ## v1.47 (2026.12.24)
 
 - ADD - Multi-Provider Cloud Auto-Provisioner & `check-host.net` Iran Clean-IP Testing:
