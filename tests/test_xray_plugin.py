@@ -848,20 +848,23 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # Dedicated Xray tab renders minimal 2 capsule subtabs (Inbounds|Nodes), Option 1 Advanced Options link, zero redundant Overview & no Danger Zone
+        # Dedicated Xray tab renders 3 capsule subtabs (Inbounds | Nodes | Advanced), zero redundant Overview & no Danger Zone
         xpg = c.get("/xray/")
         assert xpg.status_code == 200
         assert b"Xray Overview" not in xpg.data
         assert b"bf-subtabs" in xpg.data
-        assert b'id="xray-adv-btn"' in xpg.data
-        assert b"bf-adv-link" in xpg.data
+        assert b'id="xset-tab-inbounds"' in xpg.data
+        assert b'id="xset-tab-nodes"' in xpg.data
+        assert b'id="xset-tab-advanced"' in xpg.data
+        assert b'id="xset-pane-advanced"' in xpg.data
+        assert b'id="xray-adv-btn"' not in xpg.data
+        assert b"bf-adv-link" not in xpg.data
         assert b"bf-count-pill" in xpg.data
-        assert b'id="xset-tab-advanced"' not in xpg.data
         assert b"Danger Zone" not in xpg.data
         assert b"xr-table" in xpg.data
         assert b"xray-identities-inline-list" in xpg.data
 
-        # Clean Uninstall lives inside Xray's own Advanced Options panel
+        # Clean Uninstall lives inside Xray's own Advanced tab
         assert b"bfUninstallTool('xray'" in xpg.data
 
         # 1) Create user01 when ONLY Inbound #1 exists -> snapshots ["local:1"]

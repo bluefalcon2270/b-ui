@@ -252,13 +252,15 @@ def test_manifest_and_panel_mount(tmp_path: Path):
     assert client.get("/amneziawg/").status_code == 302
     assert client.post("/setup", data={"username": "admin", "password": "a", "confirm_password": "a"}).status_code in (200, 302)
 
-    # Dedicated /amneziawg/ full-page minimal card renders 200 OK with Option 1 Advanced Options link, zero Overview duplication & no Danger Zone
+    # Dedicated /amneziawg/ full-page renders 200 OK with General | Advanced capsule tabs, zero Overview duplication & no Danger Zone
     page = client.get("/amneziawg/", follow_redirects=False)
     assert page.status_code == 200
     assert b"AmneziaWG Overview" not in page.data
-    assert b'id="awg-adv-btn"' in page.data
-    assert b"bf-adv-link" in page.data
-    assert b'id="awg-tab-advanced"' not in page.data
+    assert b'id="awg-tab-general"' in page.data
+    assert b'id="awg-tab-advanced"' in page.data
+    assert b'id="awg-pane-advanced"' in page.data
+    assert b'id="awg-adv-btn"' not in page.data
+    assert b"bf-adv-link" not in page.data
     assert b"Danger Zone" not in page.data
 
     # Port conflict against WireGuard 51820 returns 409

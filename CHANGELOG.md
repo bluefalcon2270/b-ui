@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.53 (2026.12.24)
+
+- UPDATE - Dedicated `Advanced` Capsule Tab Across All Tools & Install Screens:
+Replaced all inline `Advanced Options ▾` disclosure dropdowns, hidden gear modals, and bottom-of-page Uninstall rows with a unified floating capsule **`Advanced`** sub-tab (with symmetric Lucide settings icon and `?tab=advanced` URL sync) across **Xray** (`Inbounds | Nodes | Advanced`), **OpenVPN** (`General | Advanced`), **AmneziaWG** (`General | Advanced`), **WireGuard** (`General | Advanced`), **WARP** (`Overview | Advanced`), **Telegram Bot** (`Bot | Store | Payments | Customers | Advanced`), **Essentials** (`System & Packages | SSH Settings | Hardening & Tuning | Advanced`), and the initial **Tool Install** screens for OpenVPN, AmneziaWG, and Xray.
+
 ## v1.52 (2026.12.24)
 
 - ADD - Multi-Country Filter Watchdog (`check-host.net`) & Anti-Spam Telegram Bot Alerts:

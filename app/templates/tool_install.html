@@ -309,15 +309,27 @@
         el.classList.remove('hidden');
     }
 
-    function toggleTiAdvanced() {
-        const panel = document.getElementById('ti-adv-panel');
-        const btn = document.getElementById('ti-adv-btn');
-        const lbl = document.getElementById('ti-adv-lbl');
-        if (!panel) return;
-        const willOpen = panel.classList.contains('hidden');
-        panel.classList.toggle('hidden', !willOpen);
-        btn?.classList.toggle('is-open', willOpen);
-        if (lbl) lbl.textContent = willOpen ? 'Hide Advanced Options' : 'Advanced Options';
+    const TI_SLIDERS_SVG = '<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>';
+    const TI_SETTINGS_SVG = '<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+    function buildTiSubtabsHtml() {
+        return `
+            <div class="bf-subtabs-wrap">
+                <div class="bf-subtabs">
+                    <button type="button" id="ti-tab-general" onclick="switchTiTab('general')" class="bf-subtab-btn is-active">${TI_SLIDERS_SVG}<span>General</span></button>
+                    <button type="button" id="ti-tab-advanced" onclick="switchTiTab('advanced')" class="bf-subtab-btn">${TI_SETTINGS_SVG}<span>Advanced</span></button>
+                </div>
+            </div>`;
+    }
+
+    function switchTiTab(tab) {
+        const t = (tab === 'advanced') ? 'advanced' : 'general';
+        ['general', 'advanced'].forEach(k => {
+            const btn = document.getElementById('ti-tab-' + k);
+            const pane = document.getElementById('ti-pane-' + k);
+            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
+            if (pane) pane.classList.toggle('hidden', t !== k);
+        });
     }
 
     function rollTiPort(id) {
@@ -425,64 +437,59 @@
 
         if (TI_TOOL_ID === 'openvpn') {
             box.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ti-ovpn-proto" class="bf-field-lbl">Protocol</label>
-                        <select id="ti-ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="udp" selected>UDP (Fastest)</option>
-                            <option value="tcp">TCP (Strict Firewalls)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ti-port" class="bf-field-lbl">Port</label>
-                        <div class="bf-port-wrap">
-                            <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 1194)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                            <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                    <div>
-                        <label for="ti-ovpn-limit" class="bf-field-lbl">Connection Limit ${tipBtnHtml('Connection Limit', 'Maximum devices allowed per user at the same time.')}</label>
-                        <select id="ti-ovpn-limit" onchange="document.getElementById('ti-ovpn-limit-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="unlimited" selected>Unlimited</option>
-                            <option value="custom">Custom (Per User)</option>
-                        </select>
-                    </div>
-                    <div id="ti-ovpn-limit-wrap" class="hidden">
-                        <label for="ti-ovpn-limit-val" class="bf-field-lbl">Max Devices (1–50)</label>
-                        <input id="ti-ovpn-limit-val" type="number" min="1" max="50" value="2" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    </div>
-                </div>
-                ${buildUnifiedDnsHtml()}
-                <div class="pt-0.5 space-y-4">
-                    <div class="flex justify-center">
-                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
-                            <span id="ti-adv-lbl">Advanced Options</span>
-                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                        </button>
-                    </div>
-                    <div id="ti-adv-panel" class="hidden pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5" style="border-top: 1px solid var(--bf-border);">
+                ${buildTiSubtabsHtml()}
+                <div id="ti-pane-general" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                            <label for="ti-ovpn-cipher" class="bf-field-lbl">Cipher</label>
-                            <select id="ti-ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="AES-256-GCM" selected>AES-256-GCM (Default)</option>
-                                <option value="AES-128-GCM">AES-128-GCM</option>
-                                <option value="CHACHA20-POLY1305">CHACHA20-POLY1305</option>
+                            <label for="ti-ovpn-proto" class="bf-field-lbl">Protocol</label>
+                            <select id="ti-ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="udp" selected>UDP (Fastest)</option>
+                                <option value="tcp">TCP (Strict Firewalls)</option>
                             </select>
                         </div>
                         <div>
-                            <label for="ti-ovpn-mssfix" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
-                            <input id="ti-ovpn-mssfix" type="number" min="1200" max="1450" value="1240" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                            <label for="ti-port" class="bf-field-lbl">Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 1194)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                            </div>
                         </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                         <div>
-                            <label for="ti-ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
-                            <select id="ti-ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="1" selected>On</option><option value="0">Off</option></select>
+                            <label for="ti-ovpn-limit" class="bf-field-lbl">Connection Limit ${tipBtnHtml('Connection Limit', 'Maximum devices allowed per user at the same time.')}</label>
+                            <select id="ti-ovpn-limit" onchange="document.getElementById('ti-ovpn-limit-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="unlimited" selected>Unlimited</option>
+                                <option value="custom">Custom (Per User)</option>
+                            </select>
                         </div>
-                        <div>
-                            <label for="ti-ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
-                            <select id="ti-ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="0" selected>Off</option><option value="1">On</option></select>
+                        <div id="ti-ovpn-limit-wrap" class="hidden">
+                            <label for="ti-ovpn-limit-val" class="bf-field-lbl">Max Devices (1–50)</label>
+                            <input id="ti-ovpn-limit-val" type="number" min="1" max="50" value="2" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
                         </div>
+                    </div>
+                    ${buildUnifiedDnsHtml()}
+                </div>
+                <div id="ti-pane-advanced" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-ovpn-cipher" class="bf-field-lbl">Cipher</label>
+                        <select id="ti-ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="AES-256-GCM" selected>AES-256-GCM (Default)</option>
+                            <option value="AES-128-GCM">AES-128-GCM</option>
+                            <option value="CHACHA20-POLY1305">CHACHA20-POLY1305</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-ovpn-mssfix" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
+                        <input id="ti-ovpn-mssfix" type="number" min="1200" max="1450" value="1240" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                    <div>
+                        <label for="ti-ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
+                        <select id="ti-ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="1" selected>On</option><option value="0">Off</option></select>
+                    </div>
+                    <div>
+                        <label for="ti-ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
+                        <select id="ti-ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="0" selected>Off</option><option value="1">On</option></select>
                     </div>
                 </div>`;
             return;
@@ -492,74 +499,69 @@
             const src = AWG_DEFAULTS || {};
             const rollBtn = (fld, lbl) => `<button type="button" onclick="rollTiAwgStealth('${fld}')" title="Randomize ${lbl}" class="bf-port-roll">${ROLL_SVG}</button>`;
             box.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ti-awg-mode" class="bf-field-lbl">Stealth Mode</label>
-                        <select id="ti-awg-mode" onchange="syncAwgModeFields(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
-                            <option value="awg20">AWG 2.0 (Strong Stealth)</option>
-                            <option value="awg15">AWG 1.5 (Universal)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ti-port" class="bf-field-lbl">UDP Port</label>
-                        <div class="bf-port-wrap">
-                            <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 51821)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                            <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                ${buildTiSubtabsHtml()}
+                <div id="ti-pane-general" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="ti-awg-mode" class="bf-field-lbl">Stealth Mode</label>
+                            <select id="ti-awg-mode" onchange="syncAwgModeFields(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
+                                <option value="awg20">AWG 2.0 (Strong Stealth)</option>
+                                <option value="awg15">AWG 1.5 (Universal)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-port" class="bf-field-lbl">UDP Port</label>
+                            <div class="bf-port-wrap">
+                                <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 51821)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                                <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                            </div>
                         </div>
                     </div>
+                    ${buildUnifiedDnsHtml()}
                 </div>
-                ${buildUnifiedDnsHtml()}
-                <div class="pt-0.5 space-y-4">
-                    <div class="flex justify-center">
-                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
-                            <span id="ti-adv-lbl">Advanced Options</span>
-                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                        </button>
-                    </div>
-                    <div id="ti-adv-panel" class="hidden pt-4 space-y-4" style="border-top: 1px solid var(--bf-border);">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label for="ti-awg-i1" class="bf-field-lbl">I1 Decoy Packet</label>
-                                <select id="ti-awg-i1" onchange="document.getElementById('ti-awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
-                                    <option value="off" selected>Off</option>
-                                    <option value="quic">QUIC Initial + SNI</option>
-                                    <option value="stun">STUN Decoy</option>
-                                </select>
-                            </div>
-                            <div id="ti-awg-i1-sni-wrap" class="hidden">
-                                <label for="ti-awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
-                                <input id="ti-awg-i1-sni" type="text" value="www.microsoft.com" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
-                            </div>
+                <div id="ti-pane-advanced" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="ti-awg-i1" class="bf-field-lbl">I1 Decoy Packet</label>
+                            <select id="ti-awg-i1" onchange="document.getElementById('ti-awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
+                                <option value="off" selected>Off</option>
+                                <option value="quic">QUIC Initial + SNI</option>
+                                <option value="stun">STUN Decoy</option>
+                            </select>
                         </div>
-                        <div class="bf-warp-subpanel space-y-3">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</span>
-                                    <span id="ti-awg-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#243B6B]/60 text-[#A8C7FA] border border-[#3B5998]/50">AWG 3.1</span>
-                                </div>
-                                <button type="button" onclick="rollTiAwgStealth('all')" class="bf-row-btn">Randomize All</button>
+                        <div id="ti-awg-i1-sni-wrap" class="hidden">
+                            <label for="ti-awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
+                            <input id="ti-awg-i1-sni" type="text" value="www.microsoft.com" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
+                        </div>
+                    </div>
+                    <div class="bf-warp-subpanel space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</span>
+                                <span id="ti-awg-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#243B6B]/60 text-[#A8C7FA] border border-[#3B5998]/50">AWG 3.1</span>
                             </div>
-                            <div class="grid grid-cols-3 gap-2.5">
-                                <div><label class="bf-field-lbl !mb-1">Jc</label><div class="bf-port-wrap"><input id="ti-awg-jc" type="number" min="0" max="128" value="${escAttr(src.jc ?? 5)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jc','Jc')}</div></div>
-                                <div><label class="bf-field-lbl !mb-1">Jmin</label><div class="bf-port-wrap"><input id="ti-awg-jmin" type="number" min="8" max="1280" value="${escAttr(src.jmin ?? 50)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmin','Jmin')}</div></div>
-                                <div><label class="bf-field-lbl !mb-1">Jmax</label><div class="bf-port-wrap"><input id="ti-awg-jmax" type="number" min="8" max="1280" value="${escAttr(src.jmax ?? 900)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmax','Jmax')}</div></div>
-                            </div>
-                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                <div><label class="bf-field-lbl !mb-1">S1</label><div class="bf-port-wrap"><input id="ti-awg-s1" type="number" min="12" max="1132" value="${escAttr(src.s1 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s1','S1')}</div></div>
-                                <div><label class="bf-field-lbl !mb-1">S2</label><div class="bf-port-wrap"><input id="ti-awg-s2" type="number" min="12" max="1132" value="${escAttr(src.s2 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s2','S2')}</div></div>
-                                <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S3</label><div class="bf-port-wrap"><input id="ti-awg-s3" type="number" min="0" max="1132" value="${escAttr(src.s3 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s3','S3')}</div></div>
-                                <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S4</label><div class="bf-port-wrap"><input id="ti-awg-s4" type="number" min="0" max="1132" value="${escAttr(src.s4 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s4','S4')}</div></div>
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                ${['h1','h2','h3','h4'].map(hk => `<div><label class="bf-field-lbl !mb-1">${hk.toUpperCase()}</label><div class="bf-port-wrap"><input id="ti-awg-${hk}" type="text" value="${escAttr(src[hk] || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn(hk, hk.toUpperCase())}</div></div>`).join('')}
-                            </div>
-                            <div class="ti-awg-31 space-y-2.5">
-                                <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="ti-awg-hpk" type="text" value="${escAttr(src.header_protection_key || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('header_protection_key','HeaderProtectionKey')}</div></div>
-                                <div class="grid grid-cols-2 gap-2.5">
-                                    <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="ti-awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
-                                    <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="ti-awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
-                                </div>
+                            <button type="button" onclick="rollTiAwgStealth('all')" class="bf-row-btn">Randomize All</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <div><label class="bf-field-lbl !mb-1">Jc</label><div class="bf-port-wrap"><input id="ti-awg-jc" type="number" min="0" max="128" value="${escAttr(src.jc ?? 5)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jc','Jc')}</div></div>
+                            <div><label class="bf-field-lbl !mb-1">Jmin</label><div class="bf-port-wrap"><input id="ti-awg-jmin" type="number" min="8" max="1280" value="${escAttr(src.jmin ?? 50)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmin','Jmin')}</div></div>
+                            <div><label class="bf-field-lbl !mb-1">Jmax</label><div class="bf-port-wrap"><input id="ti-awg-jmax" type="number" min="8" max="1280" value="${escAttr(src.jmax ?? 900)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmax','Jmax')}</div></div>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <div><label class="bf-field-lbl !mb-1">S1</label><div class="bf-port-wrap"><input id="ti-awg-s1" type="number" min="12" max="1132" value="${escAttr(src.s1 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s1','S1')}</div></div>
+                            <div><label class="bf-field-lbl !mb-1">S2</label><div class="bf-port-wrap"><input id="ti-awg-s2" type="number" min="12" max="1132" value="${escAttr(src.s2 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s2','S2')}</div></div>
+                            <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S3</label><div class="bf-port-wrap"><input id="ti-awg-s3" type="number" min="0" max="1132" value="${escAttr(src.s3 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s3','S3')}</div></div>
+                            <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S4</label><div class="bf-port-wrap"><input id="ti-awg-s4" type="number" min="0" max="1132" value="${escAttr(src.s4 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s4','S4')}</div></div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            ${['h1','h2','h3','h4'].map(hk => `<div><label class="bf-field-lbl !mb-1">${hk.toUpperCase()}</label><div class="bf-port-wrap"><input id="ti-awg-${hk}" type="text" value="${escAttr(src[hk] || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn(hk, hk.toUpperCase())}</div></div>`).join('')}
+                        </div>
+                        <div class="ti-awg-31 space-y-2.5">
+                            <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="ti-awg-hpk" type="text" value="${escAttr(src.header_protection_key || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('header_protection_key','HeaderProtectionKey')}</div></div>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="ti-awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
+                                <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="ti-awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
                             </div>
                         </div>
                     </div>
@@ -570,124 +572,119 @@
         if (TI_TOOL_ID === 'xray') {
             const randPath = '/' + Math.random().toString(16).slice(2, 10);
             box.innerHTML = `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ti-xray-remark" class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI.')}</label>
-                        <input id="ti-xray-remark" type="text" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    </div>
-                    <div>
-                        <label for="ti-xray-count" class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs.')}</label>
-                        <input id="ti-xray-count" type="number" value="1" min="1" max="25" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ti-xray-transport" class="bf-field-lbl">Transport</label>
-                        <select id="ti-xray-transport" onchange="document.getElementById('ti-xray-xhttp-wrap')?.classList.toggle('hidden', this.value !== 'xhttp')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="raw" selected>RAW (VLESS + Vision)</option>
-                            <option value="xhttp">XHTTP (Next-Gen HTTP)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ti-xray-security" class="bf-field-lbl">Security</label>
-                        <select id="ti-xray-security" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="reality" selected>REALITY (No Domain)</option>
-                            <option value="tls">TLS (Own Domain / CDN)</option>
-                        </select>
-                    </div>
-                </div>
-                <div id="ti-xray-xhttp-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ti-xray-xhttp-mode" class="bf-field-lbl">XHTTP Mode</label>
-                        <select id="ti-xray-xhttp-mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="auto" selected>auto (Recommended)</option>
-                            <option value="packet-up">packet-up</option>
-                            <option value="stream-up">stream-up</option>
-                            <option value="stream-one">stream-one</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ti-xray-xhttp-path" class="bf-field-lbl">XHTTP Path</label>
-                        <input id="ti-xray-xhttp-path" type="text" value="${randPath}" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                </div>
-                <div>
-                    <label for="ti-port" class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds get random free ports.')}</label>
-                    <div class="bf-port-wrap">
-                        <input id="ti-port" type="text" value="${escAttr(TI_RANDOM_PORT || 443)}" required placeholder="e.g. 443 or 443 8443 2053" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        <button type="button" onclick="rollMultiPorts('ti-port', 'ti-xray-count')" class="bf-port-roll" title="Randomize port(s)">${ROLL_SVG}</button>
-                    </div>
-                </div>
-                <div>
-                    <label for="ti-xray-dest" class="bf-field-lbl">SNI ${tipBtnHtml('SNI', 'Trusted TLS 1.3 website(s) your server disguises itself as. Separate multiple SNIs with spaces or commas, or click Scan SNIs.')}</label>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                        <input id="ti-xray-dest" type="text" value="www.microsoft.com" required placeholder="www.microsoft.com" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        <div class="flex gap-2 shrink-0">
-                            <button type="button" onclick="openXraySniPicker('ti-xray-dest', 'ti-xray-count')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
-                            <button type="button" onclick="verifyXraySniInput('ti-xray-dest', 'ti-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                ${buildTiSubtabsHtml()}
+                <div id="ti-pane-general" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="ti-xray-remark" class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI.')}</label>
+                            <input id="ti-xray-remark" type="text" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label for="ti-xray-count" class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs.')}</label>
+                            <input id="ti-xray-count" type="number" value="1" min="1" max="25" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
                         </div>
                     </div>
-                    <div id="ti-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
-                </div>
-                <div class="pt-0.5 space-y-4">
-                    <div class="flex justify-center">
-                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
-                            <span id="ti-adv-lbl">Advanced Options</span>
-                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                        </button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="ti-xray-transport" class="bf-field-lbl">Transport</label>
+                            <select id="ti-xray-transport" onchange="document.getElementById('ti-xray-xhttp-wrap')?.classList.toggle('hidden', this.value !== 'xhttp')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="raw" selected>RAW (VLESS + Vision)</option>
+                                <option value="xhttp">XHTTP (Next-Gen HTTP)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-xray-security" class="bf-field-lbl">Security</label>
+                            <select id="ti-xray-security" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="reality" selected>REALITY (No Domain)</option>
+                                <option value="tls">TLS (Own Domain / CDN)</option>
+                            </select>
+                        </div>
                     </div>
-                    <div id="ti-adv-panel" class="hidden pt-4 space-y-3.5" style="border-top: 1px solid var(--bf-border);">
-                        <div class="space-y-2.5">
-                            <div>
-                                <label for="ti-xray-dns-preset" class="bf-field-lbl">Server DNS</label>
-                                <select id="ti-xray-dns-preset" onchange="document.getElementById('ti-xray-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                    <option value="1.1.1.1|1.0.0.1" selected>Cloudflare (1.1.1.1)</option>
-                                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                                    <option value="system|">System Default (VPS)</option>
-                                    <option value="manual">Manual</option>
-                                </select>
-                            </div>
-                            <div id="ti-xray-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ti-xray-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
-                                <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="ti-xray-dns2" type="text" placeholder="Optional" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
+                    <div id="ti-xray-xhttp-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="ti-xray-xhttp-mode" class="bf-field-lbl">XHTTP Mode</label>
+                            <select id="ti-xray-xhttp-mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="auto" selected>auto (Recommended)</option>
+                                <option value="packet-up">packet-up</option>
+                                <option value="stream-up">stream-up</option>
+                                <option value="stream-one">stream-one</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-xray-xhttp-path" class="bf-field-lbl">XHTTP Path</label>
+                            <input id="ti-xray-xhttp-path" type="text" value="${randPath}" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="ti-port" class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds get random free ports.')}</label>
+                        <div class="bf-port-wrap">
+                            <input id="ti-port" type="text" value="${escAttr(TI_RANDOM_PORT || 443)}" required placeholder="e.g. 443 or 443 8443 2053" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <button type="button" onclick="rollMultiPorts('ti-port', 'ti-xray-count')" class="bf-port-roll" title="Randomize port(s)">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="ti-xray-dest" class="bf-field-lbl">SNI ${tipBtnHtml('SNI', 'Trusted TLS 1.3 website(s) your server disguises itself as. Separate multiple SNIs with spaces or commas, or click Scan SNIs.')}</label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input id="ti-xray-dest" type="text" value="www.microsoft.com" required placeholder="www.microsoft.com" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                            <div class="flex gap-2 shrink-0">
+                                <button type="button" onclick="openXraySniPicker('ti-xray-dest', 'ti-xray-count')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                                <button type="button" onclick="verifyXraySniInput('ti-xray-dest', 'ti-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
                             </div>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div>
-                                <label for="ti-xray-utls" class="bf-field-lbl">uTLS Fingerprint</label>
-                                <select id="ti-xray-utls" class="w-full px-3 py-2 rounded-xl text-xs">
-                                    <option value="chrome" selected>chrome (Recommended)</option>
-                                    <option value="randomized">randomized</option>
-                                    <option value="firefox">firefox</option>
-                                    <option value="safari">safari</option>
-                                    <option value="ios">ios</option>
-                                    <option value="android">android</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="ti-xray-mldsa" class="bf-field-lbl">Quantum (ML-DSA-65)</label>
-                                <select id="ti-xray-mldsa" class="w-full px-3 py-2 rounded-xl text-xs">
-                                    <option value="0" selected>Off (Max Compatibility)</option>
-                                    <option value="1">On (Post-Quantum)</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="ti-xray-venc" class="bf-field-lbl">VLESS Encryption</label>
-                                <select id="ti-xray-venc" class="w-full px-3 py-2 rounded-xl text-xs">
-                                    <option value="none" selected>None (Standard)</option>
-                                    <option value="x25519">X25519 Native</option>
-                                    <option value="mlkem768">ML-KEM-768 (Quantum)</option>
-                                </select>
-                            </div>
+                        <div id="ti-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
+                    </div>
+                </div>
+                <div id="ti-pane-advanced" class="hidden space-y-3.5">
+                    <div class="space-y-2.5">
+                        <div>
+                            <label for="ti-xray-dns-preset" class="bf-field-lbl">Server DNS</label>
+                            <select id="ti-xray-dns-preset" onchange="document.getElementById('ti-xray-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1" selected>Cloudflare (1.1.1.1)</option>
+                                <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                <option value="system|">System Default (VPS)</option>
+                                <option value="manual">Manual</option>
+                            </select>
                         </div>
-                        <div class="grid grid-cols-2 gap-2">
-                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private IPs</span><input id="ti-xray-bpriv" type="checkbox" checked class="bf-row-chk"></label>
-                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent</span><input id="ti-xray-bbt" type="checkbox" checked class="bf-row-chk"></label>
-                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads</span><input id="ti-xray-bads" type="checkbox" class="bf-row-chk"></label>
-                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Route via WARP</span><input id="ti-xray-warp" type="checkbox" class="bf-row-chk"></label>
+                        <div id="ti-xray-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ti-xray-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
+                            <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="ti-xray-dns2" type="text" placeholder="Optional" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
                         </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label for="ti-xray-utls" class="bf-field-lbl">uTLS Fingerprint</label>
+                            <select id="ti-xray-utls" class="w-full px-3 py-2 rounded-xl text-xs">
+                                <option value="chrome" selected>chrome (Recommended)</option>
+                                <option value="randomized">randomized</option>
+                                <option value="firefox">firefox</option>
+                                <option value="safari">safari</option>
+                                <option value="ios">ios</option>
+                                <option value="android">android</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-xray-mldsa" class="bf-field-lbl">Quantum (ML-DSA-65)</label>
+                            <select id="ti-xray-mldsa" class="w-full px-3 py-2 rounded-xl text-xs">
+                                <option value="0" selected>Off (Max Compatibility)</option>
+                                <option value="1">On (Post-Quantum)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-xray-venc" class="bf-field-lbl">VLESS Encryption</label>
+                            <select id="ti-xray-venc" class="w-full px-3 py-2 rounded-xl text-xs">
+                                <option value="none" selected>None (Standard)</option>
+                                <option value="x25519">X25519 Native</option>
+                                <option value="mlkem768">ML-KEM-768 (Quantum)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private IPs</span><input id="ti-xray-bpriv" type="checkbox" checked class="bf-row-chk"></label>
+                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent</span><input id="ti-xray-bbt" type="checkbox" checked class="bf-row-chk"></label>
+                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads</span><input id="ti-xray-bads" type="checkbox" class="bf-row-chk"></label>
+                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Route via WARP</span><input id="ti-xray-warp" type="checkbox" class="bf-row-chk"></label>
                     </div>
                 </div>`;
         }
