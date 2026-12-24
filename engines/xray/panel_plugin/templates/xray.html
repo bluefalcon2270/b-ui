@@ -48,6 +48,7 @@
         border: 1px solid var(--bf-border-strong, rgba(255, 255, 255, 0.16));
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 2px;
     }
+    .xr-node-menu.hidden { display: none !important; }
     html[data-mode="light"] .xr-node-menu { background: #FFFFFF; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14); }
     .xr-node-menu button {
         width: 100%; text-align: left; padding: 6px 10px; border-radius: 8px;
@@ -142,126 +143,169 @@
     </div>
 
     <!-- ====================================================================== -->
-    <!-- TAB 3: ADVANCED (DNS, ROUTING & UNINSTALL)                             -->
+    <!-- TAB 3: ADVANCED (UNIFIED PREFERENCES / TELEGRAM CARD STACK)            -->
     <!-- ====================================================================== -->
-    <div id="xset-pane-advanced" class="hidden space-y-5">
-        <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
-            <div class="flex items-center gap-2.5">
-                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-                <h2 class="bf-card-title">Advanced Settings</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="Xray Advanced Settings" data-tip="Configure custom share address, subscription title, server DNS, routing rules, and WARP outbound."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div class="bf-warp-subpanel space-y-3.5">
-                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Connection &amp; Server DNS</div>
-                    <div>
-                        <label class="bf-field-lbl">Share Address (Optional)</label>
-                        <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+    <div id="xset-pane-advanced" class="hidden w-full">
+        <div class="w-full max-w-[920px] mx-auto space-y-5">
+            <form id="xray-routing-form" onsubmit="submitXrayRoutingSettings(event)" class="space-y-5">
+                <!-- Card 1: Connection & Subscription -->
+                <div class="material-card p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center gap-2">
+                        {{ action_icon('globe', 'w-4 h-4 shrink-0 text-sky-400') }}
+                        <h2 class="bf-card-title">Connection &amp; Subscription</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Connection & Subscription" data-tip="Customize your share domain/IP, subscription title, server DNS, refresh interval, and per-user server balancing."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>
-                    <div>
-                        <label class="bf-field-lbl">Subscription Title (Optional)</label>
-                        <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    </div>
-                    <div>
-                        <label class="bf-field-lbl">Server DNS</label>
-                        <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                            <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                            <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                            <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                            <option value="system|">System Default (VPS)</option>
-                            <option value="manual">Manual</option>
-                        </select>
-                    </div>
-                    <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div><label class="bf-field-lbl">Primary DNS IP</label><input id="xset-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
-                        <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="xset-dns2" type="text" placeholder="Optional" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono"></div>
-                    </div>
-                </div>
 
-                <div class="bf-warp-subpanel space-y-3">
-                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Routing &amp; Safety</div>
-                    <div class="space-y-2.5">
-                        <label class="bf-warp-kv cursor-pointer">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private / Local IPs</span>
-                            <input id="xset-block-priv" type="checkbox" checked class="bf-row-chk">
-                        </label>
-                        <label class="bf-warp-kv cursor-pointer">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent / P2P</span>
-                            <input id="xset-block-bt" type="checkbox" checked class="bf-row-chk">
-                        </label>
-                        <label class="bf-warp-kv cursor-pointer">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads &amp; Trackers</span>
-                            <input id="xset-block-ads" type="checkbox" class="bf-row-chk">
-                        </label>
-                        <label class="bf-warp-kv cursor-pointer">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Route Outbound via WARP</span>
-                            <input id="xset-warp-out" type="checkbox" class="bf-row-chk">
-                        </label>
-                        <label class="bf-warp-kv cursor-pointer">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Smart Per-User Server Balancing</span>
-                            <input id="xwd-smart-bal" type="checkbox" checked class="bf-row-chk">
-                        </label>
-                        <div class="bf-warp-kv">
-                            <span class="text-xs font-semibold" style="color: var(--bf-text);">Auto-Refresh Sub (Hours)</span>
-                            <input id="xwd-sub-hours" type="number" min="1" max="168" value="4" class="w-20 px-2.5 py-1 rounded-xl text-xs font-mono text-center">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="xset-share-addr" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Share Address (Optional)</label>
+                            <input id="xset-share-addr" type="text" placeholder="Auto (VPS Public IP)" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
+                        <div>
+                            <label for="xset-sub-title" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Subscription Title (Optional)</label>
+                            <input id="xset-sub-title" type="text" placeholder="Auto (Server Name)" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label for="xset-dns-preset" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Server DNS</label>
+                            <select id="xset-dns-preset" onchange="onXrayDnsPresetChange('xset')" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                                <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                                <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                <option value="system|">System Default (VPS)</option>
+                                <option value="manual">Manual</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="xwd-sub-hours" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Auto-Refresh Sub (Hours)</label>
+                            <input id="xwd-sub-hours" type="number" min="1" max="168" value="4" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
                         </div>
                     </div>
-                </div>
-            </div>
-            <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-            </div>
-            <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                <span class="text-xs" style="color: var(--bf-text-muted);">Remove Xray service, inbounds, and local config.</span>
-                <button type="button" onclick="bfUninstallTool('xray', 'Xray')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Xray</button>
-            </div>
-        </form>
 
-        <!-- Minimal Filter Check (Master Toggle Switch) -->
-        <div class="material-card p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2 min-w-0">
-                    {{ action_icon('shield', 'w-4 h-4 shrink-0 text-emerald-400') }}
-                    <h2 class="bf-card-title truncate">Filter Check</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Filter Check" data-tip="Periodically checks your Main VPS and Remote Nodes from selected countries via check-host.net and alerts you in Telegram when an IP is filtered or recovers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-                <button type="button" id="xwd-enabled-toggle" role="switch" aria-checked="false" onclick="toggleXrayWatchdogMaster()" class="scroll-toggle off shrink-0" aria-label="Enable Filter Check"><span class="thumb"></span></button>
-            </div>
-
-            <p id="xwd-off-hint" class="text-xs" style="color: var(--bf-text-muted);">Off. Enable to monitor server reachability via check-host.net and receive Telegram alerts if an IP gets filtered.</p>
-
-            <div id="xwd-body" class="hidden space-y-4 pt-3" style="border-top: 1px solid var(--bf-border);">
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Countries</span>
-                        <span id="xwd-countries-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);"></span>
+                    <div id="xset-dns-manual-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="xset-dns1" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Primary DNS IP</label>
+                            <input id="xset-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
+                        <div>
+                            <label for="xset-dns2" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Secondary DNS IP (Optional)</label>
+                            <input id="xset-dns2" type="text" placeholder="Leave blank to skip" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
                     </div>
-                    <div id="xwd-countries-grid" class="flex flex-wrap gap-1.5"></div>
+
+                    <div class="flex items-center justify-between gap-3 pt-3" style="border-top: 1px solid var(--bf-border);">
+                        <div>
+                            <div class="text-xs font-bold" style="color: var(--bf-text);">Smart Per-User Server Balancing</div>
+                            <div class="text-[11px]" style="color: var(--bf-text-muted);">Rotate server order per user so traffic spreads evenly across Main VPS and Remote Nodes.</div>
+                        </div>
+                        <button type="button" id="xwd-smart-bal" role="switch" aria-checked="true" onclick="toggleXraySimpleSw('xwd-smart-bal')" class="scroll-toggle on shrink-0" aria-label="Smart Per-User Server Balancing"><span class="thumb"></span></button>
+                    </div>
+
+                    <div class="flex justify-center pt-1">
+                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[175px] h-[38px]">Save Settings</button>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                    <div class="col-span-2 sm:col-span-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); height: 38px;">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Telegram Alert</span>
+                <!-- Card 2: Routing & Safety -->
+                <div class="material-card p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center gap-2">
+                        {{ action_icon('sliders', 'w-4 h-4 shrink-0 text-sky-400') }}
+                        <h2 class="bf-card-title">Routing &amp; Safety</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Routing & Safety" data-tip="Server-side Xray traffic rules applied to your Main VPS and synced across active Remote Nodes."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between gap-3 py-1">
+                            <div>
+                                <div class="text-xs font-bold" style="color: var(--bf-text);">Block Private / Local IPs</div>
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">Prevent VPN clients from reaching internal or LAN IP addresses.</div>
+                            </div>
+                            <button type="button" id="xset-block-priv" role="switch" aria-checked="true" onclick="toggleXraySimpleSw('xset-block-priv')" class="scroll-toggle on shrink-0" aria-label="Block Private IPs"><span class="thumb"></span></button>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-1" style="border-top: 1px solid var(--bf-border); padding-top: 0.75rem;">
+                            <div>
+                                <div class="text-xs font-bold" style="color: var(--bf-text);">Block BitTorrent / P2P</div>
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">Drop torrent traffic to protect your VPS from hosting abuse complaints.</div>
+                            </div>
+                            <button type="button" id="xset-block-bt" role="switch" aria-checked="true" onclick="toggleXraySimpleSw('xset-block-bt')" class="scroll-toggle on shrink-0" aria-label="Block BitTorrent"><span class="thumb"></span></button>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-1" style="border-top: 1px solid var(--bf-border); padding-top: 0.75rem;">
+                            <div>
+                                <div class="text-xs font-bold" style="color: var(--bf-text);">Block Ads &amp; Trackers</div>
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">Filter common advertising and analytics domains at the server level.</div>
+                            </div>
+                            <button type="button" id="xset-block-ads" role="switch" aria-checked="false" onclick="toggleXraySimpleSw('xset-block-ads')" class="scroll-toggle off shrink-0" aria-label="Block Ads and Trackers"><span class="thumb"></span></button>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 py-1" style="border-top: 1px solid var(--bf-border); padding-top: 0.75rem;">
+                            <div>
+                                <div class="text-xs font-bold" style="color: var(--bf-text);">Route Outbound via WARP</div>
+                                <div class="text-[11px]" style="color: var(--bf-text-muted);">Send outgoing Xray connections through your Cloudflare WARP interface.</div>
+                            </div>
+                            <button type="button" id="xset-warp-out" role="switch" aria-checked="false" onclick="toggleXraySimpleSw('xset-warp-out')" class="scroll-toggle off shrink-0" aria-label="Route Outbound via WARP"><span class="thumb"></span></button>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center pt-1">
+                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[175px] h-[38px]">Save Routing</button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Card 3: Filter Check (Master Toggle Switch) -->
+            <div class="material-card p-5 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                        {{ action_icon('shield', 'w-4 h-4 shrink-0 text-emerald-400') }}
+                        <h2 class="bf-card-title truncate">Filter Check</h2>
+                        <button type="button" class="bf-info-tip" data-tip-title="Filter Check" data-tip="Periodically checks your Main VPS and Remote Nodes from selected countries via check-host.net and alerts you in Telegram when an IP is filtered or recovers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    </div>
+                    <button type="button" id="xwd-enabled-toggle" role="switch" aria-checked="false" onclick="toggleXrayWatchdogMaster()" class="scroll-toggle off shrink-0" aria-label="Enable Filter Check"><span class="thumb"></span></button>
+                </div>
+
+                <p id="xwd-off-hint" class="text-xs" style="color: var(--bf-text-muted);">Off. Enable to monitor server reachability via check-host.net and receive Telegram alerts if an IP gets filtered.</p>
+
+                <div id="xwd-body" class="hidden space-y-4 pt-3" style="border-top: 1px solid var(--bf-border);">
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">Check Countries</span>
+                            <span id="xwd-countries-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);"></span>
+                        </div>
+                        <div id="xwd-countries-grid" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-3" style="border-top: 1px solid var(--bf-border);">
+                        <div>
+                            <div class="text-xs font-bold" style="color: var(--bf-text);">Telegram Alerts</div>
+                            <div class="text-[11px]" style="color: var(--bf-text-muted);">Send a notification to your Admin Chat ID when a server becomes filtered or recovers.</div>
+                        </div>
                         <button type="button" id="xwd-notify-tg-toggle" role="switch" aria-checked="true" onclick="toggleXraySimpleSw('xwd-notify-tg-toggle')" class="scroll-toggle on shrink-0" aria-label="Notify via Telegram"><span class="thumb"></span></button>
                     </div>
-                    <div>
-                        <label for="xwd-interval" class="block text-[10px] uppercase font-bold mb-1" style="color: var(--bf-text-muted);">Every (Min)</label>
-                        <input id="xwd-interval" type="number" min="5" max="1440" value="20" class="w-full px-3 py-2 rounded-xl text-xs font-mono text-center h-[38px]">
-                    </div>
-                    <div>
-                        <label for="xwd-min-pass" class="block text-[10px] uppercase font-bold mb-1" style="color: var(--bf-text-muted);">Min Pass</label>
-                        <input id="xwd-min-pass" type="number" min="1" max="4" value="1" class="w-full px-3 py-2 rounded-xl text-xs font-mono text-center h-[38px]">
-                    </div>
-                    <div>
-                        <label for="xwd-threshold" class="block text-[10px] uppercase font-bold mb-1" style="color: var(--bf-text-muted);">Fail Streak</label>
-                        <input id="xwd-threshold" type="number" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl text-xs font-mono text-center h-[38px]">
-                    </div>
-                </div>
 
-                <div class="flex justify-center pt-0.5">
-                    <button type="button" onclick="saveXrayWatchdogSettings()" class="bf-btn-primary sm:min-w-[160px] h-[36px] !text-xs">Save</button>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-3" style="border-top: 1px solid var(--bf-border);">
+                        <div>
+                            <label for="xwd-interval" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Check Interval (Min)</label>
+                            <input id="xwd-interval" type="number" min="5" max="1440" value="20" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
+                        <div>
+                            <label for="xwd-min-pass" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Min Passing Probes</label>
+                            <input id="xwd-min-pass" type="number" min="1" max="4" value="1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
+                        <div>
+                            <label for="xwd-threshold" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Fail Streak</label>
+                            <input id="xwd-threshold" type="number" min="1" max="10" value="2" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center pt-1">
+                        <button type="button" onclick="saveXrayWatchdogSettings()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[175px] h-[38px]">Save Filter Check</button>
+                    </div>
                 </div>
+            </div>
+
+            <!-- Card 4: Uninstall Engine -->
+            <div class="material-card px-5 py-4 flex items-center justify-between gap-3 flex-wrap">
+                <span class="text-xs" style="color: var(--bf-text-muted);">Remove Xray service, inbounds, and local config.</span>
+                <button type="button" onclick="bfUninstallTool('xray', 'Xray')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Xray</button>
             </div>
         </div>
     </div>
@@ -623,11 +667,11 @@
             setVal('xset-share-addr', st.share_address);
             setVal('xset-sub-title', st.sub_title);
             applyXrayDnsToControls('xset', st.dns ?? '1.1.1.1', st.dns2 ?? '1.0.0.1');
-            setChk('xset-block-priv', st.block_private ?? 1);
-            setChk('xset-block-bt', st.block_bittorrent ?? 1);
-            setChk('xset-block-ads', st.block_ads ?? 0);
-            setChk('xset-warp-out', st.warp_outbound ?? 0);
-            setChk('xwd-smart-bal', st.sub_smart_balance ?? 1);
+            _setXraySw('xset-block-priv', !!Number(st.block_private ?? 1));
+            _setXraySw('xset-block-bt', !!Number(st.block_bittorrent ?? 1));
+            _setXraySw('xset-block-ads', !!Number(st.block_ads ?? 0));
+            _setXraySw('xset-warp-out', !!Number(st.warp_outbound ?? 0));
+            _setXraySw('xwd-smart-bal', !!Number(st.sub_smart_balance ?? 1));
             setVal('xwd-sub-hours', st.sub_update_hours ?? 4);
             _setXraySw('xwd-enabled-toggle', !!Number(st.watchdog_enabled ?? 0));
             _setXraySw('xwd-notify-tg-toggle', !!Number(st.watchdog_notify_telegram ?? 1));
@@ -917,7 +961,7 @@
     }
     async function saveXrayWatchdogSettings(silentToggle = false) {
         const body = {
-            sub_smart_balance: !!document.getElementById('xwd-smart-bal')?.checked,
+            sub_smart_balance: _isXraySwOn('xwd-smart-bal'),
             sub_update_hours: parseInt(document.getElementById('xwd-sub-hours')?.value || '4', 10),
             watchdog_enabled: _isXraySwOn('xwd-enabled-toggle'),
             watchdog_notify_telegram: _isXraySwOn('xwd-notify-tg-toggle'),
@@ -1295,7 +1339,7 @@
     async function submitXrayRoutingSettings(e) {
         e.preventDefault(); showXraySetErr('');
         const dnsCfg = collectXrayDns('xset');
-        const body = { share_address: (document.getElementById('xset-share-addr')?.value || '').trim(), sub_title: (document.getElementById('xset-sub-title')?.value || '').trim(), dns: dnsCfg.dns, dns2: dnsCfg.dns2, block_private: document.getElementById('xset-block-priv')?.checked ? 1 : 0, block_bittorrent: document.getElementById('xset-block-bt')?.checked ? 1 : 0, block_ads: document.getElementById('xset-block-ads')?.checked ? 1 : 0, warp_outbound: document.getElementById('xset-warp-out')?.checked ? 1 : 0, sub_smart_balance: document.getElementById('xwd-smart-bal')?.checked ? 1 : 0, sub_update_hours: parseInt(document.getElementById('xwd-sub-hours')?.value || '4', 10) };
+        const body = { share_address: (document.getElementById('xset-share-addr')?.value || '').trim(), sub_title: (document.getElementById('xset-sub-title')?.value || '').trim(), dns: dnsCfg.dns, dns2: dnsCfg.dns2, block_private: _isXraySwOn('xset-block-priv') ? 1 : 0, block_bittorrent: _isXraySwOn('xset-block-bt') ? 1 : 0, block_ads: _isXraySwOn('xset-block-ads') ? 1 : 0, warp_outbound: _isXraySwOn('xset-warp-out') ? 1 : 0, sub_smart_balance: _isXraySwOn('xwd-smart-bal') ? 1 : 0, sub_update_hours: parseInt(document.getElementById('xwd-sub-hours')?.value || '4', 10) };
         const res = await fetch('/xray/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const d = await res.json(); if (!res.ok || !d.ok) { showXraySetErr(d.error || 'Failed to save.'); return; }
         if (d.settings) { xraySettingsCache = d.settings; renderXrayNodesList(); }

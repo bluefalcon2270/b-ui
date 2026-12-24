@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.58 (2026.12.24)
+
+- FIX - Stray Empty Box Below Xray Tables:
+Added `.xr-node-menu.hidden { display: none !important; }` so `#xr-node-float-menu` stays completely invisible when closed instead of showing an empty rounded box below the table card.
+
+- UPDATE - Unified `Xray → Advanced` UI Matching Preferences & Telegram Bot:
+Redesigned **`Xray → Advanced`** into a clean centered vertical card stack (**Connection & Subscription**, **Routing & Safety**, **Filter Check**, **Uninstall Xray**) using the panel's unified inputs, labels, hairline dividers, and Apple **Toggle Switches** (`.scroll-toggle`) with clear descriptions instead of checkboxes and nested subpanels.
+
 ## v1.57 (2026.12.24)
 
 - UPDATE - Move `Filter Check` to `Xray → Advanced` & Show Main VPS IP:

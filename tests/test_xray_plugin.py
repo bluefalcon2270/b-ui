@@ -1301,7 +1301,13 @@ def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, 
     assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-smart-bal"') < pg_str.index('id="xset-pane-nodes"')
     assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-enabled-toggle"') < pg_str.index('id="xset-pane-nodes"')
     assert 'id="xr-node-float-menu"' in pg_str
+    assert ".xr-node-menu.hidden { display: none !important; }" in pg_str
     assert "st.share_address || st.public_ip" in pg_str
+    # Xray Advanced uses unified scroll-toggle switches (no bf-row-chk checkboxes inside Advanced pane)
+    adv_chunk = pg_str[pg_str.index('id="xset-pane-advanced"'):pg_str.index('id="xset-pane-nodes"')]
+    assert "bf-row-chk" not in adv_chunk
+    assert 'id="xset-block-priv" role="switch"' in adv_chunk
+    assert 'id="xwd-smart-bal" role="switch"' in adv_chunk
     r_adv = c.post("/xray/api/settings", json={"sub_smart_balance": 0, "sub_update_hours": 12})
     assert r_adv.status_code == 200
     assert get_settings(xray_db)["sub_smart_balance"] == 0
