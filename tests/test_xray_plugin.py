@@ -1437,3 +1437,43 @@ def test_v159_multi_server_warp_remote_nodes(tmp_path: Path, monkeypatch):
         srv.shutdown()
         srv.server_close()
 
+
+def test_v162_xray_sni_and_warp_defaults(tmp_path: Path):
+    """v1.62: warp_outbound defaults to ON (1) and SNI auto-selection combines VPS country + Global."""
+    from engines.xray.core.db import get_settings, init_db
+    from engines.xray.core.node_agent import XrayNodeRuntime
+    from engines.xray.core.sni_catalog import get_region_and_global_candidates, select_best_snis
+
+    # 1) Fresh xray.db defaults warp_outbound to 1
+    dbp = tmp_path / "xray_defaults.db"
+    init_db(dbp)
+    assert get_settings(dbp)["warp_outbound"] == 1
+
+    # 2) Node agent defaults warp_outbound to 1 and omits mark:51820 by default
+    rt = XrayNodeRuntime(db_path=tmp_path / "ag.db", config_path=tmp_path / "ag.json", token="tok")
+    assert rt.get_settings()["warp_outbound"] == 1
+    cfg = rt.build_config()
+    direct_out = next(o for o in cfg["outbounds"] if o["tag"] == "direct")
+    assert "mark" not in direct_out["streamSettings"]["sockopt"]
+
+    # 3) SNI candidates combine BOTH VPS country + Global and pick top N fastest verified hosts
+    cands = get_region_and_global_candidates("France")
+    assert "www.scaleway.com" in cands  # France
+    assert "www.microsoft.com" in cands  # Global
+    fake_verified = {
+        "www.scaleway.com": {"ok": True, "latency_ms": 18.0},
+        "www.microsoft.com": {"ok": True, "latency_ms": 12.0},
+        "www.ovhcloud.com": {"ok": True, "latency_ms": 25.0},
+        "www.apple.com": {"ok": False, "latency_ms": 5.0},
+    }
+    picked = select_best_snis("France", count=2, verified_results=fake_verified)
+    assert picked == ["www.microsoft.com", "www.scaleway.com"]
+
+    # 4) Templates default ti-xray-warp checked & expose VPS + Global preset
+    ti_html = (PANEL_REPO / "app" / "templates" / "tool_install.html").read_text(encoding="utf-8")
+    xr_html = (PANEL_REPO / "engines" / "xray" / "panel_plugin" / "templates" / "xray.html").read_text(encoding="utf-8")
+    assert 'id="ti-xray-warp" type="checkbox" checked' in ti_html
+    assert "VPS + Global" in ti_html
+    assert "VPS + Global" in xr_html
+
+

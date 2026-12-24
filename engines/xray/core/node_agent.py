@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Any
 
-AGENT_VERSION = "v1.61"
+AGENT_VERSION = "v1.62"
 DEFAULT_TARGET = "www.microsoft.com:443"
 VALID_TRANSPORTS = ("raw", "xhttp")
 VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
@@ -124,6 +124,7 @@ class XrayNodeRuntime:
                     block_private INTEGER NOT NULL DEFAULT 1,
                     block_bittorrent INTEGER NOT NULL DEFAULT 1,
                     block_ads INTEGER NOT NULL DEFAULT 0,
+                    warp_outbound INTEGER NOT NULL DEFAULT 1,
                     stats_port INTEGER NOT NULL DEFAULT 10085,
                     dns TEXT NOT NULL DEFAULT '1.1.1.1',
                     dns2 TEXT NOT NULL DEFAULT '1.0.0.1'
@@ -170,6 +171,9 @@ class XrayNodeRuntime:
                 );
                 """
             )
+            scols = {r[1] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+            if "warp_outbound" not in scols:
+                conn.execute("ALTER TABLE settings ADD COLUMN warp_outbound INTEGER NOT NULL DEFAULT 1")
             ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "allowed_inbounds" not in ucols:
                 conn.execute("ALTER TABLE users ADD COLUMN allowed_inbounds TEXT NOT NULL DEFAULT ''")
@@ -276,7 +280,7 @@ class XrayNodeRuntime:
             conn.close()
 
     def update_settings(self, data: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"node_name", "public_ip", "share_address", "block_private", "block_bittorrent", "block_ads", "dns", "dns2"}
+        allowed = {"node_name", "public_ip", "share_address", "block_private", "block_bittorrent", "block_ads", "warp_outbound", "dns", "dns2"}
         upd = {k: v for k, v in data.items() if k in allowed and v is not None}
         if upd:
             conn = self._conn()
@@ -405,6 +409,12 @@ class XrayNodeRuntime:
         if int(st.get("block_ads", 0)):
             rules.append({"type": "field", "domain": ["geosite:category-ads-all"], "outboundTag": "block"})
 
+        warp_on = bool(int(st.get("warp_outbound", 1)))
+        warp_iface_up = Path("/sys/class/net/wgcf").exists()
+        direct_sockopt: dict[str, Any] = {"domainStrategy": "UseIP"}
+        if not warp_on and warp_iface_up:
+            direct_sockopt["mark"] = 51820
+
         cfg: dict[str, Any] = {
             "log": {"loglevel": "warning"},
             "stats": {},
@@ -419,7 +429,7 @@ class XrayNodeRuntime:
                     "tag": "direct",
                     "protocol": "freedom",
                     "settings": {},
-                    "streamSettings": {"sockopt": {"domainStrategy": "UseIP"}},
+                    "streamSettings": {"sockopt": direct_sockopt},
                 },
                 {"tag": "block", "protocol": "blackhole", "settings": {}},
             ],

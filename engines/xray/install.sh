@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Native Xray Engine Installer
-# Version: v1.61
+# Version: v1.62
 # ==============================================================================
 
 set -uo pipefail
@@ -36,7 +36,7 @@ if [[ "${BF_SKIP_ENGINE_SETUP:-0}" != "1" ]]; then
         "${BF_XRAY_BLOCK_PRIVATE:-1}" \
         "${BF_XRAY_BLOCK_BT:-1}" \
         "${BF_XRAY_BLOCK_ADS:-0}" \
-        "${BF_XRAY_WARP:-0}" || exit $?
+        "${BF_XRAY_WARP:-1}" || exit $?
 fi
 
 if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then

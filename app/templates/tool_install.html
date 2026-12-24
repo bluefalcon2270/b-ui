@@ -224,7 +224,7 @@
                     <div id="sni-reg-menu" class="bf-reg-dd-menu hidden" onclick="event.stopPropagation()">
                         <input id="sni-reg-search" type="text" oninput="renderSniRegionsDropdown()" placeholder="Search countries (e.g. Germany, UAE)…" class="w-full px-3 py-1.5 rounded-xl text-xs">
                         <div class="flex items-center justify-between gap-2 pt-2 pb-1 px-1 text-[11px]">
-                            <button type="button" onclick="selectSniRegionsPreset('vps')" class="font-bold hover:underline" style="color: var(--bf-accent);">VPS Region</button>
+                            <button type="button" onclick="selectSniRegionsPreset('vps')" class="font-bold hover:underline" style="color: var(--bf-accent);">VPS + Global</button>
                             <div class="flex items-center gap-2.5">
                                 <button type="button" onclick="selectSniRegionsPreset('all')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">All</button>
                                 <button type="button" onclick="selectSniRegionsPreset('clear')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">Clear</button>
@@ -684,7 +684,7 @@
                         <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private IPs</span><input id="ti-xray-bpriv" type="checkbox" checked class="bf-row-chk"></label>
                         <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent</span><input id="ti-xray-bbt" type="checkbox" checked class="bf-row-chk"></label>
                         <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads</span><input id="ti-xray-bads" type="checkbox" class="bf-row-chk"></label>
-                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Route via WARP</span><input id="ti-xray-warp" type="checkbox" class="bf-row-chk"></label>
+                        <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Route via WARP</span><input id="ti-xray-warp" type="checkbox" checked class="bf-row-chk"></label>
                     </div>
                 </div>`;
         }
@@ -875,7 +875,12 @@
     }
     function toggleSniRegionsDropdown(e) { if (e) e.stopPropagation(); document.getElementById('sni-cfg-popover')?.classList.add('hidden'); const m = document.getElementById('sni-reg-menu'); if (!m) return; const open = m.classList.contains('hidden'); m.classList.toggle('hidden', !open); if (open) { renderSniRegionsDropdown(); setTimeout(() => document.getElementById('sni-reg-search')?.focus(), 40); } }
     function toggleSniRegionFilter(region, checked) { if (checked) sniState.activeRegions.add(region); else { sniState.activeRegions.delete(region); sniState.items.filter(x => x.region === region).forEach(x => sniState.selected.delete(x.host)); } renderSniFlatTable(); }
-    function selectSniRegionsPreset(preset) { sniState.activeRegions.clear(); if (preset === 'all') _getAllSniRegions().forEach(r => sniState.activeRegions.add(r.region)); else if (preset === 'vps') sniState.activeRegions.add(sniState.vpsLoc?.region || 'Global'); const visSet = new Set(_getVisibleSniItems().map(x => x.host)); Array.from(sniState.selected).forEach(h => { if (!visSet.has(h)) sniState.selected.delete(h); }); renderSniRegionsDropdown(); renderSniFlatTable(); }
+    function _defaultRegionsForVps(reg) {
+        const set = new Set(['Global']);
+        if (reg && sniState.items.some(x => x.region === reg)) set.add(reg);
+        return set;
+    }
+    function selectSniRegionsPreset(preset) { sniState.activeRegions.clear(); if (preset === 'all') _getAllSniRegions().forEach(r => sniState.activeRegions.add(r.region)); else if (preset === 'vps') _defaultRegionsForVps(sniState.vpsLoc?.region).forEach(r => sniState.activeRegions.add(r)); const visSet = new Set(_getVisibleSniItems().map(x => x.host)); Array.from(sniState.selected).forEach(h => { if (!visSet.has(h)) sniState.selected.delete(h); }); renderSniRegionsDropdown(); renderSniFlatTable(); }
     function renderSniFlatTable() {
         const tbody = document.getElementById('sni-table-body');
         if (!tbody) return;
@@ -921,7 +926,7 @@
             const d = await res.json();
             sniState.vpsLoc = d; sniState.vpsLocLoaded = true;
             if (pill) pill.textContent = (d.ok && d.country) ? `VPS: ${d.country}${d.country_code ? ' (' + d.country_code + ')' : ''}` : 'VPS: Global';
-            if (d.ok && d.region && sniState.items.some(x => x.region === d.region)) { sniState.activeRegions = new Set([d.region]); renderSniFlatTable(); }
+            if (d.ok && d.region && sniState.items.some(x => x.region === d.region)) { sniState.activeRegions = _defaultRegionsForVps(d.region); renderSniFlatTable(); }
         } catch (_) { sniState.vpsLocLoaded = true; if (pill) pill.textContent = 'VPS: Global'; }
     }
     const _getTargetInboundCount = () => Math.max(1, Math.min(25, parseInt(document.getElementById(xraySniCountInputId)?.value || '1', 10) || 1));
@@ -931,7 +936,11 @@
             const vt = (v) => v ? (v.ok ? 0 : 2) : 1;
             if (vt(va) !== vt(vb)) return vt(va) - vt(vb);
             if (vt(ra) !== vt(rb)) return vt(ra) - vt(rb);
-            return ((ra && ra.ok) ? ra.median : 99999) - ((rb && rb.ok) ? rb.median : 99999);
+            const pr = (rb ? rb.passRate : -1) - (ra ? ra.passRate : -1);
+            if (pr) return pr;
+            const lt = ((ra && ra.ok) ? ra.median : 99999) - ((rb && rb.ok) ? rb.median : 99999);
+            if (lt) return lt;
+            return ((va && va.ok && va.latency_ms != null) ? va.latency_ms : 99999) - ((vb && vb.ok && vb.latency_ms != null) ? vb.latency_ms : 99999);
         });
     }
     function openXraySniPicker(targetInputId, countInputId) {

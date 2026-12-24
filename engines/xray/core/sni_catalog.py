@@ -625,3 +625,37 @@ def verify_sni_batch(
                     "message": f"Error: {exc}",
                 }
     return results
+
+
+def get_region_and_global_candidates(region: str = "Global") -> list[str]:
+    """Return unique SNI hostnames combining the VPS's own country region AND Global."""
+    reg = str(region or "Global").strip() or "Global"
+    regional = [e["host"] for e in SNI_CATALOG if e["region"] == reg]
+    global_list = [e["host"] for e in SNI_CATALOG if e["region"] == "Global"]
+    return list(dict.fromkeys(regional + global_list))
+
+
+def select_best_snis(
+    region: str = "Global",
+    count: int = 1,
+    verified_results: dict[str, dict[str, Any]] | None = None,
+    timeout: float = 2.5,
+) -> list[str]:
+    """Scan both VPS country + Global SNIs and return the top `count` fastest verified hosts."""
+    need = max(1, min(25, int(count or 1)))
+    candidates = get_region_and_global_candidates(region)
+    res_map = verified_results if verified_results is not None else verify_sni_batch(candidates, timeout=timeout)
+    verified: list[tuple[float, str]] = []
+    if isinstance(res_map, dict):
+        for host, info in res_map.items():
+            if info and info.get("ok"):
+                lat = float(info.get("latency_ms") if info.get("latency_ms") is not None else 250.0)
+                verified.append((lat, host))
+    verified.sort(key=lambda x: x[0])
+    chosen = [h for _, h in verified[:need]]
+    for cand in candidates:
+        if len(chosen) >= need:
+            break
+        if cand not in chosen:
+            chosen.append(cand)
+    return chosen[:need] or ["www.microsoft.com"]

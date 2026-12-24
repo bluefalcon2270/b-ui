@@ -584,7 +584,7 @@ def _validate_store_install_config(
         block_priv = "0" if str(config.get("block_private", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
         block_bt = "0" if str(config.get("block_bittorrent", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
         block_ads = "1" if str(config.get("block_ads") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
-        warp_out = "1" if str(config.get("warp_outbound") or "0").strip().lower() in {"1", "true", "yes", "on"} else "0"
+        warp_out = "0" if str(config.get("warp_outbound", "1")).strip().lower() in {"0", "false", "no", "off"} else "1"
 
         return {
             "BF_NONINTERACTIVE": "1",

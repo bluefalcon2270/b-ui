@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Xray Server — Official Xray-core VLESS + REALITY Engine Installer
-# Version: v1.61
+# Version: v1.62
 # Usage: setup_server.sh [port] [transport] [dest] [utls] [mldsa65] [vless_enc] [xhttp_mode] [xhttp_path] [security] [block_priv] [block_bt] [block_ads] [warp]
 # ==============================================================================
 
@@ -40,7 +40,7 @@ SECURITY="${9:-reality}"
 BLOCK_PRIV="${10:-1}"
 BLOCK_BT="${11:-1}"
 BLOCK_ADS="${12:-0}"
-WARP_OUT="${13:-0}"
+WARP_OUT="${13:-1}"
 
 export DEBIAN_FRONTEND=noninteractive
 mkdir -p "${MODULE_DIR}/data" /etc/xray "${XRAY_SHARE}"

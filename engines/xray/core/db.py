@@ -48,7 +48,7 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 block_private INTEGER NOT NULL DEFAULT 1,
                 block_bittorrent INTEGER NOT NULL DEFAULT 1,
                 block_ads INTEGER NOT NULL DEFAULT 0,
-                warp_outbound INTEGER NOT NULL DEFAULT 0,
+                warp_outbound INTEGER NOT NULL DEFAULT 1,
                 stats_port INTEGER NOT NULL DEFAULT 10085,
                 dns TEXT NOT NULL DEFAULT '1.1.1.1',
                 dns2 TEXT NOT NULL DEFAULT '1.0.0.1',

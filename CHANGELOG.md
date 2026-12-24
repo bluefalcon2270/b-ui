@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.62 (2026.12.24)
+
+- UPDATE - SNI Scanner Defaults to `VPS Country + Global` & Smart Top-N Pick:
+Updated the Xray SNI Scanner (in both **Xray → Inbounds** and **Tool Install**) plus automatic remote-node SNI selection (`select_best_snis`) to select and scan **both the VPS's own country and Global** together by default, automatically ranking and selecting the top `N` fastest verified TLS 1.3 + HTTP/2 SNIs matching your bulk inbound count.
+
+- UPDATE - Xray `Route Outbound via WARP` Enabled by Default:
+Enabled `warp_outbound = 1` by default across new Xray installs, database initialization, and remote node agents so Xray automatically routes outbound traffic through Cloudflare WARP whenever WARP is active (and falls back seamlessly to direct internet when WARP is not installed).
+
 ## v1.61 (2026.12.24)
 
 - FIX - Mobile & Narrow-Screen Capsule Sub-Tabs Overflow:

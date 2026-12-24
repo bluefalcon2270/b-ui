@@ -37,7 +37,14 @@ from .nodes import (
     node_request,
     sync_users_to_node,
 )
-from .sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, country_code_to_flag, sanitize_target
+from .sni_catalog import (
+    COUNTRY_CODE_TO_REGION,
+    SNI_CATALOG,
+    country_code_to_flag,
+    get_region_and_global_candidates,
+    sanitize_target,
+    select_best_snis,
+)
 
 AGENT_SRC_PATH = Path(__file__).resolve().parent / "node_agent.py"
 
@@ -516,26 +523,10 @@ echo BF_AGENT_READY=1
 
 def _pick_auto_snis_for_node(node: dict[str, Any], count: int) -> list[str]:
     region = str(node.get("region") or "Global")
-    regional = [e["host"] for e in SNI_CATALOG if e["region"] == region]
-    global_list = [e["host"] for e in SNI_CATALOG if e["region"] == "Global"]
-    candidates = list(dict.fromkeys(regional[:16] + global_list[:12]))
-    ok, res = node_request(node, "POST", "/verify-sni-batch", {"targets": candidates, "timeout": 2.5}, timeout=12)
-    verified: list[tuple[float, str]] = []
-    if ok and isinstance(res.get("results"), dict):
-        for host, info in res["results"].items():
-            if info.get("ok"):
-                # Prefer node's own country over Global fallback
-                penalty = 0.0 if host in regional else 150.0
-                lat = float(info.get("latency_ms") if info.get("latency_ms") is not None else 250.0)
-                verified.append((penalty + lat, host))
-    verified.sort(key=lambda x: x[0])
-    chosen = [h for _, h in verified[:count]]
-    for cand in candidates:
-        if len(chosen) >= count:
-            break
-        if cand not in chosen:
-            chosen.append(cand)
-    return chosen[:count] or ["www.microsoft.com"]
+    candidates = get_region_and_global_candidates(region)
+    ok, res = node_request(node, "POST", "/verify-sni-batch", {"targets": candidates, "timeout": 2.5}, timeout=15)
+    verified_map = res.get("results") if (ok and isinstance(res.get("results"), dict)) else {}
+    return select_best_snis(region=region, count=count, verified_results=verified_map)
 
 
 def deploy_single_node(
