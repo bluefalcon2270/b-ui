@@ -261,6 +261,8 @@ html[data-mode="light"] .bf-brand-emblem {
    Unified Floating Glass Top Header (Aligned with Floating Sidebar & Cards)
    ========================================================================== */
 .bf-slim-header {
+    position: relative;
+    z-index: 40;
     margin: 14px 14px 0 0;
     top: 14px;
     border-radius: var(--bf-radius-card, 18px);

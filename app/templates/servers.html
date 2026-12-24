@@ -56,13 +56,17 @@
         min-width: 180px;
         padding: 5px;
         border-radius: 12px;
-        background: var(--bf-surface-1);
+        background: #121319;
         border: 1px solid var(--bf-border-strong);
-        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
-        z-index: 90;
+        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68);
+        z-index: 120;
         display: flex;
         flex-direction: column;
         gap: 2px;
+    }
+    html[data-mode="light"] .srv-float-menu {
+        background: #FFFFFF;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18);
     }
     .srv-float-menu.hidden { display: none !important; }
     .srv-float-menu button {
@@ -266,7 +270,6 @@
                 <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">1. Servers (SSH Access)</span>
                 <div class="flex items-center gap-2 flex-wrap">
                     <button type="button" onclick="addServerRow()" class="bf-btn-secondary !h-[30px] !px-2.5 !text-xs">+ Add Row</button>
-                    <button type="button" onclick="openSshKeysModal()" class="bf-btn-secondary !h-[30px] !px-2.5 !text-xs">SSH Keys</button>
                     <button type="button" id="srv-check-all-btn" onclick="checkAllServerRows()" class="bf-btn-primary !h-[30px] !px-3 !text-xs" style="background: #10B981;">Check All</button>
                 </div>
             </div>
@@ -280,12 +283,12 @@
                         <label for="srv-add-port" class="bf-field-lbl">Sub-Server Panel Port</label>
                         <input id="srv-add-port" type="number" min="1" max="65535" value="2020" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
                     </div>
-                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface); border: 1px solid var(--bf-border);">
                         <span class="text-xs font-semibold" style="color: var(--bf-text);">Install Cloudflare WARP</span>
                         <button type="button" id="srv-add-warp-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('srv-add-warp-sw')" class="scroll-toggle"><span class="thumb"></span></button>
                     </div>
                 </div>
-                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface); border: 1px solid var(--bf-border);">
                     <div>
                         <div class="text-xs font-semibold" style="color: var(--bf-text);">Install Xray (Auto-Scan VPS + Global SNIs)</div>
                         <div class="text-[11px]" style="color: var(--bf-text-muted);">Each VPS automatically scans its own country + Global SNIs and creates inbounds.</div>
@@ -644,7 +647,7 @@ async function pollFleetJob(jobId) {
         if (listEl && Array.isArray(d.items)) {
             listEl.innerHTML = d.items.map(it => {
                 const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
-                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-1);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
+                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
             }).join('');
         }
         if (!d.done) { setTimeout(() => pollFleetJob(jobId), 1200); return; }
@@ -820,7 +823,15 @@ async function pollDeployJob(jobId) {
         }
         if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
         if (d.servers) { srvList = d.servers; renderServersTable(); }
-        if (window.bfToast) window.bfToast('Deployment finished.', 'success');
+        const items = Array.isArray(d.items) ? d.items : [];
+        const okCnt = items.filter(it => it.ok === true).length;
+        const failCnt = items.length - okCnt;
+        if (window.bfToast) {
+            if (failCnt === 0 && okCnt > 0) window.bfToast(`Deployed ${okCnt} sub-server${okCnt === 1 ? '' : 's'} successfully.`, 'success');
+            else if (okCnt === 0) window.bfToast(items[0]?.detail || 'Sub-server deployment failed.', 'error');
+            else window.bfToast(`Deployed ${okCnt}/${items.length} servers (${failCnt} failed).`, 'info');
+        }
+        if (okCnt > 0) setTimeout(() => window.location.reload(), 900);
     } catch (_) {
         if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified CLI Manager
-# Version: v1.64
+# Version: v1.65
 # Command: b-ui
 # ==============================================================================
 
@@ -19,7 +19,7 @@ get_local_version() {
     if [[ -f "${INSTALL_DIR}/VERSION" ]]; then
         tr -d '[:space:]' < "${INSTALL_DIR}/VERSION"
     else
-        echo "v1.64"
+        echo "v1.65"
     fi
 }
 

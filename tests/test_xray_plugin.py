@@ -1642,6 +1642,17 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         rf = c.post("/api/servers/filter-settings", json={"enabled": 1, "countries": ["ir", "ru"], "interval_min": 15})
         assert rf.status_code == 200
         assert rf.get_json()["filter_settings"]["countries"] == ["ir", "ru"]
+
+        # 8) v1.65 regression checks: opaque switcher dropdown, no duplicate SSH Keys inside Add modal, real run_ssh_command hook
+        srv_html = pg.data.decode("utf-8")
+        add_modal_chunk = srv_html[srv_html.index('id="srv-add-modal"'):srv_html.index('id="srv-keys-modal"')]
+        assert "openSshKeysModal()" not in add_modal_chunk
+        css_txt = (PANEL_REPO / "app" / "ui" / "common.css").read_text(encoding="utf-8")
+        dd_chunk = css_txt[css_txt.index(".bf-srv-dd-menu"):]
+        assert "#121319" in dd_chunk and "var(--bf-surface-1)" not in dd_chunk
+        from app.cluster import _load_xray_modules
+        xm = _load_xray_modules(main_app.config)
+        assert xm is not None and hasattr(xm["ssh"], "run_ssh_command")
     finally:
         http_srv.shutdown()
 

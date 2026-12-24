@@ -1175,23 +1175,24 @@ def _run_ssh_command(
     secret: str,
     passphrase: str,
     command: str,
+    stdin_data: str | None = None,
     timeout: float = 240.0,
     app_config: dict[str, Any] | None = None,
 ) -> tuple[int, str, str]:
-    """Execute a command on a remote VPS using Xray's hardened SSH transport (supports key & password)."""
+    """Execute a command on a remote VPS using Xray's hardened OpenSSH transport (supports key & password)."""
     xm = _load_xray_modules(app_config)
-    if xm and hasattr(xm["ssh"], "_ssh_exec"):
-        return xm["ssh"]._ssh_exec(
+    if xm and hasattr(xm["ssh"], "run_ssh_command"):
+        return xm["ssh"].run_ssh_command(
             host=host,
-            ssh_port=ssh_port,
+            port=int(ssh_port or 22),
             username=username,
             auth_type=auth_type,
             secret=secret,
             passphrase=passphrase,
             remote_cmd=command,
-            timeout=timeout,
+            stdin_data=stdin_data,
+            timeout=int(timeout or 240),
         )
-    # Fallback pure-OpenSSH key/password path
     return -1, "", "SSH helper module unavailable."
 
 
@@ -1300,9 +1301,6 @@ def deploy_subserver_single(
         .replace("__CLUSTER_TOKEN__", token)
         .replace("__SERVER_NAME__", safe_name)
     )
-    b64_script = base64.b64encode(script.encode("utf-8")).decode("ascii")
-    remote_cmd = f"printf '%s' '{b64_script}' | base64 -d | bash"
-
     _step("installing", "Installing BlueFalcon UI (Sub-Server Mode)…")
     rc, out, err_out = _run_ssh_command(
         host=host,
@@ -1311,7 +1309,8 @@ def deploy_subserver_single(
         auth_type=auth_type,
         secret=secret,
         passphrase=passphrase,
-        command=remote_cmd,
+        command="bash -s",
+        stdin_data=script,
         timeout=300.0,
         app_config=app_config,
     )

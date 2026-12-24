@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.65 (2026.12.25)
+
+- FIX - Sub-Server SSH Deployment Helper & Accurate Deployment Toast:
+Fixed `app/cluster.py::_run_ssh_command()` calling non-existent `_ssh_exec` instead of `ssh_deploy.run_ssh_command(..., stdin_data=script, remote_cmd="bash -s")` (which caused `SSH helper module unavailable.`), and updated `pollDeployJob()` in **`Servers`** to show an error toast on failures instead of a green `"Deployment finished."` banner.
+
+- FIX - Opaque Top-Right Server Switcher Dropdown & Remove Duplicate `SSH Keys` Button:
+Replaced undefined `var(--bf-surface-1)` on `.bf-srv-dd-menu` and `.srv-float-menu` with solid theme surfaces (`#121319` dark / `#FFFFFF` light) plus raised `.bf-slim-header` stacking (`z-index: 40`) so the switcher never looks transparent or bleeds through buttons behind it, and removed the duplicate `SSH Keys` button inside the `Add Sub-Server(s)` popup.
+
 ## v1.64 (2026.12.25)
 
 - ADD - Universal Single + Multi-Server Management Across ALL Tools:
