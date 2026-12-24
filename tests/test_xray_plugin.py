@@ -1287,8 +1287,19 @@ def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, 
 
     pg = c.get("/xray/").data
     assert b"xwd-countries-grid" in pg
-    assert b"xwd-notify-tg" in pg
-    assert b"xwd-local-pill" in pg
+    assert b"xwd-enabled-toggle" in pg
+    assert b"xwd-notify-tg-toggle" in pg
+    assert b"xwd-sweep-btn" in pg
+    assert b"SSH Keys" in pg
+    assert b"Main VPS" in pg
+    assert b"Saved SSH Identities</h2>" not in pg
     assert b"Cloud Auto-Deploy" not in pg
     assert b"Auto-Pool Blueprint" not in pg
     assert b"Cloud Providers (API)" not in pg
+    # Smart balancing & Auto-Refresh Sub live in Advanced tab and persist via /xray/api/settings
+    pg_str = pg.decode("utf-8")
+    assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-smart-bal"') < pg_str.index('id="xset-pane-nodes"')
+    r_adv = c.post("/xray/api/settings", json={"sub_smart_balance": 0, "sub_update_hours": 12})
+    assert r_adv.status_code == 200
+    assert get_settings(xray_db)["sub_smart_balance"] == 0
+    assert get_settings(xray_db)["sub_update_hours"] == 12

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.56 (2026.12.24)
+
+- UPDATE - Minimal & Organized `Xray → Nodes` Tab:
+Simplified **Xray → Nodes** into 2 clean cards: a unified **`Servers`** table (showing **Main VPS** + Remote Nodes together with `SSH Keys`, `Test All`, `+ Add Server`, and clean `Test IP | Edit | ⋯` row menus) and a collapsible **`Filter Check`** card gated by a master toggle switch (Countries + Telegram Alert + Interval/Min Pass/Fail Streak), moving **Smart Per-User Server Balancing** and **Auto-Refresh Sub (Hours)** into **Xray → Advanced** and moving **Saved SSH Identities** into the `SSH Keys` modal.
+
 ## v1.55 (2026.12.24)
 
 - UPDATE - Unified `Advanced` Capsule Tabs Across All Tools With Inline WARP & Telegram Settings:

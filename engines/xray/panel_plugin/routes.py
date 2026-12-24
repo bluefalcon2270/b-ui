@@ -402,9 +402,14 @@ def create_blueprint(app: Any) -> Blueprint:
             return jsonify({"ok": True, "settings": db_mod.get_settings(db_path)})
         payload = request.get_json(silent=True) or {}
         updates: dict[str, Any] = {}
-        for bk in ("block_private", "block_bittorrent", "block_ads", "warp_outbound"):
+        for bk in ("block_private", "block_bittorrent", "block_ads", "warp_outbound", "sub_smart_balance"):
             if bk in payload:
                 updates[bk] = 1 if str(payload[bk]).lower() in {"1", "true", "yes", "on"} else 0
+        if "sub_update_hours" in payload:
+            try:
+                updates["sub_update_hours"] = max(1, min(168, int(payload["sub_update_hours"])))
+            except (TypeError, ValueError):
+                pass
         if "share_address" in payload:
             updates["share_address"] = str(payload["share_address"] or "").strip()[:128]
         if "sub_title" in payload:
