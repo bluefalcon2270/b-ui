@@ -317,6 +317,26 @@
                 <button type="button" onclick="openXrayCloudProviderModal()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">+ Add Provider</button>
             </div>
             <div id="xray-cloud-providers-list"></div>
+            <div class="pt-3.5 space-y-2.5" style="border-top: 1px solid var(--bf-border);">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-xs font-extrabold" style="color: var(--bf-text);">Admin SSH Key (Auto-Inject on New Cloud VPSes)</span>
+                        <button type="button" class="bf-info-tip" data-tip-title="Your SSH Key on Cloud VPSes" data-tip="Automatically appends your own SSH key to /root/.ssh/authorized_keys on every newly created Cloud VPS (Auto-Deploy, Auto-Pool, and Watchdog Auto-Replace) so you can log in directly from Termius or your PC."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        <span id="xcloud-ssh-pill" class="bf-count-pill">Not Set</span>
+                    </div>
+                    <button type="button" id="xcloud-ssh-save-btn" onclick="saveCloudAdminSshAccess()" class="bf-btn-secondary !h-[30px] !px-3 !text-[11px]">Save SSH Key</button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                    <div class="md:col-span-5">
+                        <label class="bf-field-lbl">From Saved SSH Key Identity</label>
+                        <select id="xcloud-admin-ident" class="w-full px-3 py-2 rounded-xl text-xs"></select>
+                    </div>
+                    <div class="md:col-span-7">
+                        <label class="bf-field-lbl">Or Paste Public SSH Key(s) <span class="font-normal opacity-75">(Optional, 1 per line)</span></label>
+                        <textarea id="xcloud-admin-pubkeys" rows="2" placeholder="ssh-ed25519 AAAA... user@termius" class="w-full px-3 py-1.5 rounded-xl text-[11px] font-mono"></textarea>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="material-card p-5 sm:p-6 space-y-4">
@@ -794,6 +814,7 @@
             renderXrayCloudProvidersList();
             renderXrayPoolSlots();
             renderXrayIdentitiesInline();
+            renderCloudAdminSshPicker();
             const st = xraySettingsCache;
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
             const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!Number(v); };
@@ -1442,6 +1463,51 @@
         }
     }
 
+    function renderCloudAdminSshPicker() {
+        const sel = document.getElementById('xcloud-admin-ident');
+        const txt = document.getElementById('xcloud-admin-pubkeys');
+        const pill = document.getElementById('xcloud-ssh-pill');
+        const st = xraySettingsCache || {};
+        const keyIdents = (xrayIdentitiesCache || []).filter(i => i.auth_type === 'key');
+        const curIdentId = st.cloud_admin_identity_id ? String(st.cloud_admin_identity_id) : '';
+        if (sel) {
+            sel.innerHTML = `<option value="">None (Only Panel Key)</option>` + keyIdents.map(i => `<option value="${i.id}" ${curIdentId === String(i.id) ? 'selected' : ''}>${escAttr(i.label)} (${escAttr(i.username)})</option>`).join('');
+        }
+        if (txt && document.activeElement !== txt) {
+            txt.value = st.cloud_admin_ssh_keys || '';
+        }
+        if (pill) {
+            const pastedCnt = String(st.cloud_admin_ssh_keys || '').split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#')).length;
+            const hasIdent = !!(curIdentId && keyIdents.some(i => String(i.id) === curIdentId));
+            const total = pastedCnt + (hasIdent ? 1 : 0);
+            pill.textContent = total > 0 ? `Active · ${total} key${total === 1 ? '' : 's'}` : 'Not Set';
+            pill.className = total > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill';
+        }
+    }
+    async function saveCloudAdminSshAccess() {
+        const btn = document.getElementById('xcloud-ssh-save-btn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+        try {
+            const identVal = document.getElementById('xcloud-admin-ident')?.value || '';
+            const keysVal = document.getElementById('xcloud-admin-pubkeys')?.value || '';
+            const res = await fetch('/xray/api/cloud/ssh-access', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    cloud_admin_identity_id: identVal ? parseInt(identVal, 10) : null,
+                    cloud_admin_ssh_keys: keysVal,
+                }),
+            });
+            const d = await res.json();
+            if (!res.ok || !d.ok) { showStoreAlert(d.error || 'Could not save SSH key settings.', true); return; }
+            if (d.settings) xraySettingsCache = d.settings;
+            renderCloudAdminSshPicker();
+            showStoreAlert(d.message || 'Admin SSH key saved.', false);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Save SSH Key'; }
+        }
+    }
+
     function renderXrayIdentitiesInline() {
         const el = document.getElementById('xray-identities-inline-list');
         if (!el) return;
@@ -1544,13 +1610,13 @@
         const d = await res.json();
         if (!res.ok || !d.ok) { if (err) { err.textContent = d.error || 'Could not save.'; err.classList.remove('hidden'); } return; }
         xrayIdentitiesCache = d.identities || []; document.getElementById('xident-form')?.reset(); document.getElementById('xident-user').value = 'root'; toggleXidentAuthType();
-        closeXrayIdentitiesModal(); renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
+        closeXrayIdentitiesModal(); renderXrayIdentitiesInline(); renderCloudAdminSshPicker(); renderXrayNodeWizardRows(); showStoreAlert('SSH Identity saved.', false);
     }
     async function deleteSshIdentity(id, label) {
         if (!confirm(`Delete SSH Identity "${label}"?`)) return;
         const res = await fetch(`/xray/api/identities/${id}`, { method: 'DELETE' });
         const d = await res.json();
-        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesInline(); renderXrayNodeWizardRows(); }
+        if (d.ok) { xrayIdentitiesCache = d.identities || []; renderXrayIdentitiesInline(); renderCloudAdminSshPicker(); renderXrayNodeWizardRows(); }
     }
 
     let xnodeWizRows = [], xnodeWizSeq = 1, xnodeDeployPollTimer = null;

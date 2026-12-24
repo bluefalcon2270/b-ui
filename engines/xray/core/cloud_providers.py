@@ -18,6 +18,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 from typing import Any
@@ -32,6 +33,7 @@ from .db import (
     get_cloud_provider_secret,
     get_node,
     get_settings,
+    get_ssh_identity_secret,
     link_pool_slot_node,
     list_nodes,
     list_pool_slots,
@@ -39,7 +41,7 @@ from .db import (
     relink_pool_slot_on_replace,
     update_node,
 )
-from .ssh_deploy import deploy_single_node
+from .ssh_deploy import deploy_single_node, run_ssh_command
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -374,6 +376,150 @@ def ensure_panel_ssh_keypair(data_dir: Path | None = None) -> tuple[str, str]:
     except OSError:
         pass
     return priv_path.read_text(encoding="utf-8").strip(), pub_path.read_text(encoding="utf-8").strip()
+
+
+_SSH_PUBKEY_PREFIXES = (
+    "ssh-ed25519",
+    "ssh-rsa",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+)
+
+
+def parse_ssh_public_keys(raw: str) -> tuple[list[str], list[str]]:
+    """Parse and validate OpenSSH public keys (one per line). Returns (valid_keys, invalid_lines)."""
+    valid: list[str] = []
+    invalid: list[str] = []
+    seen_cores: set[str] = set()
+    for line in str(raw or "").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = s.split()
+        if len(parts) < 2 or parts[0] not in _SSH_PUBKEY_PREFIXES or not re.fullmatch(r"[A-Za-z0-9+/=]{20,}", parts[1]):
+            invalid.append(s[:80])
+            continue
+        core = f"{parts[0]} {parts[1]}"
+        if core not in seen_cores:
+            seen_cores.add(core)
+            valid.append(s)
+    return valid, invalid
+
+
+def derive_public_key_from_private(private_key_pem: str, passphrase: str = "") -> str:
+    """Derive an OpenSSH public key line from a stored SSH private key using `ssh-keygen -y`."""
+    raw = str(private_key_pem or "").replace("\r\n", "\n").strip()
+    if not raw:
+        return ""
+    valid_direct, _ = parse_ssh_public_keys(raw)
+    if valid_direct:
+        return valid_direct[0]
+    keygen = shutil.which("ssh-keygen")
+    if not keygen:
+        return ""
+    tmp_path: Path | None = None
+    try:
+        tf = tempfile.NamedTemporaryFile("w", prefix="bf_pub_derive_", delete=False, encoding="utf-8", newline="\n")
+        tf.write(raw + "\n")
+        tf.close()
+        tmp_path = Path(tf.name)
+        try:
+            os.chmod(tmp_path, stat.S_IRUSR | stat.S_IWUSR)
+        except OSError:
+            pass
+        res = subprocess.run(
+            [keygen, "-y", "-P", str(passphrase or ""), "-f", str(tmp_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            keys, _ = parse_ssh_public_keys(res.stdout)
+            if keys:
+                return keys[0]
+        return ""
+    except Exception:
+        return ""
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def resolve_cloud_admin_public_keys(db_path: Path = DEFAULT_DB_PATH) -> tuple[list[str], int | None]:
+    """Return deduplicated admin SSH public keys to auto-inject on newly created Cloud VPSes."""
+    st = get_settings(db_path)
+    keys: list[str] = []
+    seen_cores: set[str] = set()
+    linked_ident_id: int | None = None
+
+    raw_ident_id = st.get("cloud_admin_identity_id")
+    if raw_ident_id is not None and str(raw_ident_id).isdigit() and int(raw_ident_id) > 0:
+        ident = get_ssh_identity_secret(int(raw_ident_id), db_path=db_path)
+        if ident and str(ident.get("auth_type") or "") == "key":
+            linked_ident_id = int(ident["id"])
+            derived = derive_public_key_from_private(str(ident.get("secret") or ""), str(ident.get("passphrase") or ""))
+            if derived:
+                parts = derived.split()
+                core = f"{parts[0]} {parts[1]}"
+                seen_cores.add(core)
+                keys.append(derived)
+
+    extra_valid, _ = parse_ssh_public_keys(str(st.get("cloud_admin_ssh_keys") or ""))
+    for k in extra_valid:
+        parts = k.split()
+        core = f"{parts[0]} {parts[1]}"
+        if core not in seen_cores:
+            seen_cores.add(core)
+            keys.append(k)
+
+    return keys, linked_ident_id
+
+
+def inject_authorized_ssh_keys(
+    host: str,
+    ssh_port: int,
+    username: str,
+    auth_type: str,
+    secret: str,
+    public_keys: list[str],
+    passphrase: str = "",
+) -> tuple[bool, str]:
+    """Safely append admin SSH public keys to remote ~/.ssh/authorized_keys without overwriting existing keys."""
+    clean_keys: list[str] = []
+    for k in public_keys or []:
+        valid, _ = parse_ssh_public_keys(k)
+        clean_keys.extend(valid)
+    if not clean_keys:
+        return True, "No admin SSH keys configured."
+    remote_cmd = (
+        "sh -c 'umask 077 && mkdir -p \"$HOME/.ssh\" && chmod 700 \"$HOME/.ssh\" && "
+        "touch \"$HOME/.ssh/authorized_keys\" && chmod 600 \"$HOME/.ssh/authorized_keys\" && "
+        "while IFS= read -r k; do [ -n \"$k\" ] || continue; "
+        "grep -Fqx -- \"$k\" \"$HOME/.ssh/authorized_keys\" || printf \"%s\\n\" \"$k\" >> \"$HOME/.ssh/authorized_keys\"; "
+        "done'"
+    )
+    stdin_payload = "\n".join(clean_keys) + "\n"
+    code, _out, err = run_ssh_command(
+        host,
+        ssh_port,
+        username,
+        auth_type,
+        secret,
+        passphrase,
+        remote_cmd,
+        timeout=20,
+        stdin_data=stdin_payload,
+    )
+    if code != 0:
+        return False, (err or f"SSH key injection failed (exit {code})").strip()[:160]
+    return True, f"Injected {len(clean_keys)} admin SSH key(s)."
 
 
 # ---------------------------------------------------------------------------
@@ -1414,6 +1560,19 @@ def provision_clean_cloud_node(
                 driver.delete_server(server_id, region=region)
             continue
 
+        # Auto-inject user's admin SSH key(s) so Termius/PC can log in immediately
+        admin_keys, linked_ident_id = resolve_cloud_admin_public_keys(db_path=db_path)
+        if admin_keys:
+            _step("deploying", f"Attempt {attempt}/{max_retries}: Adding your Admin SSH key to {ip}…")
+            inject_authorized_ssh_keys(
+                ip,
+                22,
+                ssh_entry["username"],
+                ssh_entry["auth_type"],
+                ssh_entry["secret"],
+                admin_keys,
+            )
+
         node = dep["node"]
         inbs = node.get("inbounds") or []
         test_port = int(inbs[0]["port"]) if inbs else 443
@@ -1433,21 +1592,20 @@ def provision_clean_cloud_node(
             clean_status = "clean" if int(chk.get("passed") or 0) >= min_pass else ""
             clean_detail = str(chk.get("detail") or "")
 
-        # Persist Cloud linkage + clean status on the new node
-        node = update_node(
-            int(node["id"]),
-            {
-                "cloud_provider_id": int(provider_id),
-                "cloud_server_id": server_id,
-                "cloud_region": region,
-                "cloud_plan": plan,
-                "clean_status": clean_status,
-                "clean_detail": clean_detail,
-                "clean_checked_at": int(time.time()),
-                "clean_fail_streak": 0,
-            },
-            db_path=db_path,
-        )
+        # Persist Cloud linkage + clean status (+ optional linked admin SSH identity) on the new node
+        node_upd: dict[str, Any] = {
+            "cloud_provider_id": int(provider_id),
+            "cloud_server_id": server_id,
+            "cloud_region": region,
+            "cloud_plan": plan,
+            "clean_status": clean_status,
+            "clean_detail": clean_detail,
+            "clean_checked_at": int(time.time()),
+            "clean_fail_streak": 0,
+        }
+        if linked_ident_id is not None:
+            node_upd["identity_id"] = linked_ident_id
+        node = update_node(int(node["id"]), node_upd, db_path=db_path)
 
         new_inb_ids = [int(i["id"]) for i in inbs if i.get("id")]
         if replace_node_id is not None:

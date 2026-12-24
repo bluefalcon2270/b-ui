@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.50 (2026.12.24)
+
+- ADD - Auto-Inject Admin SSH Key on Cloud-Provisioned VPSes:
+Added an **Admin SSH Key (Auto-Inject on New Cloud VPSes)** option inside **Xray → Nodes → Cloud Providers (API)** where you can pick a saved SSH Key Identity (auto-deriving its public key via `ssh-keygen -y`) and/or paste OpenSSH public key(s); BlueFalcon automatically appends your key(s) into `/root/.ssh/authorized_keys` on every newly created VPS (Cloud Auto-Deploy, Auto-Pool Blueprint, and Watchdog Auto-Replace) so you can SSH directly from Termius or PC immediately.
+
 ## v1.49 (2026.12.24)
 
 - ADD - Built-In HostVDS (OpenStack) Cloud Provider Driver:

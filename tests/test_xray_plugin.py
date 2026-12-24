@@ -1593,5 +1593,133 @@ def test_v149_hostvds_openstack_driver_and_custom_rest_fixes(tmp_path: Path, mon
     assert b'{{server_id}}' in pg
 
 
+def test_v150_cloud_admin_ssh_key_auto_injection(tmp_path: Path, monkeypatch):
+    from app import create_app
+    from engines.xray.core import cloud_providers as cp_mod
+    from engines.xray.core.db import (
+        create_cloud_provider,
+        create_node,
+        create_ssh_identity,
+        delete_ssh_identity,
+        get_settings,
+        update_settings,
+    )
+
+    xray_db = tmp_path / "xray.db"
+    update_settings(xray_db, is_installed=1, public_ip="203.0.113.10")
+
+    # 1) Public key parser validates valid keys, deduplicates, and flags bad lines
+    k1 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyOne12345678901234567890 blue@termius"
+    k2 = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDMockKeyTwo12345678901234567890 pc@home"
+    valid, bad = cp_mod.parse_ssh_public_keys(f"{k1}\n# comment\n{k1}\n{k2}\nnot-a-valid-key")
+    assert len(valid) == 2 and len(bad) == 1
+
+    # 2) Saved SSH Key Identity + pasted public key combine & deduplicate cleanly
+    ident_key = create_ssh_identity("Blue Key", "root", "key", "-----BEGIN OPENSSH PRIVATE KEY-----\nFAKE\n-----END OPENSSH PRIVATE KEY-----", db_path=xray_db)
+    ident_pw = create_ssh_identity("Root Pass", "root", "password", "secret123", db_path=xray_db)
+    monkeypatch.setattr(cp_mod, "derive_public_key_from_private", lambda priv, pw="": k1)
+
+    update_settings(xray_db, cloud_admin_identity_id=ident_key["id"], cloud_admin_ssh_keys=f"{k1}\n{k2}")
+    resolved, linked_id = cp_mod.resolve_cloud_admin_public_keys(db_path=xray_db)
+    assert linked_id == ident_key["id"]
+    assert len(resolved) == 2 and resolved[0] == k1 and resolved[1] == k2
+
+    # 3) provision_clean_cloud_node auto-injects resolved keys into /root/.ssh/authorized_keys & links identity_id
+    prov = create_cloud_provider(
+        {"name": "HostVDS Test", "driver": "hostvds", "api_token": "pw", "default_region": "eu-west2", "default_plan": "HostVDS-2"},
+        db_path=xray_db,
+    )
+
+    class _FakeDriver(cp_mod.CloudDriver):
+        def validate(self):
+            return True, "ok"
+
+        def create_server(self, name, region, plan, image, ssh_pub_key):
+            return True, {"server_id": "hv-101", "ip": "185.181.112.201"}, ""
+
+        def get_server_ip(self, server_id, region=""):
+            return "185.181.112.201"
+
+        def delete_server(self, server_id, region=""):
+            return True, "deleted"
+
+    injected_calls = []
+
+    def fake_run_ssh(host, port, user, auth_type, secret, passphrase, cmd, timeout=20, stdin_data=None):
+        injected_calls.append((host, user, auth_type, cmd, stdin_data))
+        return 0, "", ""
+
+    def fake_deploy(entry, inbound_cfg, db_path=xray_db):
+        n = create_node(
+            {
+                "name": "🇫🇷 Paris 01",
+                "host": entry["host"],
+                "agent_port": 20960,
+                "api_token": "tok-node",
+                "inbounds": [{"id": 1, "port": 443, "remark": "Paris - Apple", "enabled": 1}],
+            },
+            db_path=db_path,
+        )
+        return {"ok": True, "node": n}
+
+    monkeypatch.setattr(cp_mod, "get_cloud_driver", lambda p: _FakeDriver(p))
+    monkeypatch.setattr(cp_mod, "ensure_panel_ssh_keypair", lambda *_a, **_kw: ("PRIV", "ssh-ed25519 PANELKEY"))
+    monkeypatch.setattr(cp_mod, "_wait_tcp_port", lambda *_a, **_kw: True)
+    monkeypatch.setattr(cp_mod.time, "sleep", lambda *_a: None)
+    monkeypatch.setattr(cp_mod, "deploy_single_node", fake_deploy)
+    monkeypatch.setattr(cp_mod, "run_ssh_command", fake_run_ssh)
+    monkeypatch.setattr("engines.xray.core.nodes.sync_users_to_node", lambda *_a, **_kw: (True, {"active": 0}))
+
+    res = cp_mod.provision_clean_cloud_node(prov["id"], {"region": "eu-west2", "verify_iran": False}, db_path=xray_db)
+    assert res["ok"] is True
+    assert res["node"]["identity_id"] == ident_key["id"]
+    assert len(injected_calls) == 1
+    assert injected_calls[0][0] == "185.181.112.201"
+    assert "authorized_keys" in injected_calls[0][3]
+    assert k1 in (injected_calls[0][4] or "") and k2 in (injected_calls[0][4] or "")
+
+    # 4) Panel route /xray/api/cloud/ssh-access validates inputs & UI renders picker
+    modules_root = tmp_path / "modules"
+    mod_dir = modules_root / "xray"
+    shutil.copytree(REPO_ROOT / "panel_plugin", mod_dir / "panel_plugin")
+    shutil.copytree(REPO_ROOT / "core", mod_dir / "core")
+    (mod_dir / "data").mkdir(parents=True, exist_ok=True)
+    (mod_dir / "data" / ".installed").write_text("", encoding="utf-8")
+
+    panel_app = create_app(
+        {
+            "BF_DATA_DIR": tmp_path / "panel_data",
+            "BF_MODULES_ROOT": modules_root,
+            "BF_BIN_DIR": tmp_path / "bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "BF_XRAY_DB_PATH": xray_db,
+            "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
+            "TESTING": True,
+        }
+    )
+    c = panel_app.test_client()
+    c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    # Rejects password-type identity and invalid public keys
+    r_bad_id = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_identity_id": ident_pw["id"]})
+    assert r_bad_id.status_code == 400
+    r_bad_key = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_ssh_keys": "garbage-key"})
+    assert r_bad_key.status_code == 400
+
+    # Saves valid public key cleanly
+    r_ok = c.post("/xray/api/cloud/ssh-access", json={"cloud_admin_identity_id": ident_key["id"], "cloud_admin_ssh_keys": k2})
+    assert r_ok.status_code == 200 and r_ok.get_json()["ok"] is True
+
+    # Deleting linked identity cleanly resets cloud_admin_identity_id to None
+    delete_ssh_identity(ident_key["id"], db_path=xray_db)
+    assert get_settings(xray_db)["cloud_admin_identity_id"] is None
+
+    pg = c.get("/xray/").data
+    assert b"xcloud-admin-ident" in pg
+    assert b"xcloud-admin-pubkeys" in pg
+    assert b"saveCloudAdminSshAccess" in pg
+
+
+
 
 

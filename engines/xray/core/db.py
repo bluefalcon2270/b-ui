@@ -194,6 +194,10 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
         if "watchdog_auto_maintain" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
+        if "cloud_admin_identity_id" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
+        if "cloud_admin_ssh_keys" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -284,6 +288,8 @@ def update_settings(db_path: Path = DEFAULT_DB_PATH, **kwargs: Any) -> dict[str,
         "watchdog_max_retries",
         "watchdog_fail_threshold",
         "watchdog_auto_maintain",
+        "cloud_admin_identity_id",
+        "cloud_admin_ssh_keys",
     }
     updates = {k: v for k, v in kwargs.items() if k in allowed}
     if not updates:
@@ -856,6 +862,10 @@ def update_peer_limits(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
         if "watchdog_auto_maintain" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
+        if "cloud_admin_identity_id" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
+        if "cloud_admin_ssh_keys" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -927,6 +937,10 @@ def add_peer_traffic_deltas(
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_fail_threshold INTEGER NOT NULL DEFAULT 2")
         if "watchdog_auto_maintain" not in cols:
             conn.execute("ALTER TABLE settings ADD COLUMN watchdog_auto_maintain INTEGER NOT NULL DEFAULT 0")
+        if "cloud_admin_identity_id" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_identity_id INTEGER")
+        if "cloud_admin_ssh_keys" not in cols:
+            conn.execute("ALTER TABLE settings ADD COLUMN cloud_admin_ssh_keys TEXT NOT NULL DEFAULT ''")
         ncols = {r[1] for r in conn.execute("PRAGMA table_info(nodes)").fetchall()}
         if "cloud_provider_id" not in ncols:
             conn.execute("ALTER TABLE nodes ADD COLUMN cloud_provider_id INTEGER")
@@ -1284,6 +1298,7 @@ def delete_ssh_identity(identity_id: int, db_path: Path = DEFAULT_DB_PATH) -> bo
     conn = get_connection(db_path)
     try:
         conn.execute("UPDATE nodes SET identity_id = NULL WHERE identity_id = ?", (int(identity_id),))
+        conn.execute("UPDATE settings SET cloud_admin_identity_id = NULL WHERE cloud_admin_identity_id = ?", (int(identity_id),))
         cur = conn.execute("DELETE FROM ssh_identities WHERE id = ?", (int(identity_id),))
         conn.commit()
         return cur.rowcount > 0

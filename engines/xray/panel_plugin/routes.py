@@ -702,6 +702,58 @@ def create_blueprint(app: Any) -> Blueprint:
             return jsonify({"ok": False, "error": str(exc)}), 400
         return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
 
+    @bp.route("/api/cloud/ssh-access", methods=["POST"])
+    @login_required
+    def api_cloud_ssh_access():
+        payload = request.get_json(silent=True) or {}
+        raw_ident = payload.get("cloud_admin_identity_id")
+        ident_id: int | None = None
+        if raw_ident is not None and str(raw_ident).strip() != "":
+            try:
+                ident_id = int(raw_ident)
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "Invalid SSH Identity selection."}), 400
+            if ident_id <= 0:
+                ident_id = None
+            else:
+                ident = db_mod.get_ssh_identity_secret(ident_id, db_path=db_path)
+                if not ident:
+                    return jsonify({"ok": False, "error": "Selected SSH Identity was not found."}), 404
+                if str(ident.get("auth_type") or "") != "key":
+                    return jsonify({"ok": False, "error": "Select an SSH Key identity (not a Password identity)."}), 400
+
+        raw_keys = str(payload.get("cloud_admin_ssh_keys") or "")
+        valid_keys, invalid_lines = cloud_mod.parse_ssh_public_keys(raw_keys)
+        if invalid_lines:
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": f"Invalid SSH public key format: {invalid_lines[0]} (must start with ssh-ed25519 / ssh-rsa / ecdsa-sha2-*).",
+                }
+            ), 400
+
+        st = db_mod.update_settings(
+            db_path,
+            cloud_admin_identity_id=ident_id,
+            cloud_admin_ssh_keys="\n".join(valid_keys),
+        )
+        resolved, _ = cloud_mod.resolve_cloud_admin_public_keys(db_path=db_path)
+        if ident_id is not None and not resolved:
+            return jsonify(
+                {
+                    "ok": True,
+                    "settings": st,
+                    "active_keys": 0,
+                    "message": "Saved, but could not derive public key from that private key (paste the public key below if needed).",
+                }
+            )
+        msg = (
+            f"Saved — {len(resolved)} admin SSH key{'s' if len(resolved) != 1 else ''} will be auto-injected on every new Cloud VPS."
+            if resolved
+            else "Admin SSH key injection cleared."
+        )
+        return jsonify({"ok": True, "settings": st, "active_keys": len(resolved), "message": msg})
+
     @bp.route("/api/cloud/provision", methods=["POST"])
     @login_required
     def api_cloud_provision():
