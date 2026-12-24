@@ -119,6 +119,10 @@
                             <input id="tg-welcome-fa" type="text" dir="rtl" value="{{ store.get('welcome_fa', '') }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
                         </div>
                     </div>
+                    <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+                        <span class="text-xs" style="color: var(--bf-text-muted);">Disable and remove the Telegram Bot engine.</span>
+                        <button type="button" onclick="bfUninstallTool('telegram', 'Telegram Bot')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Telegram Bot</button>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:flex sm:flex-wrap sm:justify-center items-center gap-2.5 pt-2">
@@ -190,8 +194,8 @@
     <section id="tg-tab-store" class="tg-panel hidden w-full space-y-5">
         {% if not xray_installed %}
         <div class="material-card px-5 py-3.5 flex items-center justify-between gap-3 flex-wrap" style="border-color: rgba(245,158,11,0.35);">
-            <span class="text-xs font-semibold" style="color: var(--bf-text);">Xray is not installed yet. Install <strong>Xray</strong> in Tools Management so store purchases provision live Xray subscriptions automatically.</span>
-            <a href="/store" class="bf-btn-secondary !py-1.5 !px-3 !text-xs whitespace-nowrap">Open Tools</a>
+            <span class="text-xs font-semibold" style="color: var(--bf-text);">Xray is not installed yet. Install <strong>Xray</strong> in the Xray tab so store purchases provision live Xray subscriptions automatically.</span>
+            <a href="/xray" class="bf-btn-secondary !py-1.5 !px-3 !text-xs whitespace-nowrap">Open Xray</a>
         </div>
         {% endif %}
 

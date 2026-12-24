@@ -219,11 +219,10 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     assert b'id="sni-vps-loc-pill"' in xray_pg.data
     assert b'href="/xray"' in xray_pg.data
 
-    store_pg = c.get("/store")
-    assert store_pg.status_code == 200
-    assert b'id="tm-modal-tabs"' in store_pg.data
-    assert b'bf-adv-toggle' not in store_pg.data
-    assert b'href="/xray/"' in store_pg.data
+    # Legacy /store redirects to /dashboard; Xray tab holds clean Uninstall inside Advanced Options
+    store_pg = c.get("/store", follow_redirects=False)
+    assert store_pg.status_code == 302
+    assert b"bfUninstallTool('xray'" in xray_pg.data
 
     # Store install validation accepts valid Xray config and rejects invalid target
     env_out, err, code = _validate_store_install_config(
@@ -517,10 +516,12 @@ def test_v122_ordered_ports_multi_install_and_xray_dns(tmp_path: Path):
     assert env_out["BF_XRAY_REMARK"] == "DE Fast"
     assert env_out["BF_XRAY_DNS"] == "94.140.14.14"
 
-    # 4) Store UI contains unified controls and removes old broken toggle & duplicate SNIs box
-    pg = c.get("/store").data
-    assert b"tm-xray-count" in pg
-    assert b"xset-dns-preset" in pg
+    # 4) Removing .installed switches /xray live back to the full-page Install view with unified controls & SNI scanner
+    (mod_dir / "data" / ".installed").unlink()
+    (mod_dir / "install.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    pg = c.get("/xray").data
+    assert b"ti-xray-count" in pg
+    assert b"ti-xray-dns-preset" in pg
     assert b"rollMultiPorts" in pg
     assert b"xinb-bulk-toggle" not in pg
     assert b'id="xinb-snis"' not in pg
@@ -860,10 +861,8 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
         assert b"xr-table" in xpg.data
         assert b"xray-identities-inline-list" in xpg.data
 
-        # Tools Management card holds Uninstall for Xray
-        spg = c.get("/store")
-        assert spg.status_code == 200
-        assert b"runModuleAction('xray', 'uninstall'" in spg.data
+        # Clean Uninstall lives inside Xray's own Advanced Options panel
+        assert b"bfUninstallTool('xray'" in xpg.data
 
         # 1) Create user01 when ONLY Inbound #1 exists -> snapshots ["local:1"]
         u1 = c.post("/api/users", json={"username": "user01", "password": "1", "protocols": ["xray"]}).get_json()["user"]

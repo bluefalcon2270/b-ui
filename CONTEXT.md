@@ -1,6 +1,6 @@
 # BlueFalcon UI (`b-ui`) — Project Context & Handoff
 
-> **Last updated:** 2026-12-23
+> **Last updated:** 2026-12-24
 > **Global rules:** `d:\Dev\Github\BlueFalcon\00- Project Rules\AGENTS.md`
 
 ---
@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.41`
+- **Current Version:** `v1.42`
 
 ### Directory Layout
 ```text
@@ -33,7 +33,7 @@
 ├── install.sh               # One-line VPS installer (migrates legacy /opt/bluefalcon/* data, auto-launches `b-ui` menu)
 ├── cli.sh                   # Interactive CLI (`b-ui`, smart zero-cache GitHub update check + `--force`)
 ├── uninstall.sh             # Full uninstaller
-├── VERSION                  # Single version source of truth (`v1.41`)
+├── VERSION                  # Single version source of truth (`v1.42`)
 ├── README.md
 ├── CHANGELOG.md
 └── LICENSE
@@ -64,8 +64,8 @@
 - **Header & Sidebar:**
   - Slim tab title header; light/dark animated moon↔sun toggle on the **top right**.
   - Left sidebar (no bottom mobile toolbar): Brand icon/name/version (`BlueFalcon UI`) at top (non-clickable), collapsible with the **enlarged floating edge pill**.
-  - Sidebar groups: Dashboard + **Users** → **all installed tools** (`Essentials`, `WARP`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) → **Tools Management** → Preferences & Logout.
-  - Every installed VPN tool has its own dedicated full-page **minimal zero-redundancy** tab (`/openvpn/`, `/wireguard/`, `/amneziawg/`, `/xray/`): never repeat values already visible in editable inputs or tables (e.g., no duplicate Port/DNS/Mode Overview cards); keep `Running/Stopped` toggle + inline `Advanced Options` toggle switch (Xray uses `Inbounds | Nodes`) and **zero Danger Zone** (all Install & Uninstall actions live strictly in `Tools Management`).
+  - Sidebar groups: Dashboard + **Users** → **all 7 built-in tools permanently in sidebar** (`Essentials`, `WARP`, `Telegram Bot`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) with a subtle green dot on installed tools (no `Tools Management` tab; `/store` redirects to `/dashboard`) → Preferences & Logout.
+  - Every tool tab defaults to a clean full-page **Install view** (`tool_install.html`) with that tool's full install options when uninstalled, and switches seamlessly into its active management tab when installed — with a clean `Uninstall` option tucked inside `Advanced Options ▾` (or Settings/footer for tools without Advanced Options).
   - **Show Every Value & Action Once (Zero-Redundancy Global Rule, locked in `v1.27` & `v1.32`):** Across the entire panel and all tools, never duplicate the same metric, badge, setting, or action twice on one screen, and never add `Select All` / `Deselect All` menu items wherever a master checkbox already exists. Only show runtime summary panels when they display unique live info not already in inputs below (e.g., WARP's Server IP vs WARP IP).
   - **Zero Auto-Assignment Policy (locked in `v1.25`):** Existing users NEVER automatically receive newly installed VPN protocols, newly created Xray inbounds, or newly deployed Remote Nodes — admins always assign them explicitly under the unified `Users` tab (using concrete inbound snapshots and merge/partial-remove batch Attach/Detach).
   - Mobile top tabs scroll horizontally on **one line**.

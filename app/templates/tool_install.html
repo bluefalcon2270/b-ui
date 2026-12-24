@@ -1,0 +1,1038 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_icons.html' import module_icon %}
+{% set short_name = tool.short_name or tool.name %}
+{% block title %}{{ short_name }} | BlueFalcon UI{% endblock %}
+{% block header_title %}{{ short_name }}{% endblock %}
+
+{% block content %}
+<style>
+    .bf-field-lbl {
+        display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); margin-bottom: 6px;
+    }
+    .bf-port-wrap { position: relative; display: flex; align-items: center; }
+    .bf-port-wrap input { padding-right: 40px !important; }
+    .bf-port-roll {
+        position: absolute; right: 6px; width: 30px; height: 30px; border-radius: 9px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer;
+    }
+    .bf-port-roll:hover { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .bf-port-roll svg { width: 14px; height: 14px; }
+
+    .bf-dev-link {
+        display: inline-flex; align-items: center; gap: 0.3rem; font-size: 11.5px; font-weight: 500;
+        color: var(--bf-text-muted); text-decoration: none; line-height: 1.2;
+    }
+    .bf-dev-link:hover { color: var(--bf-accent); }
+    .bf-dev-link svg { width: 13px; height: 13px; color: #7DD3FC; flex-shrink: 0; }
+    html[data-mode="light"] .bf-dev-link svg { color: #0284C7; }
+
+    .bf-spec-grid {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem;
+    }
+    .bf-spec-chip {
+        border-radius: 12px; padding: 0.55rem 0.7rem; text-align: center;
+        background: var(--bf-surface-2); border: 1px solid var(--bf-border);
+    }
+    .bf-spec-k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bf-text-muted); }
+    .bf-spec-v { font-size: 12.5px; font-weight: 800; margin-top: 2px; }
+
+    /* SNI Scanner Styles (Xray Install) */
+    .bf-scan-btn {
+        position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+        gap: 6px; height: 36px; min-width: 148px; padding: 0 16px; border-radius: 12px;
+        font-size: 12.5px; font-weight: 700; border: 1px solid rgba(34, 197, 94, 0.45);
+        background: #16A34A; color: #FFFFFF; cursor: pointer; user-select: none;
+        transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .bf-scan-btn:hover { background: #15803D; }
+    .bf-scan-btn.is-scanning { background: rgba(14, 165, 233, 0.18); border-color: rgba(56, 189, 248, 0.45); color: #7DD3FC; }
+    html[data-mode="light"] .bf-scan-btn.is-scanning { background: rgba(2, 132, 199, 0.12); color: #0369A1; border-color: rgba(2, 132, 199, 0.38); }
+    .bf-scan-btn .bf-scan-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: rgba(56, 189, 248, 0.22); transition: width 0.18s ease; pointer-events: none; }
+    .bf-scan-btn .bf-scan-lbl-idle, .bf-scan-btn .bf-scan-lbl-hover { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .bf-scan-btn .bf-scan-lbl-hover { display: none; }
+    .bf-scan-btn.is-scanning:hover { background: #DC2626 !important; border-color: #EF4444 !important; color: #FFFFFF !important; }
+    .bf-scan-btn.is-scanning:hover .bf-scan-fill { opacity: 0; }
+    .bf-scan-btn.is-scanning:hover .bf-scan-lbl-idle { display: none; }
+    .bf-scan-btn.is-scanning:hover .bf-scan-lbl-hover { display: inline-flex; }
+
+    .bf-sni-pop-wrap, .bf-reg-dd-wrap { position: relative; }
+    .bf-sni-popover { position: absolute; right: 0; top: calc(100% + 8px); width: 285px; max-width: calc(100vw - 32px); z-index: 60; padding: 14px; border-radius: 16px; background: var(--bf-surface-1, #141418); border: 1px solid var(--bf-border-strong); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+    .bf-reg-dd-menu { position: absolute; left: 0; top: calc(100% + 6px); width: 280px; max-width: calc(100vw - 32px); z-index: 65; padding: 10px; border-radius: 15px; background: var(--bf-surface-1, #141418); border: 1px solid var(--bf-border-strong); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+    html[data-mode="light"] .bf-sni-popover, html[data-mode="light"] .bf-reg-dd-menu { background: #FFFFFF; box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18); }
+    .bf-reg-dd-list { max-height: 240px; overflow-y: auto; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+    .bf-reg-dd-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 9px; font-size: 12px; cursor: pointer; }
+    .bf-reg-dd-item:hover { background: rgba(255, 255, 255, 0.06); }
+    html[data-mode="light"] .bf-reg-dd-item:hover { background: rgba(15, 23, 42, 0.05); }
+
+    .bf-sni-table-wrap { border-radius: 14px; border: 1px solid var(--bf-border); background: var(--bf-surface-2); overflow: auto; flex: 1 1 auto; min-height: 240px; }
+    .bf-sni-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    .bf-sni-table thead th { position: sticky; top: 0; z-index: 3; background: var(--bf-surface-1, #111114); border-bottom: 1px solid var(--bf-border); padding: 9px 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bf-text-muted); white-space: nowrap; user-select: none; }
+    html[data-mode="light"] .bf-sni-table thead th { background: #F4F5F8; }
+    .bf-sni-th-sort { cursor: pointer; }
+    .bf-sni-th-sort:hover { color: var(--bf-text); }
+    .bf-sni-item-row { border-bottom: 1px solid rgba(255, 255, 255, 0.04); cursor: pointer; }
+    html[data-mode="light"] .bf-sni-item-row { border-bottom-color: rgba(15, 23, 42, 0.06); }
+    .bf-sni-item-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .bf-sni-item-row.is-selected { background: rgba(10, 132, 255, 0.09); }
+    .bf-sni-item-row td { padding: 7px 10px; vertical-align: middle; white-space: nowrap; }
+</style>
+
+{% macro spec_label(score) -%}
+    {%- if score >= 9 -%}Great ({{ score }})
+    {%- elif score >= 7 -%}So Good ({{ score }})
+    {%- elif score >= 5 -%}Good ({{ score }})
+    {%- elif score >= 4 -%}OK ({{ score }})
+    {%- elif score >= 3 -%}Bad ({{ score }})
+    {%- else -%}So Bad ({{ score }})
+    {%- endif -%}
+{%- endmacro %}
+{% macro spec_color(score) -%}
+    {%- if score >= 8 -%}#4ADE80
+    {%- elif score >= 6 -%}#A7F3D0
+    {%- elif score >= 4 -%}var(--bf-text)
+    {%- else -%}#F87171
+    {%- endif -%}
+{%- endmacro %}
+
+<div class="w-full max-w-3xl mx-auto space-y-5">
+    <div id="ti-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+    <form id="ti-install-form" onsubmit="submitToolInstall(event)" class="material-card p-5 sm:p-6 space-y-5">
+        <!-- Tool Header -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    {{ module_icon(tool_id, tool.icon or 'box') }}
+                </span>
+                <div class="min-w-0">
+                    <h2 class="bf-card-title truncate">{{ short_name }}</h2>
+                    <a href="{{ tool.developer_url or 'https://github.com/bluefalcon2270' }}" target="_blank" rel="noopener" class="bf-dev-link">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.39 1.9 3.04-.17 1.15 2.82 2.52 1.72-.48 3.01L22 14l-1.38 2.72.48 3.01-2.52 1.72-1.15 2.82-3.04-.17L12 22l-2.39-1.9-3.04.17-1.15-2.82-2.52-1.72.48-3.01L2 14l1.38-2.72-.48-3.01 2.52-1.72 1.15-2.82 3.04.17L12 2zm-1.1 13.4l5.2-5.2-1.4-1.4-3.8 3.8-1.6-1.6-1.4 1.4 3 3z"/></svg>
+                        <span>{{ tool.developer or 'BlueFalcon' }}</span>
+                    </a>
+                </div>
+            </div>
+            <span class="bf-badge-muted px-3 py-1 rounded-full text-[11px] font-bold">Not Installed</span>
+        </div>
+
+        <p class="text-xs sm:text-[13px] leading-relaxed" style="color: var(--bf-text-muted);">{{ tool.description }}</p>
+
+        {% if tool.specs %}
+        <div class="bf-spec-grid">
+            <div class="bf-spec-chip">
+                <div class="bf-spec-k">Speed</div>
+                <div class="bf-spec-v" style="color: {{ spec_color(tool.specs.speed) }};">{{ spec_label(tool.specs.speed) }}</div>
+            </div>
+            <div class="bf-spec-chip">
+                <div class="bf-spec-k">Latency</div>
+                <div class="bf-spec-v" style="color: {{ spec_color(tool.specs.latency) }};">{{ spec_label(tool.specs.latency) }}</div>
+            </div>
+            <div class="bf-spec-chip">
+                <div class="bf-spec-k">Anti-Block</div>
+                <div class="bf-spec-v" style="color: {{ spec_color(tool.specs.resistance) }};">{{ spec_label(tool.specs.resistance) }}</div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Tool-Specific Installation Options -->
+        {% if tool_id in ['warp', 'wireguard', 'openvpn', 'amneziawg', 'xray'] %}
+        <div class="pt-4 space-y-4" style="border-top: 1px solid var(--bf-border);">
+            <div id="ti-fields" class="space-y-4"></div>
+        </div>
+        {% endif %}
+
+        <div class="flex justify-center pt-1">
+            <button type="submit" id="ti-submit-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[200px] h-[42px]">
+                Install {{ short_name }}
+            </button>
+        </div>
+    </form>
+</div>
+
+{% if tool_id == 'xray' %}
+<!-- SNI Scanner Modal (Xray Install) -->
+<div id="xray-sni-picker-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeXraySniPicker()">
+    <div class="material-card max-w-4xl w-full p-4 sm:p-5 space-y-3 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <h3 class="text-base sm:text-lg font-extrabold truncate" style="color: var(--bf-text);">SNI Scanner</h3>
+                <button type="button" class="bf-info-tip" data-tip-title="Local & VPS SNI Scanner" data-tip="Turn your VPN OFF before scanning so Local Ping tests your real ISP while VPS Check verifies TLS 1.3 + HTTP/2 from your server. Pick regions near your VPS (or Global), run Start Scan, then check your favorite(s) and click Use." aria-label="Info about SNI Scanner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+
+            <div class="order-3 sm:order-2 w-full sm:w-auto flex justify-center">
+                <button type="button" id="sni-scan-btn" onclick="onSniSmartScanClick()" class="bf-scan-btn w-full sm:w-auto">
+                    <span id="sni-scan-fill" class="bf-scan-fill"></span>
+                    <span id="sni-scan-idle" class="bf-scan-lbl-idle">Start Scan</span>
+                    <span class="bf-scan-lbl-hover">Stop</span>
+                </button>
+            </div>
+
+            <div class="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+                <button type="button" id="sni-use-btn" onclick="applySelectedSnis()" disabled class="bf-btn-primary !h-[36px] !px-3.5 !text-xs disabled:opacity-45 disabled:pointer-events-none">Use</button>
+                <div class="bf-sni-pop-wrap">
+                    <button type="button" id="sni-cfg-btn" onclick="toggleSniSettingsPopover(event)" class="bf-gear-btn !w-[36px] !h-[36px]" title="Scanner Settings" aria-label="Scanner Settings">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                    <div id="sni-cfg-popover" class="bf-sni-popover hidden space-y-3" onclick="event.stopPropagation()">
+                        <div class="text-xs font-extrabold" style="color: var(--bf-text);">Scanner Settings</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="bf-field-lbl !mb-1">Rounds</label>
+                                <select id="sni-cfg-rounds" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                    <option value="2">2 (Fast)</option>
+                                    <option value="5" selected>5 (Balanced)</option>
+                                    <option value="10">10 (Deep)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="bf-field-lbl !mb-1">Workers</label>
+                                <select id="sni-cfg-workers" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                    <option value="5">5</option>
+                                    <option value="10" selected>10 (Default)</option>
+                                    <option value="20">20 (Turbo)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="bf-field-lbl !mb-1">Timeout</label>
+                            <select id="sni-cfg-timeout" class="w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                <option value="1000">1s (Fast)</option>
+                                <option value="2000" selected>2s (Default)</option>
+                                <option value="3000">3s (Strict ISP)</option>
+                            </select>
+                        </div>
+                        <div class="pt-1" style="border-top: 1px solid var(--bf-border);">
+                            <button type="button" onclick="clearSniScanResults()" class="bf-btn-secondary w-full !h-[32px] !text-xs">Reset Scan Results</button>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="closeXraySniPicker()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close SNI scanner">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="bf-reg-dd-wrap">
+                    <button type="button" id="sni-reg-btn" onclick="toggleSniRegionsDropdown(event)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs gap-1.5">
+                        <span id="sni-reg-btn-lbl">Regions: Global</span>
+                        <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div id="sni-reg-menu" class="bf-reg-dd-menu hidden" onclick="event.stopPropagation()">
+                        <input id="sni-reg-search" type="text" oninput="renderSniRegionsDropdown()" placeholder="Search countries (e.g. Germany, UAE)…" class="w-full px-3 py-1.5 rounded-xl text-xs">
+                        <div class="flex items-center justify-between gap-2 pt-2 pb-1 px-1 text-[11px]">
+                            <button type="button" onclick="selectSniRegionsPreset('vps')" class="font-bold hover:underline" style="color: var(--bf-accent);">VPS Region</button>
+                            <div class="flex items-center gap-2.5">
+                                <button type="button" onclick="selectSniRegionsPreset('all')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">All</button>
+                                <button type="button" onclick="selectSniRegionsPreset('clear')" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">Clear</button>
+                            </div>
+                        </div>
+                        <div id="sni-reg-list" class="bf-reg-dd-list"></div>
+                    </div>
+                </div>
+                <button type="button" onclick="openSniAddModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">+ Add SNI</button>
+            </div>
+            <button type="button" id="sni-vps-loc-pill" onclick="selectSniRegionsPreset('vps')" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition hover:opacity-90" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">
+                VPS Location: Detecting…
+            </button>
+        </div>
+
+        <div class="bf-sni-table-wrap">
+            <table class="bf-sni-table">
+                <thead>
+                    <tr>
+                        <th class="w-9 text-center"><input type="checkbox" id="sni-chk-all" onchange="toggleAllSniSelection(this.checked)" class="bf-row-chk" aria-label="Select all visible SNIs"></th>
+                        <th class="bf-sni-th-sort" onclick="sortSniTable('host')">SNI <span id="sni-sort-host"></span></th>
+                        <th class="bf-sni-th-sort text-right" onclick="sortSniTable('latency')">Local Ping <span id="sni-sort-latency"></span></th>
+                        <th class="bf-sni-th-sort text-right" onclick="sortSniTable('jitter')">Jitter <span id="sni-sort-jitter"></span></th>
+                        <th class="bf-sni-th-sort text-right" onclick="sortSniTable('success')">Success <span id="sni-sort-success"></span></th>
+                        <th class="bf-sni-th-sort text-right" onclick="sortSniTable('vps')">VPS Check <span id="sni-sort-vps"></span></th>
+                        <th class="bf-sni-th-sort text-center" onclick="sortSniTable('pq')">Quantum <span id="sni-sort-pq"></span></th>
+                    </tr>
+                </thead>
+                <tbody id="sni-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Custom SNI Popup Modal -->
+<div id="sni-add-modal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-md p-4" onclick="closeSniAddModal()">
+    <div class="material-card max-w-md w-full p-5 space-y-3.5 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2">
+            <h4 class="text-base font-extrabold" style="color: var(--bf-text);">Add Custom SNI(s)</h4>
+            <button type="button" onclick="closeSniAddModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+        <textarea id="sni-add-textarea" rows="3" placeholder="example.com, cdn.example.org" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"></textarea>
+        <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeSniAddModal()" class="bf-btn-secondary !h-[34px] !px-3.5 !text-xs">Cancel</button>
+            <button type="button" onclick="submitSniAddModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs">Add</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    const TI_TOOL_ID = {{ tool_id | tojson }};
+    const TI_SHORT_NAME = {{ short_name | tojson }};
+    const TI_RANDOM_PORT = {{ random_port | tojson }};
+    const AWG_DEFAULTS = {{ (awg_defaults or {}) | tojson }};
+    const XRAY_SNI_CATALOG = {{ (xray_sni_catalog or []) | tojson }};
+
+    const ROLL_SVG = '<svg fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>';
+    const INFO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+    const DNS_PRESETS = [
+        ['1.1.1.1|1.0.0.1', 'Cloudflare (1.1.1.1)'],
+        ['8.8.8.8|8.8.4.4', 'Google (8.8.8.8)'],
+        ['9.9.9.9|149.112.112.112', 'Quad9 (9.9.9.9)'],
+        ['208.67.222.222|208.67.220.220', 'OpenDNS (208.67.222.222)'],
+        ['94.140.14.14|94.140.15.15', 'AdGuard (94.140.14.14 · Ad-Block)']
+    ];
+
+    function escAttr(v) {
+        return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function tipBtnHtml(title, body) {
+        return `<button type="button" class="bf-info-tip" data-tip-title="${escAttr(title)}" data-tip="${escAttr(body)}" aria-label="${escAttr(title)}">${INFO_SVG}</button>`;
+    }
+
+    function showTiErr(msg) {
+        const el = document.getElementById('ti-err');
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    }
+
+    function toggleTiAdvanced() {
+        const panel = document.getElementById('ti-adv-panel');
+        const btn = document.getElementById('ti-adv-btn');
+        const lbl = document.getElementById('ti-adv-lbl');
+        if (!panel) return;
+        const willOpen = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !willOpen);
+        btn?.classList.toggle('is-open', willOpen);
+        if (lbl) lbl.textContent = willOpen ? 'Hide Advanced Options' : 'Advanced Options';
+    }
+
+    function rollTiPort(id) {
+        const inp = document.getElementById(id);
+        if (inp) inp.value = String(10000 + Math.floor(Math.random() * 45000));
+    }
+
+    function rollMultiPorts(portInputId, countInputId) {
+        const inp = document.getElementById(portInputId);
+        if (!inp) return;
+        const n = Math.max(1, Math.min(25, parseInt(document.getElementById(countInputId)?.value || '1', 10) || 1));
+        const used = new Set();
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            let p;
+            do { p = 10000 + Math.floor(Math.random() * 48000); } while (used.has(p));
+            used.add(p);
+            out.push(String(p));
+        }
+        inp.value = out.join(' ');
+    }
+
+    function buildUnifiedDnsHtml() {
+        const opts = DNS_PRESETS.map(([v, l]) => `<option value="${escAttr(v)}">${escAttr(l)}</option>`).join('') + '<option value="manual">Manual</option>';
+        return `
+            <div class="space-y-3">
+                <div>
+                    <label for="ti-dns-preset" class="bf-field-lbl">DNS</label>
+                    <select id="ti-dns-preset" onchange="document.getElementById('ti-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">${opts}</select>
+                </div>
+                <div id="ti-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ti-dns1" type="text" value="1.1.1.1" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                    <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="ti-dns2" type="text" value="" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                </div>
+            </div>`;
+    }
+
+    function collectUnifiedDns() {
+        const preset = document.getElementById('ti-dns-preset')?.value || '1.1.1.1|1.0.0.1';
+        if (preset === 'manual') {
+            return {
+                dns: (document.getElementById('ti-dns1')?.value || '').trim(),
+                dns2: (document.getElementById('ti-dns2')?.value || '').trim() || 'None',
+            };
+        }
+        const [d1, d2] = preset.split('|');
+        return { dns: d1 || '1.1.1.1', dns2: d2 || 'None' };
+    }
+
+    function syncAwgModeFields(mode, reroll) {
+        document.querySelectorAll('.ti-awg-s34').forEach(el => el.classList.toggle('hidden', mode === 'awg15'));
+        document.querySelectorAll('.ti-awg-31').forEach(el => el.classList.toggle('hidden', mode !== 'awg31'));
+        const badge = document.getElementById('ti-awg-mode-badge');
+        if (badge) badge.textContent = mode === 'awg20' ? 'AWG 2.0' : (mode === 'awg15' ? 'AWG 1.5' : 'AWG 3.1');
+        if (reroll) rollTiAwgStealth('all');
+    }
+
+    async function rollTiAwgStealth(field) {
+        const mode = document.getElementById('ti-awg-mode')?.value || 'awg31';
+        try {
+            const res = await fetch(`/api/tools/amneziawg/stealth-random?mode=${encodeURIComponent(mode)}`, { cache: 'no-store' });
+            const d = await res.json();
+            if (!d.ok || !d.params) return;
+            const p = d.params;
+            const map = { jc:'ti-awg-jc', jmin:'ti-awg-jmin', jmax:'ti-awg-jmax', s1:'ti-awg-s1', s2:'ti-awg-s2', s3:'ti-awg-s3', s4:'ti-awg-s4', h1:'ti-awg-h1', h2:'ti-awg-h2', h3:'ti-awg-h3', h4:'ti-awg-h4', header_protection_key:'ti-awg-hpk' };
+            Object.entries(map).forEach(([k, id]) => { if (field === 'all' || field === k) { const el = document.getElementById(id); if (el && p[k] !== undefined) el.value = String(p[k]); } });
+        } catch (_) {}
+    }
+
+    function renderToolInstallFields() {
+        const box = document.getElementById('ti-fields');
+        if (!box) return;
+
+        if (TI_TOOL_ID === 'warp') {
+            box.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-warp-target" class="bf-field-lbl">Routing Mode</label>
+                        <select id="ti-warp-target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="3" selected>IPv4 + IPv6 (Both)</option>
+                            <option value="1">IPv4 Only</option>
+                            <option value="2">IPv6 Only</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-warp-license" class="bf-field-lbl">WARP+ Key (Optional)</label>
+                        <input id="ti-warp-license" type="text" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>`;
+            return;
+        }
+
+        if (TI_TOOL_ID === 'wireguard') {
+            box.innerHTML = `
+                <div>
+                    <label for="ti-port" class="bf-field-lbl">UDP Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 51820)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                    </div>
+                </div>
+                ${buildUnifiedDnsHtml()}`;
+            return;
+        }
+
+        if (TI_TOOL_ID === 'openvpn') {
+            box.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-ovpn-proto" class="bf-field-lbl">Protocol</label>
+                        <select id="ti-ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="udp" selected>UDP (Fastest)</option>
+                            <option value="tcp">TCP (Strict Firewalls)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-port" class="bf-field-lbl">Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 1194)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                            <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                    <div>
+                        <label for="ti-ovpn-limit" class="bf-field-lbl">Connection Limit ${tipBtnHtml('Connection Limit', 'Maximum devices allowed per user at the same time.')}</label>
+                        <select id="ti-ovpn-limit" onchange="document.getElementById('ti-ovpn-limit-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="unlimited" selected>Unlimited</option>
+                            <option value="custom">Custom (Per User)</option>
+                        </select>
+                    </div>
+                    <div id="ti-ovpn-limit-wrap" class="hidden">
+                        <label for="ti-ovpn-limit-val" class="bf-field-lbl">Max Devices (1–50)</label>
+                        <input id="ti-ovpn-limit-val" type="number" min="1" max="50" value="2" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                </div>
+                ${buildUnifiedDnsHtml()}
+                <div class="pt-0.5 space-y-4">
+                    <div class="flex justify-center">
+                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
+                            <span id="ti-adv-lbl">Advanced Options</span>
+                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                    <div id="ti-adv-panel" class="hidden pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5" style="border-top: 1px solid var(--bf-border);">
+                        <div>
+                            <label for="ti-ovpn-cipher" class="bf-field-lbl">Cipher</label>
+                            <select id="ti-ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                <option value="AES-256-GCM" selected>AES-256-GCM (Default)</option>
+                                <option value="AES-128-GCM">AES-128-GCM</option>
+                                <option value="CHACHA20-POLY1305">CHACHA20-POLY1305</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ti-ovpn-mssfix" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
+                            <input id="ti-ovpn-mssfix" type="number" min="1200" max="1450" value="1240" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        </div>
+                        <div>
+                            <label for="ti-ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
+                            <select id="ti-ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="1" selected>On</option><option value="0">Off</option></select>
+                        </div>
+                        <div>
+                            <label for="ti-ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
+                            <select id="ti-ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm"><option value="0" selected>Off</option><option value="1">On</option></select>
+                        </div>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        if (TI_TOOL_ID === 'amneziawg') {
+            const src = AWG_DEFAULTS || {};
+            const rollBtn = (fld, lbl) => `<button type="button" onclick="rollTiAwgStealth('${fld}')" title="Randomize ${lbl}" class="bf-port-roll">${ROLL_SVG}</button>`;
+            box.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-awg-mode" class="bf-field-lbl">Stealth Mode</label>
+                        <select id="ti-awg-mode" onchange="syncAwgModeFields(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="awg31" selected>AWG 3.1 (Max Stealth)</option>
+                            <option value="awg20">AWG 2.0 (Strong Stealth)</option>
+                            <option value="awg15">AWG 1.5 (Universal)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-port" class="bf-field-lbl">UDP Port</label>
+                        <div class="bf-port-wrap">
+                            <input id="ti-port" type="number" value="${escAttr(TI_RANDOM_PORT || 51821)}" min="1" max="65535" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                            <button type="button" onclick="rollTiPort('ti-port')" title="Random port" class="bf-port-roll">${ROLL_SVG}</button>
+                        </div>
+                    </div>
+                </div>
+                ${buildUnifiedDnsHtml()}
+                <div class="pt-0.5 space-y-4">
+                    <div class="flex justify-center">
+                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
+                            <span id="ti-adv-lbl">Advanced Options</span>
+                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                    <div id="ti-adv-panel" class="hidden pt-4 space-y-4" style="border-top: 1px solid var(--bf-border);">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="ti-awg-i1" class="bf-field-lbl">I1 Decoy Packet</label>
+                                <select id="ti-awg-i1" onchange="document.getElementById('ti-awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3 py-2 rounded-xl text-sm">
+                                    <option value="off" selected>Off</option>
+                                    <option value="quic">QUIC Initial + SNI</option>
+                                    <option value="stun">STUN Decoy</option>
+                                </select>
+                            </div>
+                            <div id="ti-awg-i1-sni-wrap" class="hidden">
+                                <label for="ti-awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
+                                <input id="ti-awg-i1-sni" type="text" value="www.microsoft.com" class="w-full px-3 py-2 rounded-xl font-mono text-sm">
+                            </div>
+                        </div>
+                        <div class="bf-warp-subpanel space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</span>
+                                    <span id="ti-awg-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#243B6B]/60 text-[#A8C7FA] border border-[#3B5998]/50">AWG 3.1</span>
+                                </div>
+                                <button type="button" onclick="rollTiAwgStealth('all')" class="bf-row-btn">Randomize All</button>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <div><label class="bf-field-lbl !mb-1">Jc</label><div class="bf-port-wrap"><input id="ti-awg-jc" type="number" min="0" max="128" value="${escAttr(src.jc ?? 5)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jc','Jc')}</div></div>
+                                <div><label class="bf-field-lbl !mb-1">Jmin</label><div class="bf-port-wrap"><input id="ti-awg-jmin" type="number" min="8" max="1280" value="${escAttr(src.jmin ?? 50)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmin','Jmin')}</div></div>
+                                <div><label class="bf-field-lbl !mb-1">Jmax</label><div class="bf-port-wrap"><input id="ti-awg-jmax" type="number" min="8" max="1280" value="${escAttr(src.jmax ?? 900)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('jmax','Jmax')}</div></div>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div><label class="bf-field-lbl !mb-1">S1</label><div class="bf-port-wrap"><input id="ti-awg-s1" type="number" min="12" max="1132" value="${escAttr(src.s1 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s1','S1')}</div></div>
+                                <div><label class="bf-field-lbl !mb-1">S2</label><div class="bf-port-wrap"><input id="ti-awg-s2" type="number" min="12" max="1132" value="${escAttr(src.s2 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s2','S2')}</div></div>
+                                <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S3</label><div class="bf-port-wrap"><input id="ti-awg-s3" type="number" min="0" max="1132" value="${escAttr(src.s3 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s3','S3')}</div></div>
+                                <div class="ti-awg-s34"><label class="bf-field-lbl !mb-1">S4</label><div class="bf-port-wrap"><input id="ti-awg-s4" type="number" min="0" max="1132" value="${escAttr(src.s4 ?? 24)}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('s4','S4')}</div></div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                ${['h1','h2','h3','h4'].map(hk => `<div><label class="bf-field-lbl !mb-1">${hk.toUpperCase()}</label><div class="bf-port-wrap"><input id="ti-awg-${hk}" type="text" value="${escAttr(src[hk] || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn(hk, hk.toUpperCase())}</div></div>`).join('')}
+                            </div>
+                            <div class="ti-awg-31 space-y-2.5">
+                                <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="ti-awg-hpk" type="text" value="${escAttr(src.header_protection_key || '')}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs">${rollBtn('header_protection_key','HeaderProtectionKey')}</div></div>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="ti-awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
+                                    <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="ti-awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" selected>On</option><option value="off">Off</option></select></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        if (TI_TOOL_ID === 'xray') {
+            const randPath = '/' + Math.random().toString(16).slice(2, 10);
+            box.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-xray-remark" class="bf-field-lbl">Remark ${tipBtnHtml('Remark', 'Optional name prefix. Leave blank to auto-name as Flag + City - SNI.')}</label>
+                        <input id="ti-xray-remark" type="text" placeholder="Auto (e.g. 🇫🇷 Paris - Apple)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label for="ti-xray-count" class="bf-field-lbl">Inbounds ${tipBtnHtml('Number of Inbounds', 'How many inbounds to create (1–25). Scan SNIs auto-picks the best N SNIs.')}</label>
+                        <input id="ti-xray-count" type="number" value="1" min="1" max="25" required class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-xray-transport" class="bf-field-lbl">Transport</label>
+                        <select id="ti-xray-transport" onchange="document.getElementById('ti-xray-xhttp-wrap')?.classList.toggle('hidden', this.value !== 'xhttp')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="raw" selected>RAW (VLESS + Vision)</option>
+                            <option value="xhttp">XHTTP (Next-Gen HTTP)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-xray-security" class="bf-field-lbl">Security</label>
+                        <select id="ti-xray-security" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="reality" selected>REALITY (No Domain)</option>
+                            <option value="tls">TLS (Own Domain / CDN)</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="ti-xray-xhttp-wrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ti-xray-xhttp-mode" class="bf-field-lbl">XHTTP Mode</label>
+                        <select id="ti-xray-xhttp-mode" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="auto" selected>auto (Recommended)</option>
+                            <option value="packet-up">packet-up</option>
+                            <option value="stream-up">stream-up</option>
+                            <option value="stream-one">stream-one</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ti-xray-xhttp-path" class="bf-field-lbl">XHTTP Path</label>
+                        <input id="ti-xray-xhttp-path" type="text" value="${randPath}" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label for="ti-port" class="bf-field-lbl">TCP Port(s) ${tipBtnHtml('TCP Port(s)', 'Enter 1 port (e.g. 443) or several in order (e.g. 443 8443 2053). Extra inbounds get random free ports.')}</label>
+                    <div class="bf-port-wrap">
+                        <input id="ti-port" type="text" value="${escAttr(TI_RANDOM_PORT || 443)}" required placeholder="e.g. 443 or 443 8443 2053" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        <button type="button" onclick="rollMultiPorts('ti-port', 'ti-xray-count')" class="bf-port-roll" title="Randomize port(s)">${ROLL_SVG}</button>
+                    </div>
+                </div>
+                <div>
+                    <label for="ti-xray-dest" class="bf-field-lbl">SNI ${tipBtnHtml('SNI', 'Trusted TLS 1.3 website(s) your server disguises itself as. Separate multiple SNIs with spaces or commas, or click Scan SNIs.')}</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="ti-xray-dest" type="text" value="www.microsoft.com" required placeholder="www.microsoft.com" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                        <div class="flex gap-2 shrink-0">
+                            <button type="button" onclick="openXraySniPicker('ti-xray-dest', 'ti-xray-count')" class="bf-btn-secondary !h-[42px] !px-3.5 !text-xs whitespace-nowrap">Scan SNIs</button>
+                            <button type="button" onclick="verifyXraySniInput('ti-xray-dest', 'ti-xray-sni-msg')" class="bf-btn-secondary !h-[42px] !px-3 !text-xs whitespace-nowrap">Verify</button>
+                        </div>
+                    </div>
+                    <div id="ti-xray-sni-msg" class="hidden text-[11px] mt-1.5"></div>
+                </div>
+                <div class="pt-0.5 space-y-4">
+                    <div class="flex justify-center">
+                        <button type="button" id="ti-adv-btn" onclick="toggleTiAdvanced()" class="bf-adv-link">
+                            <span id="ti-adv-lbl">Advanced Options</span>
+                            <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                    <div id="ti-adv-panel" class="hidden pt-4 space-y-3.5" style="border-top: 1px solid var(--bf-border);">
+                        <div class="space-y-2.5">
+                            <div>
+                                <label for="ti-xray-dns-preset" class="bf-field-lbl">Server DNS</label>
+                                <select id="ti-xray-dns-preset" onchange="document.getElementById('ti-xray-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                                    <option value="1.1.1.1|1.0.0.1" selected>Cloudflare (1.1.1.1)</option>
+                                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                                    <option value="system|">System Default (VPS)</option>
+                                    <option value="manual">Manual</option>
+                                </select>
+                            </div>
+                            <div id="ti-xray-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ti-xray-dns1" type="text" placeholder="1.1.1.1" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
+                                <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="ti-xray-dns2" type="text" placeholder="Optional" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label for="ti-xray-utls" class="bf-field-lbl">uTLS Fingerprint</label>
+                                <select id="ti-xray-utls" class="w-full px-3 py-2 rounded-xl text-xs">
+                                    <option value="chrome" selected>chrome (Recommended)</option>
+                                    <option value="randomized">randomized</option>
+                                    <option value="firefox">firefox</option>
+                                    <option value="safari">safari</option>
+                                    <option value="ios">ios</option>
+                                    <option value="android">android</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="ti-xray-mldsa" class="bf-field-lbl">Quantum (ML-DSA-65)</label>
+                                <select id="ti-xray-mldsa" class="w-full px-3 py-2 rounded-xl text-xs">
+                                    <option value="0" selected>Off (Max Compatibility)</option>
+                                    <option value="1">On (Post-Quantum)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="ti-xray-venc" class="bf-field-lbl">VLESS Encryption</label>
+                                <select id="ti-xray-venc" class="w-full px-3 py-2 rounded-xl text-xs">
+                                    <option value="none" selected>None (Standard)</option>
+                                    <option value="x25519">X25519 Native</option>
+                                    <option value="mlkem768">ML-KEM-768 (Quantum)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Private IPs</span><input id="ti-xray-bpriv" type="checkbox" checked class="bf-row-chk"></label>
+                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block BitTorrent</span><input id="ti-xray-bbt" type="checkbox" checked class="bf-row-chk"></label>
+                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Block Ads</span><input id="ti-xray-bads" type="checkbox" class="bf-row-chk"></label>
+                            <label class="bf-warp-kv cursor-pointer"><span class="text-xs font-semibold" style="color: var(--bf-text);">Route via WARP</span><input id="ti-xray-warp" type="checkbox" class="bf-row-chk"></label>
+                        </div>
+                    </div>
+                </div>`;
+        }
+    }
+
+    async function submitToolInstall(e) {
+        e.preventDefault();
+        showTiErr('');
+        const btn = document.getElementById('ti-submit-btn');
+        const payload = {};
+
+        if (TI_TOOL_ID === 'warp') {
+            payload.target = document.getElementById('ti-warp-target')?.value || '3';
+            payload.license = (document.getElementById('ti-warp-license')?.value || '').trim();
+        } else if (TI_TOOL_ID === 'xray') {
+            payload.count = parseInt(document.getElementById('ti-xray-count')?.value || '1', 10) || 1;
+            payload.remark = (document.getElementById('ti-xray-remark')?.value || '').trim();
+            payload.ports = (document.getElementById('ti-port')?.value || '443').trim();
+            payload.port = payload.ports.split(/[\s,;]+/)[0] || '443';
+            payload.transport = document.getElementById('ti-xray-transport')?.value || 'raw';
+            payload.security = document.getElementById('ti-xray-security')?.value || 'reality';
+            payload.xhttp_mode = document.getElementById('ti-xray-xhttp-mode')?.value || 'auto';
+            payload.xhttp_path = (document.getElementById('ti-xray-xhttp-path')?.value || '/api').trim();
+            payload.dests = (document.getElementById('ti-xray-dest')?.value || 'www.microsoft.com').trim();
+            payload.dest = payload.dests.split(/[\s,;]+/)[0] || 'www.microsoft.com';
+            const dp = document.getElementById('ti-xray-dns-preset')?.value || '1.1.1.1|1.0.0.1';
+            if (dp === 'manual') {
+                payload.dns = (document.getElementById('ti-xray-dns1')?.value || '').trim() || '1.1.1.1';
+                payload.dns2 = (document.getElementById('ti-xray-dns2')?.value || '').trim();
+            } else {
+                const [d1, d2] = dp.split('|');
+                payload.dns = d1 || '1.1.1.1';
+                payload.dns2 = d2 || '';
+            }
+            payload.utls = document.getElementById('ti-xray-utls')?.value || 'chrome';
+            payload.mldsa65_enabled = document.getElementById('ti-xray-mldsa')?.value || '0';
+            payload.vless_enc_mode = document.getElementById('ti-xray-venc')?.value || 'none';
+            payload.block_private = document.getElementById('ti-xray-bpriv')?.checked ? '1' : '0';
+            payload.block_bittorrent = document.getElementById('ti-xray-bbt')?.checked ? '1' : '0';
+            payload.block_ads = document.getElementById('ti-xray-bads')?.checked ? '1' : '0';
+            payload.warp_outbound = document.getElementById('ti-xray-warp')?.checked ? '1' : '0';
+        } else if (['openvpn', 'wireguard', 'amneziawg'].includes(TI_TOOL_ID)) {
+            payload.port = document.getElementById('ti-port')?.value;
+            const dnsObj = collectUnifiedDns();
+            payload.dns = dnsObj.dns;
+            payload.dns2 = dnsObj.dns2;
+            if (TI_TOOL_ID === 'openvpn') {
+                payload.protocol = document.getElementById('ti-ovpn-proto')?.value || 'udp';
+                const lm = document.getElementById('ti-ovpn-limit')?.value || 'unlimited';
+                payload.conn_limit = lm === 'custom' ? (document.getElementById('ti-ovpn-limit-val')?.value || '2') : 'unlimited';
+                payload.cipher = document.getElementById('ti-ovpn-cipher')?.value || 'AES-256-GCM';
+                payload.mssfix = document.getElementById('ti-ovpn-mssfix')?.value || '1240';
+                payload.ipv6 = document.getElementById('ti-ovpn-ipv6')?.value || '1';
+                payload.client_to_client = document.getElementById('ti-ovpn-c2c')?.value || '0';
+            } else if (TI_TOOL_ID === 'amneziawg') {
+                payload.stealth_mode = document.getElementById('ti-awg-mode')?.value || 'awg31';
+                payload.i1_mode = document.getElementById('ti-awg-i1')?.value || 'off';
+                payload.i1_sni = (document.getElementById('ti-awg-i1-sni')?.value || 'www.microsoft.com').trim();
+                ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => {
+                    payload[k] = document.getElementById(`ti-awg-${k}`)?.value;
+                });
+                payload.header_protection_key = document.getElementById('ti-awg-hpk')?.value || '';
+                payload.random_trailers = document.getElementById('ti-awg-rt')?.value || 'on';
+                payload.disable_cookies = document.getElementById('ti-awg-dc')?.value || 'on';
+            }
+        }
+
+        if (btn) { btn.disabled = true; btn.textContent = `Installing ${TI_SHORT_NAME}…`; }
+        try {
+            const res = await fetch('/api/store/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ module_id: TI_TOOL_ID, action: 'install', config: payload })
+            });
+            const d = await res.json();
+            if (!res.ok || !d.ok) {
+                showTiErr(d.error || d.message || 'Installation failed.');
+                if (btn) { btn.disabled = false; btn.textContent = `Install ${TI_SHORT_NAME}`; }
+                return;
+            }
+            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+            if (typeof window.bfToast === 'function') window.bfToast(`Installing ${TI_SHORT_NAME}…`, 'success');
+        } catch (err) {
+            showTiErr('Request failed: ' + err);
+            if (btn) { btn.disabled = false; btn.textContent = `Install ${TI_SHORT_NAME}`; }
+        }
+    }
+
+    window.addEventListener('bf:terminal-status', (ev) => {
+        const d = ev.detail || {};
+        const btn = document.getElementById('ti-submit-btn');
+        if (!btn) return;
+        const busyThis = Boolean(d.running && d.module_id === TI_TOOL_ID);
+        btn.disabled = Boolean(d.running);
+        btn.textContent = busyThis
+            ? (d.cancelling ? 'Cancelling…' : `Installing ${TI_SHORT_NAME}…`)
+            : `Install ${TI_SHORT_NAME}`;
+    });
+
+    {% if tool_id == 'xray' %}
+    let xraySniTargetInputId = 'ti-xray-dest';
+    let xraySniCountInputId = 'ti-xray-count';
+
+    async function verifyXraySniInput(inputId, msgId) {
+        const raw = (document.getElementById(inputId)?.value || '').trim();
+        const target = raw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)[0] || '';
+        const msgEl = document.getElementById(msgId);
+        if (!target || !msgEl) return;
+        msgEl.textContent = `Checking ${target} (TLS 1.3 + HTTP/2) from server…`;
+        msgEl.className = 'text-[11px] mt-1.5 text-sky-400';
+        try {
+            const res = await fetch('/api/tools/xray/verify-sni', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target }) });
+            const d = await res.json();
+            msgEl.textContent = d.message || (d.ok ? 'Verified!' : 'Check failed.');
+            msgEl.className = 'text-[11px] mt-1.5 ' + (d.ok ? 'text-emerald-400' : 'text-amber-400');
+        } catch (err) {
+            msgEl.textContent = 'Verification failed: ' + err;
+            msgEl.className = 'text-[11px] mt-1.5 text-red-400';
+        }
+    }
+
+    const sniState = {
+        items: XRAY_SNI_CATALOG.map(x => ({ ...x })),
+        activeRegions: new Set(['Global']),
+        selected: new Set(),
+        results: {}, vpsResults: {}, vpsLoc: null, vpsLocLoaded: false,
+        sortKey: null, sortAsc: true, running: false, stopFlag: false, activeControllers: new Set(),
+    };
+    const _sniRowId = h => 'sni-row-' + h.replace(/[^a-zA-Z0-9_-]/g, '_');
+    function _getAllSniRegions() {
+        const counts = {}, order = [];
+        sniState.items.forEach(it => { if (!(it.region in counts)) { counts[it.region] = 0; order.push(it.region); } counts[it.region]++; });
+        const vpsReg = sniState.vpsLoc?.region;
+        order.sort((a, b) => a === 'Custom' ? -1 : b === 'Custom' ? 1 : (vpsReg && a === vpsReg) ? -1 : (vpsReg && b === vpsReg) ? 1 : a === 'Global' ? -1 : b === 'Global' ? 1 : a.localeCompare(b));
+        return order.map(r => ({ region: r, count: counts[r] }));
+    }
+    function _getVisibleSniItems() {
+        const list = sniState.activeRegions.size > 0 ? sniState.items.filter(it => sniState.activeRegions.has(it.region)) : [];
+        if (!sniState.sortKey) return list;
+        const dir = sniState.sortAsc ? 1 : -1;
+        return [...list].sort((a, b) => {
+            const ra = sniState.results[a.host], rb = sniState.results[b.host], vaObj = sniState.vpsResults[a.host], vbObj = sniState.vpsResults[b.host];
+            if (sniState.sortKey === 'host') return a.host.localeCompare(b.host) * dir;
+            if (sniState.sortKey === 'pq') return (((vbObj?.pq_ready ?? b.pq) ? 1 : 0) - ((vaObj?.pq_ready ?? a.pq) ? 1 : 0)) * dir;
+            if (sniState.sortKey === 'latency') return ((ra ? (ra.ok ? ra.median : 99998) : 99999) - (rb ? (rb.ok ? rb.median : 99998) : 99999)) * dir;
+            if (sniState.sortKey === 'jitter') return ((ra ? (ra.ok ? ra.jitter : 99998) : 99999) - (rb ? (rb.ok ? rb.jitter : 99998) : 99999)) * dir;
+            if (sniState.sortKey === 'success') return ((ra ? ra.passRate : -1) - (rb ? rb.passRate : -1)) * dir;
+            if (sniState.sortKey === 'vps') return ((vaObj ? (vaObj.ok ? (vaObj.latency_ms ?? 500) : 99998) : 99999) - (vbObj ? (vbObj.ok ? (vbObj.latency_ms ?? 500) : 99998) : 99999)) * dir;
+            return 0;
+        });
+    }
+    const _renderLatencyCell = r => !r ? '<span style="color:var(--bf-text-muted);">—</span>' : !r.ok ? '<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-red-500/20 text-red-400">Blocked</span>' : `<span class="font-mono font-bold ${r.median<=140?'text-emerald-400':r.median<=300?'text-amber-400':'text-orange-400'}">${r.median} ms</span>`;
+    const _renderJitterCell = r => (!r || !r.ok) ? '<span style="color:var(--bf-text-muted);">—</span>' : `<span class="font-mono text-[11px]" style="color:var(--bf-text-muted);">±${r.jitter} ms</span>`;
+    const _renderSuccessCell = r => !r ? '<span style="color:var(--bf-text-muted);">—</span>' : `<span class="font-mono font-bold ${r.passRate>=0.8?'text-emerald-400':r.hits>0?'text-amber-400':'text-red-400'}">${r.hits}/${r.rounds}</span>`;
+    const _renderVpsCell = v => !v ? '<span style="color:var(--bf-text-muted);">—</span>' : v.pending ? '<span class="text-[11px]" style="color:var(--bf-text-muted);">…</span>' : !v.ok ? `<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-red-500/20 text-red-400">${v.tls_version?(v.alpn?'No TLS 1.3':'No HTTP/2'):'Failed'}</span>` : `<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-emerald-500/15 text-emerald-400">TLS 1.3${v.latency_ms!=null?' · '+Math.round(v.latency_ms)+'ms':''}</span>`;
+    const _renderQuantumCell = (item, v) => ((v && typeof v.pq_ready === 'boolean' && !v.pending) ? v.pq_ready : !!item.pq) ? '<span class="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-500/20 text-indigo-300">Yes</span>' : '<span style="color:var(--bf-text-muted);">—</span>';
+
+    function _syncSniToolbarAndCheckboxes() {
+        const visible = _getVisibleSniItems();
+        const visSelected = visible.filter(x => sniState.selected.has(x.host)).length;
+        const master = document.getElementById('sni-chk-all');
+        if (master) { master.checked = visible.length > 0 && visSelected === visible.length; master.indeterminate = visSelected > 0 && visSelected < visible.length; }
+        const regLbl = document.getElementById('sni-reg-btn-lbl');
+        if (regLbl) {
+            const regs = Array.from(sniState.activeRegions);
+            regLbl.textContent = !regs.length ? 'Regions: None' : regs.length <= 2 ? `${regs.join(', ')} (${visible.length})` : `${regs.length} Regions (${visible.length})`;
+        }
+        const useBtn = document.getElementById('sni-use-btn');
+        if (useBtn) { useBtn.disabled = visSelected === 0; useBtn.textContent = visSelected > 0 ? `Use (${visSelected})` : 'Use'; }
+        if (!sniState.running) {
+            const idle = document.getElementById('sni-scan-idle');
+            const cnt = visSelected > 0 ? visSelected : visible.length;
+            if (idle) idle.textContent = cnt > 0 ? `Start Scan (${cnt})` : 'Start Scan';
+        }
+        ['host','latency','jitter','success','vps','pq'].forEach(k => { const el = document.getElementById('sni-sort-' + k); if (el) el.textContent = sniState.sortKey === k ? (sniState.sortAsc ? '▲' : '▼') : ''; });
+    }
+    function renderSniRegionsDropdown() {
+        const listEl = document.getElementById('sni-reg-list');
+        if (!listEl) return;
+        const q = (document.getElementById('sni-reg-search')?.value || '').trim().toLowerCase();
+        const vpsReg = sniState.vpsLoc?.region || '';
+        const regs = _getAllSniRegions().filter(r => !q || r.region.toLowerCase().includes(q));
+        listEl.innerHTML = regs.length ? regs.map(({ region, count }) => {
+            const checked = sniState.activeRegions.has(region);
+            const vpsTag = (vpsReg && region === vpsReg && region !== 'Global') ? '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/20 text-emerald-400">VPS</span>' : '';
+            return `<label class="bf-reg-dd-item"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${checked?'checked':''} onchange="toggleSniRegionFilter('${escAttr(region)}', this.checked)" class="bf-row-chk"><span class="truncate font-semibold" style="color:var(--bf-text);">${escAttr(region)}</span>${vpsTag}</span><span class="text-[11px] font-mono shrink-0" style="color:var(--bf-text-muted);">(${count})</span></label>`;
+        }).join('') : '<div class="text-xs text-center py-3" style="color:var(--bf-text-muted);">No matching country.</div>';
+    }
+    function toggleSniRegionsDropdown(e) { if (e) e.stopPropagation(); document.getElementById('sni-cfg-popover')?.classList.add('hidden'); const m = document.getElementById('sni-reg-menu'); if (!m) return; const open = m.classList.contains('hidden'); m.classList.toggle('hidden', !open); if (open) { renderSniRegionsDropdown(); setTimeout(() => document.getElementById('sni-reg-search')?.focus(), 40); } }
+    function toggleSniRegionFilter(region, checked) { if (checked) sniState.activeRegions.add(region); else { sniState.activeRegions.delete(region); sniState.items.filter(x => x.region === region).forEach(x => sniState.selected.delete(x.host)); } renderSniFlatTable(); }
+    function selectSniRegionsPreset(preset) { sniState.activeRegions.clear(); if (preset === 'all') _getAllSniRegions().forEach(r => sniState.activeRegions.add(r.region)); else if (preset === 'vps') sniState.activeRegions.add(sniState.vpsLoc?.region || 'Global'); const visSet = new Set(_getVisibleSniItems().map(x => x.host)); Array.from(sniState.selected).forEach(h => { if (!visSet.has(h)) sniState.selected.delete(h); }); renderSniRegionsDropdown(); renderSniFlatTable(); }
+    function renderSniFlatTable() {
+        const tbody = document.getElementById('sni-table-body');
+        if (!tbody) return;
+        const visible = _getVisibleSniItems();
+        if (!visible.length) { tbody.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs" style="color:var(--bf-text-muted);">No regions selected.</td></tr>'; _syncSniToolbarAndCheckboxes(); return; }
+        tbody.innerHTML = visible.map(item => {
+            const checked = sniState.selected.has(item.host), r = sniState.results[item.host], v = sniState.vpsResults[item.host], rid = _sniRowId(item.host), cc = item.country || (item.region === 'Custom' ? 'CUS' : 'GLB');
+            return `<tr id="${rid}" class="bf-sni-item-row ${checked?'is-selected':''}" onclick="toggleSniRowSelection('${escAttr(item.host)}')"><td class="text-center" onclick="event.stopPropagation()"><input type="checkbox" id="${rid}-chk" ${checked?'checked':''} onchange="toggleSniRowSelection('${escAttr(item.host)}', this.checked)" class="bf-row-chk"></td><td><div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shrink-0" style="background:var(--bf-surface-3);color:var(--bf-text-muted);">${escAttr(cc)}</span><span class="font-mono font-semibold" style="color:var(--bf-text);">${escAttr(item.host)}</span><span class="text-[10.5px] hidden md:inline" style="color:var(--bf-text-muted);">${escAttr(item.name)}</span></div></td><td id="${rid}-lat" class="text-right">${_renderLatencyCell(r)}</td><td id="${rid}-jit" class="text-right">${_renderJitterCell(r)}</td><td id="${rid}-suc" class="text-right">${_renderSuccessCell(r)}</td><td id="${rid}-vps" class="text-right">${_renderVpsCell(v)}</td><td id="${rid}-pq" class="text-center">${_renderQuantumCell(item, v)}</td></tr>`;
+        }).join('');
+        _syncSniToolbarAndCheckboxes();
+    }
+    function _updateSingleSniRow(host) {
+        const item = sniState.items.find(x => x.host === host), r = sniState.results[host], v = sniState.vpsResults[host], rid = _sniRowId(host);
+        const setH = (s, html) => { const e = document.getElementById(rid + s); if (e) e.innerHTML = html; };
+        setH('-lat', _renderLatencyCell(r)); setH('-jit', _renderJitterCell(r)); setH('-suc', _renderSuccessCell(r)); setH('-vps', _renderVpsCell(v));
+        if (item) setH('-pq', _renderQuantumCell(item, v));
+        _syncSniToolbarAndCheckboxes();
+    }
+    function toggleAllSniSelection(checked) { _getVisibleSniItems().forEach(it => { if (checked) sniState.selected.add(it.host); else sniState.selected.delete(it.host); const rid = _sniRowId(it.host); const c = document.getElementById(rid + '-chk'); if (c) c.checked = checked; document.getElementById(rid)?.classList.toggle('is-selected', checked); }); _syncSniToolbarAndCheckboxes(); }
+    function toggleSniRowSelection(host, forceVal) { const next = typeof forceVal === 'boolean' ? forceVal : !sniState.selected.has(host); if (next) sniState.selected.add(host); else sniState.selected.delete(host); const rid = _sniRowId(host); const c = document.getElementById(rid + '-chk'); if (c) c.checked = next; document.getElementById(rid)?.classList.toggle('is-selected', next); _syncSniToolbarAndCheckboxes(); }
+    function sortSniTable(key) { if (sniState.sortKey === key) sniState.sortAsc = !sniState.sortAsc; else { sniState.sortKey = key; sniState.sortAsc = ['host','latency','jitter','vps'].includes(key); } renderSniFlatTable(); }
+    function toggleSniSettingsPopover(e) { if (e) e.stopPropagation(); document.getElementById('sni-reg-menu')?.classList.add('hidden'); document.getElementById('sni-cfg-popover')?.classList.toggle('hidden'); }
+    function openSniAddModal() { document.getElementById('sni-reg-menu')?.classList.add('hidden'); document.getElementById('sni-cfg-popover')?.classList.add('hidden'); const m = document.getElementById('sni-add-modal'); m?.classList.remove('hidden'); m?.classList.add('flex'); setTimeout(() => document.getElementById('sni-add-textarea')?.focus(), 40); }
+    function closeSniAddModal() { const m = document.getElementById('sni-add-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+    function submitSniAddModal() {
+        const ta = document.getElementById('sni-add-textarea'), raw = (ta?.value || '').trim();
+        if (!raw) { closeSniAddModal(); return; }
+        raw.split(/[\s,;]+/).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0]).filter(h => h.includes('.')).forEach(host => {
+            const existing = sniState.items.find(it => it.host === host);
+            if (!existing) { sniState.items.unshift({ host, name: host.replace(/^www\./, '').split('.')[0] || host, region: 'Custom', country: 'CUS', pq: false }); sniState.activeRegions.add('Custom'); }
+            else sniState.activeRegions.add(existing.region);
+            sniState.selected.add(host);
+        });
+        if (ta) ta.value = '';
+        closeSniAddModal(); renderSniFlatTable();
+    }
+    function clearSniScanResults() { if (sniState.running) stopXrayLocalSniScan(); sniState.results = {}; sniState.vpsResults = {}; sniState.sortKey = null; document.getElementById('sni-cfg-popover')?.classList.add('hidden'); renderSniFlatTable(); }
+    async function ensureVpsLocationDetected() {
+        const pill = document.getElementById('sni-vps-loc-pill');
+        if (sniState.vpsLocLoaded) return;
+        try {
+            const res = await fetch('/api/tools/xray/vps-location', { cache: 'no-store' });
+            const d = await res.json();
+            sniState.vpsLoc = d; sniState.vpsLocLoaded = true;
+            if (pill) pill.textContent = (d.ok && d.country) ? `VPS: ${d.country}${d.country_code ? ' (' + d.country_code + ')' : ''}` : 'VPS: Global';
+            if (d.ok && d.region && sniState.items.some(x => x.region === d.region)) { sniState.activeRegions = new Set([d.region]); renderSniFlatTable(); }
+        } catch (_) { sniState.vpsLocLoaded = true; if (pill) pill.textContent = 'VPS: Global'; }
+    }
+    const _getTargetInboundCount = () => Math.max(1, Math.min(25, parseInt(document.getElementById(xraySniCountInputId)?.value || '1', 10) || 1));
+    function _rankSniHosts(hosts) {
+        return [...hosts].sort((a, b) => {
+            const va = sniState.vpsResults[a], vb = sniState.vpsResults[b], ra = sniState.results[a], rb = sniState.results[b];
+            const vt = (v) => v ? (v.ok ? 0 : 2) : 1;
+            if (vt(va) !== vt(vb)) return vt(va) - vt(vb);
+            if (vt(ra) !== vt(rb)) return vt(ra) - vt(rb);
+            return ((ra && ra.ok) ? ra.median : 99999) - ((rb && rb.ok) ? rb.median : 99999);
+        });
+    }
+    function openXraySniPicker(targetInputId, countInputId) {
+        xraySniTargetInputId = targetInputId || 'ti-xray-dest';
+        xraySniCountInputId = countInputId || 'ti-xray-count';
+        renderSniFlatTable();
+        const modal = document.getElementById('xray-sni-picker-modal');
+        modal?.classList.remove('hidden'); modal?.classList.add('flex');
+        ensureVpsLocationDetected();
+    }
+    function closeXraySniPicker() { if (sniState.running) stopXrayLocalSniScan(); closeSniAddModal(); const modal = document.getElementById('xray-sni-picker-modal'); modal?.classList.add('hidden'); modal?.classList.remove('flex'); }
+    function applySelectedSnis() {
+        const visible = _getVisibleSniItems(), visibleSet = new Set(visible.map(x => x.host));
+        let chosen = _rankSniHosts(Array.from(sniState.selected).filter(h => visibleSet.has(h)));
+        if (!chosen.length) return;
+        const countEl = document.getElementById(xraySniCountInputId), needCount = _getTargetInboundCount();
+        if (countEl) {
+            if (chosen.length > needCount) { chosen = chosen.slice(0, 25); countEl.value = String(chosen.length); }
+            else if (chosen.length < needCount) {
+                const chosenSet = new Set(chosen);
+                const extras = _rankSniHosts(visible.map(x => x.host).filter(h => !chosenSet.has(h))).slice(0, needCount - chosen.length);
+                chosen = [...chosen, ...extras];
+            }
+        }
+        const inp = document.getElementById(xraySniTargetInputId);
+        if (inp) inp.value = chosen.join(', ');
+        closeXraySniPicker();
+    }
+    function onSniSmartScanClick() { if (sniState.running) stopXrayLocalSniScan(); else startXrayLocalSniScan(); }
+    function stopXrayLocalSniScan() { sniState.stopFlag = true; sniState.activeControllers.forEach(c => { try { c.abort(); } catch (_) {} }); sniState.activeControllers.clear(); }
+    async function probeHostOnce(host, timeoutMs) {
+        if (sniState.stopFlag) return null;
+        const ctrl = new AbortController(); sniState.activeControllers.add(ctrl);
+        const tid = setTimeout(() => ctrl.abort(), timeoutMs), t0 = performance.now();
+        try { await fetch(`https://${host}/?_bf=${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal }); clearTimeout(tid); sniState.activeControllers.delete(ctrl); return Math.round(performance.now() - t0); }
+        catch (_) { clearTimeout(tid); sniState.activeControllers.delete(ctrl); return null; }
+    }
+    async function probeSniFast(host, rounds, timeoutMs) {
+        const samples = []; let fails = 0;
+        for (let r = 0; r < rounds; r++) {
+            if (sniState.stopFlag) return null;
+            const ms = await probeHostOnce(host, timeoutMs);
+            if (sniState.stopFlag) return null;
+            if (ms !== null) { samples.push(ms); fails = 0; } else if (++fails >= 2 && samples.length === 0) break;
+        }
+        if (!samples.length) return { ok: false, median: 99999, jitter: 0, hits: 0, rounds, passRate: 0 };
+        samples.sort((a, b) => a - b);
+        return { ok: true, median: samples[Math.floor(samples.length / 2)], jitter: samples[samples.length - 1] - samples[0], hits: samples.length, rounds, passRate: samples.length / rounds };
+    }
+    async function runVpsBatchVerify(hosts, timeoutSec) {
+        for (let i = 0; i < hosts.length; i += 40) {
+            if (sniState.stopFlag) break;
+            const slice = hosts.slice(i, i + 40);
+            slice.forEach(h => { sniState.vpsResults[h] = { pending: true }; _updateSingleSniRow(h); });
+            const ctrl = new AbortController(); sniState.activeControllers.add(ctrl);
+            try {
+                const res = await fetch('/api/tools/xray/verify-sni-batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets: slice, timeout: timeoutSec }), signal: ctrl.signal });
+                const d = await res.json();
+                if (d?.ok && d.results) Object.entries(d.results).forEach(([h, info]) => { sniState.vpsResults[h] = info; _updateSingleSniRow(h); });
+            } catch (_) { slice.forEach(h => { if (sniState.vpsResults[h]?.pending) { delete sniState.vpsResults[h]; _updateSingleSniRow(h); } }); }
+            finally { sniState.activeControllers.delete(ctrl); }
+        }
+    }
+    async function startXrayLocalSniScan() {
+        if (sniState.running) return;
+        const visible = _getVisibleSniItems(), checkedVis = visible.filter(it => sniState.selected.has(it.host));
+        const pool = checkedVis.length > 0 ? checkedVis : visible;
+        if (!pool.length) return;
+        const rounds = parseInt(document.getElementById('sni-cfg-rounds')?.value || '5', 10);
+        const workers = parseInt(document.getElementById('sni-cfg-workers')?.value || '10', 10);
+        const timeoutMs = parseInt(document.getElementById('sni-cfg-timeout')?.value || '2000', 10);
+        sniState.running = true; sniState.stopFlag = false;
+        const btn = document.getElementById('sni-scan-btn'), fill = document.getElementById('sni-scan-fill'), idle = document.getElementById('sni-scan-idle');
+        btn?.classList.add('is-scanning'); if (fill) fill.style.width = '2%'; if (idle) idle.textContent = `Scanning (0/${pool.length})`;
+        let cursor = 0, done = 0;
+        const worker = async () => {
+            while (!sniState.stopFlag && cursor < pool.length) {
+                const item = pool[cursor++];
+                const stats = await probeSniFast(item.host, rounds, timeoutMs);
+                if (sniState.stopFlag || !stats) break;
+                sniState.results[item.host] = stats; done++;
+                if (fill) fill.style.width = `${Math.round((done / pool.length) * 100)}%`;
+                if (idle) idle.textContent = `Scanning (${done}/${pool.length})`;
+                _updateSingleSniRow(item.host);
+            }
+        };
+        await Promise.all([runVpsBatchVerify(pool.map(x => x.host), Math.max(1.5, timeoutMs / 1000)), ...Array.from({ length: Math.min(workers, pool.length) }, worker)]);
+        const wasStopped = sniState.stopFlag; sniState.running = false; sniState.stopFlag = false;
+        btn?.classList.remove('is-scanning'); if (fill) fill.style.width = '0%';
+        if (!wasStopped) {
+            const topBest = _rankSniHosts(pool.map(x => x.host)).slice(0, _getTargetInboundCount());
+            if (topBest.length) sniState.selected = new Set(topBest);
+            if (!sniState.sortKey) { sniState.sortKey = 'latency'; sniState.sortAsc = true; }
+        }
+        renderSniFlatTable();
+    }
+    {% endif %}
+
+    renderToolInstallFields();
+</script>
+{% endblock %}

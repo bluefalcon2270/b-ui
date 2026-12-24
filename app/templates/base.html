@@ -603,7 +603,28 @@
                     window.bfToast('Cancel request failed: ' + err, 'error', 3500);
                 }
             } finally {
-                pollDeploymentTerminal();
+                window.bfUninstallTool = async function(toolId, displayName) {
+            const label = displayName || toolId;
+            if (!confirm(`Uninstall ${label}? This removes its service and configuration.`)) return;
+            try {
+                const res = await fetch('/api/store/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ module_id: toolId, action: 'uninstall' })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    if (typeof window.bfToast === 'function') window.bfToast(data.error || data.message || `Could not uninstall ${label}.`, 'error');
+                    return;
+                }
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (typeof window.bfToast === 'function') window.bfToast(`Uninstalling ${label}…`, 'info', 3000);
+            } catch (err) {
+                if (typeof window.bfToast === 'function') window.bfToast('Uninstall failed: ' + err, 'error');
+            }
+        };
+
+        pollDeploymentTerminal();
             }
         };
 
@@ -655,7 +676,7 @@
                     lastTermText = data.log || '';
                     out.innerHTML = lastTermText
                         ? ansiToHtml(lastTermText)
-                        : '<span class="text-gray-500">Idle — install or update a tool from "Add Tools" to stream output here.</span>';
+                        : '<span class="text-gray-500">Idle — open any tool tab to install, update, or configure it.</span>';
                     if (termAutoScroll) {
                         out.scrollTop = out.scrollHeight;
                     }
@@ -729,6 +750,27 @@
             };
             window.bfInitPasswordToggles(document);
         })();
+
+        window.bfUninstallTool = async function(toolId, displayName) {
+            const label = displayName || toolId;
+            if (!confirm(`Uninstall ${label}? This removes its service and configuration.`)) return;
+            try {
+                const res = await fetch('/api/store/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ module_id: toolId, action: 'uninstall' })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    if (typeof window.bfToast === 'function') window.bfToast(data.error || data.message || `Could not uninstall ${label}.`, 'error');
+                    return;
+                }
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (typeof window.bfToast === 'function') window.bfToast(`Uninstalling ${label}…`, 'info', 3000);
+            } catch (err) {
+                if (typeof window.bfToast === 'function') window.bfToast('Uninstall failed: ' + err, 'error');
+            }
+        };
 
         pollDeploymentTerminal();
         setInterval(pollDeploymentTerminal, 1500);

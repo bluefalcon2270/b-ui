@@ -69,7 +69,9 @@ def test_dashboard_and_sysinfo_api(authed_client):
     assert b"System Dashboard" not in page.data
     assert b"Dashboard" in page.data
     assert b"Inter:wght" in page.data
-    assert b"Tools Management" in page.data
+    assert b"Tools Management" not in page.data
+    for tool_lbl in (b"Essentials", b"WARP", b"Telegram Bot", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Xray"):
+        assert tool_lbl in page.data
     assert b"nav-unified-users" in page.data
     assert b"BlueFalcon UI" in page.data
     assert b"Plus+Jakarta+Sans" in page.data
@@ -202,12 +204,13 @@ def test_fault_isolated_plugin_autodiscovery(isolated_env):
         },
     )
 
-    # Dashboard still works AND renders both the healthy tab, the isolated error pill, and "Add Tools"
+    # Dashboard still works AND renders both the healthy tab, the isolated error pill, and direct tool tabs
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"Demo VPN" in dash.data
     assert b"Broken Mod" in dash.data
-    assert b"Tools Management" in dash.data
+    assert b"Tools Management" not in dash.data
+    assert b"Essentials" in dash.data
 
     # Healthy plugin route renders cleanly using Panel Core's base.html
     plugin_page = client.get("/demo_vpn/")
@@ -227,10 +230,24 @@ def test_store_catalog_and_validation(authed_client, app):
     bin_dir.mkdir(parents=True, exist_ok=True)
     (bin_dir / "b-ui").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
 
-    page = authed_client.get("/store")
-    assert page.status_code == 200
-    assert b"BlueFalcon Server Essentials" in page.data
-    assert b"BlueFalcon OpenVPN Server" in page.data
+    # Legacy /store redirects to /dashboard; direct uninstalled tool tabs render full-page install views
+    redir = authed_client.get("/store", follow_redirects=False)
+    assert redir.status_code == 302
+    assert "/dashboard" in redir.headers["Location"]
+
+    for tid, marker in (
+        ("essentials", b"Install Essentials"),
+        ("warp", b"Install WARP"),
+        ("telegram", b"Install Telegram Bot"),
+        ("openvpn", b"Install OpenVPN"),
+        ("wireguard", b"Install WireGuard"),
+        ("amneziawg", b"Install AmneziaWG"),
+        ("xray", b"Install Xray"),
+    ):
+        pg = authed_client.get(f"/{tid}")
+        assert pg.status_code == 200
+        assert b"Not Installed" in pg.data
+        assert marker in pg.data
 
     res = authed_client.get("/api/store/catalog")
     assert res.status_code == 200
@@ -240,7 +257,6 @@ def test_store_catalog_and_validation(authed_client, app):
     tg_mod = next(m for m in data["modules"] if m["id"] == "telegram")
     assert tg_mod["installed"] is False
     assert tg_mod["shortcut"] == "bf-telegram"
-    assert b"BlueFalcon Xray Server" in page.data
 
     # Reject invalid action & unknown module
     bad_action = authed_client.post(
@@ -273,18 +289,17 @@ def test_store_catalog_and_validation(authed_client, app):
     )
     assert awg_bad_stealth.status_code == 400
 
-    # Store UI renders separate WireGuard & AmneziaWG cards with unified Install/Settings modal, unified DNS & General/Advanced tabs
-    assert b"BlueFalcon AmneziaWG Server" in page.data
-    assert b"AWG 3.1 (Max Stealth)" in page.data
-    assert b"Create Initial Users" not in page.data
-    assert b'value="random"' not in page.data
-    assert b"rollStorePort(" in page.data
-    assert b"buildUnifiedDnsHtml" in page.data
-    assert b'id="tm-tab-general"' in page.data
-    assert b'id="tm-tab-advanced"' in page.data
-    assert b"switchTmModalTab(" in page.data
-    assert b"Advanced Stealth Editor" not in page.data
-    assert b"Randomize All" in page.data
+    # Uninstalled AmneziaWG full-page install view renders AWG 3.1, unified DNS, Option 1 Advanced link & Randomize All
+    awg_pg = authed_client.get("/amneziawg")
+    assert awg_pg.status_code == 200
+    assert b"AWG 3.1 (Max Stealth)" in awg_pg.data
+    assert b"Create Initial Users" not in awg_pg.data
+    assert b'value="random"' not in awg_pg.data
+    assert b"rollTiPort(" in awg_pg.data
+    assert b"buildUnifiedDnsHtml" in awg_pg.data
+    assert b'id="ti-adv-btn"' in awg_pg.data
+    assert b"Advanced Stealth Editor" not in awg_pg.data
+    assert b"Randomize All" in awg_pg.data
 
     # OpenVPN install accepts multi-device connection limits (1..50, unlimited) + advanced options and rejects invalid values
     bad_lim = authed_client.post(
@@ -302,9 +317,11 @@ def test_store_catalog_and_validation(authed_client, app):
         json={"module_id": "openvpn", "action": "install", "config": {"protocol": "udp", "port": 1194, "dns": "1.1.1.1", "mssfix": 900}},
     )
     assert bad_mss.status_code == 400
-    assert b"tm-set-conn-limit" in page.data
-    assert b"tm-ovpn-cipher" in page.data
-    assert b"tm-pane-advanced" in page.data
+    ovpn_pg = authed_client.get("/openvpn")
+    assert ovpn_pg.status_code == 200
+    assert b"ti-ovpn-limit" in ovpn_pg.data
+    assert b"ti-ovpn-cipher" in ovpn_pg.data
+    assert b"ti-adv-panel" in ovpn_pg.data
 
     # Pre-install AmneziaWG stealth randomizer API works cleanly for all stealth modes
     st_rng = authed_client.post("/api/tools/amneziawg/stealth-random", json={"field": "all", "stealth_mode": "awg31"})
@@ -517,11 +534,11 @@ def test_dashboard_and_store_never_block_on_slow_catalog(authed_client, app, mon
 
     t0 = time.perf_counter()
     dash = authed_client.get("/dashboard")
-    store = authed_client.get("/store")
+    xray_pg = authed_client.get("/xray")
     elapsed = time.perf_counter() - t0
 
     assert dash.status_code == 200
-    assert store.status_code == 200
+    assert xray_pg.status_code == 200
     assert elapsed < 1.0
     assert b"@import url(" not in dash.data
 
@@ -552,8 +569,8 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     assert b"border-radius: var(--bf-radius-card, 18px);" in common_css.data
     assert b"border-radius: var(--bf-radius-card, 18px);" in glass_css.data
 
-    # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & no Shell picker
-    for path in ("/dashboard", "/store", "/preferences"):
+    # 3. Core pages render Apple Liquid Glass with locked-in Slim Header, collapsible rail & direct tool tabs
+    for path in ("/dashboard", "/openvpn", "/xray", "/preferences"):
         page = authed_client.get(path)
         assert page.status_code == 200
         assert b'data-theme="apple_glass"' in page.data
@@ -570,15 +587,11 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
         assert b"bf-mobile-bottom-nav" not in page.data
         assert b"@import url(" not in page.data
 
-    # Tools Management locks in Compact Cards + Popup Config/Settings Modals (no redundant per-tool updates)
-    store_page = authed_client.get("/store")
-    assert b"store-layout-select" not in store_page.data
-    assert b"bf-tools-layout-select" not in store_page.data
-    assert b"store-config-modal" in store_page.data
-    assert b"store-update-modal" not in store_page.data
-    assert b"store-refresh-btn" not in store_page.data
-    assert b"tm-vpn-uninstall-btn" in store_page.data
-    assert b"bf-glass-add-cta" not in store_page.data
+    # Uninstalled tool tabs render clean full-page Install views (no Tools Management page)
+    ovpn_inst = authed_client.get("/openvpn")
+    assert b"Install OpenVPN" in ovpn_inst.data
+    assert b"bf-adv-link" in ovpn_inst.data
+    assert b"bf-glass-add-cta" not in ovpn_inst.data
 
     # Smart module updates API works cleanly offline (returns ok + dict)
     upd_res = authed_client.get("/api/store/updates")
@@ -651,13 +664,12 @@ def test_terminal_cancel_and_store_port_ui(authed_client):
     import sys
     import time
 
-    # Store renders inside-box port refresh icons, busy cancel buttons, and terminal cancel pill
-    store_page = authed_client.get("/store")
-    assert store_page.status_code == 200
-    assert b"bf-port-wrap" in store_page.data
-    assert b"bf-port-roll" in store_page.data
-    assert b"bf-btn-busy" in store_page.data
-    assert b"global-term-cancel-btn" in store_page.data
+    # Uninstalled VPN tool tab renders inside-box port refresh icon and terminal cancel pill
+    ovpn_page = authed_client.get("/openvpn")
+    assert ovpn_page.status_code == 200
+    assert b"bf-port-wrap" in ovpn_page.data
+    assert b"bf-port-roll" in ovpn_page.data
+    assert b"global-term-cancel-btn" in ovpn_page.data
 
     # Cancelling when idle returns 409
     idle_cancel = authed_client.post("/api/terminal/cancel")
@@ -1238,13 +1250,12 @@ def test_unified_users_shared_quota_user_portal_and_tools_management(isolated_en
     assert portal_client.get("/adminsec/dashboard", follow_redirects=False).status_code == 302
     assert portal_client.get("/adminsec/api/users/traffic").status_code == 401
 
-    # 4. Tools Management (Compact Cards + Unified Install/Settings Modal, Uninstall inside Settings)
-    store_pg = c.get("/adminsec/store")
-    assert store_pg.status_code == 200
-    assert b"Tools Management" in store_pg.data
-    assert b"bf-tools-layout-select" not in store_pg.data
-    assert b"store-config-modal" in store_pg.data
-    assert b"tm-vpn-uninstall-btn" in store_pg.data
+    # 4. Direct per-tool tabs work under secret admin path & /store redirects to dashboard
+    store_pg = c.get("/adminsec/store", follow_redirects=False)
+    assert store_pg.status_code == 302
+    xray_inst = c.get("/adminsec/xray")
+    assert xray_inst.status_code == 200
+    assert b"Install Xray" in xray_inst.data
 
     ov = c.get("/adminsec/api/tools/overview").get_json()
     assert ov["ok"] is True

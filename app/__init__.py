@@ -6,16 +6,16 @@ from pathlib import Path
 import re
 from typing import Any
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, session
 from jinja2 import ChoiceLoader, FileSystemLoader
 
-from .catalog import DeploymentRunner
+from .catalog import DeploymentRunner, fetch_catalog
 from .config import build_config
 from .db import get_raw_setting, get_settings, init_db
 from .plugins import discover_and_register_plugins
 from .routes.api import api_bp
 from .routes.auth import auth_bp, login_required
-from .routes.core import core_bp
+from .routes.core import BUILTIN_TOOL_IDS, core_bp, render_tool_install_page
 from .routes.portal import portal_bp
 from .routes.users import users_bp
 from .security import get_or_create_csrf_token, validate_csrf_request
@@ -174,6 +174,15 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
     bf_ext["rescan_plugins"] = rescan_plugins
     rescan_plugins()
 
+    def is_builtin_tool_installed(tool_id: str) -> bool:
+        mroot = Path(app.config["BF_MODULES_ROOT"])
+        tdir = mroot / tool_id
+        if (tdir / "data" / ".installed").is_file() or (tdir / "VERSION").is_file():
+            return True
+        if tdir.is_dir() and (tdir / "panel_plugin" / "manifest.json").is_file() and not (tdir / "install.sh").is_file():
+            return True
+        return False
+
     @app.before_request
     def enforce_security_guards():
         # Global CSRF validation on mutating requests
@@ -191,6 +200,17 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
                     ),
                     403,
                 )
+
+        # Seamless Install <-> Active switching for direct per-tool tabs (/<tool_id> or /<tool_id>/)
+        if request.method == "GET" and session.get("logged_in"):
+            clean = (request.path or "").strip("/")
+            if clean in BUILTIN_TOOL_IDS:
+                if not is_builtin_tool_installed(clean):
+                    return render_tool_install_page(clean)
+                loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+                failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+                if clean not in loaded_ids and clean not in failed_ids:
+                    rescan_plugins()
 
     @app.after_request
     def rewrite_secret_path_html(response):
@@ -227,6 +247,47 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         active_theme = resolve_theme(settings.get("ui_theme"))
         color_mode = normalize_color_mode(settings.get("ui_color_mode"))
         secret = (settings.get("panel_secret_path") or "").strip().strip("/")
+
+        # Build permanent sidebar tool tabs (all built-in tools + any third-party loaded plugins)
+        failed_ids = {p.id for p in bf_ext["failed_plugins"]}
+        loaded_by_id = {p.id: p for p in bf_ext["loaded_plugins"]}
+        cat, _ = fetch_catalog(
+            catalog_url=app.config["BF_CATALOG_URL"],
+            fetch_enabled=False,
+        )
+        sidebar_tools: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for mod in sorted(cat.get("modules") or [], key=lambda m: (int(m.get("order", 100)), str(m.get("name", "")).lower())):
+            mid = str(mod.get("id") or "").strip().lower()
+            if not mid or mid in failed_ids:
+                continue
+            seen_ids.add(mid)
+            inst = is_builtin_tool_installed(mid)
+            if inst and mid in loaded_by_id:
+                url_pref = loaded_by_id[mid].url_prefix
+            else:
+                url_pref = f"/{mid}"
+            sidebar_tools.append(
+                {
+                    "id": mid,
+                    "name": str(mod.get("short_name") or mod.get("name") or mid.title()),
+                    "icon": str(mod.get("icon") or "box"),
+                    "url_prefix": url_pref,
+                    "installed": inst,
+                }
+            )
+        for p in bf_ext["loaded_plugins"]:
+            if p.id not in seen_ids:
+                sidebar_tools.append(
+                    {
+                        "id": p.id,
+                        "name": p.name,
+                        "icon": p.icon,
+                        "url_prefix": p.url_prefix,
+                        "installed": True,
+                    }
+                )
+
         return {
             "panel_version": app.config["BF_VERSION"],
             "settings": settings,
@@ -235,6 +296,7 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
             "csrf_token": get_or_create_csrf_token(),
             "loaded_plugins": bf_ext["loaded_plugins"],
             "failed_plugins": bf_ext["failed_plugins"],
+            "sidebar_tools": sidebar_tools,
             "available_themes": available_themes,
             "active_theme": active_theme,
             "color_mode": color_mode,

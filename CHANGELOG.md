@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.42 (2026.12.24)
+
+- UPDATE - Remove Tools Management & Add Permanent Per-Tool Sidebar Tabs:
+Completely removed the Tools Management (`/store`) tab and page; all 7 built-in tools (`Essentials`, `WARP`, `Telegram Bot`, `OpenVPN`, `WireGuard`, `AmneziaWG`, `Xray`) now live permanently in the sidebar with a subtle green dot indicating installed tools.
+
+- ADD - Built-In Full-Page Install Views & Per-Tab Uninstall:
+Uninstalled tools default to a clean full-page Install screen inside their own tab (with full ports, DNS, stealth params, and Xray's Local SNI Scanner) that switches seamlessly into the active management page after installation, with a clean `Uninstall` action tucked inside each installed tool's `Advanced Options` or card settings.
+
 ## v1.41 (2026.12.23)
 
 - UPDATE - Xray-Exclusive Telegram Store & Subscription-First Config Delivery:

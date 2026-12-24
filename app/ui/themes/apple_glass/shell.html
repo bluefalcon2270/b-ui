@@ -26,7 +26,7 @@
             </button>
         </div>
 
-        <!-- Nav Area: GROUP 2 (Dashboard & Users) + GROUP 3 (Tools -> Tools Management) -->
+        <!-- Nav Area: GROUP 2 (Dashboard & Users) + GROUP 3 (Direct Per-Tool Tabs) -->
         <nav class="flex-1 flex flex-col overflow-y-auto pr-0.5">
             <!-- GROUP 2: Dashboard & Unified Users -->
             <div class="space-y-1 pb-3" style="border-bottom: 1px solid var(--bf-border);">
@@ -40,12 +40,17 @@
                 </a>
             </div>
 
-            <!-- GROUP 3: Installed Tools (Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, Xray...) + Tools Management -->
+            <!-- GROUP 3: All Built-In Tools (Subtle Green Dot on Installed Tools) -->
             <div class="space-y-1.5 pt-3 flex-1">
-                {% for plugin in loaded_plugins %}
-                <a href="{{ plugin.url_prefix }}" title="{{ plugin.name }}" class="bf-glass-nav {% if request.path.startswith(plugin.url_prefix) %}active{% endif %}">
-                    <span class="bf-icon-pill">{{ module_icon(plugin.id, plugin.icon) }}</span>
-                    <span class="bf-sidebar-label truncate">{{ plugin.name }}</span>
+                {% for tool in sidebar_tools %}
+                <a href="{{ tool.url_prefix }}" title="{{ tool.name }}{{ ' (Installed)' if tool.installed else '' }}" class="bf-glass-nav justify-between {% if request.path == tool.url_prefix or request.path.startswith(tool.url_prefix ~ '/') %}active{% endif %}">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <span class="bf-icon-pill">{{ module_icon(tool.id, tool.icon) }}</span>
+                        <span class="bf-sidebar-label truncate">{{ tool.name }}</span>
+                    </span>
+                    {% if tool.installed %}
+                    <span class="bf-sidebar-label w-1.5 h-1.5 rounded-full shrink-0" style="background: #4ADE80; box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);" aria-label="Installed"></span>
+                    {% endif %}
                 </a>
                 {% endfor %}
 
@@ -58,11 +63,6 @@
                     <span class="bf-sidebar-label text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-400">Err</span>
                 </a>
                 {% endfor %}
-
-                <a href="/store" id="nav-add-module" title="Tools Management" class="bf-glass-nav {% if request.path == '/store' %}active{% endif %}">
-                    <span class="bf-icon-pill">{{ action_icon('tools', 'w-[18px] h-[18px]') }}</span>
-                    <span class="bf-sidebar-label">Tools Management</span>
-                </a>
             </div>
         </nav>
 

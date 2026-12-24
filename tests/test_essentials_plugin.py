@@ -71,11 +71,12 @@ def test_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     )
     assert setup.status_code == 302
 
-    # Sidebar renders both Essentials tab and persistent "+" Add Tools button
+    # Sidebar renders permanent tool tabs with installed green dot (no Tools Management)
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"Essentials" in dash.data
-    assert b"Tools Management" in dash.data
+    assert b"Tools Management" not in dash.data
+    assert b'aria-label="Installed"' in dash.data
 
     # All Essentials tabs (including legacy update/packages aliases) render 200 extending base.html
     for tab in ("system", "update", "packages", "ssh", "hardening"):

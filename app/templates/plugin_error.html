@@ -14,8 +14,8 @@
     <div class="text-xs font-mono text-gray-400">Path: {{ plugin.plugin_dir }}</div>
     <pre class="bg-[#0A0A0C] border border-[#2C2C2E] rounded-xl p-4 font-mono text-xs text-red-300 overflow-x-auto whitespace-pre-wrap">{{ plugin.error }}</pre>
     <div class="pt-2 flex gap-3">
-        <a href="/store" class="bf-btn-primary">Open Tools Management</a>
-        <a href="/dashboard" class="bf-btn-secondary">Back to Dashboard</a>
+        <a href="/dashboard" class="bf-btn-primary">Back to Dashboard</a>
+        <button type="button" onclick="bfUninstallTool('{{ plugin.id }}', '{{ plugin.name | e }}')" class="bf-btn-danger">Uninstall {{ plugin.name }}</button>
     </div>
 </div>
 {% endblock %}

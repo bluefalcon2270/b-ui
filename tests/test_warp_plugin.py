@@ -69,11 +69,11 @@ def test_warp_plugin_mounts_cleanly_in_panel_core(tmp_path: Path, monkeypatch):
     )
     assert setup.status_code == 302
 
-    # Dashboard sidebar shows WARP tab + persistent "+" Add Tools
+    # Dashboard sidebar shows WARP tab directly (no Tools Management)
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"WARP" in dash.data
-    assert b"Tools Management" in dash.data
+    assert b"Tools Management" not in dash.data
 
     # WARP UI page renders cleanly extending Panel Core's base.html
     page = client.get("/warp/")

@@ -58,6 +58,10 @@
         <div class="flex justify-center pt-1">
             <button type="submit" id="wg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
         </div>
+        <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+            <span class="text-xs" style="color: var(--bf-text-muted);">Remove WireGuard service and tunnel configuration.</span>
+            <button type="button" onclick="bfUninstallTool('wireguard', 'WireGuard')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WireGuard</button>
+        </div>
     </form>
 </div>
 

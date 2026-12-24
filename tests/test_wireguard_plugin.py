@@ -156,29 +156,28 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         data={"username": "admin", "password": "password123", "confirm_password": "password123"},
     )
 
-    # Dashboard sidebar shows all installed tabs (including VPN tools) + Tools Management
+    # Dashboard sidebar shows all built-in tool tabs directly (no Tools Management)
     dash = client.get("/dashboard")
     assert dash.status_code == 200
-    for label in (b"Essentials", b"WARP", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Tools Management", b"Users"):
+    for label in (b"Essentials", b"WARP", b"Telegram Bot", b"OpenVPN", b"WireGuard", b"AmneziaWG", b"Xray", b"Users"):
         assert label in dash.data
+    assert b"Tools Management" not in dash.data
 
-    # All installed tools render dedicated full-page 200 OK tabs with no Danger Zone and no redundant VPN Overview card
+    # All installed tools render dedicated full-page 200 OK tabs with clean per-tab Uninstall and zero redundant Overview
     for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
         r = client.get(prefix, follow_redirects=False)
         assert r.status_code == 200
         assert b"Danger Zone" not in r.data
-        assert b"Remove Cloudflare WARP" not in r.data
         assert b"WireGuard Overview" not in r.data
+        assert b"bfUninstallTool(" in r.data
         if prefix == "/essentials/":
             assert b'id="ess-chk-all"' in r.data
             assert b'aria-label="Selection actions"' not in r.data
 
-    # Uninstall lives exclusively on Tools Management (/store) for all installed tools
-    store_pg = client.get("/store")
-    assert store_pg.status_code == 200
-    assert b"runModuleAction('openvpn', 'uninstall'" in store_pg.data
-    assert b"runModuleAction('wireguard', 'uninstall'" in store_pg.data
-    assert b"runModuleAction('amneziawg', 'uninstall'" in store_pg.data
+    # Legacy /store redirects cleanly to /dashboard
+    store_pg = client.get("/store", follow_redirects=False)
+    assert store_pg.status_code == 302
+    assert "/dashboard" in store_pg.headers["Location"]
 
     # WireGuard install validation, UDP conflict guard, & user CRUD
     assert client.post("/wireguard/api/install", json={"port": 99999}).status_code == 400
