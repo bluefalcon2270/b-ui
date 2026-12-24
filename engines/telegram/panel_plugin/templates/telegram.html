@@ -27,7 +27,7 @@
 {% set dev_act = settings.get('device_limit_action', 'pause') %}
 
 <div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Tabs (Bot | Store — Payments & Customers unlock when Store Bot is ON) -->
+    <!-- Floating Capsule Sub-Tabs (Bot | Store | Payments | Customers | Advanced) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
             <button type="button" onclick="switchTgTab('bot')" id="tg-tab-btn-bot" class="tg-tab bf-subtab-btn is-active">{{ action_icon('bot', 'w-3.5 h-3.5 shrink-0') }}<span>Bot</span></button>
@@ -36,6 +36,7 @@
                 {{ action_icon('payments', 'w-3.5 h-3.5 shrink-0') }}<span>Payments</span>{% if stats.pending_payments > 0 %} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white">{{ stats.pending_payments }}</span>{% endif %}
             </button>
             <button type="button" onclick="switchTgTab('customers')" id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn {{ '' if store_on else 'hidden' }}">{{ action_icon('users', 'w-3.5 h-3.5 shrink-0') }}<span>Customers</span></button>
+            <button type="button" onclick="switchTgTab('advanced')" id="tg-tab-btn-advanced" class="tg-tab bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
         </div>
     </div>
 
@@ -76,11 +77,6 @@
                 <div class="grid grid-cols-1 sm:flex sm:flex-wrap sm:justify-center items-center gap-2.5 pt-1">
                     <button type="button" onclick="saveTgSetup()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[155px] h-[38px]">Save Bot Settings</button>
                     <button type="button" onclick="sendTgTest()" class="bf-btn-secondary w-full sm:w-auto sm:min-w-[140px] h-[38px]">Send Test</button>
-                </div>
-
-                <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                    <span class="text-xs" style="color: var(--bf-text-muted);">Disable and remove the Telegram Bot engine.</span>
-                    <button type="button" onclick="bfUninstallTool('telegram', 'Telegram Bot')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Telegram Bot</button>
                 </div>
             </div>
 
@@ -133,6 +129,22 @@
         </div>
     </section>
 
+    <!-- ==================== TAB 5: ADVANCED (UNINSTALL ENGINE) ==================== -->
+    <section id="tg-tab-advanced" class="tg-panel hidden w-full">
+        <div class="bf-tg-stack">
+            <div class="material-card p-5 sm:p-6 space-y-5">
+                <div class="flex items-center gap-2.5">
+                    {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
+                    <h2 class="bf-card-title">Advanced Settings</h2>
+                </div>
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Disable and remove the Telegram Bot engine.</span>
+                    <button type="button" onclick="bfUninstallTool('telegram', 'Telegram Bot')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Telegram Bot</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- ==================== TAB 2: STORE (GATED BY STORE BOT TOGGLE) ==================== -->
     <section id="tg-tab-store" class="tg-panel hidden w-full space-y-5">
         <!-- Master Store Bot Card (OFF by default) -->
@@ -160,33 +172,24 @@
                     </div>
                 </div>
 
-                <!-- Option 1 Centered Advanced Options Link -->
-                <div class="text-center">
-                    <button type="button" id="tg-store-adv-btn" onclick="toggleTgStoreAdvanced()" class="bf-adv-link">
-                        <span>Advanced Options</span>
-                        <svg class="w-3.5 h-3.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                    </button>
-                </div>
-                <div id="tg-store-adv-box" class="hidden space-y-3.5 pt-3" style="border-top: 1px solid var(--bf-border);">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                        <div>
-                            <label for="tg-welcome-en" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Bot Title (English)</label>
-                            <input id="tg-welcome-en" type="text" value="{{ store.get('welcome_en', '') }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                        <label for="tg-welcome-en" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Bot Title (English)</label>
+                        <input id="tg-welcome-en" type="text" value="{{ store.get('welcome_en', '') }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label for="tg-welcome-fa" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Bot Title (فارسی)</label>
+                        <input id="tg-welcome-fa" type="text" dir="rtl" value="{{ store.get('welcome_fa', '') }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <label for="tg-device-action" class="block text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">Device Limit Action</label>
+                            <button type="button" class="bf-info-tip" data-tip-title="Device Limit Action" data-tip="Action when an Xray user connects more simultaneous devices than allowed." aria-label="Info about Device Limit Action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                         </div>
-                        <div>
-                            <label for="tg-welcome-fa" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Bot Title (فارسی)</label>
-                            <input id="tg-welcome-fa" type="text" dir="rtl" value="{{ store.get('welcome_fa', '') }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
-                        </div>
-                        <div>
-                            <div class="flex items-center gap-1.5 mb-1">
-                                <label for="tg-device-action" class="block text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">Device Limit Action</label>
-                                <button type="button" class="bf-info-tip" data-tip-title="Device Limit Action" data-tip="Action when an Xray user connects more simultaneous devices than allowed." aria-label="Info about Device Limit Action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                            </div>
-                            <select id="tg-device-action" class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold">
-                                <option value="pause" {{ 'selected' if dev_act == 'pause' else '' }}>Auto-Pause (5 min)</option>
-                                <option value="warn" {{ 'selected' if dev_act == 'warn' else '' }}>Warn Only</option>
-                            </select>
-                        </div>
+                        <select id="tg-device-action" class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold">
+                            <option value="pause" {{ 'selected' if dev_act == 'pause' else '' }}>Auto-Pause (5 min)</option>
+                            <option value="warn" {{ 'selected' if dev_act == 'warn' else '' }}>Warn Only</option>
+                        </select>
                     </div>
                 </div>
 
@@ -803,7 +806,7 @@
     const TG_XRAY_CHOICES = {{ (xray_inbounds_choices or []) | tojson }};
     const TG_TRIAL_XINB = {{ (trial_xinb or []) | tojson }};
     const TG_CUSTOM_XINB = {{ (custom_xinb or []) | tojson }};
-    const TG_TABS = ['bot', 'store', 'payments', 'customers'];
+    const TG_TABS = ['bot', 'store', 'payments', 'customers', 'advanced'];
     let tgStoreEnabled = {{ 'true' if store_on else 'false' }};
 
     function _escTg(s) {
@@ -847,14 +850,6 @@
         toggleTgSw(swId);
         const on = document.getElementById(swId)?.classList.contains('on');
         document.getElementById(bodyId)?.classList.toggle('hidden', !on);
-    }
-
-    function toggleTgStoreAdvanced() {
-        const box = document.getElementById('tg-store-adv-box');
-        const btn = document.getElementById('tg-store-adv-btn');
-        if (!box) return;
-        const open = box.classList.toggle('hidden') === false;
-        btn?.classList.toggle('is-open', open);
     }
 
     function applyStoreBotVisibility(on) {
@@ -1265,10 +1260,11 @@
     renderTgXrayPicker('trial', TG_TRIAL_XINB);
     renderTgXrayPicker('custom', TG_CUSTOM_XINB);
     (function restoreTgTab() {
+        const q = (new URLSearchParams(window.location.search).get('tab') || '').trim();
         const h = (window.location.hash || '').replace('#', '').trim();
         let saved = '';
         try { saved = sessionStorage.getItem('bf_tg_tab') || ''; } catch (_) {}
-        const target = TG_TABS.includes(h) ? h : (TG_TABS.includes(saved) ? saved : 'bot');
+        const target = TG_TABS.includes(q) ? q : (TG_TABS.includes(h) ? h : (TG_TABS.includes(saved) ? saved : 'bot'));
         switchTgTab(target);
     })();
     document.addEventListener('keydown', e => {

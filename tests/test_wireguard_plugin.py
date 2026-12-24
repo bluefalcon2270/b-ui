@@ -163,16 +163,20 @@ def test_all_four_ecosystem_plugins_mount_together_without_collision(
         assert label in dash.data
     assert b"Tools Management" not in dash.data
 
-    # All installed tools render dedicated full-page 200 OK tabs with clean per-tab Uninstall and zero redundant Overview
+    # All installed tools render dedicated full-page 200 OK tabs with clean per-tab Uninstall (in Advanced tab) and zero redundant Overview
     for prefix in ("/essentials/", "/warp/", "/openvpn/", "/wireguard/", "/amneziawg/"):
         r = client.get(prefix, follow_redirects=False)
         assert r.status_code == 200
         assert b"Danger Zone" not in r.data
         assert b"WireGuard Overview" not in r.data
-        assert b"bfUninstallTool(" in r.data
         if prefix == "/essentials/":
             assert b'id="ess-chk-all"' in r.data
             assert b'aria-label="Selection actions"' not in r.data
+            r_adv = client.get("/essentials/?tab=advanced", follow_redirects=False)
+            assert r_adv.status_code == 200
+            assert b"bfUninstallTool(" in r_adv.data
+        else:
+            assert b"bfUninstallTool(" in r.data
 
     # Legacy /store redirects cleanly to /dashboard
     store_pg = client.get("/store", follow_redirects=False)

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'partials/brand_icons.html' import module_icon %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}OpenVPN | BlueFalcon UI{% endblock %}
 {% block header_title %}OpenVPN{% endblock %}
 
@@ -23,140 +23,155 @@
 </style>
 
 <div class="w-full space-y-5">
+    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            <button type="button" id="ovpn-tab-general" onclick="switchOvpnTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+            <button type="button" id="ovpn-tab-advanced" onclick="switchOvpnTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+        </div>
+    </div>
+
     <div id="ovpn-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-    <form id="ovpn-settings-form" onsubmit="submitOvpnSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <span class="bf-tool-icon-chip is-openvpn w-8 h-8 rounded-xl">{{ module_icon('openvpn', 'shield', 'w-4 h-4 shrink-0') }}</span>
-                <h2 class="bf-card-title truncate">OpenVPN</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="OpenVPN" data-tip="Dual-stack UDP/TCP OpenVPN server with Easy-RSA PKI and username + password auth. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                <button type="button" onclick="toggleOvpnService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
-                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
-                    <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
-                </button>
+    <form id="ovpn-settings-form" onsubmit="submitOvpnSettings(event)" class="space-y-5">
+        <!-- TAB 1: GENERAL -->
+        <div id="ovpn-pane-general" class="material-card p-5 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="bf-tool-icon-chip is-openvpn w-8 h-8 rounded-xl">{{ module_icon('openvpn', 'shield', 'w-4 h-4 shrink-0') }}</span>
+                    <h2 class="bf-card-title truncate">OpenVPN</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="OpenVPN" data-tip="Dual-stack UDP/TCP OpenVPN server with Easy-RSA PKI and username + password auth. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" onclick="toggleOvpnService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
+                        <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
+                        <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
+                    </button>
+                </div>
+                <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
             </div>
-            <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-                <label for="ovpn-proto" class="bf-field-lbl">Protocol</label>
-                <select id="ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="udp" {{ 'selected' if proto == 'udp' else '' }}>UDP (Fastest)</option>
-                    <option value="tcp" {{ 'selected' if proto == 'tcp' else '' }}>TCP (Strict Firewalls)</option>
-                </select>
-            </div>
-            <div>
-                <label for="ovpn-port" class="bf-field-lbl">Port</label>
-                <div class="bf-port-wrap">
-                    <input id="ovpn-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    <button type="button" onclick="document.getElementById('ovpn-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                    <label for="ovpn-proto" class="bf-field-lbl">Protocol</label>
+                    <select id="ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="udp" {{ 'selected' if proto == 'udp' else '' }}>UDP (Fastest)</option>
+                        <option value="tcp" {{ 'selected' if proto == 'tcp' else '' }}>TCP (Strict Firewalls)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="ovpn-port" class="bf-field-lbl">Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="ovpn-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" onclick="document.getElementById('ovpn-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-                <label for="ovpn-conn-mode" class="bf-field-lbl">Connection Limit <button type="button" class="bf-info-tip" data-tip-title="Connection Limit" data-tip="Maximum simultaneous devices allowed per user account."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
-                <select id="ovpn-conn-mode" onchange="document.getElementById('ovpn-conn-custom-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="unlimited" {{ 'selected' if mcl <= 0 else '' }}>Unlimited</option>
-                    <option value="custom" {{ 'selected' if mcl > 0 else '' }}>Custom (Per User)</option>
-                </select>
-            </div>
-            <div id="ovpn-conn-custom-wrap" class="{{ '' if mcl > 0 else 'hidden' }}">
-                <label for="ovpn-conn-num" class="bf-field-lbl">Max Devices / User (1–50)</label>
-                <input id="ovpn-conn-num" type="number" min="1" max="50" value="{{ mcl if mcl > 0 else 2 }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-            </div>
-        </div>
-
-        <div class="space-y-3">
-            <div>
-                <label for="ovpn-dns-preset" class="bf-field-lbl">DNS</label>
-                <select id="ovpn-dns-preset" onchange="document.getElementById('ovpn-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                    <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
-                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                    <option value="manual">Manual</option>
-                </select>
-            </div>
-            <div id="ovpn-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ovpn-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="ovpn-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-            </div>
-        </div>
-
-        <!-- Option 1: Subtle Centered "Advanced Options ▾" Inline Link -->
-        <div class="pt-0.5 space-y-4">
-            <div class="flex justify-center">
-                <button type="button" id="ovpn-adv-btn" onclick="toggleOvpnAdvanced()" class="bf-adv-link">
-                    <span id="ovpn-adv-lbl">Advanced Options</span>
-                    <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-            </div>
-
-            <div id="ovpn-adv-panel" class="hidden pt-4 space-y-3.5" style="border-top: 1px solid var(--bf-border);">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="ovpn-cipher" class="bf-field-lbl">Cipher</label>
-                        <select id="ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="AES-256-GCM" {{ 'selected' if cipher == 'AES-256-GCM' else '' }}>AES-256-GCM (Default)</option>
-                            <option value="AES-128-GCM" {{ 'selected' if cipher == 'AES-128-GCM' else '' }}>AES-128-GCM (Faster)</option>
-                            <option value="CHACHA20-POLY1305" {{ 'selected' if cipher == 'CHACHA20-POLY1305' else '' }}>CHACHA20-POLY1305 (Mobile)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ovpn-mtu" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
-                        <input id="ovpn-mtu" type="number" min="1200" max="1450" value="{{ mtu }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    </div>
-                    <div>
-                        <label for="ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
-                        <select id="ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="1" {{ 'selected' if ipv6 == '1' else '' }}>On</option>
-                            <option value="0" {{ 'selected' if ipv6 == '0' else '' }}>Off</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
-                        <select id="ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="0" {{ 'selected' if c2c == '0' else '' }}>Off</option>
-                            <option value="1" {{ 'selected' if c2c == '1' else '' }}>On</option>
-                        </select>
-                    </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                    <label for="ovpn-conn-mode" class="bf-field-lbl">Connection Limit <button type="button" class="bf-info-tip" data-tip-title="Connection Limit" data-tip="Maximum simultaneous devices allowed per user account."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
+                    <select id="ovpn-conn-mode" onchange="document.getElementById('ovpn-conn-custom-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="unlimited" {{ 'selected' if mcl <= 0 else '' }}>Unlimited</option>
+                        <option value="custom" {{ 'selected' if mcl > 0 else '' }}>Custom (Per User)</option>
+                    </select>
                 </div>
-                <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove OpenVPN service and server config.</span>
-                    <button type="button" onclick="bfUninstallTool('openvpn', 'OpenVPN')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall OpenVPN</button>
+                <div id="ovpn-conn-custom-wrap" class="{{ '' if mcl > 0 else 'hidden' }}">
+                    <label for="ovpn-conn-num" class="bf-field-lbl">Max Devices / User (1–50)</label>
+                    <input id="ovpn-conn-num" type="number" min="1" max="50" value="{{ mcl if mcl > 0 else 2 }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
                 </div>
             </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="ovpn-dns-preset" class="bf-field-lbl">DNS</label>
+                    <select id="ovpn-dns-preset" onchange="document.getElementById('ovpn-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                        <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                        <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                        <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
+                        <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                        <option value="manual">Manual</option>
+                    </select>
+                </div>
+                <div id="ovpn-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ovpn-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                    <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="ovpn-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                </div>
+            </div>
+
+            <div class="flex justify-center pt-1">
+                <button type="submit" id="ovpn-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            </div>
         </div>
 
-        <div class="flex justify-center pt-1">
-            <button type="submit" id="ovpn-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+        <!-- TAB 2: ADVANCED -->
+        <div id="ovpn-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
+            <div class="flex items-center gap-2.5">
+                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
+                <h2 class="bf-card-title">Advanced Settings</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="OpenVPN Advanced Settings" data-tip="Encryption cipher, packet MTU / MSSFix tuning, IPv6, client-to-client routing, and uninstall."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                    <label for="ovpn-cipher" class="bf-field-lbl">Cipher</label>
+                    <select id="ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="AES-256-GCM" {{ 'selected' if cipher == 'AES-256-GCM' else '' }}>AES-256-GCM (Default)</option>
+                        <option value="AES-128-GCM" {{ 'selected' if cipher == 'AES-128-GCM' else '' }}>AES-128-GCM (Faster)</option>
+                        <option value="CHACHA20-POLY1305" {{ 'selected' if cipher == 'CHACHA20-POLY1305' else '' }}>CHACHA20-POLY1305 (Mobile)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="ovpn-mtu" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
+                    <input id="ovpn-mtu" type="number" min="1200" max="1450" value="{{ mtu }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                </div>
+                <div>
+                    <label for="ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
+                    <select id="ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="1" {{ 'selected' if ipv6 == '1' else '' }}>On</option>
+                        <option value="0" {{ 'selected' if ipv6 == '0' else '' }}>Off</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
+                    <select id="ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="0" {{ 'selected' if c2c == '0' else '' }}>Off</option>
+                        <option value="1" {{ 'selected' if c2c == '1' else '' }}>On</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="flex justify-center pt-1">
+                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            </div>
+
+            <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+                <span class="text-xs" style="color: var(--bf-text-muted);">Remove OpenVPN service and server config.</span>
+                <button type="button" onclick="bfUninstallTool('openvpn', 'OpenVPN')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall OpenVPN</button>
+            </div>
         </div>
     </form>
 </div>
 
 <script>
+    function switchOvpnTab(tab, updateUrl = true) {
+        const t = (tab === 'advanced') ? 'advanced' : 'general';
+        ['general', 'advanced'].forEach(k => {
+            const btn = document.getElementById('ovpn-tab-' + k);
+            const pane = document.getElementById('ovpn-pane-' + k);
+            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
+            if (pane) pane.classList.toggle('hidden', t !== k);
+        });
+        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
+    }
+
     (function initOvpn() {
         const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
         const sel = document.getElementById('ovpn-dns-preset');
         if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
         else { sel.value = 'manual'; document.getElementById('ovpn-dns-manual')?.classList.remove('hidden'); }
+        const qTab = new URLSearchParams(window.location.search).get('tab');
+        if (qTab === 'advanced') switchOvpnTab('advanced', false);
     })();
-
-    function toggleOvpnAdvanced() {
-        const panel = document.getElementById('ovpn-adv-panel');
-        const btn = document.getElementById('ovpn-adv-btn');
-        const lbl = document.getElementById('ovpn-adv-lbl');
-        if (!panel) return;
-        const willOpen = panel.classList.contains('hidden');
-        panel.classList.toggle('hidden', !willOpen);
-        btn?.classList.toggle('is-open', willOpen);
-        if (lbl) lbl.textContent = willOpen ? 'Hide Advanced Options' : 'Advanced Options';
-    }
 
     async function toggleOvpnService(running) {
         const res = await fetch('/openvpn/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' }) });

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.55 (2026.12.24)
+
+- UPDATE - Unified `Advanced` Capsule Tabs Across All Tools With Inline WARP & Telegram Settings:
+Restored dedicated floating capsule **`Advanced`** sub-tabs across **Xray**, **OpenVPN**, **AmneziaWG**, **WireGuard**, **WARP**, **Telegram Bot**, **Essentials**, and initial **Tool Install** screens, while moving **WARP** Routing Mode & WARP+ Key directly inline inside the **Cloudflare WARP** card on the main `Overview` tab (removing the popup modal) and making **Telegram Bot** Store titles (`Bot Title (English)`, `Bot Title (فارسی)`) and `Device Limit Action` always visible inline inside the `Store` card instead of hidden.
+
 ## v1.54 (2026.12.24)
 
 - UPDATE - Keep Dedicated `Advanced` Tab on Xray Only & Restore Other Tools:

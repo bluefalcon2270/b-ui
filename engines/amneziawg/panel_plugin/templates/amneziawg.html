@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'partials/brand_icons.html' import module_icon %}
+{% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}AmneziaWG | BlueFalcon UI{% endblock %}
 {% block header_title %}AmneziaWG{% endblock %}
 
@@ -20,155 +20,170 @@
 </style>
 
 <div class="w-full space-y-5">
+    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            <button type="button" id="awg-tab-general" onclick="switchAwgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+            <button type="button" id="awg-tab-advanced" onclick="switchAwgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+        </div>
+    </div>
+
     <div id="awg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-    <form onsubmit="submitAwgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <span class="bf-tool-icon-chip is-amneziawg w-8 h-8 rounded-xl">{{ module_icon('amneziawg', 'shield', 'w-4 h-4 shrink-0') }}</span>
-                <h2 class="bf-card-title truncate">AmneziaWG</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG" data-tip="Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                <button type="button" onclick="toggleAwgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
-                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
-                    <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
-                </button>
+    <form onsubmit="submitAwgSettings(event)" class="space-y-5">
+        <!-- TAB 1: GENERAL -->
+        <div id="awg-pane-general" class="material-card p-5 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="bf-tool-icon-chip is-amneziawg w-8 h-8 rounded-xl">{{ module_icon('amneziawg', 'shield', 'w-4 h-4 shrink-0') }}</span>
+                    <h2 class="bf-card-title truncate">AmneziaWG</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG" data-tip="Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" onclick="toggleAwgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
+                        <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
+                        <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
+                    </button>
+                </div>
+                <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
             </div>
-            <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-                <label for="awg-mode" class="bf-field-lbl">Stealth Mode</label>
-                <select id="awg-mode" onchange="syncAwgPageMode(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="awg31" {{ 'selected' if smode == 'awg31' else '' }}>AWG 3.1 (Max Stealth)</option>
-                    <option value="awg20" {{ 'selected' if smode == 'awg20' else '' }}>AWG 2.0 (Strong Stealth)</option>
-                    <option value="awg15" {{ 'selected' if smode == 'awg15' else '' }}>AWG 1.5 (Universal)</option>
-                </select>
-            </div>
-            <div>
-                <label for="awg-port" class="bf-field-lbl">UDP Port</label>
-                <div class="bf-port-wrap">
-                    <input id="awg-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    <button type="button" onclick="document.getElementById('awg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                    <label for="awg-mode" class="bf-field-lbl">Stealth Mode</label>
+                    <select id="awg-mode" onchange="syncAwgPageMode(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="awg31" {{ 'selected' if smode == 'awg31' else '' }}>AWG 3.1 (Max Stealth)</option>
+                        <option value="awg20" {{ 'selected' if smode == 'awg20' else '' }}>AWG 2.0 (Strong Stealth)</option>
+                        <option value="awg15" {{ 'selected' if smode == 'awg15' else '' }}>AWG 1.5 (Universal)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="awg-port" class="bf-field-lbl">UDP Port</label>
+                    <div class="bf-port-wrap">
+                        <input id="awg-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" onclick="document.getElementById('awg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+                    </div>
                 </div>
             </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="awg-dns-preset" class="bf-field-lbl">DNS</label>
+                    <select id="awg-dns-preset" onchange="document.getElementById('awg-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                        <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                        <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                        <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
+                        <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                        <option value="manual">Manual</option>
+                    </select>
+                </div>
+                <div id="awg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div><label class="bf-field-lbl">Primary DNS IP</label><input id="awg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                    <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="awg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                </div>
+            </div>
+
+            <div class="flex justify-center pt-1">
+                <button type="submit" id="awg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            </div>
         </div>
 
-        <div class="space-y-3">
-            <div>
-                <label for="awg-dns-preset" class="bf-field-lbl">DNS</label>
-                <select id="awg-dns-preset" onchange="document.getElementById('awg-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                    <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
-                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                    <option value="manual">Manual</option>
-                </select>
-            </div>
-            <div id="awg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label class="bf-field-lbl">Primary DNS IP</label><input id="awg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="awg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-            </div>
-        </div>
-
-        <!-- Option 1: Subtle Centered "Advanced Options ▾" Inline Link -->
-        <div class="pt-0.5 space-y-4">
-            <div class="flex justify-center">
-                <button type="button" id="awg-adv-btn" onclick="toggleAwgAdvanced()" class="bf-adv-link">
-                    <span id="awg-adv-lbl">Advanced Options</span>
-                    <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
+        <!-- TAB 2: ADVANCED -->
+        <div id="awg-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
+            <div class="flex items-center gap-2.5">
+                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
+                <h2 class="bf-card-title">Advanced Settings</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG Advanced Settings" data-tip="Configure I1 decoy handshake, stealth padding parameters, and uninstall."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
 
-            <div id="awg-adv-panel" class="hidden pt-4 space-y-4" style="border-top: 1px solid var(--bf-border);">
-                <div class="bf-warp-subpanel space-y-3">
+            <div class="bf-warp-subpanel space-y-3">
+                <div class="flex items-center gap-2">
+                    <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">I1 Decoy Packet</div>
+                    <button type="button" class="bf-info-tip" data-tip-title="I1 Decoy" data-tip="Optional decoy handshake sent before connecting to mimic QUIC or STUN traffic."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="awg-i1" class="bf-field-lbl">Decoy Mode</label>
+                        <select id="awg-i1" onchange="document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="off" {{ 'selected' if i1_mode == 'off' else '' }}>Off</option>
+                            <option value="quic" {{ 'selected' if i1_mode == 'quic' else '' }}>QUIC Initial + SNI</option>
+                            <option value="stun" {{ 'selected' if i1_mode == 'stun' else '' }}>STUN Decoy</option>
+                        </select>
+                    </div>
+                    <div id="awg-i1-sni-wrap" class="{{ '' if i1_mode == 'quic' else 'hidden' }}">
+                        <label for="awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
+                        <input id="awg-i1-sni" type="text" value="{{ i1_sni }}" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                </div>
+            </div>
+
+            <div class="bf-warp-subpanel space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">I1 Decoy Packet</div>
-                        <button type="button" class="bf-info-tip" data-tip-title="I1 Decoy" data-tip="Optional decoy handshake sent before connecting to mimic QUIC or STUN traffic."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                        <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</div>
+                        <button type="button" class="bf-info-tip" data-tip-title="Stealth Parameters" data-tip="Packet padding and header obfuscation. Changing these requires users to re-download configs."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label for="awg-i1" class="bf-field-lbl">Decoy Mode</label>
-                            <select id="awg-i1" onchange="document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="off" {{ 'selected' if i1_mode == 'off' else '' }}>Off</option>
-                                <option value="quic" {{ 'selected' if i1_mode == 'quic' else '' }}>QUIC Initial + SNI</option>
-                                <option value="stun" {{ 'selected' if i1_mode == 'stun' else '' }}>STUN Decoy</option>
-                            </select>
-                        </div>
-                        <div id="awg-i1-sni-wrap" class="{{ '' if i1_mode == 'quic' else 'hidden' }}">
-                            <label for="awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
-                            <input id="awg-i1-sni" type="text" value="{{ i1_sni }}" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                        </div>
-                    </div>
+                    <button type="button" onclick="rollAwgStealth('all')" class="bf-row-btn">Randomize All</button>
                 </div>
 
-                <div class="bf-warp-subpanel space-y-3.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</div>
-                            <button type="button" class="bf-info-tip" data-tip-title="Stealth Parameters" data-tip="Packet padding and header obfuscation. Changing these requires users to re-download configs."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                        </div>
-                        <button type="button" onclick="rollAwgStealth('all')" class="bf-row-btn">Randomize All</button>
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-2.5">
-                        {% for k, lbl, mn, mx, dv in [('jc','Jc',0,128,5), ('jmin','Jmin',8,1280,50), ('jmax','Jmax',8,1280,900)] %}
-                        <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="{{ s.get(k, dv) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                        {% endfor %}
-                    </div>
-
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        {% for k, lbl, mn, cls in [('s1','S1',12,''), ('s2','S2',12,''), ('s3','S3',0,'awg-s34'), ('s4','S4',0,'awg-s34')] %}
-                        <div class="{{ cls }} {{ 'hidden' if (cls and smode == 'awg15') else '' }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="{{ s.get(k, 24) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                        {% endfor %}
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {% for hk in ['h1','h2','h3','h4'] %}
-                        <div><label class="bf-field-lbl !mb-1">{{ hk | upper }}</label><div class="bf-port-wrap"><input id="awg-{{ hk }}" type="text" value="{{ s.get(hk, '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ hk }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                        {% endfor %}
-                    </div>
-
-                    <div class="awg-31 space-y-2.5 {{ '' if smode == 'awg31' else 'hidden' }}">
-                        <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="awg-hpk" type="text" value="{{ s.get('header_protection_key', '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('header_protection_key')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('random_trailers') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('random_trailers') == 'off' else '' }}>Off</option></select></div>
-                            <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('disable_cookies') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('disable_cookies') == 'off' else '' }}>Off</option></select></div>
-                        </div>
-                    </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    {% for k, lbl, mn, mx, dv in [('jc','Jc',0,128,5), ('jmin','Jmin',8,1280,50), ('jmax','Jmax',8,1280,900)] %}
+                    <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="{{ s.get(k, dv) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
+                    {% endfor %}
                 </div>
-                <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove AmneziaWG service and stealth configuration.</span>
-                    <button type="button" onclick="bfUninstallTool('amneziawg', 'AmneziaWG')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall AmneziaWG</button>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {% for k, lbl, mn, cls in [('s1','S1',12,''), ('s2','S2',12,''), ('s3','S3',0,'awg-s34'), ('s4','S4',0,'awg-s34')] %}
+                    <div class="{{ cls }} {{ 'hidden' if (cls and smode == 'awg15') else '' }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="{{ s.get(k, 24) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
+                    {% endfor %}
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {% for hk in ['h1','h2','h3','h4'] %}
+                    <div><label class="bf-field-lbl !mb-1">{{ hk | upper }}</label><div class="bf-port-wrap"><input id="awg-{{ hk }}" type="text" value="{{ s.get(hk, '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ hk }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
+                    {% endfor %}
+                </div>
+
+                <div class="awg-31 space-y-2.5 {{ '' if smode == 'awg31' else 'hidden' }}">
+                    <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="awg-hpk" type="text" value="{{ s.get('header_protection_key', '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('header_protection_key')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('random_trailers') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('random_trailers') == 'off' else '' }}>Off</option></select></div>
+                        <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('disable_cookies') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('disable_cookies') == 'off' else '' }}>Off</option></select></div>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="flex justify-center pt-1">
-            <button type="submit" id="awg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            <div class="flex justify-center pt-1">
+                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            </div>
+
+            <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+                <span class="text-xs" style="color: var(--bf-text-muted);">Remove AmneziaWG service and stealth configuration.</span>
+                <button type="button" onclick="bfUninstallTool('amneziawg', 'AmneziaWG')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall AmneziaWG</button>
+            </div>
         </div>
     </form>
 </div>
 
 <script>
+    function switchAwgTab(tab, updateUrl = true) {
+        const t = (tab === 'advanced') ? 'advanced' : 'general';
+        ['general', 'advanced'].forEach(k => {
+            const btn = document.getElementById('awg-tab-' + k);
+            const pane = document.getElementById('awg-pane-' + k);
+            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
+            if (pane) pane.classList.toggle('hidden', t !== k);
+        });
+        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
+    }
+
     (function initAwg() {
         const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
         const sel = document.getElementById('awg-dns-preset');
         if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
         else { sel.value = 'manual'; document.getElementById('awg-dns-manual')?.classList.remove('hidden'); }
+        const qTab = new URLSearchParams(window.location.search).get('tab');
+        if (qTab === 'advanced') switchAwgTab('advanced', false);
     })();
-
-    function toggleAwgAdvanced() {
-        const panel = document.getElementById('awg-adv-panel');
-        const btn = document.getElementById('awg-adv-btn');
-        const lbl = document.getElementById('awg-adv-lbl');
-        if (!panel) return;
-        const willOpen = panel.classList.contains('hidden');
-        panel.classList.toggle('hidden', !willOpen);
-        btn?.classList.toggle('is-open', willOpen);
-        if (lbl) lbl.textContent = willOpen ? 'Hide Advanced Options' : 'Advanced Options';
-    }
 
     function syncAwgPageMode(mode, reroll) {
         document.querySelectorAll('.awg-s34').forEach(el => el.classList.toggle('hidden', mode === 'awg15'));
