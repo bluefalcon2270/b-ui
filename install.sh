@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.62
+# Version: v1.63
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.62"
+readonly FALLBACK_VERSION="v1.63"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -359,6 +359,81 @@ sync_xray_config_on_upgrade() {
     fi
 }
 
+configure_subserver() {
+    [[ "${BF_SUBSERVER_MODE:-0}" == "1" ]] || return 0
+    local py="${INSTALL_DIR}/.venv/bin/python"
+    [[ -x "${py}" ]] || py="python3"
+    echo -e "${CYAN}[*]${NC} Configuring BlueFalcon UI Sub-Server Mode..."
+    "${py}" - <<'PY_SUB'
+import os, sqlite3, sys
+from pathlib import Path
+sys.path.insert(0, "/opt/b-ui")
+from app.db import init_db, set_setting
+
+db_path = Path("/opt/b-ui/data/panel.db")
+port = int(os.environ.get("BF_PANEL_PORT") or 2020)
+init_db(db_path, default_port=port, default_panel_urls=False)
+set_setting(db_path, "subserver_mode", "1")
+tok = (os.environ.get("BF_CLUSTER_TOKEN") or "").strip()
+if tok:
+    set_setting(db_path, "cluster_token", tok)
+sname = (os.environ.get("BF_SERVER_NAME") or "").strip()
+if sname:
+    set_setting(db_path, "server_name", sname)
+
+# Seamlessly migrate existing legacy b-ui-xray-agent inbounds into full b-ui Xray engine if present
+legacy_db = Path("/opt/b-ui-xray-agent/agent.db")
+if legacy_db.is_file():
+    try:
+        from engines.xray.core.db import init_db as init_x, get_connection as xconn
+        xdb = Path("/opt/b-ui/engines/xray/data/xray.db")
+        init_x(xdb)
+        lcon = sqlite3.connect(str(legacy_db))
+        lcon.row_factory = sqlite3.Row
+        linbs = [dict(r) for r in lcon.execute("SELECT * FROM inbounds").fetchall()]
+        lcon.close()
+        if linbs:
+            xc = xconn(xdb)
+            existing_ports = {r[0] for r in xc.execute("SELECT port FROM inbounds").fetchall()}
+            for inb in linbs:
+                if int(inb.get("port") or 0) in existing_ports:
+                    continue
+                xc.execute(
+                    """
+                    INSERT INTO inbounds (
+                        remark, enabled, port, transport, xhttp_mode, xhttp_path, security, flow,
+                        dest, snis, utls, public_key, private_key, short_id, spider_x,
+                        mldsa65_enabled, mldsa65_seed, mldsa65_verify, vless_enc_mode,
+                        vless_decryption, vless_encryption, tls_cert_path, tls_key_path,
+                        sniffing, sort_order, exclude_sub, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        inb.get("remark", "Reality"), inb.get("enabled", 1), inb.get("port"),
+                        inb.get("transport", "raw"), inb.get("xhttp_mode", "auto"), inb.get("xhttp_path", "/api"),
+                        inb.get("security", "reality"), inb.get("flow", "xtls-rprx-vision"),
+                        inb.get("dest", "www.microsoft.com:443"), inb.get("snis", "www.microsoft.com"),
+                        inb.get("utls", "chrome"), inb.get("public_key", ""), inb.get("private_key", ""),
+                        inb.get("short_id", ""), inb.get("spider_x", "/"), inb.get("mldsa65_enabled", 0),
+                        inb.get("mldsa65_seed", ""), inb.get("mldsa65_verify", ""),
+                        inb.get("vless_enc_mode", "none"), inb.get("vless_decryption", "none"),
+                        inb.get("vless_encryption", "none"), inb.get("tls_cert_path", ""),
+                        inb.get("tls_key_path", ""), inb.get("sniffing", 1), inb.get("sort_order", 1),
+                        inb.get("exclude_sub", 0), inb.get("created_at", 0),
+                    ),
+                )
+            xc.execute("UPDATE settings SET is_installed = 1 WHERE id = 1")
+            xc.commit()
+            xc.close()
+            Path("/opt/b-ui/engines/xray/data/.installed").write_text("", encoding="utf-8")
+    except Exception as exc:
+        print(f"[!] Legacy agent migration warning: {exc}")
+PY_SUB
+    if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "b-ui-xray-agent"; then
+        systemctl disable --now b-ui-xray-agent >/dev/null 2>&1 || true
+    fi
+}
+
 main() {
     local local_ver latest_ver
     local_ver="$(get_local_version)"
@@ -404,6 +479,7 @@ main() {
     sync_xray_config_on_upgrade
     setup_venv
     configure_port
+    configure_subserver
     configure_systemd
     configure_shortcuts
 

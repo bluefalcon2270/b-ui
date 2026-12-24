@@ -203,11 +203,25 @@ def node_request(
     host = f"[{raw_host}]" if (":" in raw_host and not raw_host.startswith("[")) else raw_host
     port = int(node.get("agent_port") or 2096)
     token = str(node.get("api_token") or "").strip()
+    is_subserver = token.startswith("bfsub:")
+    clean_token = token[6:] if is_subserver else token
     req_path = "/" + path.lstrip("/")
+    if is_subserver:
+        # Map legacy agent paths cleanly to full b-ui Sub-Server Cluster API paths
+        if req_path == "/health":
+            req_path = "/api/cluster/ping"
+        elif req_path == "/inbounds":
+            req_path = "/api/cluster/xray/inbounds"
+        elif req_path == "/users/sync":
+            req_path = "/api/cluster/xray/sync-users"
+        elif req_path == "/verify-sni-batch":
+            req_path = "/api/cluster/xray/verify-sni-batch"
+        elif not req_path.startswith("/api/"):
+            req_path = "/xray/api" + req_path
     url = f"http://{host}:{port}{req_path}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
-        "X-BF-Node-Token": token,
+        ("X-BF-Cluster-Token" if is_subserver else "X-BF-Node-Token"): clean_token,
         "Accept": "application/json",
         "User-Agent": "BlueFalcon-UI-Main",
     }

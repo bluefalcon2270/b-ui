@@ -101,11 +101,10 @@
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (Inbounds | Nodes | Advanced) -->
+    <!-- Floating Capsule Sub-Navigation Tabs (Inbounds | Advanced) -->
     <div class="bf-subtabs-wrap">
         <div class="bf-subtabs">
             <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn is-active">{{ action_icon('radio', 'w-3.5 h-3.5 shrink-0') }}<span>Inbounds</span></button>
-            <button type="button" id="xset-tab-nodes" onclick="switchXraySettingsTab('nodes')" class="bf-subtab-btn">{{ action_icon('network', 'w-3.5 h-3.5 shrink-0') }}<span>Nodes</span> <span id="xset-nodes-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/15">0</span></button>
             <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
         </div>
     </div>
@@ -251,89 +250,11 @@
                 </div>
             </form>
 
-            <!-- Card 3: Filter Check (Master Toggle Switch) -->
-            <div class="material-card p-5 sm:p-6 space-y-4">
-                <div class="flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2 min-w-0">
-                        {{ action_icon('shield', 'w-4 h-4 shrink-0 text-emerald-400') }}
-                        <h2 class="bf-card-title truncate">Filter Check</h2>
-                        <button type="button" class="bf-info-tip" data-tip-title="Filter Check" data-tip="Periodically checks your Main VPS and Remote Nodes from selected countries via check-host.net and alerts you in Telegram when an IP is filtered or recovers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    </div>
-                    <button type="button" id="xwd-enabled-toggle" role="switch" aria-checked="false" onclick="toggleXrayWatchdogMaster()" class="scroll-toggle off shrink-0" aria-label="Enable Filter Check"><span class="thumb"></span></button>
-                </div>
-
-                <p id="xwd-off-hint" class="text-xs" style="color: var(--bf-text-muted);">Off. Enable to monitor server reachability via check-host.net and receive Telegram alerts if an IP gets filtered.</p>
-
-                <div id="xwd-body" class="hidden space-y-4 pt-3" style="border-top: 1px solid var(--bf-border);">
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] uppercase font-semibold" style="color: var(--bf-text-muted);">Check Countries</span>
-                            <span id="xwd-countries-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);"></span>
-                        </div>
-                        <div id="xwd-countries-grid" class="flex flex-wrap gap-1.5"></div>
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3 pt-3" style="border-top: 1px solid var(--bf-border);">
-                        <div>
-                            <div class="text-xs font-bold" style="color: var(--bf-text);">Telegram Alerts</div>
-                            <div class="text-[11px]" style="color: var(--bf-text-muted);">Send a notification to your Admin Chat ID when a server becomes filtered or recovers.</div>
-                        </div>
-                        <button type="button" id="xwd-notify-tg-toggle" role="switch" aria-checked="true" onclick="toggleXraySimpleSw('xwd-notify-tg-toggle')" class="scroll-toggle on shrink-0" aria-label="Notify via Telegram"><span class="thumb"></span></button>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-3" style="border-top: 1px solid var(--bf-border);">
-                        <div>
-                            <label for="xwd-interval" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Check Interval (Min)</label>
-                            <input id="xwd-interval" type="number" min="5" max="1440" value="20" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
-                        </div>
-                        <div>
-                            <label for="xwd-min-pass" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Min Passing Probes</label>
-                            <input id="xwd-min-pass" type="number" min="1" max="4" value="1" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
-                        </div>
-                        <div>
-                            <label for="xwd-threshold" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Fail Streak</label>
-                            <input id="xwd-threshold" type="number" min="1" max="10" value="2" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
-                        </div>
-                    </div>
-
-                    <div class="flex justify-center pt-1">
-                        <button type="button" onclick="saveXrayWatchdogSettings()" class="bf-btn-primary w-full sm:w-auto sm:min-w-[175px] h-[38px]">Save Filter Check</button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Card 4: Uninstall Engine -->
+            <!-- Card 3: Uninstall Engine -->
             <div class="material-card px-5 py-4 flex items-center justify-between gap-3 flex-wrap">
                 <span class="text-xs" style="color: var(--bf-text-muted);">Remove Xray service, inbounds, and local config.</span>
                 <button type="button" onclick="bfUninstallTool('xray', 'Xray')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Xray</button>
             </div>
-        </div>
-    </div>
-
-    <!-- ====================================================================== -->
-    <!-- TAB 2: NODES (SINGLE CLEAN SERVERS TABLE)                              -->
-    <!-- ====================================================================== -->
-    <div id="xset-pane-nodes" class="hidden space-y-5">
-        <div class="material-card p-5 sm:p-6 space-y-4">
-            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
-                <div class="flex items-center gap-2 min-w-0">
-                    <h2 class="bf-card-title truncate">Servers</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Servers" data-tip="Your Main VPS and Remote Xray Nodes managed from one place. BlueFalcon installs only Xray + a lightweight Agent (~15 MB RAM) on remote servers."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-
-                <div id="xnodes-stat-pair" class="xr-stat-pair justify-self-end md:justify-self-center shrink-0">
-                    <span id="xnodes-online-pill" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Online 1</span></span>
-                    <span id="xnodes-offline-pill" class="bf-count-pill hidden"><span>Offline 0</span></span>
-                </div>
-
-                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                    <button type="button" onclick="openXrayIdentitiesModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="xident-count-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
-                    <button type="button" id="xwd-sweep-btn" onclick="runXrayWatchdogSweepNow()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test All</button>
-                    <button type="button" onclick="openXrayAddNodesModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
-                </div>
-            </div>
-
-            <div id="xray-nodes-list"></div>
         </div>
     </div>
     <div id="xr-node-float-menu" class="xr-node-menu hidden"></div>
@@ -1613,7 +1534,8 @@
 
     (function initXrayPage() {
         const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'nodes' || qTab === 'advanced') switchXraySettingsTab(qTab, false);
+        if (qTab === 'nodes') { window.location.href = (typeof window.bfUrl === 'function') ? window.bfUrl('/servers') : '/servers'; return; }
+        if (qTab === 'advanced') switchXraySettingsTab('advanced', false);
         loadXraySettingsData();
     })();
 </script>

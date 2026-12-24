@@ -3,20 +3,31 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hmac
 import re
 from typing import Any
 
-from flask import Flask, jsonify, request, session
+from flask import Flask, g, jsonify, render_template, request, session
 from jinja2 import ChoiceLoader, FileSystemLoader
 
 from .catalog import DeploymentRunner, fetch_catalog
+from .cluster import (
+    build_cluster_context_header,
+    get_server,
+    is_per_server_path,
+    list_servers,
+    parse_cluster_context_header,
+    proxy_request_to_subserver,
+)
 from .config import build_config
 from .db import get_raw_setting, get_settings, init_db
 from .plugins import discover_and_register_plugins
 from .routes.api import api_bp
 from .routes.auth import auth_bp, login_required
+from .routes.cluster_api import cluster_api_bp
 from .routes.core import BUILTIN_TOOL_IDS, core_bp, render_tool_install_page
 from .routes.portal import portal_bp
+from .routes.servers import servers_bp
 from .routes.users import users_bp
 from .security import get_or_create_csrf_token, validate_csrf_request
 from .telegram_bot import TelegramMonitor
@@ -64,6 +75,10 @@ class SecretPathMiddleware:
                 environ["BF_PORTAL_PREFIX"] = p_prefix
                 environ["PATH_INFO"] = "/_portal" + rest
                 return self.wsgi_app(environ, start_response)
+
+        # Cluster Main->Sub-Server authenticated requests bypass Secret Panel URL prefix cleanly
+        if environ.get("HTTP_X_BF_CLUSTER_TOKEN"):
+            return self.wsgi_app(environ, start_response)
 
         # 2. Optional Admin Secret Panel URL prefix routing
         secret = get_raw_setting(self.db_path, "panel_secret_path", "").strip().strip("/")
@@ -146,6 +161,8 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(ui_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(core_bp)
+    app.register_blueprint(servers_bp)
+    app.register_blueprint(cluster_api_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(portal_bp)
     app.register_blueprint(api_bp)
@@ -185,11 +202,21 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
 
     @app.before_request
     def enforce_security_guards():
-        # Global CSRF validation on mutating requests
+        # 1. Authenticate incoming Main->Sub-Server cluster token requests
+        g.cluster_authed = False
+        g.cluster_ctx = None
+        incoming_tok = (request.headers.get("X-BF-Cluster-Token") or "").strip()
+        if incoming_tok:
+            expected_tok = get_raw_setting(db_path, "cluster_token", "").strip()
+            if expected_tok and hmac.compare_digest(incoming_tok, expected_tok):
+                g.cluster_authed = True
+                g.cluster_ctx = parse_cluster_context_header(request.headers.get("X-BF-Cluster-Context") or "")
+
+        # 2. Global CSRF validation on mutating requests (skipped for valid Cluster-Token server-to-server calls)
         csrf_enabled = app.config.get(
             "BF_CSRF_ENABLED", not bool(app.config.get("TESTING", False))
         )
-        if csrf_enabled and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if csrf_enabled and not g.cluster_authed and request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if not validate_csrf_request():
                 return (
                     jsonify(
@@ -201,8 +228,43 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
                     403,
                 )
 
-        # Seamless Install <-> Active switching for direct per-tool tabs (/<tool_id> or /<tool_id>/)
-        if request.method == "GET" and session.get("logged_in"):
+        # 3. Transparent Main->Sub-Server Reverse Proxy when a Sub-Server is selected in the Header Switcher
+        if (
+            not g.cluster_authed
+            and session.get("logged_in")
+            and not request.headers.get("X-BF-Proxied-By")
+            and int(session.get("active_server_id") or 0) > 0
+            and is_per_server_path(request.path)
+        ):
+            active_sid = int(session.get("active_server_id") or 0)
+            target_srv = get_server(db_path, active_sid, include_token=True, app_config=app.config)
+            if not target_srv:
+                session["active_server_id"] = 0
+            elif target_srv.get("server_type") == "legacy_agent":
+                if request.path.startswith("/api/") or "/api/" in request.path:
+                    return jsonify({"ok": False, "error": "Upgrade this server to full Sub-Server Mode from the Servers tab."}), 409
+                return render_template("server_offline.html", server=target_srv, is_legacy=True, page_label=target_srv["name"]), 200
+            else:
+                st_cur = get_settings(db_path)
+                secret_cur = (st_cur.get("panel_secret_path") or "").strip().strip("/")
+                ctx_b64 = build_cluster_context_header(
+                    db_path=db_path,
+                    active_server_id=active_sid,
+                    csrf_token=get_or_create_csrf_token(),
+                    base_path=f"/{secret_cur}" if (secret_cur and request.script_root) else "",
+                    theme_id=resolve_theme(st_cur.get("ui_theme")).id,
+                    color_mode=normalize_color_mode(st_cur.get("ui_color_mode")),
+                    app_config=app.config,
+                )
+                proxied = proxy_request_to_subserver(target_srv, ctx_b64)
+                if proxied is not None:
+                    return proxied
+                if request.path.startswith("/api/") or "/api/" in request.path:
+                    return jsonify({"ok": False, "error": f"Server '{target_srv['name']}' is unreachable."}), 502
+                return render_template("server_offline.html", server=target_srv, is_legacy=False, page_label=target_srv["name"]), 502
+
+        # 4. Seamless Install <-> Active switching for direct per-tool tabs (/<tool_id> or /<tool_id>/)
+        if request.method == "GET" and (session.get("logged_in") or g.cluster_authed):
             clean = (request.path or "").strip("/")
             if clean in BUILTIN_TOOL_IDS:
                 if not is_builtin_tool_installed(clean):
@@ -288,18 +350,45 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
                     }
                 )
 
+        # Cluster Switcher context (inherited seamlessly from Main Server when proxied!)
+        c_ctx = getattr(g, "cluster_ctx", None)
+        if isinstance(c_ctx, dict):
+            cluster_main_name = str(c_ctx.get("main_name") or "Main VPS")
+            cluster_servers = c_ctx.get("servers") if isinstance(c_ctx.get("servers"), list) else []
+            active_server_id = int(c_ctx.get("active_server_id") or 0)
+            eff_csrf = str(c_ctx.get("csrf_token") or get_or_create_csrf_token())
+            eff_base = str(c_ctx.get("base_path") or "")
+            if c_ctx.get("theme_id"):
+                active_theme = resolve_theme(str(c_ctx["theme_id"]))
+            if c_ctx.get("color_mode"):
+                color_mode = normalize_color_mode(str(c_ctx["color_mode"]))
+        else:
+            cluster_main_name = (settings.get("server_name") or "Main VPS").strip() or "Main VPS"
+            cluster_servers = list_servers(db_path, app_config=app.config, include_tokens=False) if session.get("logged_in") else []
+            active_server_id = int(session.get("active_server_id") or 0) if session.get("logged_in") else 0
+            eff_csrf = get_or_create_csrf_token()
+            eff_base = f"/{secret}" if (secret and request.script_root) else ""
+
+        active_server_obj = next((s for s in cluster_servers if int(s.get("id") or 0) == active_server_id), None)
+        if active_server_id and not active_server_obj:
+            active_server_id = 0
+
         return {
             "panel_version": app.config["BF_VERSION"],
             "settings": settings,
-            "base_path": f"/{secret}" if (secret and request.script_root) else "",
+            "base_path": eff_base,
             "tg_token_set": bool(get_raw_setting(db_path, "tg_bot_token", "").strip()),
-            "csrf_token": get_or_create_csrf_token(),
+            "csrf_token": eff_csrf,
             "loaded_plugins": bf_ext["loaded_plugins"],
             "failed_plugins": bf_ext["failed_plugins"],
             "sidebar_tools": sidebar_tools,
             "available_themes": available_themes,
             "active_theme": active_theme,
             "color_mode": color_mode,
+            "cluster_main_name": cluster_main_name,
+            "cluster_servers": cluster_servers,
+            "active_server_id": active_server_id,
+            "active_server": active_server_obj,
         }
 
     app.wsgi_app = SecretPathMiddleware(app.wsgi_app, db_path)  # type: ignore[method-assign]

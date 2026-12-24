@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.63 (2026.12.24)
+
+- ADD - Top-Level `Servers` Tab, Full `b-ui` Sub-Server Mode & Header Server Switcher:
+Promoted server management out of Xray into a dedicated top-level **`Servers`** tab (with **Overview** & **Advanced** sub-tabs, moving **Filter Check** and **Saved SSH Keys** here). Adding a VPS deploys full **`b-ui` in Sub-Server Mode** (with 1-click upgrade for legacy Xray nodes), and the new **Header Server Switcher** beside the Dark/Light toggle transparently proxies **Dashboard, Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, and Xray** to whichever server you select — while keeping **Users, Telegram Bot, Servers, and Preferences** unified on the Main Server.
+
+- ADD - Bulk Multi-Server Actions:
+Added multi-select checkboxes and a **`Bulk Actions (N)`** modal in **`Servers`** to manage 1–20+ servers in parallel: Install/Start/Stop/Uninstall **Cloudflare WARP**, run **Essentials** system updates or enable TCP BBR, Install **Xray** or **Bulk Add Inbounds** (each VPS auto-scans its own `VPS Country + Global` SNIs), run **Filter Checks**, or update **BlueFalcon UI (`b-ui`)** across your fleet in one click.
+
+- UPDATE - Decoupled Xray & WARP UI:
+Removed the `Nodes` tab from **Xray** (now cleanly **Inbounds** | **Advanced**) and removed the redundant server pill bar from **WARP** so every tool follows the global Header Server Switcher without cross-tool clutter.
+
 ## v1.62 (2026.12.24)
 
 - UPDATE - SNI Scanner Defaults to `VPS Country + Global` & Smart Top-N Pick:

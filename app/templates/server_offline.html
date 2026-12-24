@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ server.name }} — BlueFalcon UI{% endblock %}
+{% block header_title %}{{ page_label or server.name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-[540px] mx-auto pt-10">
+    <div class="material-card p-6 sm:p-8 text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center" style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); color: #FBBF24;">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>
+        </div>
+        <div class="space-y-1.5">
+            <h2 class="text-lg font-extrabold" style="color: var(--bf-text);">
+                {% if is_legacy %}Upgrade {{ server.name }} to Full Sub-Server{% else %}{{ server.name }} is Unreachable{% endif %}
+            </h2>
+            <p class="text-xs leading-relaxed" style="color: var(--bf-text-muted);">
+                {% if is_legacy %}
+                    This server is still running the legacy Xray-only agent. Upgrade it once from the <strong>Servers</strong> tab to install full BlueFalcon UI Sub-Server Mode and manage Dashboard, Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, and Xray right from here.
+                {% else %}
+                    Could not reach <span class="font-mono">{{ server.host }}:{{ server.panel_port }}</span>. Check that the VPS is online and its firewall allows port {{ server.panel_port }}.
+                {% endif %}
+            </p>
+        </div>
+        <div class="flex items-center justify-center gap-2.5 pt-2 flex-wrap">
+            <button type="button" onclick="bfSwitchActiveServer(0)" class="bf-btn-primary !h-[38px] !px-4 !text-xs">Switch to Main VPS</button>
+            <a href="/servers" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Open Servers</a>
+            {% if not is_legacy %}
+            <button type="button" onclick="window.location.reload()" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Retry</button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

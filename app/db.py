@@ -121,6 +121,48 @@ def init_db(
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ssh_identities (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label TEXT UNIQUE NOT NULL,
+                username TEXT NOT NULL DEFAULT 'root',
+                auth_type TEXT NOT NULL DEFAULT 'password',
+                secret_enc TEXT NOT NULL DEFAULT '',
+                passphrase_enc TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS servers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                host TEXT NOT NULL,
+                ssh_port INTEGER NOT NULL DEFAULT 22,
+                panel_port INTEGER NOT NULL DEFAULT 2020,
+                cluster_token TEXT NOT NULL DEFAULT '',
+                server_type TEXT NOT NULL DEFAULT 'subserver',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                country TEXT NOT NULL DEFAULT '',
+                country_code TEXT NOT NULL DEFAULT '',
+                city TEXT NOT NULL DEFAULT '',
+                region TEXT NOT NULL DEFAULT 'Global',
+                identity_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'online',
+                version TEXT NOT NULL DEFAULT '',
+                installed_tools_json TEXT NOT NULL DEFAULT '[]',
+                last_error TEXT NOT NULL DEFAULT '',
+                last_seen INTEGER NOT NULL DEFAULT 0,
+                xray_node_id INTEGER,
+                filter_status TEXT NOT NULL DEFAULT 'unknown',
+                filter_detail TEXT NOT NULL DEFAULT '',
+                filter_last_checked INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
         defaults = {
             "server_name": socket.gethostname() or "BlueFalcon VPS",
             "panel_port": str(default_port),
@@ -142,6 +184,17 @@ def init_db(
             "tg_auto_backup": "off",
             "tg_last_backup_ts": "0",
             "device_limit_action": "pause",
+            "subserver_mode": "0",
+            "cluster_token": "",
+            "filter_enabled": "0",
+            "filter_countries": "ir",
+            "filter_interval_min": "20",
+            "filter_min_pass": "1",
+            "filter_fail_threshold": "2",
+            "filter_notify_telegram": "1",
+            "local_filter_status": "unknown",
+            "local_filter_detail": "",
+            "local_filter_checked_at": "0",
         }
         for key, value in defaults.items():
             conn.execute(
@@ -165,6 +218,7 @@ def get_settings(db_path: Path) -> dict[str, str]:
         data.pop("secret_key", None)
         data.pop("totp_secret", None)
         data.pop("tg_bot_token", None)
+        data.pop("cluster_token", None)
         return data
     finally:
         conn.close()

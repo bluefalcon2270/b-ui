@@ -38,6 +38,10 @@
                     <span class="bf-icon-pill">{{ action_icon('users') }}</span>
                     <span class="bf-sidebar-label">Users</span>
                 </a>
+                <a href="/servers" id="nav-servers" title="Servers" class="bf-glass-nav {% if request.path == '/servers' or request.path.startswith('/servers/') %}active{% endif %}">
+                    <span class="bf-icon-pill">{{ action_icon('servers') }}</span>
+                    <span class="bf-sidebar-label">Servers</span>
+                </a>
             </div>
 
             <!-- GROUP 3: All Built-In Tools (Subtle Green Dot on Installed Tools) -->
@@ -88,7 +92,42 @@
                 </button>
                 <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
             </div>
-            <div class="flex items-center shrink-0">
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="bf-srv-switcher-wrap" id="bf-srv-switcher-wrap">
+                    <button type="button" id="bf-srv-switcher-btn" onclick="bfToggleServerSwitcher(event)" class="bf-srv-switcher {% if active_server_id %}is-remote{% endif %}" title="Switch active server">
+                        <span class="bf-srv-dot {% if active_server_id %}{% if active_server and active_server.status == 'offline' %}is-off{% else %}is-remote{% endif %}{% else %}is-main{% endif %}"></span>
+                        <span class="truncate max-w-[115px] sm:max-w-[165px]">{{ active_server.name if active_server else (cluster_main_name or 'Main VPS') }}</span>
+                        <svg class="w-3.5 h-3.5 opacity-70 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div id="bf-srv-switcher-menu" class="bf-srv-dd-menu hidden" onclick="event.stopPropagation()">
+                        <div class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Switch Server</div>
+                        <button type="button" onclick="bfSwitchActiveServer(0)" class="bf-srv-dd-item {% if not active_server_id %}is-active{% endif %}">
+                            <span class="flex items-center gap-2 min-w-0">
+                                <span class="bf-srv-dot is-main"></span>
+                                <span class="truncate font-semibold">{{ cluster_main_name or 'Main VPS' }}</span>
+                            </span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 shrink-0">Main</span>
+                        </button>
+                        {% for srv in cluster_servers %}
+                        <button type="button" onclick="bfSwitchActiveServer({{ srv.id }})" class="bf-srv-dd-item {% if active_server_id == srv.id %}is-active{% endif %}">
+                            <span class="flex items-center gap-2 min-w-0">
+                                <span class="bf-srv-dot {% if srv.status == 'offline' %}is-off{% else %}is-remote{% endif %}"></span>
+                                <span class="truncate font-semibold">{{ srv.name }}</span>
+                            </span>
+                            {% if srv.server_type == 'legacy_agent' %}
+                            <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 shrink-0">Legacy</span>
+                            {% else %}
+                            <span class="text-[10px] font-mono shrink-0" style="color: var(--bf-text-muted);">{{ srv.host }}</span>
+                            {% endif %}
+                        </button>
+                        {% endfor %}
+                        <div class="my-1" style="border-top: 1px solid var(--bf-border);"></div>
+                        <a href="/servers" class="bf-srv-dd-item text-xs font-semibold" style="color: var(--bf-accent);">
+                            <span>Manage Servers…</span>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                        </a>
+                    </div>
+                </div>
                 {{ ui_controls(available_themes, active_theme, uid='side') }}
             </div>
         </header>

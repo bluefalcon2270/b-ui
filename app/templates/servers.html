@@ -1,0 +1,916 @@
+{% extends "base.html" %}
+{% from 'partials/brand_icons.html' import action_icon %}
+{% block title %}Servers — BlueFalcon UI{% endblock %}
+{% block header_title %}Servers{% endblock %}
+
+{% block content %}
+<style>
+    .srv-float-menu {
+        position: fixed;
+        min-width: 175px;
+        padding: 5px;
+        border-radius: 12px;
+        background: var(--bf-surface-1);
+        border: 1px solid var(--bf-border-strong);
+        box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .srv-float-menu.hidden { display: none !important; }
+    .srv-float-menu button {
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--bf-text);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: background 120ms ease;
+    }
+    .srv-float-menu button:hover { background: var(--bf-surface-3); }
+    .srv-float-menu button.is-danger { color: #F87171; }
+    .srv-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+
+    .srv-setting-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 13px 0;
+        border-bottom: 1px solid var(--bf-border);
+    }
+    .srv-setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .srv-setting-row:first-child { padding-top: 0; }
+    .srv-country-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        border: 1px solid var(--bf-border);
+        background: var(--bf-surface-2);
+        color: var(--bf-text-muted);
+        cursor: pointer;
+        transition: all 140ms ease;
+    }
+    .srv-country-pill.is-on {
+        background: var(--bf-accent);
+        border-color: var(--bf-accent);
+        color: #FFFFFF;
+    }
+    .srv-bulk-group {
+        padding: 14px;
+        border-radius: 14px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+    }
+</style>
+
+<div class="w-full space-y-5 pb-6">
+    <!-- Top Capsule Sub-Tabs -->
+    <div class="flex justify-center">
+        <div class="bf-subtabs">
+            <button type="button" id="srv-tab-overview" onclick="switchServersTab('overview')" class="bf-subtab {% if initial_tab != 'advanced' %}active{% endif %}">
+                {{ action_icon('servers', 'w-4 h-4 shrink-0') }}
+                <span>Overview</span>
+            </button>
+            <button type="button" id="srv-tab-advanced" onclick="switchServersTab('advanced')" class="bf-subtab {% if initial_tab == 'advanced' %}active{% endif %}">
+                {{ action_icon('settings', 'w-4 h-4 shrink-0') }}
+                <span>Advanced</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- OVERVIEW TAB: Unified Server Fleet + Checkboxes + Bulk Multi-Server Ops -->
+    <!-- ====================================================================== -->
+    <div id="srv-pane-overview" class="{% if initial_tab == 'advanced' %}hidden{% endif %} space-y-5">
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="bf-card-title truncate">Servers</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="BlueFalcon Servers" data-tip="Manage your Main VPS and Sub-Servers from one place. Use the top-right switcher to control any server individually, or check multiple servers below for Bulk Actions."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+
+                <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0">
+                    <span id="srv-online-pill" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Online 1</span></span>
+                    <span id="srv-offline-pill" class="bf-count-pill hidden"><span>Offline 0</span></span>
+                </div>
+
+                <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                    <button type="button" id="srv-bulk-btn" onclick="openBulkModal()" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Bulk Actions (0)</button>
+                    <button type="button" onclick="openSshKeysModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="srv-ident-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
+                    <button type="button" id="srv-refresh-btn" onclick="loadServers(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+                    <button type="button" onclick="openAddServersModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
+                </div>
+            </div>
+
+            <div class="bf-table-shell overflow-x-auto">
+                <table class="bf-table w-full">
+                    <thead>
+                        <tr>
+                            <th class="w-10 text-center"><input type="checkbox" id="srv-chk-all" onchange="toggleSelectAllServers(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                            <th>Server</th>
+                            <th>Host / IP</th>
+                            <th>Tools</th>
+                            <th>Status</th>
+                            <th class="text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="srv-table-body">
+                        <tr><td colspan="6" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading servers…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- ADVANCED TAB: Filter Check + SSH Keys (Unified Preferences Card Stack)  -->
+    <!-- ====================================================================== -->
+    <div id="srv-pane-advanced" class="{% if initial_tab != 'advanced' %}hidden{% endif %} max-w-[920px] mx-auto space-y-5">
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="bf-card-title truncate">Filter Check</h2>
+                    <button type="button" class="bf-info-tip" data-tip-title="Multi-Country Filter Check" data-tip="Tests your servers via check-host.net from selected countries and sends a Telegram alert if an IP gets blocked."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                </div>
+                <button type="button" id="sf-enabled-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('sf-enabled-sw'); syncFilterVis()" class="scroll-toggle"><span class="thumb"></span></button>
+            </div>
+
+            <div id="sf-body" class="space-y-4 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <div class="space-y-2">
+                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Countries to Test</div>
+                    <div id="sf-countries" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div class="srv-setting-row">
+                    <div>
+                        <div class="text-sm font-semibold" style="color: var(--bf-text);">Telegram Alert</div>
+                        <div class="text-xs" style="color: var(--bf-text-muted);">Notify you in Telegram when a server IP becomes filtered or recovers.</div>
+                    </div>
+                    <button type="button" id="sf-tg-sw" role="switch" aria-checked="true" onclick="toggleSrvSw('sf-tg-sw')" class="scroll-toggle on"><span class="thumb"></span></button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label for="sf-interval" class="bf-field-lbl">Every (min)</label>
+                        <input id="sf-interval" type="number" min="5" max="1440" value="20" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label for="sf-minpass" class="bf-field-lbl">Min Pass</label>
+                        <input id="sf-minpass" type="number" min="1" max="4" value="1" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                    <div>
+                        <label for="sf-streak" class="bf-field-lbl">Fail Streak</label>
+                        <input id="sf-streak" type="number" min="1" max="10" value="2" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    </div>
+                </div>
+
+                <div class="flex justify-center pt-1">
+                    <button type="button" onclick="saveFilterSettings()" class="bf-btn-primary !h-[38px] !px-6 !text-xs">Save Filter Settings</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="srv-float-menu" class="srv-float-menu hidden"></div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 1: Add Server(s) (Installs Full b-ui Sub-Server Mode via SSH)     -->
+<!-- ====================================================================== -->
+<div id="srv-add-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeAddServersModal()">
+    <div class="material-card max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <h3 class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Add Sub-Server(s)</h3>
+                <button type="button" class="bf-info-tip" data-tip-title="Full b-ui Sub-Server Mode" data-tip="Installs BlueFalcon UI in Sub-Server Mode over SSH and links it securely to your Main Server so you can manage every tool from one login."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+            <button type="button" onclick="closeAddServersModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+
+        <div class="overflow-y-auto flex-1 space-y-4 pr-0.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">1. Servers (SSH Access)</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="addServerRow()" class="bf-btn-secondary !h-[30px] !px-2.5 !text-xs">+ Add Row</button>
+                    <button type="button" onclick="openSshKeysModal()" class="bf-btn-secondary !h-[30px] !px-2.5 !text-xs">SSH Keys</button>
+                    <button type="button" id="srv-check-all-btn" onclick="checkAllServerRows()" class="bf-btn-primary !h-[30px] !px-3 !text-xs" style="background: #10B981;">Check All</button>
+                </div>
+            </div>
+
+            <div id="srv-add-rows" class="space-y-3"></div>
+
+            <div class="srv-bulk-group space-y-3">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">2. Initial Sub-Server Setup (Optional)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="srv-add-port" class="bf-field-lbl">Sub-Server Panel Port</label>
+                        <input id="srv-add-port" type="number" min="1" max="65535" value="2020" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Install Cloudflare WARP</span>
+                        <button type="button" id="srv-add-warp-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('srv-add-warp-sw')" class="scroll-toggle"><span class="thumb"></span></button>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                    <div>
+                        <div class="text-xs font-semibold" style="color: var(--bf-text);">Install Xray (Auto-Scan VPS + Global SNIs)</div>
+                        <div class="text-[11px]" style="color: var(--bf-text-muted);">Each VPS automatically scans its own country + Global SNIs and creates inbounds.</div>
+                    </div>
+                    <button type="button" id="srv-add-xray-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('srv-add-xray-sw'); document.getElementById('srv-add-xray-opts')?.classList.toggle('hidden', !isSrvSwOn('srv-add-xray-sw'))" class="scroll-toggle"><span class="thumb"></span></button>
+                </div>
+                <div id="srv-add-xray-opts" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div>
+                        <label for="srv-add-xcount" class="bf-field-lbl">Inbounds / Server</label>
+                        <input id="srv-add-xcount" type="number" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                    <div>
+                        <label for="srv-add-xtrans" class="bf-field-lbl">Transport</label>
+                        <select id="srv-add-xtrans" class="w-full px-3 py-2 rounded-xl text-xs">
+                            <option value="raw" selected>RAW (VLESS + Vision)</option>
+                            <option value="xhttp">XHTTP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="srv-add-xports" class="bf-field-lbl">Start Port</label>
+                        <input id="srv-add-xports" type="text" value="443" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                </div>
+            </div>
+
+            <div id="srv-deploy-progress" class="hidden space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Deployment Progress</div>
+                <div id="srv-deploy-list" class="space-y-1.5"></div>
+            </div>
+        </div>
+
+        <div class="flex justify-center pt-1 shrink-0">
+            <button type="button" id="srv-deploy-btn" onclick="submitDeployServers()" class="bf-btn-primary !h-[40px] !px-6 !text-xs">Deploy Sub-Server(s)</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: Bulk Multi-Server Actions (Manage 1..N Servers in Parallel)    -->
+<!-- ====================================================================== -->
+<div id="srv-bulk-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeBulkModal()">
+    <div class="material-card max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3 shrink-0">
+            <div class="min-w-0">
+                <h3 id="srv-bulk-title" class="text-lg font-extrabold truncate" style="color: var(--bf-text);">Bulk Server Actions</h3>
+                <p id="srv-bulk-sub" class="text-xs truncate" style="color: var(--bf-text-muted);">Apply actions to all selected servers in parallel.</p>
+            </div>
+            <button type="button" onclick="closeBulkModal()" class="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+
+        <div class="overflow-y-auto flex-1 space-y-3.5 pr-0.5">
+            <!-- WARP Bulk -->
+            <div class="srv-bulk-group space-y-2.5">
+                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Cloudflare WARP</div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="runBulkOp('warp_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Install WARP</button>
+                    <button type="button" onclick="runBulkOp('warp_start')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable / Start WARP</button>
+                    <button type="button" onclick="runBulkOp('warp_stop')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Disable / Stop WARP</button>
+                    <button type="button" onclick="runBulkOp('warp_uninstall')" class="bf-row-btn is-danger !h-[32px] !px-3 !text-xs">Uninstall WARP</button>
+                </div>
+            </div>
+
+            <!-- Essentials Bulk -->
+            <div class="srv-bulk-group space-y-2.5">
+                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Essentials & System</div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="runBulkOp('essentials_update')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Update & Upgrade Packages (apt)</button>
+                    <button type="button" onclick="runBulkOp('essentials_bbr')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable TCP BBR</button>
+                    <button type="button" onclick="runBulkOp('essentials_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Enable Essentials</button>
+                </div>
+            </div>
+
+            <!-- Xray Auto-SNI Bulk -->
+            <div class="srv-bulk-group space-y-2.5">
+                <div>
+                    <div class="text-xs font-extrabold" style="color: var(--bf-text);">Xray Inbounds (Per-Server Auto SNI Scan)</div>
+                    <div class="text-[11px]" style="color: var(--bf-text-muted);">Each selected VPS automatically scans its own Country + Global SNIs and creates the best N inbounds.</div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label for="bulk-xcount" class="bf-field-lbl">Inbounds / Server</label>
+                        <input id="bulk-xcount" type="number" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                    <div>
+                        <label for="bulk-xtrans" class="bf-field-lbl">Transport</label>
+                        <select id="bulk-xtrans" class="w-full px-3 py-2 rounded-xl text-xs">
+                            <option value="raw" selected>RAW (VLESS + Vision)</option>
+                            <option value="xhttp">XHTTP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="bulk-xports" class="bf-field-lbl">Port(s)</label>
+                        <input id="bulk-xports" type="text" value="443" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="runBulkXray('xray_bulk_inbounds')" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs">Create Inbounds on Selected</button>
+                    <button type="button" onclick="runBulkXray('xray_install')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Install Xray + Inbounds</button>
+                </div>
+            </div>
+
+            <!-- Fleet Maintenance -->
+            <div class="srv-bulk-group space-y-2.5">
+                <div class="text-xs font-extrabold" style="color: var(--bf-text);">Fleet Maintenance</div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="runBulkOp('filter_check')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Test IP Filter (check-host.net)</button>
+                    <button type="button" onclick="runBulkOp('bui_update')" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Update BlueFalcon UI (b-ui)</button>
+                </div>
+            </div>
+
+            <!-- Live Bulk Progress -->
+            <div id="srv-bulk-progress" class="hidden space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Live Progress</div>
+                <div id="srv-bulk-list" class="space-y-1.5"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: Saved SSH Keys & Passwords                                     -->
+<!-- ====================================================================== -->
+<div id="srv-keys-modal" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeSshKeysModal()">
+    <div class="material-card max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[85vh] flex flex-col overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2 shrink-0">
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Saved SSH Keys & Passwords</h3>
+            <button type="button" onclick="closeSshKeysModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+        <div id="srv-keys-list" class="space-y-2 overflow-y-auto max-h-44"></div>
+        <div class="space-y-3 pt-3" style="border-top: 1px solid var(--bf-border);">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input id="sk-label" type="text" placeholder="Label (e.g. Main Key)" class="w-full px-3 py-2 rounded-xl text-xs">
+                <input id="sk-user" type="text" value="root" placeholder="Username" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+            </div>
+            <select id="sk-type" onchange="document.getElementById('sk-secret').placeholder = this.value === 'key' ? 'Paste OpenSSH Private Key (-----BEGIN ...)' : 'Root Password'" class="w-full px-3 py-2 rounded-xl text-xs">
+                <option value="key" selected>SSH Private Key</option>
+                <option value="password">Password</option>
+            </select>
+            <textarea id="sk-secret" rows="3" placeholder="Paste OpenSSH Private Key (-----BEGIN ...)" class="w-full px-3 py-2 rounded-xl text-xs font-mono"></textarea>
+            <button type="button" onclick="saveSshIdentity()" class="bf-btn-primary w-full !h-[36px] !text-xs">Save Identity</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: Edit Server                                                    -->
+<!-- ====================================================================== -->
+<div id="srv-edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeEditServerModal()">
+    <div class="material-card max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold" style="color: var(--bf-text);">Edit Server</h3>
+            <button type="button" onclick="closeEditServerModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+        <input type="hidden" id="edit-srv-id">
+        <div class="space-y-3">
+            <div><label class="bf-field-lbl">Server Name</label><input id="edit-srv-name" type="text" class="w-full px-3 py-2 rounded-xl text-sm"></div>
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="col-span-2"><label class="bf-field-lbl">Host / IP</label><input id="edit-srv-host" type="text" class="w-full px-3 py-2 rounded-xl text-sm font-mono"></div>
+                <div><label class="bf-field-lbl">Panel Port</label><input id="edit-srv-port" type="number" class="w-full px-3 py-2 rounded-xl text-sm font-mono"></div>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="closeEditServerModal()" class="bf-btn-secondary !h-[36px] !px-4 !text-xs">Cancel</button>
+            <button type="button" onclick="submitEditServer()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const FILTER_COUNTRY_LIST = [
+    { code: 'ir', name: 'Iran', flag: '🇮🇷' }, { code: 'ru', name: 'Russia', flag: '🇷🇺' },
+    { code: 'cn', name: 'China', flag: '🇨🇳' }, { code: 'tr', name: 'Turkey', flag: '🇹🇷' },
+    { code: 'by', name: 'Belarus', flag: '🇧🇾' }, { code: 'kz', name: 'Kazakhstan', flag: '🇰🇿' },
+    { code: 'ae', name: 'UAE', flag: '🇦🇪' }, { code: 'ua', name: 'Ukraine', flag: '🇺🇦' },
+    { code: 'de', name: 'Germany', flag: '🇩🇪' }, { code: 'nl', name: 'Netherlands', flag: '🇳🇱' },
+    { code: 'us', name: 'United States', flag: '🇺🇸' }, { code: 'gb', name: 'United Kingdom', flag: '🇬🇧' },
+];
+
+let srvMain = null;
+let srvList = [];
+let srvIdentities = [];
+let srvSelected = new Set();
+let srvFilterCountries = ['ir'];
+let srvAddRows = [];
+let srvActiveId = 0;
+
+function escH(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function toggleSrvSw(id) {
+    const el = document.getElementById(id); if (!el) return;
+    const on = !el.classList.contains('on');
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+}
+function setSrvSw(id, on) {
+    const el = document.getElementById(id); if (!el) return;
+    el.classList.toggle('on', !!on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+}
+function isSrvSwOn(id) { return document.getElementById(id)?.classList.contains('on') || false; }
+
+function switchServersTab(tab) {
+    const isAdv = tab === 'advanced';
+    document.getElementById('srv-tab-overview')?.classList.toggle('active', !isAdv);
+    document.getElementById('srv-tab-advanced')?.classList.toggle('active', isAdv);
+    document.getElementById('srv-pane-overview')?.classList.toggle('hidden', isAdv);
+    document.getElementById('srv-pane-advanced')?.classList.toggle('hidden', !isAdv);
+    try { history.replaceState(null, '', isAdv ? '?tab=advanced' : '?tab=overview'); } catch (_) {}
+}
+
+function syncFilterVis() {
+    document.getElementById('sf-body')?.classList.toggle('opacity-50', !isSrvSwOn('sf-enabled-sw'));
+}
+
+function renderFilterCountries() {
+    const box = document.getElementById('sf-countries');
+    if (!box) return;
+    box.innerHTML = FILTER_COUNTRY_LIST.map(c => {
+        const on = srvFilterCountries.includes(c.code);
+        return `<button type="button" onclick="toggleFilterCountry('${c.code}')" class="srv-country-pill ${on ? 'is-on' : ''}">${c.flag} ${c.name}</button>`;
+    }).join('');
+}
+
+function toggleFilterCountry(code) {
+    if (srvFilterCountries.includes(code)) {
+        if (srvFilterCountries.length > 1) srvFilterCountries = srvFilterCountries.filter(c => c !== code);
+    } else {
+        srvFilterCountries.push(code);
+    }
+    renderFilterCountries();
+}
+
+function _allRowIds() {
+    const ids = [0];
+    srvList.forEach(s => ids.push(Number(s.id)));
+    return ids;
+}
+
+function _syncBulkBar() {
+    const allIds = _allRowIds();
+    const selCnt = allIds.filter(id => srvSelected.has(id)).length;
+    const master = document.getElementById('srv-chk-all');
+    if (master) {
+        master.checked = allIds.length > 0 && selCnt === allIds.length;
+        master.indeterminate = selCnt > 0 && selCnt < allIds.length;
+    }
+    const btn = document.getElementById('srv-bulk-btn');
+    if (btn) {
+        btn.classList.toggle('hidden', selCnt === 0);
+        btn.textContent = `Bulk Actions (${selCnt})`;
+    }
+}
+
+function toggleSelectAllServers(checked) {
+    _allRowIds().forEach(id => {
+        if (checked) srvSelected.add(id); else srvSelected.delete(id);
+    });
+    renderServersTable();
+}
+
+function toggleSelectServer(id, checked) {
+    const nid = Number(id);
+    if (checked) srvSelected.add(nid); else srvSelected.delete(nid);
+    _syncBulkBar();
+}
+
+function _renderToolsBadges(tools) {
+    if (!tools || !tools.length) return '<span class="text-xs" style="color:var(--bf-text-muted);">None</span>';
+    return '<div class="flex flex-wrap gap-1">' + tools.map(t => `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase" style="background:var(--bf-surface-3);color:var(--bf-text);">${escH(t)}</span>`).join('') + '</div>';
+}
+
+function _renderFilterChip(st, detail) {
+    if (st === 'clean') return `<span title="${escH(detail)}" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Clean</span>`;
+    if (st === 'blocked') return `<span title="${escH(detail)}" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400">Blocked</span>`;
+    return '';
+}
+
+function renderServersTable() {
+    const tbody = document.getElementById('srv-table-body');
+    if (!tbody || !srvMain) return;
+    const rows = [srvMain, ...srvList];
+    let online = 1, offline = 0;
+    srvList.forEach(s => { if (s.status === 'offline') offline++; else online++; });
+    const onP = document.getElementById('srv-online-pill');
+    const offP = document.getElementById('srv-offline-pill');
+    if (onP) onP.innerHTML = `<span class="bf-pulse-dot is-live"></span><span>Online ${online}</span>`;
+    if (offP) { offP.classList.toggle('hidden', offline === 0); offP.innerHTML = `<span>Offline ${offline}</span>`; }
+
+    tbody.innerHTML = rows.map(s => {
+        const isMain = Number(s.id) === 0;
+        const isLegacy = s.server_type === 'legacy_agent';
+        const isCurrent = Number(s.id) === Number(srvActiveId);
+        const chk = srvSelected.has(Number(s.id));
+        const loc = [s.city, s.country].filter(Boolean).join(', ');
+        const statusChip = s.status === 'offline'
+            ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400">Offline</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>';
+        const typeTag = isMain
+            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>'
+            : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : (s.version ? `<span class="text-[10px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''));
+        const curTag = isCurrent ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400">Viewing</span>' : '';
+        return `
+            <tr>
+                <td class="text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${s.id}, this.checked)" class="bf-row-chk"></td>
+                <td>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-sm" style="color:var(--bf-text);">${escH(s.name)}</span>
+                        ${typeTag} ${curTag}
+                    </div>
+                    ${loc ? `<div class="text-[11px]" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
+                </td>
+                <td class="font-mono text-xs" style="color:var(--bf-text-muted);">${escH(s.host)}</td>
+                <td>${_renderToolsBadges(s.installed_tools)}</td>
+                <td><div class="flex items-center gap-1.5 flex-wrap">${statusChip} ${_renderFilterChip(s.filter_status, s.filter_detail)}</div></td>
+                <td class="text-right">
+                    <div class="inline-flex items-center gap-1.5">
+                        ${!isLegacy ? `<button type="button" onclick="bfSwitchActiveServer(${s.id}, '/dashboard')" class="bf-row-btn">${isCurrent ? 'Open' : 'Switch'}</button>` : `<button type="button" onclick="upgradeLegacyServer(${s.id})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`}
+                        <button type="button" onclick="testSingleServerFilter(${s.id}, this)" class="bf-row-btn">Test IP</button>
+                        ${!isMain ? `<button type="button" data-srv-menu-trigger onclick="openServerMenu(event, ${s.id})" class="bf-row-btn !px-2" aria-label="More actions">⋯</button>` : ''}
+                    </div>
+                </td>
+            </tr>`;
+    }).join('');
+    _syncBulkBar();
+}
+
+function closeServerMenu() { document.getElementById('srv-float-menu')?.classList.add('hidden'); }
+
+function openServerMenu(e, id) {
+    e.stopPropagation();
+    const s = srvList.find(x => Number(x.id) === Number(id));
+    const menu = document.getElementById('srv-float-menu');
+    if (!s || !menu) return;
+    const isLegacy = s.server_type === 'legacy_agent';
+    menu.innerHTML = `
+        <button type="button" onclick="closeServerMenu(); bfSwitchActiveServer(${s.id}, '/dashboard')">Open Dashboard</button>
+        <button type="button" onclick="closeServerMenu(); syncSingleServer(${s.id})">Sync Status</button>
+        ${isLegacy ? `<button type="button" onclick="closeServerMenu(); upgradeLegacyServer(${s.id})">Upgrade to Sub-Server</button>` : ''}
+        <button type="button" onclick="closeServerMenu(); openEditServerModal(${s.id})">Edit Server</button>
+        <button type="button" class="is-danger" onclick="closeServerMenu(); deleteSingleServer(${s.id})">Remove Server</button>`;
+    menu.classList.remove('hidden');
+    const r = e.currentTarget.getBoundingClientRect();
+    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 160;
+    const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
+    const top = (r.bottom + mh + 12 > window.innerHeight) ? Math.max(8, r.top - mh - 6) : (r.bottom + 6);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+}
+
+async function loadServers(refresh = false) {
+    try {
+        const res = await fetch('/api/servers' + (refresh ? '?refresh=1' : ''), { cache: 'no-store' });
+        const d = await res.json();
+        if (!d.ok) return;
+        srvMain = d.main;
+        srvList = d.servers || [];
+        srvIdentities = d.identities || [];
+        srvActiveId = Number(d.active_server_id || 0);
+        const badge = document.getElementById('srv-ident-badge');
+        if (badge) { badge.textContent = String(srvIdentities.length); badge.classList.toggle('hidden', srvIdentities.length === 0); }
+        const fs = d.filter_settings || {};
+        setSrvSw('sf-enabled-sw', !!fs.enabled);
+        setSrvSw('sf-tg-sw', fs.notify_telegram !== false);
+        syncFilterVis();
+        document.getElementById('sf-interval').value = fs.interval_min ?? 20;
+        document.getElementById('sf-minpass').value = fs.min_pass ?? 1;
+        document.getElementById('sf-streak').value = fs.fail_threshold ?? 2;
+        srvFilterCountries = (fs.countries && fs.countries.length) ? [...fs.countries] : ['ir'];
+        renderFilterCountries();
+        renderServersTable();
+    } catch (err) {
+        if (window.bfToast) window.bfToast('Failed to load servers: ' + err, 'error');
+    }
+}
+
+async function syncSingleServer(id) {
+    const res = await fetch(`/api/servers/${id}/sync`, { method: 'POST' });
+    const d = await res.json();
+    if (window.bfToast) window.bfToast(d.message || d.error || 'Synced', d.ok ? 'success' : 'error');
+    if (d.servers) { srvList = d.servers; renderServersTable(); }
+}
+
+async function testSingleServerFilter(id, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
+    try {
+        const res = await fetch(`/api/servers/${id}/check-filter`, { method: 'POST' });
+        const d = await res.json();
+        if (d.ok) {
+            if (d.main) srvMain = d.main;
+            if (d.servers) srvList = d.servers;
+            renderServersTable();
+            if (window.bfToast) window.bfToast(d.check?.detail || (d.clean ? 'IP Clean' : 'IP Blocked'), d.clean ? 'success' : 'error');
+        } else {
+            if (window.bfToast) window.bfToast(d.error || 'Test failed', 'error');
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Test IP'; }
+    }
+}
+
+async function deleteSingleServer(id) {
+    const s = srvList.find(x => Number(x.id) === Number(id));
+    if (!confirm(`Remove "${s?.name || 'server'}" from BlueFalcon UI?`)) return;
+    const res = await fetch(`/api/servers/${id}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (d.ok) {
+        srvSelected.delete(Number(id));
+        srvList = d.servers || [];
+        renderServersTable();
+        if (window.bfToast) window.bfToast('Server removed.', 'success');
+    }
+}
+
+function openEditServerModal(id) {
+    const s = srvList.find(x => Number(x.id) === Number(id));
+    if (!s) return;
+    document.getElementById('edit-srv-id').value = s.id;
+    document.getElementById('edit-srv-name').value = s.name || '';
+    document.getElementById('edit-srv-host').value = s.host || '';
+    document.getElementById('edit-srv-port').value = s.panel_port || 2020;
+    const m = document.getElementById('srv-edit-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+}
+function closeEditServerModal() { const m = document.getElementById('srv-edit-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+async function submitEditServer() {
+    const id = document.getElementById('edit-srv-id').value;
+    const res = await fetch(`/api/servers/${id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            name: document.getElementById('edit-srv-name').value.trim(),
+            host: document.getElementById('edit-srv-host').value.trim(),
+            panel_port: parseInt(document.getElementById('edit-srv-port').value || '2020', 10),
+        }),
+    });
+    const d = await res.json();
+    if (d.ok) { srvList = d.servers || []; renderServersTable(); closeEditServerModal(); if (window.bfToast) window.bfToast('Server updated.', 'success'); }
+    else if (window.bfToast) window.bfToast(d.error || 'Update failed', 'error');
+}
+
+async function upgradeLegacyServer(id) {
+    const s = srvList.find(x => Number(x.id) === Number(id));
+    if (!s) return;
+    if (!confirm(`Upgrade "${s.name}" (${s.host}) to full BlueFalcon UI Sub-Server Mode? Existing Xray inbounds will be migrated automatically.`)) return;
+    const res = await fetch(`/api/servers/${id}/upgrade`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    const d = await res.json();
+    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Upgrade failed to start', 'error'); return; }
+    openAddServersModal();
+    document.getElementById('srv-deploy-progress')?.classList.remove('hidden');
+    pollDeployJob(d.job_id);
+}
+
+/* ---------- Add Server(s) Modal ---------- */
+function openAddServersModal() {
+    if (!srvAddRows.length) srvAddRows = [{ name: '', host: '', ssh_port: 22, identity_id: srvIdentities[0]?.id || '', username: 'root', auth_type: 'password', secret: '', status: '' }];
+    renderAddServerRows();
+    const m = document.getElementById('srv-add-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+}
+function closeAddServersModal() { const m = document.getElementById('srv-add-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+function addServerRow() {
+    srvAddRows.push({ name: '', host: '', ssh_port: 22, identity_id: srvIdentities[0]?.id || '', username: 'root', auth_type: 'password', secret: '', status: '' });
+    renderAddServerRows();
+}
+function removeServerRow(idx) {
+    if (srvAddRows.length <= 1) return;
+    srvAddRows.splice(idx, 1);
+    renderAddServerRows();
+}
+function renderAddServerRows() {
+    const box = document.getElementById('srv-add-rows');
+    if (!box) return;
+    const idOpts = '<option value="">Manual Password / Key</option>' + srvIdentities.map(i => `<option value="${i.id}">${escH(i.label)} (${escH(i.username)})</option>`).join('');
+    box.innerHTML = srvAddRows.map((row, i) => `
+        <div class="p-3.5 rounded-xl space-y-2.5" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold" style="color:var(--bf-text-muted);">#${i + 1} ${row.status ? '· ' + escH(row.status) : ''}</span>
+                ${srvAddRows.length > 1 ? `<button type="button" onclick="removeServerRow(${i})" class="text-xs text-red-400 hover:underline">Remove</button>` : ''}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                <input type="text" value="${escH(row.name)}" oninput="srvAddRows[${i}].name=this.value" placeholder="Name (Auto)" class="sm:col-span-2 px-3 py-2 rounded-xl text-xs">
+                <input type="text" value="${escH(row.host)}" oninput="srvAddRows[${i}].host=this.value" placeholder="VPS IP or Hostname" class="sm:col-span-3 px-3 py-2 rounded-xl text-xs font-mono">
+                <input type="number" value="${escH(row.ssh_port)}" oninput="srvAddRows[${i}].ssh_port=this.value" placeholder="22" class="sm:col-span-1 px-3 py-2 rounded-xl text-xs font-mono">
+            </div>
+            <select onchange="srvAddRows[${i}].identity_id=this.value; renderAddServerRows()" class="w-full px-3 py-2 rounded-xl text-xs">${idOpts.replace(`value="${row.identity_id}"`, `value="${row.identity_id}" selected`)}</select>
+            ${!row.identity_id ? `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input type="text" value="${escH(row.username)}" oninput="srvAddRows[${i}].username=this.value" placeholder="root" class="px-3 py-2 rounded-xl text-xs font-mono">
+                    <select onchange="srvAddRows[${i}].auth_type=this.value" class="px-3 py-2 rounded-xl text-xs">
+                        <option value="password" ${row.auth_type === 'password' ? 'selected' : ''}>Password</option>
+                        <option value="key" ${row.auth_type === 'key' ? 'selected' : ''}>Private Key</option>
+                    </select>
+                    <input type="password" value="${escH(row.secret)}" oninput="srvAddRows[${i}].secret=this.value" placeholder="Password / Key" class="px-3 py-2 rounded-xl text-xs font-mono">
+                </div>` : ''}
+        </div>`).join('');
+}
+
+async function checkAllServerRows() {
+    const btn = document.getElementById('srv-check-all-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+    try {
+        const res = await fetch('/api/servers/check-ssh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ servers: srvAddRows }),
+        });
+        const d = await res.json();
+        if (d.ok && Array.isArray(d.results)) {
+            d.results.forEach(r => {
+                const row = srvAddRows[r.index];
+                if (!row) return;
+                row.status = r.ok ? `OK (${r.city || r.country || 'Ready'})` : (r.error || 'Failed');
+                if (r.ok && !row.name && r.suggested_name) row.name = r.suggested_name;
+            });
+            renderAddServerRows();
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Check All'; }
+    }
+}
+
+async function submitDeployServers() {
+    const btn = document.getElementById('srv-deploy-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Deploying…'; }
+    const options = {
+        panel_port: parseInt(document.getElementById('srv-add-port')?.value || '2020', 10),
+        install_warp: isSrvSwOn('srv-add-warp-sw') ? 1 : 0,
+        install_xray: isSrvSwOn('srv-add-xray-sw') ? 1 : 0,
+        xray_count: parseInt(document.getElementById('srv-add-xcount')?.value || '2', 10),
+        xray_transport: document.getElementById('srv-add-xtrans')?.value || 'raw',
+        xray_ports: document.getElementById('srv-add-xports')?.value || '443',
+    };
+    const res = await fetch('/api/servers/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ servers: srvAddRows, options }),
+    });
+    const d = await res.json();
+    if (!d.ok) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
+        if (window.bfToast) window.bfToast(d.error || 'Deploy failed', 'error');
+        return;
+    }
+    document.getElementById('srv-deploy-progress')?.classList.remove('hidden');
+    pollDeployJob(d.job_id);
+}
+
+async function pollDeployJob(jobId) {
+    const listEl = document.getElementById('srv-deploy-list');
+    const btn = document.getElementById('srv-deploy-btn');
+    try {
+        const res = await fetch(`/api/servers/deploy/${jobId}`, { cache: 'no-store' });
+        const d = await res.json();
+        if (listEl && Array.isArray(d.items)) {
+            listEl.innerHTML = d.items.map(it => {
+                const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
+                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);"><span class="font-mono font-bold">${escH(it.host)}</span><span class="${cls} font-semibold">${escH(it.detail)}</span></div>`;
+            }).join('');
+        }
+        if (!d.done) {
+            setTimeout(() => pollDeployJob(jobId), 1500);
+            return;
+        }
+        if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
+        if (d.servers) { srvList = d.servers; renderServersTable(); }
+        if (window.bfToast) window.bfToast('Deployment finished.', 'success');
+    } catch (_) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Deploy Sub-Server(s)'; }
+    }
+}
+
+/* ---------- Bulk Multi-Server Actions Modal ---------- */
+function openBulkModal() {
+    const ids = Array.from(srvSelected);
+    if (!ids.length) return;
+    document.getElementById('srv-bulk-title').textContent = `Bulk Actions (${ids.length} Server${ids.length === 1 ? '' : 's'})`;
+    document.getElementById('srv-bulk-progress')?.classList.add('hidden');
+    const m = document.getElementById('srv-bulk-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+}
+function closeBulkModal() { const m = document.getElementById('srv-bulk-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+
+function runBulkXray(op) {
+    runBulkOp(op, {
+        count: parseInt(document.getElementById('bulk-xcount')?.value || '2', 10),
+        transport: document.getElementById('bulk-xtrans')?.value || 'raw',
+        ports: document.getElementById('bulk-xports')?.value || '443',
+    });
+}
+
+async function runBulkOp(op, params = {}) {
+    const ids = Array.from(srvSelected);
+    if (!ids.length) return;
+    const res = await fetch('/api/servers/bulk-op', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server_ids: ids, op, params }),
+    });
+    const d = await res.json();
+    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Bulk action failed', 'error'); return; }
+    document.getElementById('srv-bulk-progress')?.classList.remove('hidden');
+    pollBulkJob(d.job_id);
+}
+
+async function pollBulkJob(jobId) {
+    const listEl = document.getElementById('srv-bulk-list');
+    try {
+        const res = await fetch(`/api/servers/bulk-op/${jobId}`, { cache: 'no-store' });
+        const d = await res.json();
+        if (listEl && Array.isArray(d.items)) {
+            listEl.innerHTML = d.items.map(it => {
+                const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
+                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
+            }).join('');
+        }
+        if (!d.done) { setTimeout(() => pollBulkJob(jobId), 1200); return; }
+        if (d.main) srvMain = d.main;
+        if (d.servers) srvList = d.servers;
+        renderServersTable();
+        if (window.bfToast) window.bfToast('Bulk operation completed.', 'success');
+    } catch (_) {}
+}
+
+/* ---------- SSH Keys Modal ---------- */
+function openSshKeysModal() {
+    renderSshKeysList();
+    const m = document.getElementById('srv-keys-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+}
+function closeSshKeysModal() { const m = document.getElementById('srv-keys-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+function renderSshKeysList() {
+    const box = document.getElementById('srv-keys-list');
+    if (!box) return;
+    box.innerHTML = srvIdentities.length ? srvIdentities.map(i => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+            <div><span class="font-bold">${escH(i.label)}</span> <span style="color:var(--bf-text-muted);">(${escH(i.username)} · ${escH(i.auth_type)})</span></div>
+            <button type="button" onclick="deleteSshIdentity(${i.id})" class="text-red-400 hover:underline font-semibold">Delete</button>
+        </div>`).join('') : '<div class="text-xs text-center py-3" style="color:var(--bf-text-muted);">No saved SSH keys or passwords yet.</div>';
+}
+async function saveSshIdentity() {
+    const res = await fetch('/api/servers/identities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            label: document.getElementById('sk-label').value.trim(),
+            username: document.getElementById('sk-user').value.trim() || 'root',
+            auth_type: document.getElementById('sk-type').value,
+            secret: document.getElementById('sk-secret').value,
+        }),
+    });
+    const d = await res.json();
+    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Could not save key', 'error'); return; }
+    srvIdentities = d.identities || [];
+    document.getElementById('sk-label').value = '';
+    document.getElementById('sk-secret').value = '';
+    renderSshKeysList(); renderAddServerRows();
+    const badge = document.getElementById('srv-ident-badge');
+    if (badge) { badge.textContent = String(srvIdentities.length); badge.classList.toggle('hidden', srvIdentities.length === 0); }
+    if (window.bfToast) window.bfToast('SSH identity saved.', 'success');
+}
+async function deleteSshIdentity(id) {
+    const res = await fetch(`/api/servers/identities/${id}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (d.ok) { srvIdentities = d.identities || []; renderSshKeysList(); renderAddServerRows(); }
+}
+
+async function saveFilterSettings() {
+    const res = await fetch('/api/servers/filter-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            enabled: isSrvSwOn('sf-enabled-sw') ? 1 : 0,
+            notify_telegram: isSrvSwOn('sf-tg-sw') ? 1 : 0,
+            countries: srvFilterCountries,
+            interval_min: parseInt(document.getElementById('sf-interval').value || '20', 10),
+            min_pass: parseInt(document.getElementById('sf-minpass').value || '1', 10),
+            fail_threshold: parseInt(document.getElementById('sf-streak').value || '2', 10),
+        }),
+    });
+    const d = await res.json();
+    if (window.bfToast) window.bfToast(d.message || d.error || 'Saved', d.ok ? 'success' : 'error');
+}
+
+document.addEventListener('click', (e) => {
+    const m = document.getElementById('srv-float-menu');
+    if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !e.target.closest?.('[data-srv-menu-trigger]')) closeServerMenu();
+});
+window.addEventListener('scroll', closeServerMenu, true);
+window.addEventListener('resize', closeServerMenu);
+
+loadServers(false);
+</script>
+{% endblock %}

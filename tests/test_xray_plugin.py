@@ -208,7 +208,8 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     xray_pg = c.get("/xray/", follow_redirects=False)
     assert xray_pg.status_code == 200
     assert b'id="xset-tab-inbounds"' in xray_pg.data
-    assert b'id="xset-tab-nodes"' in xray_pg.data
+    assert b'id="xset-tab-advanced"' in xray_pg.data
+    assert b'id="nav-servers"' in xray_pg.data
     assert b'id="xray-inbound-modal"' in xray_pg.data
     assert b'id="xray-sni-picker-modal"' in xray_pg.data
     assert b'id="sni-table-body"' in xray_pg.data
@@ -675,13 +676,12 @@ def test_v123_ssh_identities_live_node_agent_and_multi_node_subscription(tmp_pat
         assert t_res.status_code == 200 and t_res.get_json()["status"] == "paused"
         assert runtime.list_users()[0]["status"] == "paused"
 
-        # 8) Dedicated /xray/ tab renders Nodes tab, SSH Identities, and multi-server Deploy Wizard
-        pg = c.get("/xray/").data
-        assert b'id="xset-tab-nodes"' in pg
-        assert b'id="xray-add-nodes-modal"' in pg
-        assert b'id="xray-identities-modal"' in pg
-        assert b'id="xnode-check-all-btn"' in pg
-        assert b"deployXrayNodeWizard" in pg
+        # 8) Top-level Servers tab hosts Server fleet & SSH Keys (promoted from Xray Nodes in v1.63)
+        pg = c.get("/servers").data
+        assert b'id="srv-add-modal"' in pg
+        assert b'id="srv-keys-modal"' in pg
+        assert b'id="srv-check-all-btn"' in pg
+        assert b"submitDeployServers" in pg
     finally:
         srv.shutdown()
         srv.server_close()
@@ -848,14 +848,14 @@ def test_v125_no_auto_assign_and_essentials_style_tabs(tmp_path: Path):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Paris", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # Dedicated Xray tab renders 3 capsule subtabs (Inbounds | Nodes | Advanced), zero redundant Overview & no Danger Zone
+        # Dedicated Xray tab renders 2 capsule subtabs (Inbounds | Advanced), zero redundant Overview & no Danger Zone
         xpg = c.get("/xray/")
         assert xpg.status_code == 200
         assert b"Xray Overview" not in xpg.data
         assert b"bf-subtabs" in xpg.data
         assert b'id="xset-tab-inbounds"' in xpg.data
-        assert b'id="xset-tab-nodes"' in xpg.data
         assert b'id="xset-tab-advanced"' in xpg.data
+        assert b'id="nav-servers"' in xpg.data
         assert b'id="xset-pane-advanced"' in xpg.data
         assert b'id="xray-adv-btn"' not in xpg.data
         assert b"bf-adv-link" not in xpg.data
@@ -1286,29 +1286,19 @@ def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, 
     assert get_settings(xray_db)["watchdog_countries"] == "ir,ru,cn"
 
     pg = c.get("/xray/").data
-    assert b"xwd-countries-grid" in pg
-    assert b"xwd-enabled-toggle" in pg
-    assert b"xwd-notify-tg-toggle" in pg
-    assert b"xwd-sweep-btn" in pg
-    assert b"SSH Keys" in pg
-    assert b"Main VPS" in pg
+    pg_str = pg.decode("utf-8")
+    # v1.63: Nodes & Filter Check promoted to top-level Servers tab; Xray is cleanly Inbounds | Advanced
+    assert 'id="xset-tab-nodes"' not in pg_str
+    assert 'id="xset-pane-nodes"' not in pg_str
     assert b"Saved SSH Identities</h2>" not in pg
     assert b"Cloud Auto-Deploy" not in pg
     assert b"Auto-Pool Blueprint" not in pg
     assert b"Cloud Providers (API)" not in pg
-    # Smart balancing, Auto-Refresh Sub & Filter Check live in Advanced tab; node menu is floating fixed outside table
-    pg_str = pg.decode("utf-8")
-    assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-smart-bal"') < pg_str.index('id="xset-pane-nodes"')
-    assert pg_str.index('id="xset-pane-advanced"') < pg_str.index('id="xwd-enabled-toggle"') < pg_str.index('id="xset-pane-nodes"')
-    assert 'id="xr-node-float-menu"' in pg_str
-    assert ".xr-node-menu.hidden { display: none !important; }" in pg_str
-    assert "st.share_address || st.public_ip" in pg_str
-    # Xray Advanced uses unified scroll-toggle switches (no bf-row-chk checkboxes inside Advanced pane)
-    adv_chunk = pg_str[pg_str.index('id="xset-pane-advanced"'):pg_str.index('id="xset-pane-nodes"')]
+    assert 'id="xset-pane-advanced"' in pg_str
+    adv_chunk = pg_str[pg_str.index('id="xset-pane-advanced"'):pg_str.index('id="xr-node-float-menu"')]
     assert "bf-row-chk" not in adv_chunk
     assert 'id="xset-block-priv" role="switch"' in adv_chunk
     assert 'id="xwd-smart-bal" role="switch"' in adv_chunk
-    assert 'id="xnode-wiz-warp-toggle"' in pg_str
     r_adv = c.post("/xray/api/settings", json={"sub_smart_balance": 0, "sub_update_hours": 12})
     assert r_adv.status_code == 200
     assert get_settings(xray_db)["sub_smart_balance"] == 0
@@ -1390,11 +1380,11 @@ def test_v159_multi_server_warp_remote_nodes(tmp_path: Path, monkeypatch):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # 1) Main WARP page shows Server Selector with Main VPS + Remote Node
+        # 1) Main WARP page uses global Header Server Switcher (separate #warp-server-selector removed in v1.63)
         main_pg = c.get("/warp/")
         assert main_pg.status_code == 200
-        assert b'id="warp-server-selector"' in main_pg.data
-        assert f'/warp/?node={node["id"]}'.encode() in main_pg.data
+        assert b'id="warp-server-selector"' not in main_pg.data
+        assert b'id="bf-srv-switcher-btn"' in main_pg.data
 
         # 2) Selecting Remote Node renders its WARP setup state (not installed yet)
         node_pg = c.get(f'/warp/?node={node["id"]}')
@@ -1475,5 +1465,134 @@ def test_v162_xray_sni_and_warp_defaults(tmp_path: Path):
     assert 'id="ti-xray-warp" type="checkbox" checked' in ti_html
     assert "VPS + Global" in ti_html
     assert "VPS + Global" in xr_html
+
+
+def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monkeypatch):
+    """v1.63: Top-level Servers tab, full b-ui Sub-Server Mode, Header Switcher proxy & Bulk Actions."""
+    import threading
+    import time
+    from werkzeug.serving import make_server
+    from app import create_app
+    from app.cluster import create_server
+    from app.db import set_setting
+
+    monkeypatch.setenv("BF_WARP_DISABLE_TRACE", "1")
+    monkeypatch.setenv("BF_SKIP_GEOIP", "1")
+
+    # 1) Spin up a real Sub-Server b-ui instance in Sub-Server Mode
+    sub_data = tmp_path / "sub_data"
+    sub_mods = tmp_path / "sub_mods"
+    sub_mods.mkdir(parents=True, exist_ok=True)
+    sub_app = create_app(
+        {
+            "BF_DATA_DIR": sub_data,
+            "BF_MODULES_ROOT": sub_mods,
+            "BF_BIN_DIR": tmp_path / "sub_bin",
+            "BF_CATALOG_FETCH_ENABLED": False,
+            "TESTING": True,
+        }
+    )
+    sub_db = sub_data / "panel.db"
+    set_setting(sub_db, "subserver_mode", "1")
+    set_setting(sub_db, "cluster_token", "super-secret-cluster-tok")
+    set_setting(sub_db, "server_name", "Riga SubVPS")
+
+    # Unauthenticated visitor cannot hijack /setup on a Sub-Server
+    sub_tc = sub_app.test_client()
+    assert sub_tc.get("/setup").status_code == 403
+    assert sub_tc.get("/api/cluster/ping").status_code == 401
+    ok_ping = sub_tc.get("/api/cluster/ping", headers={"X-BF-Cluster-Token": "super-secret-cluster-tok"})
+    assert ok_ping.status_code == 200
+    assert ok_ping.get_json()["server_name"] == "Riga SubVPS"
+
+    http_srv = make_server("127.0.0.1", 0, sub_app)
+    sub_port = http_srv.server_port
+    t = threading.Thread(target=http_srv.serve_forever, daemon=True)
+    t.start()
+
+    try:
+        # 2) Spin up Main Server and register the real Sub-Server
+        main_data = tmp_path / "main_data"
+        main_mods = tmp_path / "main_mods"
+        main_mods.mkdir(parents=True, exist_ok=True)
+        main_app = create_app(
+            {
+                "BF_DATA_DIR": main_data,
+                "BF_MODULES_ROOT": main_mods,
+                "BF_BIN_DIR": tmp_path / "main_bin",
+                "BF_CATALOG_FETCH_ENABLED": False,
+                "TESTING": True,
+            }
+        )
+        c = main_app.test_client()
+        c.post("/setup", data={"server_name": "Paris Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+        srv = create_server(
+            main_data / "panel.db",
+            {
+                "name": "🇱🇻 Riga 01",
+                "host": "127.0.0.1",
+                "panel_port": sub_port,
+                "cluster_token": "super-secret-cluster-tok",
+                "server_type": "subserver",
+                "region": "Latvia",
+            },
+        )
+
+        # 3) Top-level Servers page & Sidebar link + Header Switcher
+        pg = c.get("/servers")
+        assert pg.status_code == 200
+        assert b'id="nav-servers"' in pg.data
+        assert b'id="bf-srv-switcher-btn"' in pg.data
+        assert b'id="srv-bulk-modal"' in pg.data
+        assert b"Filter Check" in pg.data
+
+        # Sync Sub-Server over real HTTP
+        rs = c.post(f'/api/servers/{srv["id"]}/sync')
+        assert rs.status_code == 200
+        assert rs.get_json()["ok"] is True
+
+        # 4) Switch active server to Sub-Server -> Per-Server routes proxy transparently!
+        sw = c.post("/api/servers/active", json={"server_id": srv["id"]})
+        assert sw.status_code == 200
+        assert sw.get_json()["active_server_id"] == srv["id"]
+
+        # Dashboard proxies to Sub-Server while preserving Header Switcher showing Riga 01
+        dash = c.get("/dashboard")
+        assert dash.status_code == 200
+        assert "🇱🇻 Riga 01".encode("utf-8") in dash.data
+        assert b"bf-srv-switcher is-remote" in dash.data
+
+        # Global tabs (Users, Servers, Preferences) ALWAYS stay on Main Server
+        assert c.get("/users").status_code == 200
+        assert c.get("/servers").status_code == 200
+
+        # Switch back to Main VPS
+        assert c.post("/api/servers/active", json={"server_id": 0}).status_code == 200
+
+        # 5) Bulk Multi-Server Action runs in parallel on Main VPS (0) + Sub-Server (srv["id"])
+        rb = c.post("/api/servers/bulk-op", json={"server_ids": [0, srv["id"]], "op": "essentials_install"})
+        assert rb.status_code == 200
+        job_id = rb.get_json()["job_id"]
+        done_job = None
+        for _ in range(30):
+            st = c.get(f"/api/servers/bulk-op/{job_id}").get_json()
+            if st.get("done"):
+                done_job = st
+                break
+            time.sleep(0.1)
+        assert done_job is not None
+        assert len(done_job["items"]) == 2
+        assert all(it["ok"] is True for it in done_job["items"])
+        assert (main_mods / "essentials" / "data" / ".installed").is_file()
+        assert (sub_mods / "essentials" / "data" / ".installed").is_file()
+
+        # 6) Filter Check settings save cleanly in Servers -> Advanced
+        rf = c.post("/api/servers/filter-settings", json={"enabled": 1, "countries": ["ir", "ru"], "interval_min": 15})
+        assert rf.status_code == 200
+        assert rf.get_json()["filter_settings"]["countries"] == ["ir", "ru"]
+    finally:
+        http_srv.shutdown()
+
 
 

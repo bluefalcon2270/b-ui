@@ -11,17 +11,7 @@
     {% set is_plus = (trace.v4_status == 'plus' or trace.v6_status == 'plus') %}
     {% set sel_node = selected_node or None %}
     {% set sel_node_id = sel_node.id if sel_node else None %}
-    {% set server_label = sel_node.name if sel_node else 'Main VPS' %}
-
-    {% if remote_nodes %}
-    <!-- Multi-Server Selector (Main VPS + Xray Remote Nodes) -->
-    <div id="warp-server-selector" class="flex items-center justify-center gap-1.5 flex-wrap">
-        <a href="/warp/" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition" style="{{ 'background: var(--bf-accent); color: var(--bf-accent-fg);' if not sel_node else 'background: var(--bf-surface-1); border: 1px solid var(--bf-border); color: var(--bf-text-muted);' }}">Main VPS</a>
-        {% for rn in remote_nodes %}
-        <a href="/warp/?node={{ rn.id }}" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition" style="{{ 'background: var(--bf-accent); color: var(--bf-accent-fg);' if (sel_node and sel_node.id == rn.id) else 'background: var(--bf-surface-1); border: 1px solid var(--bf-border); color: var(--bf-text-muted);' }}">{{ rn.name }}</a>
-        {% endfor %}
-    </div>
-    {% endif %}
+    {% set server_label = sel_node.name if sel_node else (active_server.name if active_server else 'Main VPS') %}
 
     {% if needs_agent_upgrade and sel_node %}
     <!-- Pre-v1.59 Remote Node: 1-Click Agent Upgrade for WARP Support -->

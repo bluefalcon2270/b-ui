@@ -194,6 +194,47 @@
             }).catch(() => {});
         }
 
+        /* --- Global Header Server Switcher (Main VPS <-> Sub-Servers) --- */
+        function bfToggleServerSwitcher(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('bf-srv-switcher-menu');
+            if (!menu) return;
+            menu.classList.toggle('hidden');
+        }
+        async function bfSwitchActiveServer(serverId, redirectPath) {
+            const menu = document.getElementById('bf-srv-switcher-menu');
+            if (menu) menu.classList.add('hidden');
+            try {
+                const res = await fetch('/api/servers/active', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ server_id: Number(serverId || 0) })
+                });
+                const d = await res.json();
+                if (!res.ok || !d.ok) {
+                    if (typeof window.bfToast === 'function') window.bfToast(d.error || 'Could not switch server.', 'error');
+                    return;
+                }
+                if (redirectPath) {
+                    window.location.href = (typeof window.bfUrl === 'function') ? window.bfUrl(redirectPath) : redirectPath;
+                } else {
+                    window.location.reload();
+                }
+            } catch (err) {
+                if (typeof window.bfToast === 'function') window.bfToast('Server switch failed: ' + err, 'error');
+            }
+        }
+        document.addEventListener('click', (e) => {
+            const wrap = document.getElementById('bf-srv-switcher-wrap');
+            const menu = document.getElementById('bf-srv-switcher-menu');
+            if (menu && !menu.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') document.getElementById('bf-srv-switcher-menu')?.classList.add('hidden');
+        });
+
         function bfToggleSidebarRail() {
             if (window.innerWidth < 1024) {
                 bfToggleMobileNav(false);

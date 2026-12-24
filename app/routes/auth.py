@@ -9,6 +9,7 @@ from typing import Any, Callable
 from flask import (
     Blueprint,
     current_app,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -41,8 +42,14 @@ auth_bp = Blueprint("auth", __name__)
 def login_required(fn: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if getattr(g, "cluster_authed", False):
+            return fn(*args, **kwargs)
         db_path = Path(current_app.config["BF_DB_PATH"])
         if not has_any_user(db_path):
+            if get_raw_setting(db_path, "subserver_mode", "0") == "1":
+                if request.path.startswith("/api/") or "/api/" in request.path:
+                    return jsonify({"ok": False, "error": "Managed by Main Server."}), 403
+                return "BlueFalcon UI Sub-Server — Managed by Main Server.\n", 403
             if request.path.startswith("/api/") or "/api/" in request.path:
                 return jsonify({"error": "Panel setup required"}), 401
             return redirect(url_for("auth.setup"))
@@ -68,6 +75,8 @@ def index():
 @auth_bp.route("/setup", methods=["GET", "POST"])
 def setup():
     db_path = Path(current_app.config["BF_DB_PATH"])
+    if get_raw_setting(db_path, "subserver_mode", "0") == "1" and not getattr(g, "cluster_authed", False):
+        return "BlueFalcon UI Sub-Server — Managed by Main Server.\n", 403
     if has_any_user(db_path):
         return redirect(url_for("auth.login"))
 
