@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Any
 
-AGENT_VERSION = "v1.58"
+AGENT_VERSION = "v1.59"
 DEFAULT_TARGET = "www.microsoft.com:443"
 VALID_TRANSPORTS = ("raw", "xhttp")
 VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
@@ -99,7 +99,10 @@ class XrayNodeRuntime:
         self.token = str(token or "").strip()
         self.xray_bin = xray_bin
         self.xray_service = xray_service
+        self.warp_script = Path(os.environ.get("BF_WARP_SCRIPT", str(self.db_path.parent / "warp_actions.sh")))
+        self.wgcf_conf = Path(os.environ.get("BF_WGCF_CONF", "/etc/wireguard/wgcf.conf"))
         self._lock = threading.RLock()
+        self._warp_lock = threading.Lock()
         self._init_db(node_name=node_name, public_ip=public_ip)
 
     def _conn(self) -> sqlite3.Connection:
@@ -858,6 +861,194 @@ class XrayNodeRuntime:
                     out[key] = {"ok": False, "latency_ms": None}
         return out
 
+    # ---------- Cloudflare WARP (Remote Node Management) ----------
+    @staticmethod
+    def _run_quick(cmd: list[str], timeout: float = 3.0) -> str:
+        if not shutil.which(cmd[0]):
+            return ""
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+            return (res.stdout or "").strip()
+        except Exception:
+            return ""
+
+    def _get_default_iface(self) -> str:
+        for family in ("-4", "-6"):
+            out = self._run_quick(["ip", family, "route", "show", "table", "main"])
+            for line in out.splitlines():
+                if line.startswith("default"):
+                    parts = line.split()
+                    if "dev" in parts:
+                        idx = parts.index("dev")
+                        if idx + 1 < len(parts):
+                            return parts[idx + 1]
+        return ""
+
+    def _get_vps_ips(self) -> tuple[str, str]:
+        iface = self._get_default_iface()
+        if not iface:
+            st = self.get_settings()
+            return str(st.get("public_ip") or "N/A"), "N/A"
+        v4 = "N/A"
+        out4 = self._run_quick(["ip", "-4", "addr", "show", "dev", iface, "scope", "global"])
+        m4 = re.search(r"inet\s+([0-9.]+)/", out4)
+        if m4:
+            v4 = m4.group(1)
+        v6 = "N/A"
+        out6 = self._run_quick(["ip", "-6", "addr", "show", "dev", iface, "scope", "global"])
+        for m6 in re.finditer(r"inet6\s+([0-9a-fA-F:]+)/", out6):
+            addr = m6.group(1)
+            if not addr.lower().startswith("fe80"):
+                v6 = addr
+                break
+        return v4, v6
+
+    def _query_cf_trace(self, family: str) -> tuple[str, str]:
+        if os.environ.get("BF_WARP_DISABLE_TRACE") == "1":
+            return "off", ""
+        out = self._run_quick(
+            ["curl", f"-s{family}", "--connect-timeout", "2", "--max-time", "4", "https://www.cloudflare.com/cdn-cgi/trace"],
+            timeout=4.5,
+        )
+        status, ip_addr = "off", ""
+        for line in out.splitlines():
+            if line.startswith("warp="):
+                status = line.split("=", 1)[1].strip().lower()
+            elif line.startswith("ip="):
+                ip_addr = line.split("=", 1)[1].strip()
+        return status, ip_addr
+
+    def _detect_warp_target(self) -> str:
+        if self.wgcf_conf.is_file():
+            try:
+                for line in self.wgcf_conf.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.strip().startswith("AllowedIPs"):
+                        val = line.split("=", 1)[1].replace(" ", "").strip()
+                        if val == "0.0.0.0/0":
+                            return "1"
+                        if val == "::/0":
+                            return "2"
+                        return "3"
+            except OSError:
+                pass
+        return "3"
+
+    def collect_warp_state(self) -> dict[str, Any]:
+        is_installed = self.wgcf_conf.is_file()
+        iface_up = False
+        if shutil.which("ip"):
+            try:
+                iface_up = (
+                    subprocess.run(
+                        ["ip", "link", "show", "wgcf"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                        check=False,
+                    ).returncode
+                    == 0
+                )
+            except Exception:
+                iface_up = False
+        v4_vps, v6_vps = self._get_vps_ips()
+        v4_status, v4_warp = self._query_cf_trace("4")
+        v6_status, v6_warp = self._query_cf_trace("6")
+        return {
+            "is_installed": is_installed,
+            "interface_up": iface_up,
+            "current_target": self._detect_warp_target(),
+            "v4_vps": v4_vps,
+            "v6_vps": v6_vps,
+            "v4_status": v4_status,
+            "v4_warp": v4_warp,
+            "v6_status": v6_status,
+            "v6_warp": v6_warp,
+            "has_warp_script": self.warp_script.is_file(),
+        }
+
+    def run_warp_action(
+        self,
+        action: str,
+        target: str = "3",
+        license_key: str = "",
+        warp_script_b64: str = "",
+    ) -> dict[str, Any]:
+        act = (action or "").strip().lower()
+        if act not in {"install", "upgrade_plus", "toggle", "uninstall"}:
+            return {"ok": False, "error": f"Unknown WARP action: {act}"}
+        if warp_script_b64 and not self.warp_script.is_file():
+            try:
+                raw_script = base64.b64decode(warp_script_b64.encode("ascii"))
+                if raw_script.startswith(b"#!"):
+                    self.warp_script.parent.mkdir(parents=True, exist_ok=True)
+                    self.warp_script.write_bytes(raw_script.replace(b"\r\n", b"\n"))
+                    os.chmod(self.warp_script, 0o755)
+            except Exception:
+                pass
+        if not self.warp_script.is_file():
+            return {"ok": False, "error": "warp_actions.sh is not installed on this node."}
+
+        tgt = (target or "3").strip()
+        if tgt not in {"1", "2", "3"}:
+            tgt = self._detect_warp_target()
+        clean_lic = re.sub(r"[^A-Za-z0-9\-]", "", (license_key or "").strip())
+
+        if act == "install":
+            cmd = ["bash", str(self.warp_script), "install", tgt, clean_lic or "free"]
+            ok_msg = "Cloudflare WARP configured on node."
+        elif act == "upgrade_plus":
+            if not clean_lic:
+                return {"ok": False, "error": "Please enter a valid WARP+ license key."}
+            cmd = ["bash", str(self.warp_script), "install", tgt, clean_lic]
+            ok_msg = "WARP+ license applied on node."
+        elif act == "toggle":
+            cmd = ["bash", str(self.warp_script), "toggle"]
+            ok_msg = "Cloudflare WARP toggled on node."
+        else:
+            cmd = ["bash", str(self.warp_script), "uninstall"]
+            ok_msg = "Cloudflare WARP uninstalled from node."
+
+        if not self._warp_lock.acquire(blocking=False):
+            return {"ok": False, "error": "Another WARP action is already running on this node."}
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=150, check=False)
+            out_tail = ((res.stdout or "") + "\n" + (res.stderr or "")).strip()[-1200:]
+            trace = self.collect_warp_state()
+            if res.returncode != 0:
+                return {"ok": False, "error": f"WARP {act} failed (exit {res.returncode}).", "output": out_tail, "trace": trace}
+            return {"ok": True, "message": ok_msg, "output": out_tail, "trace": trace}
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"WARP {act} timed out on node.", "trace": self.collect_warp_state()}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "trace": self.collect_warp_state()}
+        finally:
+            self._warp_lock.release()
+
+    def self_update(self, agent_b64: str, warp_script_b64: str = "") -> tuple[bool, str]:
+        try:
+            agent_bytes = base64.b64decode(agent_b64.encode("ascii"))
+            if b"XrayNodeRuntime" not in agent_bytes:
+                return False, "Invalid agent payload."
+            agent_path = Path(__file__).resolve()
+            tmp = agent_path.with_suffix(".py.tmp")
+            tmp.write_bytes(agent_bytes.replace(b"\r\n", b"\n"))
+            os.chmod(tmp, 0o755)
+            os.replace(tmp, agent_path)
+            if warp_script_b64:
+                ws_bytes = base64.b64decode(warp_script_b64.encode("ascii"))
+                if ws_bytes.startswith(b"#!"):
+                    self.warp_script.parent.mkdir(parents=True, exist_ok=True)
+                    self.warp_script.write_bytes(ws_bytes.replace(b"\r\n", b"\n"))
+                    os.chmod(self.warp_script, 0o755)
+            if shutil.which("systemctl"):
+                def _restart():
+                    time.sleep(0.6)
+                    subprocess.run(["systemctl", "restart", "b-ui-xray-agent"], check=False)
+                threading.Thread(target=_restart, daemon=True).start()
+            return True, "Agent updated."
+        except Exception as exc:
+            return False, str(exc)
+
 
 def create_agent_server(
     host: str,
@@ -919,6 +1110,7 @@ def create_agent_server(
                     {
                         "ok": True,
                         "version": AGENT_VERSION,
+                        "warp_supported": True,
                         "running": runtime.is_xray_running(),
                         "inbound_count": len(inbs),
                         "inbounds": inbs,
@@ -926,6 +1118,8 @@ def create_agent_server(
                         "settings": runtime.get_settings(),
                     },
                 )
+            elif path == "/warp/status":
+                self._send(200, {"ok": True, "version": AGENT_VERSION, "trace": runtime.collect_warp_state()})
             elif path == "/inbounds":
                 self._send(
                     200,
@@ -969,6 +1163,20 @@ def create_agent_server(
                     targets = body.get("targets") if isinstance(body.get("targets"), list) else []
                     timeout = max(1.0, min(5.0, float(body.get("timeout") or 2.5)))
                     self._send(200, {"ok": True, "results": runtime.verify_sni_batch(targets, timeout=timeout)})
+                elif path == "/warp/action":
+                    res = runtime.run_warp_action(
+                        action=str(body.get("action") or ""),
+                        target=str(body.get("target") or "3"),
+                        license_key=str(body.get("license") or ""),
+                        warp_script_b64=str(body.get("warp_script_b64") or ""),
+                    )
+                    self._send(200 if res.get("ok") else 400, res)
+                elif path == "/self-update":
+                    ok_u, msg_u = runtime.self_update(
+                        agent_b64=str(body.get("agent_b64") or ""),
+                        warp_script_b64=str(body.get("warp_script_b64") or ""),
+                    )
+                    self._send(200 if ok_u else 400, {"ok": ok_u, "message": msg_u if ok_u else "", "error": "" if ok_u else msg_u})
                 else:
                     self._send(404, {"ok": False, "error": "Not found."})
             except KeyError as exc:

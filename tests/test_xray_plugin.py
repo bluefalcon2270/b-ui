@@ -1308,7 +1308,124 @@ def test_v152_multi_country_filter_watchdog_and_telegram_alerts(tmp_path: Path, 
     assert "bf-row-chk" not in adv_chunk
     assert 'id="xset-block-priv" role="switch"' in adv_chunk
     assert 'id="xwd-smart-bal" role="switch"' in adv_chunk
+    assert 'id="xnode-wiz-warp-toggle"' in pg_str
     r_adv = c.post("/xray/api/settings", json={"sub_smart_balance": 0, "sub_update_hours": 12})
     assert r_adv.status_code == 200
     assert get_settings(xray_db)["sub_smart_balance"] == 0
     assert get_settings(xray_db)["sub_update_hours"] == 12
+
+
+def test_v159_multi_server_warp_remote_nodes(tmp_path: Path, monkeypatch):
+    """v1.59: WARP tab manages Main VPS + Remote Nodes via node_agent /warp/status & /warp/action."""
+    import threading
+    from app import create_app
+    from engines.xray.core.db import create_node, update_settings
+    from engines.xray.core.node_agent import create_agent_server
+
+    monkeypatch.setenv("BF_WARP_DISABLE_TRACE", "1")
+    monkeypatch.setenv("BF_XRAY_DISABLE_PROBE", "1")
+
+    # Spin up a real local node_agent server with a mock warp_actions.sh & temp wgcf.conf
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    wgcf_conf = agent_dir / "wgcf.conf"
+    fake_script = agent_dir / "warp_actions.sh"
+    fake_script.write_text(
+        "#!/usr/bin/env bash\n"
+        "case \"$1\" in\n"
+        f"  install) printf '[Interface]\\nAllowedIPs = 0.0.0.0/0,::/0\\n' > '{wgcf_conf.as_posix()}' ;;\n"
+        f"  uninstall) rm -f '{wgcf_conf.as_posix()}' ;;\n"
+        "  toggle) echo toggled ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("BF_WARP_SCRIPT", str(fake_script))
+    monkeypatch.setenv("BF_WGCF_CONF", str(wgcf_conf))
+
+    srv, _runtime = create_agent_server(
+        host="127.0.0.1",
+        port=0,
+        token="warptok123",
+        db_path=agent_dir / "agent.db",
+        config_path=agent_dir / "xray.json",
+        node_name="🇱🇻 Riga 01",
+        public_ip="46.8.230.173",
+    )
+    agent_port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    try:
+        xray_db = tmp_path / "xray.db"
+        update_settings(xray_db, is_installed=1, public_ip="185.181.112.137")
+        node = create_node(
+            {
+                "name": "🇱🇻 Riga 01",
+                "host": "127.0.0.1",
+                "agent_port": agent_port,
+                "api_token": "warptok123",
+            },
+            db_path=xray_db,
+        )
+
+        modules_root = tmp_path / "modules"
+        for mod in ("warp", "xray"):
+            dst = modules_root / mod
+            shutil.copytree(PANEL_REPO / "engines" / mod / "panel_plugin", dst / "panel_plugin")
+            shutil.copytree(PANEL_REPO / "engines" / mod / "core", dst / "core")
+            (dst / "data").mkdir(parents=True, exist_ok=True)
+            (dst / "data" / ".installed").write_text("", encoding="utf-8")
+
+        panel_app = create_app(
+            {
+                "BF_DATA_DIR": tmp_path / "panel_data",
+                "BF_MODULES_ROOT": modules_root,
+                "BF_BIN_DIR": tmp_path / "bin",
+                "BF_CATALOG_FETCH_ENABLED": False,
+                "BF_XRAY_DB_PATH": xray_db,
+                "BF_XRAY_CONFIG": tmp_path / "xray_cfg.json",
+                "TESTING": True,
+            }
+        )
+        c = panel_app.test_client()
+        c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+        # 1) Main WARP page shows Server Selector with Main VPS + Remote Node
+        main_pg = c.get("/warp/")
+        assert main_pg.status_code == 200
+        assert b'id="warp-server-selector"' in main_pg.data
+        assert f'/warp/?node={node["id"]}'.encode() in main_pg.data
+
+        # 2) Selecting Remote Node renders its WARP setup state (not installed yet)
+        node_pg = c.get(f'/warp/?node={node["id"]}')
+        assert node_pg.status_code == 200
+        assert b"Setup Cloudflare WARP" in node_pg.data
+        assert b"46.8.230.173" in node_pg.data
+
+        # 3) Remote trace endpoint proxies cleanly
+        tr = c.get(f'/warp/api/trace?node={node["id"]}')
+        assert tr.status_code == 200
+        assert tr.get_json()["is_installed"] is False
+
+        # 4) Remote WARP install & uninstall actions proxy cleanly (when bash is available)
+        if shutil.which("bash"):
+            r_inst = c.post(
+                "/warp/api/action",
+                json={"node_id": node["id"], "action": "install", "target": "3", "license": ""},
+            )
+            assert r_inst.status_code == 200
+            d_inst = r_inst.get_json()
+            assert d_inst["ok"] is True and d_inst["remote"] is True
+            assert d_inst["trace"]["is_installed"] is True
+
+            node_pg2 = c.get(f'/warp/?node={node["id"]}')
+            assert node_pg2.status_code == 200
+            assert b"Uninstall WARP on" in node_pg2.data
+
+            r_un = c.post("/warp/api/action", json={"node_id": node["id"], "action": "uninstall"})
+            assert r_un.status_code == 200
+            assert r_un.get_json()["trace"]["is_installed"] is False
+    finally:
+        srv.shutdown()
+        srv.server_close()
+

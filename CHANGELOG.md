@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.59 (2026.12.24)
+
+- ADD - Multi-Server Cloudflare WARP (Main VPS + Remote Nodes):
+Added a clean **Server Selector** pill bar (`Main VPS` | Remote Nodes) to the **WARP** tab so you can install, toggle Start/Stop, configure Routing Mode & WARP+ keys, inspect live Server vs. WARP IPs, and uninstall Cloudflare WARP independently on any remote Xray node — plus an optional **`Install Cloudflare WARP`** toggle in **Xray → Nodes → `+ Add Server`**, native WARP + zero-SSH `/self-update` endpoints on `b-ui-xray-agent`, and a 1-click **`Update Node Agent`** card for existing pre-`v1.59` nodes.
+
 ## v1.58 (2026.12.24)
 
 - FIX - Stray Empty Box Below Xray Tables:

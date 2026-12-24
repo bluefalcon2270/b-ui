@@ -393,7 +393,29 @@ def check_ssh_servers_batch(entries: list[dict[str, Any]], db_path: Path = DEFAU
         return [f.result() for f in futs]
 
 
-def _build_remote_install_script(agent_b64: str, agent_port: int, api_token: str, node_name: str, public_ip: str) -> str:
+def _read_warp_actions_b64() -> str:
+    candidates = [
+        MODULE_DIR.parent / "warp" / "core" / "actions.sh",
+        Path("/opt/b-ui/engines/warp/core/actions.sh"),
+        Path("/opt/b-ui/modules/warp/core/actions.sh"),
+    ]
+    for p in candidates:
+        if p.is_file():
+            try:
+                return base64.b64encode(p.read_bytes().replace(b"\r\n", b"\n")).decode("ascii")
+            except OSError:
+                continue
+    return ""
+
+
+def _build_remote_install_script(
+    agent_b64: str,
+    agent_port: int,
+    api_token: str,
+    node_name: str,
+    public_ip: str,
+    warp_b64: str = "",
+) -> str:
     safe_name = node_name.replace("'", "").replace('"', "").replace("\n", " ")[:64]
     safe_ip = re.sub(r"[^0-9a-fA-F.:a-zA-Z-]", "", public_ip)
     return f"""set -e
@@ -432,6 +454,7 @@ fi
 $SUDO mkdir -p /opt/b-ui-xray-agent /etc/xray
 printf '%s' '{agent_b64}' | base64 -d | $SUDO tee /opt/b-ui-xray-agent/agent.py >/dev/null
 $SUDO chmod 755 /opt/b-ui-xray-agent/agent.py
+{f"printf '%s' '{warp_b64}' | base64 -d | $SUDO tee /opt/b-ui-xray-agent/warp_actions.sh >/dev/null && $SUDO chmod 755 /opt/b-ui-xray-agent/warp_actions.sh" if warp_b64 else "# warp_actions.sh not bundled"}
 
 $SUDO tee /etc/systemd/system/b-ui-xray.service >/dev/null <<'UNIT1'
 [Unit]
@@ -554,7 +577,8 @@ def deploy_single_node(
 
     _step("installing", "Installing Xray-core & lightweight Agent…")
     agent_b64 = base64.b64encode(AGENT_SRC_PATH.read_bytes()).decode("ascii")
-    install_script = _build_remote_install_script(agent_b64, agent_port, api_token, node_name, pub_ip)
+    warp_b64 = _read_warp_actions_b64()
+    install_script = _build_remote_install_script(agent_b64, agent_port, api_token, node_name, pub_ip, warp_b64=warp_b64)
     code, stdout, stderr = run_ssh_command(
         host,
         ssh_port,
@@ -653,6 +677,22 @@ def deploy_single_node(
     peers = list_peers(db_path)
     sync_users_to_node(tmp_node, peers)
 
+    warp_note = ""
+    if str(inbound_cfg.get("install_warp") or "0").lower() in {"1", "true", "yes", "on"}:
+        _step("warp", "Installing Cloudflare WARP on node…")
+        w_target = str(inbound_cfg.get("warp_target") or "3").strip()
+        if w_target not in {"1", "2", "3"}:
+            w_target = "3"
+        w_license = str(inbound_cfg.get("warp_license") or "").strip()
+        ok_w, res_w = node_request(
+            tmp_node,
+            "POST",
+            "/warp/action",
+            {"action": "install", "target": w_target, "license": w_license, "warp_script_b64": warp_b64},
+            timeout=160.0,
+        )
+        warp_note = " · WARP ON" if ok_w else f" · WARP warning: {str(res_w.get('error') or 'failed')[:50]}"
+
     saved = create_node(
         {
             **tmp_node,
@@ -664,8 +704,64 @@ def deploy_single_node(
         },
         db_path=db_path,
     )
-    _step("done", f"Online · {len(saved['inbounds'])} inbound(s)")
+    _step("done", f"Online · {len(saved['inbounds'])} inbound(s){warp_note}")
     return {"ok": True, "node": saved}
+
+
+def upgrade_node_agent_ssh(
+    node: dict[str, Any],
+    auth_entry: dict[str, Any] | None = None,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> tuple[bool, str]:
+    """Upgrade an existing remote node's agent.py + warp_actions.sh (via /self-update first, SSH fallback for <= v1.58)."""
+    agent_b64 = base64.b64encode(AGENT_SRC_PATH.read_bytes().replace(b"\r\n", b"\n")).decode("ascii")
+    warp_b64 = _read_warp_actions_b64()
+
+    # 1) Try zero-SSH self-update first (works on >= v1.59 agents)
+    ok_su, res_su = node_request(
+        node,
+        "POST",
+        "/self-update",
+        {"agent_b64": agent_b64, "warp_script_b64": warp_b64},
+        timeout=15.0,
+    )
+    if ok_su:
+        time.sleep(1.5)
+        return True, "Node Agent updated (zero-SSH)."
+
+    # 2) Fallback to SSH for pre-v1.59 agents
+    entry = dict(auth_entry or {})
+    if not entry.get("identity_id") and not entry.get("secret") and node.get("identity_id"):
+        entry["identity_id"] = node["identity_id"]
+    try:
+        username, auth_type, secret, passphrase = resolve_ssh_auth(entry, db_path=db_path)
+    except ValueError as exc:
+        return False, f"SSH credentials required to upgrade pre-v1.59 agent: {exc}"
+
+    host = str(node.get("host") or "").strip()
+    ssh_port = int(node.get("ssh_port") or 22)
+    script = (
+        "set -e\n"
+        'if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; else SUDO=""; fi\n'
+        "$SUDO mkdir -p /opt/b-ui-xray-agent\n"
+        f"printf '%s' '{agent_b64}' | base64 -d | $SUDO tee /opt/b-ui-xray-agent/agent.py >/dev/null\n"
+        "$SUDO chmod 755 /opt/b-ui-xray-agent/agent.py\n"
+        + (
+            f"printf '%s' '{warp_b64}' | base64 -d | $SUDO tee /opt/b-ui-xray-agent/warp_actions.sh >/dev/null\n"
+            "$SUDO chmod 755 /opt/b-ui-xray-agent/warp_actions.sh\n"
+            if warp_b64
+            else ""
+        )
+        + "$SUDO systemctl restart b-ui-xray-agent\n"
+        "sleep 1\n"
+        "echo BF_AGENT_UPGRADED=1\n"
+    )
+    code, stdout, stderr = run_ssh_command(
+        host, ssh_port, username, auth_type, secret, passphrase, "bash -s", stdin_data=script, timeout=45
+    )
+    if code != 0 or "BF_AGENT_UPGRADED=1" not in stdout:
+        return False, _friendly_ssh_error(stderr or stdout, code)
+    return True, "Node Agent upgraded with Cloudflare WARP support."
 
 
 def start_batch_deploy_job(

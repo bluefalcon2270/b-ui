@@ -492,6 +492,29 @@
                     </div>
                 </div>
             </div>
+            <div class="rounded-2xl p-4 space-y-3" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--bf-text-muted);">3. Cloudflare WARP (Optional)</div>
+                        <div class="text-[11px] mt-0.5" style="color: var(--bf-text-muted);">Automatically install WARP on each new server so outgoing Xray traffic hides the VPS IP.</div>
+                    </div>
+                    <button type="button" id="xnode-wiz-warp-toggle" role="switch" aria-checked="false" onclick="toggleXraySimpleSw('xnode-wiz-warp-toggle'); document.getElementById('xnode-wiz-warp-opts')?.classList.toggle('hidden', !_isXraySwOn('xnode-wiz-warp-toggle'));" class="scroll-toggle off shrink-0" aria-label="Install Cloudflare WARP"><span class="thumb"></span></button>
+                </div>
+                <div id="xnode-wiz-warp-opts" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2" style="border-top: 1px solid var(--bf-border);">
+                    <div>
+                        <label class="bf-field-lbl">Routing Mode</label>
+                        <select id="xnode-wiz-warp-target" class="w-full px-3 py-2 rounded-xl text-xs">
+                            <option value="3" selected>IPv4 + IPv6 (Both)</option>
+                            <option value="1">IPv4 Only</option>
+                            <option value="2">IPv6 Only</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="bf-field-lbl">WARP+ Key (Optional)</label>
+                        <input id="xnode-wiz-warp-license" type="text" placeholder="Leave blank for Free WARP" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    </div>
+                </div>
+            </div>
             <div id="xnode-deploy-progress" class="hidden rounded-2xl p-4 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
                 <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--bf-text-muted);">Deployment Progress</div>
                 <div id="xnode-deploy-items" class="space-y-1.5"></div>
@@ -1175,7 +1198,7 @@
         const validRows = xnodeWizRows.filter(r => (r.host || '').trim());
         if (!validRows.length) { if (errEl) { errEl.textContent = 'Enter at least one server IP or hostname.'; errEl.classList.remove('hidden'); } return; }
         const deployBtn = document.getElementById('xnode-deploy-btn'); if (deployBtn) { deployBtn.disabled = true; deployBtn.textContent = 'Deploying…'; }
-        const inboundCfg = { count: Math.max(1, Math.min(25, parseInt(document.getElementById('xnode-wiz-count')?.value || '1', 10) || 1)), transport: document.getElementById('xnode-wiz-transport')?.value || 'raw', security: document.getElementById('xnode-wiz-security')?.value || 'reality', ports: (document.getElementById('xnode-wiz-ports')?.value || '443').trim(), sni_mode: document.getElementById('xnode-wiz-sni-mode')?.value || 'auto', targets: (document.getElementById('xnode-wiz-snis')?.value || '').trim() };
+        const inboundCfg = { count: Math.max(1, Math.min(25, parseInt(document.getElementById('xnode-wiz-count')?.value || '1', 10) || 1)), transport: document.getElementById('xnode-wiz-transport')?.value || 'raw', security: document.getElementById('xnode-wiz-security')?.value || 'reality', ports: (document.getElementById('xnode-wiz-ports')?.value || '443').trim(), sni_mode: document.getElementById('xnode-wiz-sni-mode')?.value || 'auto', targets: (document.getElementById('xnode-wiz-snis')?.value || '').trim(), install_warp: _isXraySwOn('xnode-wiz-warp-toggle') ? 1 : 0, warp_target: document.getElementById('xnode-wiz-warp-target')?.value || '3', warp_license: (document.getElementById('xnode-wiz-warp-license')?.value || '').trim() };
         try {
             const res = await fetch('/xray/api/nodes/deploy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ servers: validRows.map(_serializeWizardRow), inbound_cfg: inboundCfg }) });
             const d = await res.json();
