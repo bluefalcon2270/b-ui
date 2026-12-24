@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'partials/brand_icons.html' import module_icon, action_icon %}
+{% from 'partials/brand_icons.html' import module_icon %}
 {% block title %}WireGuard | BlueFalcon UI{% endblock %}
 {% block header_title %}WireGuard{% endblock %}
 
@@ -17,18 +17,9 @@
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="wg-tab-general" onclick="switchWgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
-            <button type="button" id="wg-tab-advanced" onclick="switchWgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-
     <div id="wg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
-    <!-- TAB 1: GENERAL -->
-    <form id="wg-pane-general" onsubmit="submitWgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
+    <form onsubmit="submitWgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
                 <span class="bf-tool-icon-chip is-wireguard w-8 h-8 rounded-xl">{{ module_icon('wireguard', 'zap', 'w-4 h-4 shrink-0') }}</span>
@@ -69,40 +60,19 @@
         <div class="flex justify-center pt-1">
             <button type="submit" id="wg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
         </div>
-    </form>
-
-    <!-- TAB 2: ADVANCED -->
-    <div id="wg-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
-        <div class="flex items-center gap-2.5">
-            {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-            <h2 class="bf-card-title">Advanced Settings</h2>
-        </div>
-        <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
             <span class="text-xs" style="color: var(--bf-text-muted);">Remove WireGuard service and tunnel configuration.</span>
             <button type="button" onclick="bfUninstallTool('wireguard', 'WireGuard')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WireGuard</button>
         </div>
-    </div>
+    </form>
 </div>
 
 <script>
-    function switchWgTab(tab, updateUrl = true) {
-        const t = (tab === 'advanced') ? 'advanced' : 'general';
-        ['general', 'advanced'].forEach(k => {
-            const btn = document.getElementById('wg-tab-' + k);
-            const pane = document.getElementById('wg-pane-' + k);
-            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
-            if (pane) pane.classList.toggle('hidden', t !== k);
-        });
-        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
-    }
-
     (function initWgDns() {
         const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
         const sel = document.getElementById('wg-dns-preset');
         if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
         else { sel.value = 'manual'; document.getElementById('wg-dns-manual')?.classList.remove('hidden'); }
-        const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'advanced') switchWgTab('advanced', false);
     })();
 
     async function toggleWgService(running) {

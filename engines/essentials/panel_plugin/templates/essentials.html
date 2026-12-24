@@ -199,8 +199,7 @@
             {% set tabs = [
                 ('system', 'System & Packages', 'package'),
                 ('ssh', 'SSH Settings', 'key'),
-                ('hardening', 'Hardening & Tuning', 'shield'),
-                ('advanced', 'Advanced', 'settings')
+                ('hardening', 'Hardening & Tuning', 'shield')
             ] %}
             {% for key, label, ico in tabs %}
             <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn {% if active_tab == key %}is-active{% endif %}">
@@ -649,21 +648,12 @@
             </div>
         </div>
     </div>
-    {% elif active_tab == 'advanced' %}
-    <!-- ====================================================================== -->
-    <!-- TAB 4: ADVANCED (UNINSTALL MODULE)                                     -->
-    <!-- ====================================================================== -->
-    <div id="ess-pane-advanced" class="material-card p-5 sm:p-6 space-y-5">
-        <div class="flex items-center gap-2.5">
-            {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-            <h2 class="bf-card-title">Advanced Settings</h2>
-        </div>
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-            <span class="text-xs" style="color: var(--bf-text-muted);">Remove the Essentials module from BlueFalcon UI.</span>
-            <button type="button" onclick="bfUninstallTool('essentials', 'Essentials')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Essentials</button>
-        </div>
-    </div>
     {% endif %}
+
+    <div class="material-card px-5 py-3.5 flex items-center justify-between gap-3 flex-wrap">
+        <span class="text-xs" style="color: var(--bf-text-muted);">Remove the Essentials module from BlueFalcon UI.</span>
+        <button type="button" onclick="bfUninstallTool('essentials', 'Essentials')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall Essentials</button>
+    </div>
 </div>
 
 <script>

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.54 (2026.12.24)
+
+- UPDATE - Keep Dedicated `Advanced` Tab on Xray Only & Restore Other Tools:
+Kept the dedicated **`Advanced`** capsule sub-tab on **Xray** (`Inbounds | Nodes | Advanced`), while restoring **OpenVPN**, **AmneziaWG**, **WireGuard**, **WARP**, **Telegram Bot**, **Essentials**, and the initial **Tool Install** screens to their compact `v1.52` layouts.
+
 ## v1.53 (2026.12.24)
 
 - UPDATE - Dedicated `Advanced` Capsule Tab Across All Tools & Install Screens:

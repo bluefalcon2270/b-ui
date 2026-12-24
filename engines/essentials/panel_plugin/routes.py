@@ -295,7 +295,7 @@ def create_blueprint(app: Flask) -> Blueprint:
         tab = (request.args.get("tab") or "system").strip().lower()
         if tab in {"update", "packages"}:
             tab = "system"
-        if tab not in {"system", "ssh", "hardening", "advanced"}:
+        if tab not in {"system", "ssh", "hardening"}:
             tab = "system"
         return render_template(
             "essentials.html",

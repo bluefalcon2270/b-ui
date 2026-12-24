@@ -289,7 +289,7 @@ def test_store_catalog_and_validation(authed_client, app):
     )
     assert awg_bad_stealth.status_code == 400
 
-    # Uninstalled AmneziaWG full-page install view renders AWG 3.1, unified DNS, General | Advanced capsule tabs & Randomize All
+    # Uninstalled AmneziaWG full-page install view renders AWG 3.1, unified DNS, Option 1 Advanced link & Randomize All
     awg_pg = authed_client.get("/amneziawg")
     assert awg_pg.status_code == 200
     assert b"AWG 3.1 (Max Stealth)" in awg_pg.data
@@ -297,10 +297,7 @@ def test_store_catalog_and_validation(authed_client, app):
     assert b'value="random"' not in awg_pg.data
     assert b"rollTiPort(" in awg_pg.data
     assert b"buildUnifiedDnsHtml" in awg_pg.data
-    assert b'id="ti-tab-general"' in awg_pg.data
-    assert b'id="ti-tab-advanced"' in awg_pg.data
-    assert b'id="ti-pane-advanced"' in awg_pg.data
-    assert b'id="ti-adv-btn"' not in awg_pg.data
+    assert b'id="ti-adv-btn"' in awg_pg.data
     assert b"Advanced Stealth Editor" not in awg_pg.data
     assert b"Randomize All" in awg_pg.data
 
@@ -324,7 +321,7 @@ def test_store_catalog_and_validation(authed_client, app):
     assert ovpn_pg.status_code == 200
     assert b"ti-ovpn-limit" in ovpn_pg.data
     assert b"ti-ovpn-cipher" in ovpn_pg.data
-    assert b"ti-pane-advanced" in ovpn_pg.data
+    assert b"ti-adv-panel" in ovpn_pg.data
 
     # Pre-install AmneziaWG stealth randomizer API works cleanly for all stealth modes
     st_rng = authed_client.post("/api/tools/amneziawg/stealth-random", json={"field": "all", "stealth_mode": "awg31"})
@@ -590,11 +587,10 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
         assert b"bf-mobile-bottom-nav" not in page.data
         assert b"@import url(" not in page.data
 
-    # Uninstalled tool tabs render clean full-page Install views with General | Advanced capsule tabs (no Tools Management page)
+    # Uninstalled tool tabs render clean full-page Install views (no Tools Management page)
     ovpn_inst = authed_client.get("/openvpn")
     assert b"Install OpenVPN" in ovpn_inst.data
-    assert b'id="ti-tab-advanced"' in ovpn_inst.data
-    assert b"bf-adv-link" not in ovpn_inst.data
+    assert b"bf-adv-link" in ovpn_inst.data
     assert b"bf-glass-add-cta" not in ovpn_inst.data
 
     # Smart module updates API works cleanly offline (returns ok + dict)
@@ -1461,82 +1457,6 @@ def test_panel_icons_integrity_and_official_brands(authed_client):
     assert pref.status_code == 200
     assert b"M10 5H3" in pref.data
     assert b"M12 20v-9" in pref.data
-
-
-def test_v153_separate_advanced_tabs_across_all_tools(tmp_path):
-    """v1.53: Every tool and install screen exposes a dedicated floating capsule Advanced tab with zero inline bf-adv-link dropdowns."""
-    import shutil
-    from app import create_app
-
-    repo_root = Path(__file__).resolve().parent.parent
-    templates = list((repo_root / "app" / "templates").rglob("*.html")) + list(
-        (repo_root / "engines").rglob("templates/*.html")
-    )
-    for tpl in templates:
-        txt = tpl.read_text(encoding="utf-8")
-        assert "bf-adv-link" not in txt, f"Legacy inline bf-adv-link still present in {tpl}"
-        assert "warp-settings-modal" not in txt, f"Legacy WARP popup modal still present in {tpl}"
-
-    # Verify WireGuard, Essentials (?tab=advanced), WARP, and Telegram rendered pages
-    modules_root = tmp_path / "modules"
-    for mod in ("essentials", "wireguard", "warp", "telegram"):
-        dst = modules_root / mod
-        dst.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(repo_root / "engines" / mod / "panel_plugin", dst / "panel_plugin")
-        core_src = repo_root / "engines" / mod / "core"
-        if core_src.is_dir():
-            shutil.copytree(core_src, dst / "core")
-
-    app = create_app(
-        {
-            "TESTING": True,
-            "BF_DB_PATH": tmp_path / "panel.db",
-            "BF_MODULES_ROOT": modules_root,
-            "BF_BIN_DIR": tmp_path / "bin",
-            "BF_CATALOG_FETCH_ENABLED": False,
-        }
-    )
-    c = app.test_client()
-    c.post("/setup", data={"server_name": "TestVPS", "username": "admin", "password": "pw", "confirm_password": "pw"})
-
-    # WireGuard: General | Advanced capsule tabs
-    wg = c.get("/wireguard/")
-    assert wg.status_code == 200
-    assert b'id="wg-tab-general"' in wg.data
-    assert b'id="wg-tab-advanced"' in wg.data
-    assert b'id="wg-pane-advanced"' in wg.data
-
-    # Essentials: System | SSH | Hardening | Advanced (?tab=advanced renders Uninstall Essentials)
-    ess = c.get("/essentials/?tab=advanced")
-    assert ess.status_code == 200
-    assert b"/essentials/?tab=advanced" in ess.data
-    assert b'id="ess-pane-advanced"' in ess.data
-    assert b"Uninstall Essentials" in ess.data
-    ess_sys = c.get("/essentials/?tab=system")
-    assert b"Uninstall Essentials" not in ess_sys.data
-
-    # Telegram Bot: Bot | Store | Payments | Customers | Advanced
-    tg = c.get("/telegram/")
-    assert tg.status_code == 200
-    assert b'id="tg-tab-btn-advanced"' in tg.data
-    assert b'id="tg-tab-advanced"' in tg.data
-    assert b'id="tg-store-adv-btn"' not in tg.data
-
-    # WARP: template exposes Overview | Advanced tabs and removes popup modal
-    warp_tpl = (repo_root / "engines" / "warp" / "panel_plugin" / "templates" / "warp.html").read_text(encoding="utf-8")
-    assert 'id="warp-tab-overview"' in warp_tpl
-    assert 'id="warp-tab-advanced"' in warp_tpl
-    assert 'id="warp-pane-advanced"' in warp_tpl
-    assert "openWarpSettingsModal" not in warp_tpl
-
-    # Tool Install Screen: OpenVPN, AmneziaWG, Xray render General | Advanced capsule tabs
-    for slug in ("openvpn", "amneziawg", "xray"):
-        inst = c.get(f"/{slug}")
-        assert inst.status_code == 200
-        assert b'id="ti-tab-general"' in inst.data
-        assert b'id="ti-tab-advanced"' in inst.data
-        assert b'id="ti-pane-advanced"' in inst.data
-
 
 
 
