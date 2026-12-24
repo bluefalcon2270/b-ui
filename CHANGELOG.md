@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.45 (2026.12.24)
+
+- FIX - Cloud Bridge MTU < 1500 SSH Handshake & Node Deploy Black-Hole:
+Added compact modern SSH algorithm negotiation (`KexAlgorithms`, `Ciphers`, `MACs`, `HostKeyAlgorithms`) so OpenSSH 9.x `KEXINIT` packets stay ~320 bytes instead of ~1,500 bytes and never hang at `SSH2_MSG_KEX_ECDH_REPLY` on VPS networks that silently drop 1,500-byte frames.
+
+- ADD - Automatic Per-Target Path-MTU Detection & TCP MSS Clamping:
+Automatically detects silent 1,500-byte path-MTU drops (`ping -M do -s 1472` vs `1372`) on Linux, enables `net.ipv4.tcp_mtu_probing=1` (on both Main and newly deployed Remote Nodes), and installs an idempotent per-target `TCPMSS --set-mss 1300` rule so the 35 KB Node Agent upload and all Node API traffic run reliably at full speed.
+
 ## v1.44 (2026.12.24)
 
 - FIX - WARP MTU-1280 Black-Hole & Xray Node SSH `Connection timed out`:

@@ -1007,7 +1007,40 @@ def test_v144_ssh_deployer_mtu_warp_bypass_and_preflight(monkeypatch):
     assert "GSSAPIAuthentication=no" in cmd
     assert "KbdInteractiveAuthentication=no" in cmd
     assert "PreferredAuthentications=publickey" in cmd
+    assert any(a.startswith("KexAlgorithms=") and "curve25519-sha256@libssh.org" in a for a in cmd)
+    assert any(a.startswith("Ciphers=") and "chacha20-poly1305@openssh.com" in a for a in cmd)
+    assert any(a.startswith("MACs=") and "hmac-sha2-256" in a for a in cmd)
+    assert any(a.startswith("HostKeyAlgorithms=") and "ssh-ed25519" in a for a in cmd)
     assert captured["kwargs"].get("stdin") == _sub.DEVNULL
+
+    # Verify ensure_target_mtu_safe auto-clamps TCP MSS to 1300 when 1500 fails and 1400 succeeds
+    from engines.xray.core import nodes as nodes_mod
+    mtu_calls = []
+
+    def fake_mtu_run(c, **kwargs):
+        mtu_calls.append(list(c))
+        if c[0] == "ping" and "1472" in c:
+            return _sub.CompletedProcess(c, 1, stdout="", stderr="")
+        if c[0] == "ping" and "1372" in c:
+            return _sub.CompletedProcess(c, 0, stdout="", stderr="")
+        if c[0] == "iptables" and "-C" in c:
+            return _sub.CompletedProcess(c, 1, stdout="", stderr="")
+        return _sub.CompletedProcess(c, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(nodes_mod.os, "name", "posix")
+    monkeypatch.setattr(nodes_mod.subprocess, "run", fake_mtu_run)
+    nodes_mod._mtu_checked_hosts.clear()
+    assert nodes_mod.ensure_target_mtu_safe("185.181.112.125") is True
+    assert any(c[0] == "iptables" and "-I" in c and "--set-mss" in c and "1300" in c for c in mtu_calls)
+    # Second call uses cache (no extra subprocess invocations)
+    prev_len = len(mtu_calls)
+    assert nodes_mod.ensure_target_mtu_safe("185.181.112.125") is True
+    assert len(mtu_calls) == prev_len
+    nodes_mod._mtu_checked_hosts.clear()
+
+    # Remote install script enables tcp_mtu_probing on remote node too
+    install_sh = ssh_deploy._build_remote_install_script("YWJj", 20950, "tok", "Paris 01", "185.181.112.125")
+    assert "net.ipv4.tcp_mtu_probing=1" in install_sh
 
     # TCP preflight clearly reports refused/timeout errors before SSH auth
     def fake_timeout(*args, **kwargs):

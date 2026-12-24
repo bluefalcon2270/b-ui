@@ -29,7 +29,7 @@ from .db import (
     next_auto_node_name,
     update_node,
 )
-from .nodes import detect_native_bind_ipv4, node_request, sync_users_to_node
+from .nodes import detect_native_bind_ipv4, ensure_target_mtu_safe, node_request, sync_users_to_node
 from .sni_catalog import COUNTRY_CODE_TO_REGION, SNI_CATALOG, country_code_to_flag, sanitize_target
 
 AGENT_SRC_PATH = Path(__file__).resolve().parent / "node_agent.py"
@@ -107,6 +107,9 @@ def run_ssh_command(
     user_clean = (username or "root").strip() or "root"
     port_int = max(1, min(65535, int(port or 22)))
 
+    # Protect both SSH handshake & large script uploads from silent 1500-byte cloud-bridge MTU drops
+    ensure_target_mtu_safe(host_clean)
+
     cmd = [
         ssh_bin,
         "-p",
@@ -129,6 +132,14 @@ def run_ssh_command(
         "ServerAliveCountMax=3",
         "-o",
         "NumberOfPasswordPrompts=1",
+        "-o",
+        "KexAlgorithms=curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,diffie-hellman-group-exchange-sha256",
+        "-o",
+        "Ciphers=chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com",
+        "-o",
+        "MACs=hmac-sha2-256-etm@openssh.com,hmac-sha2-256",
+        "-o",
+        "HostKeyAlgorithms=ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256",
     ]
     bind_ip = detect_native_bind_ipv4(host_clean)
     if bind_ip:
@@ -422,6 +433,10 @@ UNIT2
 if command -v ufw >/dev/null 2>&1; then
   $SUDO ufw allow {agent_port}/tcp >/dev/null 2>&1 || true
 fi
+
+# Enable kernel PMTUD black-hole probing so large agent/Xray replies never stall on low-MTU cloud bridges
+$SUDO sysctl -w net.ipv4.tcp_mtu_probing=1 >/dev/null 2>&1 || true
+printf 'net.ipv4.tcp_mtu_probing=1\n' | $SUDO tee /etc/sysctl.d/99-bf-mtu.conf >/dev/null 2>&1 || true
 
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable b-ui-xray b-ui-xray-agent >/dev/null 2>&1 || true

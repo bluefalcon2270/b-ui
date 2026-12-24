@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -26,6 +27,9 @@ from .db import (
     update_node,
 )
 
+_mtu_checked_lock = threading.Lock()
+_mtu_checked_hosts: dict[str, bool] = {}
+
 
 def is_public_ipv4(host: str) -> bool:
     """Return True if host is a non-loopback IPv4 literal."""
@@ -34,6 +38,61 @@ def is_public_ipv4(host: str) -> bool:
         return not (ip.is_loopback or ip.is_unspecified)
     except ValueError:
         return False
+
+
+def ensure_target_mtu_safe(host: str) -> bool:
+    """Detect silent 1500-byte cloud-bridge MTU black-holes and clamp TCP MSS to 1300 for that host."""
+    h = (host or "").strip()
+    if os.name != "posix" or not is_public_ipv4(h):
+        return False
+    with _mtu_checked_lock:
+        if h in _mtu_checked_hosts:
+            return _mtu_checked_hosts[h]
+
+    clamped = False
+    try:
+        # 1) Quick 1s DF ping at full 1500-byte IP packet (1472 + 28)
+        p1500 = subprocess.run(
+            ["ping", "-c", "1", "-W", "1", "-M", "do", "-s", "1472", h],
+            capture_output=True,
+            timeout=3,
+            check=False,
+        )
+        if p1500.returncode != 0:
+            # 2) Check if 1400-byte DF ping succeeds -> confirms MTU < 1500 black-hole!
+            p1400 = subprocess.run(
+                ["ping", "-c", "1", "-W", "1", "-M", "do", "-s", "1372", h],
+                capture_output=True,
+                timeout=3,
+                check=False,
+            )
+            subprocess.run(
+                ["sysctl", "-w", "net.ipv4.tcp_mtu_probing=1"],
+                capture_output=True,
+                timeout=2,
+                check=False,
+            )
+            if p1400.returncode == 0:
+                rule = [
+                    "-t", "mangle", "-C", "OUTPUT", "-d", h,
+                    "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN",
+                    "-j", "TCPMSS", "--set-mss", "1300",
+                ]
+                chk = subprocess.run(["iptables", *rule], capture_output=True, timeout=2, check=False)
+                if chk.returncode != 0:
+                    add = [
+                        "-t", "mangle", "-I", "OUTPUT", "1", "-d", h,
+                        "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN",
+                        "-j", "TCPMSS", "--set-mss", "1300",
+                    ]
+                    subprocess.run(["iptables", *add], capture_output=True, timeout=2, check=False)
+                clamped = True
+    except Exception:
+        clamped = False
+
+    with _mtu_checked_lock:
+        _mtu_checked_hosts[h] = clamped
+    return clamped
 
 
 def detect_native_bind_ipv4(target_host: str = "") -> str | None:
@@ -95,6 +154,9 @@ def node_request(
     }
     if data is not None:
         headers["Content-Type"] = "application/json"
+
+    # Auto-clamp TCP MSS to 1300 if path drops 1500-byte frames (e.g. cloud VXLAN bridge)
+    ensure_target_mtu_safe(raw_host)
 
     # When WARP (wgcf) is active, bind IPv4 node calls to native VPS IP to bypass MTU 1280
     bind_ip = detect_native_bind_ipv4(raw_host)
