@@ -199,14 +199,18 @@ def create_blueprint(app: Flask) -> Blueprint:
             if dev_act in {"pause", "warn"}:
                 set_setting(p_db, "device_limit_action", dev_act)
 
-        # Store identity settings (+ optional promo keys if passed directly)
-        store_upd: dict[str, Any] = {
-            "store_enabled": "1" if payload.get("store_enabled", True) else "0",
-            "support_username": str(payload.get("support_username") or "").strip(),
-            "welcome_en": str(payload.get("welcome_en") or "").strip() or "BlueFalcon VPN",
-            "welcome_fa": str(payload.get("welcome_fa") or "").strip() or "فروشگاه VPN بلوفالکون",
-            "public_origin": str(payload.get("public_origin") or "").strip().rstrip("/"),
-        }
+        # Store settings updated ONLY when explicitly supplied (so Bot tab saves never clobber Store tab)
+        store_upd: dict[str, Any] = {}
+        if "store_enabled" in payload:
+            store_upd["store_enabled"] = "1" if payload.get("store_enabled") else "0"
+        if "support_username" in payload:
+            store_upd["support_username"] = str(payload.get("support_username") or "").strip()
+        if "welcome_en" in payload:
+            store_upd["welcome_en"] = str(payload.get("welcome_en") or "").strip() or "BlueFalcon VPN"
+        if "welcome_fa" in payload:
+            store_upd["welcome_fa"] = str(payload.get("welcome_fa") or "").strip() or "فروشگاه VPN بلوفالکون"
+        if "public_origin" in payload:
+            store_upd["public_origin"] = str(payload.get("public_origin") or "").strip().rstrip("/")
         if "trial_enabled" in payload:
             store_upd["trial_enabled"] = "1" if payload.get("trial_enabled") else "0"
         if "trial_mb" in payload:
@@ -223,11 +227,46 @@ def create_blueprint(app: Flask) -> Blueprint:
             store_upd["ref_percent"] = str(max(0.0, min(100.0, float(payload.get("ref_percent") or 0))))
         if "ref_fixed_toman" in payload:
             store_upd["ref_fixed_toman"] = str(max(0, int(round(float(payload.get("ref_fixed_toman") or 0)))))
-        update_store_settings(b_db, store_upd)
+        if store_upd:
+            update_store_settings(b_db, store_upd)
         if not current_app.config.get("TESTING", False) and enabled:
             _get_bot().start()
         log_audit(p_db, "telegram_setup", f"Updated Telegram Bot settings (enabled={enabled})")
         return jsonify({"ok": True, "message": "Bot settings saved."})
+
+    @bp.route("/api/store-settings", methods=["POST"])
+    @login_required
+    def api_save_store_settings():
+        p_db = _panel_db_path()
+        b_db = _bot_db_path()
+        payload = request.get_json(silent=True) or {}
+
+        store_upd: dict[str, Any] = {}
+        if "store_enabled" in payload:
+            store_upd["store_enabled"] = "1" if payload.get("store_enabled") else "0"
+        if "support_username" in payload:
+            store_upd["support_username"] = str(payload.get("support_username") or "").strip()
+        if "welcome_en" in payload:
+            store_upd["welcome_en"] = str(payload.get("welcome_en") or "").strip() or "BlueFalcon VPN"
+        if "welcome_fa" in payload:
+            store_upd["welcome_fa"] = str(payload.get("welcome_fa") or "").strip() or "فروشگاه VPN بلوفالکون"
+        if "public_origin" in payload:
+            store_upd["public_origin"] = str(payload.get("public_origin") or "").strip().rstrip("/")
+        if store_upd:
+            update_store_settings(b_db, store_upd)
+
+        if "device_limit_action" in payload:
+            dev_act = str(payload.get("device_limit_action") or "pause").strip().lower()
+            if dev_act in {"pause", "warn"}:
+                set_setting(p_db, "device_limit_action", dev_act)
+
+        store_on = get_store_settings(b_db).get("store_enabled", "0") == "1"
+        tg_cfg = get_telegram_config(p_db)
+        if not current_app.config.get("TESTING", False) and tg_cfg.get("enabled") and store_on:
+            _get_bot().start()
+
+        log_audit(p_db, "telegram_store_settings", f"Updated Store Bot settings (enabled={store_on})")
+        return jsonify({"ok": True, "store_enabled": store_on, "message": "Store Bot settings saved."})
 
     @bp.route("/api/notifications", methods=["POST"])
     @login_required

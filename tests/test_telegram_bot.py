@@ -113,15 +113,44 @@ def test_telegram_plugin_panel_routes_and_no_duplicate_pref_tab(tmp_path: Path, 
         lambda: [{"key": "local:1", "remark": "Paris - Apple", "port": 443, "server": "Local VPS"}],
     )
 
-    # Dedicated /telegram/ tab renders cleanly with 5 organized tabs; Preferences no longer duplicates Telegram tab
+    # Dedicated /telegram/ tab renders Bot (Connection + Notifications & Backups) & Store (OFF by default)
     tg_page = client.get("/telegram/")
     assert tg_page.status_code == 200
     assert b"Bot Connection" in tg_page.data
-    assert b"Notifications" in tg_page.data
+    assert b"Notifications &amp; Backups" in tg_page.data
+    assert b"Store Bot" in tg_page.data
+    assert b"Interactive Xray Store" not in tg_page.data
     assert b"Xray Plans" in tg_page.data
     assert b"Payments" in tg_page.data
     assert b"Customers" in tg_page.data
     assert b"Paris - Apple" in tg_page.data
+    # Store Bot is disabled by default -> store content & Payments/Customers tabs start hidden
+    assert b'id="tg-tab-btn-payments" class="tg-tab bf-subtab-btn hidden"' in tg_page.data
+    assert b'id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn hidden"' in tg_page.data
+    assert b'id="tg-store-content" class="hidden space-y-5"' in tg_page.data
+
+    # Toggling Store Bot ON via /telegram/api/store-settings unlocks Store content, Payments & Customers
+    r_st = client.post(
+        "/telegram/api/store-settings",
+        json={
+            "store_enabled": True,
+            "support_username": "@bf_support",
+            "public_origin": "https://sub.example.com/",
+            "welcome_en": "BlueFalcon Shop",
+            "welcome_fa": "فروشگاه بلوفالکون",
+            "device_limit_action": "warn",
+        },
+    )
+    assert r_st.status_code == 200 and r_st.get_json()["store_enabled"] is True
+    # Saving Bot Connection without store_enabled never clobbers Store Bot state
+    r_bot_only = client.post(
+        "/telegram/api/setup",
+        json={"tg_enabled": True, "tg_bot_token": "123456:TESTTOKEN", "tg_chat_id": "999000"},
+    )
+    assert r_bot_only.status_code == 200
+    tg_page_on = client.get("/telegram/")
+    assert b'id="tg-tab-btn-payments" class="tg-tab bf-subtab-btn "' in tg_page_on.data
+    assert b'id="tg-store-content" class=" space-y-5"' in tg_page_on.data
 
     pref_page = client.get("/preferences")
     assert pref_page.status_code == 200

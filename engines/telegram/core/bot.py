@@ -193,7 +193,7 @@ class TelegramStoreBot:
     def _get_token_and_admin(self) -> tuple[str, str, bool]:
         cfg = get_telegram_config(self.panel_db_path)
         store = get_store_settings(self.bot_db_path)
-        active = bool(cfg["enabled"] and cfg["bot_token"] and store.get("store_enabled", "1") == "1")
+        active = bool(cfg["enabled"] and cfg["bot_token"] and store.get("store_enabled", "0") == "1")
         return cfg["bot_token"], cfg["chat_id"], active
 
     def _poll_loop(self) -> None:

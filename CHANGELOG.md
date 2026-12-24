@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.46 (2026.12.24)
+
+- UPDATE - Reorganized Telegram Bot Tabs (`Bot` + `Store` Gated by `Store Bot` Toggle):
+Merged Bot Connection, System Alerts, and Telegram Backups into the `Bot` tab; renamed `"Interactive Xray Store"` to `Store Bot` inside the `Store` tab and set it OFF by default so Store settings, `Payments`, and `Customers` tabs stay hidden until enabled.
+
+- ADD - Dedicated `/telegram/api/store-settings` Endpoint:
+Isolated Store Bot settings (`store_enabled`, Support Username, Public Subscription URL, Bot Titles EN/FA, Device Limit Action) from Bot Connection saves so updating bot credentials never overwrites Store Bot configuration.
+
 ## v1.45 (2026.12.24)
 
 - FIX - Cloud Bridge MTU < 1500 SSH Handshake & Node Deploy Black-Hole:

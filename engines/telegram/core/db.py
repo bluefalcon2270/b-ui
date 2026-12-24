@@ -16,7 +16,7 @@ ENGINE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = ENGINE_DIR / "data" / "telegram.db"
 
 DEFAULT_STORE_SETTINGS: dict[str, str] = {
-    "store_enabled": "1",
+    "store_enabled": "0",
     "usd_to_toman": "65000",
     "min_topup_toman": "20000",
     "min_topup_usd": "1",
