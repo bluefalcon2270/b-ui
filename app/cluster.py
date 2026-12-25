@@ -1674,7 +1674,8 @@ def execute_local_bulk_op(
         try:
             r = subprocess.run([bash, str(script), *args], capture_output=True, text=True, env=env, timeout=timeout, check=False)
             out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
-            tail = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            out_clean = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", out)
+            tail = [ln.strip() for ln in out_clean.splitlines() if ln.strip()]
             msg = tail[-1][:220] if tail else ("Done" if r.returncode == 0 else f"Exit {r.returncode}")
             return r.returncode == 0, msg
         except Exception as exc:
@@ -1823,12 +1824,14 @@ def execute_local_bulk_op(
 
     # 4) Update BlueFalcon UI (b-ui)
     if op_clean == "bui_update":
-        inst = repo_root / "install.sh"
-        ok, msg = _run_sh(inst, [], env_extra={"BF_NON_INTERACTIVE": "1", "BF_NO_LAUNCH": "1", "BF_FROM_PANEL": "1"}, timeout=240.0)
-        if ok and shutil.which("systemctl"):
-            # Schedule clean delayed reload so HTTP response finishes cleanly first
-            threading.Timer(1.5, lambda: subprocess.run(["systemctl", "restart", "b-ui"], check=False)).start()
-        return {"ok": ok, "message": "BlueFalcon UI updated & reloading" if ok else msg}
+        from .routes.cluster_api import run_local_bui_update
+
+        res_upd = run_local_bui_update(schedule_restart=True, app_config=app_config)
+        return {
+            "ok": bool(res_upd.get("ok")),
+            "message": str(res_upd.get("message") or res_upd.get("error") or "Update failed"),
+            "version": str(res_upd.get("version") or ""),
+        }
 
     return {"ok": False, "message": f"Unknown bulk operation: {op_clean}"}
 

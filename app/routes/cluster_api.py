@@ -29,6 +29,134 @@ _SSO_TICKETS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
 _CLUSTER_JOBS: dict[str, dict[str, Any]] = {}
 _CLUSTER_JOB_TTL = 600.0
+_BUI_UPDATE_LOCK = threading.Lock()
+_ANSI_ESC_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _schedule_detached_service_restart(service_name: str = "b-ui", delay: float = 1.8) -> None:
+    """Restart a systemd service outside the panel cgroup after a short delay so callers receive final logs."""
+    if os.name != "posix" or not shutil.which("systemctl"):
+        return
+    svc = (service_name or "b-ui").strip() or "b-ui"
+
+    def _do_restart() -> None:
+        time.sleep(max(0.4, float(delay)))
+        try:
+            chk = subprocess.run(["systemctl", "is-active", "--quiet", svc], check=False)
+            if chk.returncode != 0:
+                return
+            if shutil.which("systemd-run"):
+                r = subprocess.run(
+                    ["systemd-run", "--quiet", "--collect", "--no-block", "systemctl", "restart", svc],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
+                if r.returncode == 0:
+                    return
+            subprocess.run(
+                ["systemctl", "restart", "--no-block", svc],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                timeout=5,
+                check=False,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_do_restart, daemon=True, name=f"bf-restart-{svc}").start()
+
+
+def run_local_bui_update(
+    on_line: Callable[[str], None] | None = None,
+    schedule_restart: bool = False,
+    app_config: dict[str, Any] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, Any]:
+    """Run BlueFalcon UI self-update safely via a snapshot copy of install.sh with live streaming."""
+    cfg = app_config or {}
+    if not _BUI_UPDATE_LOCK.acquire(blocking=False):
+        msg = "An update is already in progress on this server."
+        if on_line:
+            on_line(f"[!] {msg}\n")
+        return {"ok": False, "error": msg}
+
+    tmp_script: Path | None = None
+    try:
+        repo_root = Path(__file__).resolve().parents[2]
+        ver_file = repo_root / "VERSION"
+        cur_ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else str(cfg.get("BF_VERSION") or "")
+        if cfg.get("TESTING") or os.name != "posix":
+            if on_line:
+                on_line(f"[*] Updating BlueFalcon UI ({cur_ver or 'test'})...\n")
+                on_line(f"[✔] BlueFalcon UI ({cur_ver or 'test'}) updated.\n")
+            return {"ok": True, "message": "BlueFalcon UI updated", "version": cur_ver}
+
+        inst = repo_root / "install.sh"
+        bash = shutil.which("bash")
+        if not inst.is_file() or not bash:
+            msg = "Installer script or bash is unavailable."
+            if on_line:
+                on_line(f"[✖] {msg}\n")
+            return {"ok": False, "error": msg}
+
+        # Run from a temp snapshot so `git reset --hard origin/main` inside install.sh
+        # never mutates the script file while bash is actively reading it.
+        import tempfile
+
+        fd, tmp_name = tempfile.mkstemp(prefix="bui-update-", suffix=".sh")
+        os.close(fd)
+        tmp_script = Path(tmp_name)
+        shutil.copy2(inst, tmp_script)
+        os.chmod(tmp_script, 0o755)
+
+        env = dict(os.environ)
+        env["DEBIAN_FRONTEND"] = "noninteractive"
+        env["PYTHONUNBUFFERED"] = "1"
+        env["BF_NONINTERACTIVE"] = "1"
+        env["BF_NON_INTERACTIVE"] = "1"
+        env["BF_NO_LAUNCH"] = "1"
+        env["BF_FROM_PANEL"] = "1"
+
+        rc, out = _run_streamed(
+            [bash, str(tmp_script)],
+            env=env,
+            timeout=300.0,
+            on_line=on_line,
+            cancel_event=cancel_event,
+        )
+        new_ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else cur_ver
+        if rc != 0:
+            clean_out = _ANSI_ESC_RE.sub("", out or "").strip()
+            tail = [ln.strip() for ln in clean_out.splitlines() if ln.strip()]
+            err_msg = tail[-1][:220] if tail else f"Update exited with code {rc}"
+            return {"ok": False, "error": err_msg, "version": new_ver}
+
+        if schedule_restart:
+            svc = str(cfg.get("BF_PANEL_SERVICE") or os.environ.get("BF_PANEL_SERVICE") or "b-ui")
+            if on_line:
+                on_line("\033[0;36m[*] Reloading BlueFalcon UI service...\033[0m\n")
+            _schedule_detached_service_restart(svc, delay=1.8)
+
+        return {
+            "ok": True,
+            "message": f"BlueFalcon UI updated to {new_ver}" if new_ver else "BlueFalcon UI updated",
+            "version": new_ver,
+        }
+    except Exception as exc:  # noqa: BLE001
+        if on_line:
+            on_line(f"[✖] {exc}\n")
+        return {"ok": False, "error": str(exc)}
+    finally:
+        if tmp_script is not None:
+            try:
+                tmp_script.unlink(missing_ok=True)
+            except OSError:
+                pass
+        _BUI_UPDATE_LOCK.release()
 
 
 def _run_streamed(
@@ -1834,6 +1962,7 @@ def collect_local_essentials_status(
                 "swap": f"{sw_gb:.1f} GB" if sw_gb > 0 else "None",
                 "swap_active": sw_gb > 0,
                 "swap_gb": sw_gb,
+                "timezone": str(ms.get("timezone") or "UTC"),
             },
         }
 
@@ -1868,7 +1997,7 @@ def run_local_essentials_action(
             raw_pkgs = payload.get("packages") or []
             for p in raw_pkgs:
                 ps = str(p).strip().lower()
-                if ps not in {"sys_update", "sys_upgrade"}:
+                if ps not in {"sys_update", "sys_upgrade", "sys_clean"}:
                     inst.add(ps)
             ms["installed_pkgs"] = sorted(inst)
         elif action == "install_packages":
@@ -1902,6 +2031,13 @@ def run_local_essentials_action(
                 ms["ssh_pw_auth"] = v
             elif k == "PubkeyAuthentication":
                 ms["ssh_pk_auth"] = v
+        elif action == "set_timezone":
+            tz = str(payload.get("timezone") or "UTC").strip()
+            if not tz or ".." in tz or not re.match(r"^[A-Za-z0-9_+./-]{1,64}$", tz):
+                return {"ok": False, "error": "Invalid timezone."}
+            ms["timezone"] = tz
+        elif action == "reboot_server":
+            pass
         elif action != "update_system":
             return {"ok": False, "error": f"Unknown action: {action}"}
         _write_ess_mock_state(modules_root, ms)
@@ -1913,7 +2049,7 @@ def run_local_essentials_action(
         return {"ok": False, "error": "Essentials actions script unavailable."}
 
     cmd: list[str] | None = None
-    simple_actions = {"update_system", "install_packages", "enable_bbr", "disable_bbr", "uninstall_fail2ban", "enable_ufw", "disable_ufw", "reload_ufw", "remove_swap"}
+    simple_actions = {"update_system", "install_packages", "enable_bbr", "disable_bbr", "uninstall_fail2ban", "enable_ufw", "disable_ufw", "reload_ufw", "remove_swap", "reboot_server"}
     if action in simple_actions:
         cmd = [bash, str(actions_sh), action]
     elif action == "install_selected":
@@ -1948,6 +2084,11 @@ def run_local_essentials_action(
         if sz not in {"1", "2", "3", "4", "5", "6", "7", "8"}:
             return {"ok": False, "error": "Swap size must be 1–8 GB."}
         cmd = [bash, str(actions_sh), "create_swap", sz]
+    elif action == "set_timezone":
+        tz = str(payload.get("timezone") or "").strip()
+        if not tz or ".." in tz or not re.match(r"^[A-Za-z0-9_+./-]{1,64}$", tz):
+            return {"ok": False, "error": "Invalid timezone."}
+        cmd = [bash, str(actions_sh), "set_timezone", tz]
     elif action == "ssh_set_access":
         p_raw = str(payload.get("ssh_port") or "22").strip()
         u_raw = str(payload.get("ssh_username") or "root").strip()
@@ -2066,6 +2207,23 @@ def cluster_essentials_ssh_password():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
     res = run_local_essentials_ssh_password(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/update", methods=["POST"])
+def cluster_bui_update():
+    """Streamed self-update endpoint for Sub-Servers (detaches systemd restart cleanly after job completes)."""
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
+    app_cfg = dict(current_app.config)
+    want_async = bool(payload.get("async", True))
+    if want_async:
+        jid = _start_cluster_job(
+            lambda cb: run_local_bui_update(on_line=cb, schedule_restart=True, app_config=app_cfg)
+        )
+        return jsonify({"ok": True, "job_id": jid})
+    res = run_local_bui_update(schedule_restart=True, app_config=app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 

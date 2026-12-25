@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import re
+import time
 from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template, request, session
@@ -350,6 +353,241 @@ def api_server_check_filter(server_id: int):
 
 
 # --- Bulk Multi-Server Actions ---
+
+
+@servers_bp.route("/api/servers/update", methods=["POST"])
+@login_required
+def api_servers_update():
+    """Stream BlueFalcon UI updates across 1+ servers in the bottom Multi-Server Terminal."""
+    from .cluster_api import run_local_bui_update
+    from .fleet import _clean_log_name, _run_remote_cluster_streamed
+
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    app_cfg = dict(current_app.config)
+    payload = request.get_json(silent=True) or {}
+    raw_ids = payload.get("server_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return jsonify({"ok": False, "error": "Select at least one server to update."}), 400
+
+    seen: set[int] = set()
+    server_ids: list[int] = []
+    for x in raw_ids:
+        try:
+            sid = int(x)
+        except (TypeError, ValueError):
+            continue
+        if sid not in seen:
+            seen.add(sid)
+            server_ids.append(sid)
+    if not server_ids:
+        return jsonify({"ok": False, "error": "No valid servers selected."}), 400
+
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_geo = detect_local_geo(db_path, app_cfg)
+    sub_map = {
+        int(s["id"]): s
+        for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+    }
+
+    servers_meta: list[dict[str, Any]] = []
+    for sid in server_ids:
+        if sid == 0:
+            servers_meta.append({
+                "id": 0,
+                "name": main_name,
+                "country_code": str(main_geo.get("country_code") or ""),
+            })
+        else:
+            sv = sub_map.get(sid) or {}
+            servers_meta.append({
+                "id": sid,
+                "name": str(sv.get("name") or f"Server #{sid}"),
+                "country_code": str(sv.get("country_code") or ""),
+            })
+
+    includes_main = 0 in server_ids
+    sub_ids = [sid for sid in server_ids if sid != 0]
+    ansi_re = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+    def _wait_subserver_back_online(
+        sid: int,
+        sv: dict[str, Any],
+        expected_ver: str,
+        old_ver: str,
+        log_fn,
+        cancel_event,
+    ) -> str:
+        if app_cfg.get("TESTING"):
+            ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+            return expected_ver or old_ver
+        log_fn(sid, "\033[0;36m[*] Waiting for Sub-Server panel to restart and come back online...\033[0m\n")
+        # Give detached systemd restart ~2.2s to stop old gunicorn before polling
+        time.sleep(2.2)
+        deadline = time.time() + 28.0
+        saw_down = False
+        latest_ver = ""
+        while time.time() < deadline:
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            ok_p, res_p = cluster_json_request(sv, "GET", "/api/cluster/ping", timeout=3.0)
+            if ok_p and isinstance(res_p, dict):
+                v = str(res_p.get("version") or "").strip()
+                latest_ver = v
+                if saw_down or (expected_ver and v == expected_ver) or (old_ver and v and v != old_ver):
+                    ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+                    return v
+                # Still old process before restart took effect — wait briefly
+                if time.time() > (deadline - 18.0):
+                    ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+                    return v
+            else:
+                saw_down = True
+            time.sleep(1.2)
+        try:
+            ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+        except Exception:
+            pass
+        return latest_ver or expected_ver
+
+    def _update_one_sub(sid: int, log_fn, status_fn, cancel_event) -> bool:
+        sv = sub_map.get(sid)
+        if not sv:
+            log_fn(sid, "[✖] Server not found.\n")
+            status_fn(sid, "error")
+            return False
+        cname = _clean_log_name(sv.get("name"), f"Server #{sid}")
+        if sv.get("server_type") == "legacy_agent":
+            log_fn(sid, f"[✖] {cname} is a legacy agent — use Upgrade to Sub-Server first.\n")
+            status_fn(sid, "error")
+            return False
+
+        old_ver = str(sv.get("version") or "").strip()
+        log_fn(sid, f"[*] Starting BlueFalcon UI update on {cname}" + (f" (current {old_ver})" if old_ver else "") + "...\n")
+
+        # Try modern v1.91+ live-streaming endpoint first; gracefully fall back for v1.90 and older
+        ok_init, res_init = cluster_json_request(sv, "POST", "/api/cluster/update", {"async": True}, timeout=20.0)
+        if ok_init and res_init.get("job_id"):
+            job_id = str(res_init["job_id"])
+            offset = 0
+            started = time.time()
+            ok_one = False
+            final_res: dict[str, Any] = {}
+            poll_fail_streak = 0
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    log_fn(sid, "[!] Cancelled by user.\n")
+                    status_fn(sid, "error")
+                    return False
+                if (time.time() - started) > 300.0:
+                    log_fn(sid, "[✖] Remote update timed out.\n")
+                    status_fn(sid, "error")
+                    return False
+                p_ok, p_res = cluster_json_request(sv, "GET", f"/api/cluster/jobs/{job_id}?offset={offset}", timeout=12.0)
+                if p_ok:
+                    poll_fail_streak = 0
+                    chunk = str(p_res.get("chunk") or "")
+                    if chunk:
+                        log_fn(sid, chunk)
+                    try:
+                        offset = int(p_res.get("next_offset") or offset)
+                    except (TypeError, ValueError):
+                        pass
+                    if p_res.get("done"):
+                        final_res = p_res.get("result") if isinstance(p_res.get("result"), dict) else {"ok": True}
+                        ok_one = bool(final_res.get("ok"))
+                        if not ok_one:
+                            log_fn(sid, f"\033[0;31m[✖] {final_res.get('error') or final_res.get('message') or 'Update failed'}\033[0m\n")
+                        break
+                else:
+                    poll_fail_streak += 1
+                    if poll_fail_streak >= 8:
+                        log_fn(sid, f"\033[0;31m[✖] Lost connection while polling update: {p_res.get('error') or 'unreachable'}\033[0m\n")
+                        break
+                time.sleep(0.75)
+
+            if not ok_one:
+                status_fn(sid, "error")
+                return False
+
+            exp_ver = str(final_res.get("version") or "").strip()
+            live_ver = _wait_subserver_back_online(sid, sv, exp_ver, old_ver, log_fn, cancel_event)
+            log_fn(sid, f"\033[0;32m[✔] {cname} is online" + (f" on {live_ver}" if live_ver else "") + ".\033[0m\n")
+            status_fn(sid, "ok")
+            return True
+
+        # Fallback for Sub-Servers currently on v1.90 or earlier (no /api/cluster/update yet)
+        err_txt = str(res_init.get("error") or "")
+        if "404" in err_txt or "not found" in err_txt.lower():
+            log_fn(sid, f"[*] {cname} is on {old_ver or 'an older version'} — running compatibility update (live logs activate on next update)...\n")
+            ok_fb, res_fb = cluster_json_request(sv, "POST", "/api/cluster/bulk-op", {"op": "bui_update"}, timeout=260.0)
+            msg_fb = ansi_re.sub("", str(res_fb.get("message") or res_fb.get("error") or "")).strip()
+            if not ok_fb:
+                log_fn(sid, f"\033[0;31m[✖] {msg_fb or 'Update failed'}\033[0m\n")
+                status_fn(sid, "error")
+                return False
+            if msg_fb:
+                log_fn(sid, f"[*] {msg_fb}\n")
+            live_ver = _wait_subserver_back_online(sid, sv, "", old_ver, log_fn, cancel_event)
+            log_fn(sid, f"\033[0;32m[✔] {cname} is online" + (f" on {live_ver}" if live_ver else "") + ".\033[0m\n")
+            status_fn(sid, "ok")
+            return True
+
+        log_fn(sid, f"\033[0;31m[✖] {ansi_re.sub('', err_txt) or 'Could not start update on Sub-Server.'}\033[0m\n")
+        status_fn(sid, "error")
+        return False
+
+    def _worker(log_fn, status_fn, cancel_event) -> int:
+        oks: list[bool] = []
+        # 1) Always update Sub-Servers first in parallel so Main VPS stays alive to stream every log
+        if sub_ids:
+            with ThreadPoolExecutor(max_workers=min(5, len(sub_ids))) as pool:
+                futs = [pool.submit(_update_one_sub, sid, log_fn, status_fn, cancel_event) for sid in sub_ids]
+                for f in futs:
+                    try:
+                        oks.append(bool(f.result()))
+                    except Exception:
+                        oks.append(False)
+        # 2) If Main VPS is also selected, update it last (runner handles detached restart + browser reload)
+        if includes_main:
+            if cancel_event is not None and cancel_event.is_set():
+                log_fn(0, "[!] Cancelled before Main VPS update.\n")
+                status_fn(0, "error")
+                oks.append(False)
+            else:
+                cname_m = _clean_log_name(main_name, "Main VPS")
+                log_fn(0, f"[*] Starting BlueFalcon UI update on {cname_m}...\n")
+                res_m = run_local_bui_update(
+                    on_line=lambda ln: log_fn(0, ln),
+                    schedule_restart=False,
+                    app_config=app_cfg,
+                    cancel_event=cancel_event,
+                )
+                ok_m = bool(res_m.get("ok"))
+                if ok_m:
+                    ver_m = str(res_m.get("version") or "").strip()
+                    log_fn(0, f"\033[0;32m[✔] {cname_m} updated" + (f" to {ver_m}" if ver_m else "") + ".\033[0m\n")
+                else:
+                    log_fn(0, f"\033[0;31m[✖] {res_m.get('error') or 'Main VPS update failed'}\033[0m\n")
+                status_fn(0, "ok" if ok_m else "error")
+                oks.append(ok_m)
+        return 0 if (oks and all(oks)) else 1
+
+    runner = current_app.extensions["bluefalcon"]["runner"]
+    started, msg = runner.start_fleet_task(
+        "Update BlueFalcon UI",
+        servers_meta,
+        _worker,
+        reload_panel_on_success=includes_main,
+        module_id="servers",
+        action="bui_update",
+    )
+    if not started:
+        return jsonify({"ok": False, "error": msg}), 409
+    return jsonify({
+        "ok": True,
+        "streamed": True,
+        "message": f"Updating BlueFalcon UI on {len(server_ids)} server{'s' if len(server_ids) != 1 else ''}…",
+    })
 
 
 @servers_bp.route("/api/servers/bulk-op", methods=["POST"])

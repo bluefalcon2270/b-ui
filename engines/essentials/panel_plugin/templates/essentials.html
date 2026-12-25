@@ -321,10 +321,27 @@
                         <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="truncate">Upgrade System Packages</span>
-                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Updates all installed system packages to their latest versions.') }}</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Updates all installed system packages and kernels to their latest versions.') }}</span>
                             </div>
                         </td>
-                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Linux security patches and updates without overwriting your configs.</td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Debian/Ubuntu security patches and kernel updates without overwriting your configs.</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            <span class="bf-proto-tag">System</span>
+                        </td>
+                    </tr>
+
+                    <!-- Clean Unused Packages (autoremove + autoclean) -->
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="sys_clean" data-sys-row="1" onclick="toggleEssPkg('sys_clean')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">Clean Unused Packages</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Clean Unused Packages', 'Removes old kernels, unused dependencies, and cached apt archives to free disk space.') }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Removes old kernels, orphaned dependencies, and cached apt archives (autoremove &amp; autoclean).</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
                             <span class="bf-proto-tag">System</span>
                         </td>
@@ -676,6 +693,56 @@
                 </div>
             </div>
         </div>
+
+        <!-- 5. Server Timezone & Reboot Controls -->
+        {% set cur_tz = hardening.timezone or 'UTC' %}
+        {% set common_tzs = [
+            'UTC', 'Asia/Tehran', 'Asia/Dubai', 'Asia/Istanbul', 'Asia/Singapore', 'Asia/Tokyo',
+            'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Amsterdam', 'Europe/Riga', 'Europe/Stockholm', 'Europe/Helsinki',
+            'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Toronto'
+        ] %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+            <!-- Server Timezone -->
+            <div class="material-card p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h3 class="bf-card-title truncate">Server Timezone</h3>
+                        {{ info_tip('Server Timezone', 'Sets the system clock timezone used in logs, cron jobs, and traffic resets.') }}
+                    </div>
+                    <span id="ess-tz-badge" class="bf-count-pill shrink-0 font-mono">{{ cur_tz }}</span>
+                </div>
+                <div data-ess-act="set_timezone" class="flex items-center gap-2">
+                    <select id="ess-tz-select" class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-mono">
+                        {% if cur_tz not in common_tzs %}
+                        <option value="{{ cur_tz }}" selected>{{ cur_tz }}</option>
+                        {% endif %}
+                        {% for tz in common_tzs %}
+                        <option value="{{ tz }}" {% if tz == cur_tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" onclick="applyServerTimezone()" class="ess-normal-btn bf-btn-primary !h-[36px] !px-4 !text-xs shrink-0">Apply</button>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy !h-[36px] hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Saving…</span></span>
+                        <span class="bf-busy-hover"><span>Cancel</span></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Reboot Server -->
+            <div class="material-card p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <h3 class="bf-card-title truncate">System Reboot</h3>
+                        {{ info_tip('System Reboot', 'Cleanly restarts the VPS — useful after Linux kernel upgrades so the new kernel takes effect.') }}
+                    </div>
+                    <span class="bf-badge-muted shrink-0">Power</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Recommended after installing Linux kernel updates.</span>
+                    <button type="button" onclick="confirmServerReboot()" class="bf-btn-danger !h-[36px] !px-4 !text-xs shrink-0">Reboot Server</button>
+                </div>
+            </div>
+        </div>
     </div>
     {% elif active_tab == 'advanced' %}
     <!-- ====================================================================== -->
@@ -820,6 +887,24 @@
             return;
         }
         triggerEssentialsAction({ action: 'ufw_allow', port: p, proto }, `Allowing ${p}/${proto}`);
+    }
+
+    function applyServerTimezone() {
+        const tz = (document.getElementById('ess-tz-select')?.value || '').trim();
+        if (!tz) {
+            showEssAlert('Select a timezone first.', true);
+            return;
+        }
+        triggerEssentialsAction({ action: 'set_timezone', timezone: tz }, `Setting timezone to ${tz}`);
+    }
+
+    function confirmServerReboot() {
+        const cnt = _essIsMultiTarget() ? essSelectedServerIds.length : 1;
+        const msg = cnt > 1
+            ? `Reboot ${cnt} selected servers now? Active VPN sessions on those servers will briefly disconnect for ~20–40 seconds.`
+            : 'Reboot this server now? The panel and VPN connections will briefly disconnect for ~20–40 seconds.';
+        if (!confirm(msg)) return;
+        triggerEssentialsAction({ action: 'reboot_server' }, cnt > 1 ? `Rebooting ${cnt} servers` : 'Rebooting server');
     }
 
     function showEssAlert(msg, isError) {
@@ -1225,6 +1310,21 @@
             swEl.title = tip;
             swEl.className = (onCnt === total ? 'bf-badge-ok' : (onCnt === 0 ? 'bf-badge-muted' : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400')) + ' shrink-0';
             swEl.textContent = `${onCnt}/${total} Active`;
+        }
+        const tzEl = document.getElementById('ess-tz-badge');
+        if (tzEl) {
+            const tzs = Array.from(new Set(online.map(s => String(s.hardening?.timezone || 'UTC'))));
+            const tip = online.map(s => `${_essCleanName(s)}: ${s.hardening?.timezone || 'UTC'}`).join(' · ');
+            tzEl.title = tip;
+            if (tzs.length === 1) {
+                tzEl.className = 'bf-count-pill shrink-0 font-mono';
+                tzEl.textContent = tzs[0];
+                const sel = document.getElementById('ess-tz-select');
+                if (sel && Array.from(sel.options).some(o => o.value === tzs[0])) sel.value = tzs[0];
+            } else {
+                tzEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400 shrink-0';
+                tzEl.textContent = 'Mixed';
+            }
         }
     }
 

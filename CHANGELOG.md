@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.91 (2026.12.25)
+
+- FIX - Live Streaming Multi-Server `b-ui` Updates with Per-Server Terminal Logs, Detached Reload & Auto-Refresh:
+Replaced the legacy blind inline `bui_update` progress box with a live-streaming fleet update orchestrator (`POST /api/servers/update` + `POST /api/cluster/update`). Single-server and multi-server `b-ui` updates now stream every line live into the bottom **Multi-Server Terminal** with clickable **`[ All (N) ]`** and per-server SVG flag tabs (and save to **All Logs** history). Sub-Server updates run from a temporary snapshot of `install.sh` under a per-host update lock (eliminating `[!] Cancelled.` `SIGTERM` races from overlapping clicks or cgroup restarts), detach `systemctl restart b-ui` cleanly via `systemd-run --no-block` only after reporting completion, wait until each Sub-Server comes back online on the new version, update Main VPS last (when selected) with automatic browser reload, and auto-refresh the **Servers** table immediately with zero manual page reload.
+
+- ADD - Debian & Ubuntu Essentials Expansion (`Clean Unused Packages`, 6 Native Utilities, `Server Timezone` & `Reboot Server`):
+Expanded **Essentials → System & Packages** with one-click **`Clean Unused Packages`** (`apt-get autoremove -y --purge && apt-get autoclean`) and 6 essential native Debian/Ubuntu packages (`btop`, `mtr-tiny`, `iperf3`, `vnstat`, `jq`, `ncdu`). Added **Server Timezone** (with multi-server mixed-state badge) and **System Reboot** (sub-servers first, safe detached restart) under **Essentials → Hardening & Tuning**.
+
 ## v1.90 (2026.12.25)
 
 - IMPROVE - Essentials System Upgrade Includes Kernel / New-Package Upgrades (`--with-new-pkgs`):

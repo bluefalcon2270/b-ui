@@ -349,3 +349,64 @@ def test_subserver_added_before_xray_auto_links_and_cluster_xray_bulk(tmp_path):
     inb_id = jb["created"][0]["id"]
     rd = client.delete(f"/api/cluster/xray/inbounds/{inb_id}")
     assert rd.status_code == 200 and rd.get_json()["ok"] is True
+
+
+def test_streamed_server_update_and_cluster_update_endpoints(tmp_path):
+    """POST /api/servers/update and /api/cluster/update must stream cleanly into the bottom terminal."""
+    _, client, _ = _make_authed_client(tmp_path)
+
+    # 1. Direct Sub-Server async cluster update endpoint + job poll
+    rc = client.post("/api/cluster/update", json={"async": True})
+    assert rc.status_code == 200, rc.data
+    jid = rc.get_json()["job_id"]
+    deadline = time.time() + 5.0
+    final_job = None
+    while time.time() < deadline:
+        pr = client.get(f"/api/cluster/jobs/{jid}?offset=0").get_json()
+        if pr.get("done"):
+            final_job = pr
+            break
+        time.sleep(0.05)
+    assert final_job is not None and final_job["result"]["ok"] is True
+
+    # 2. Main Servers tab streamed update endpoint (id=0)
+    ru = client.post("/api/servers/update", json={"server_ids": [0]})
+    assert ru.status_code == 200 and ru.get_json()["streamed"] is True
+    term = _wait_terminal_idle(client)
+    assert term["exit_code"] == 0, term["log"]
+    assert term["fleet_servers"][0]["status"] == "ok"
+
+
+def test_essentials_debian_ubuntu_packages_cleanup_timezone_and_reboot(tmp_path):
+    """Essentials must support the new Debian/Ubuntu packages, sys_clean, set_timezone, and reboot_server."""
+    _, client, _ = _make_authed_client(tmp_path)
+
+    st = client.get("/api/fleet/essentials/status?ids=0").get_json()
+    assert st["ok"] is True
+    pkg_ids = {p["id"] for p in st["servers"][0]["packages"]}
+    for expected in ("btop", "mtr-tiny", "iperf3", "vnstat", "jq", "ncdu"):
+        assert expected in pkg_ids
+
+    r_pkg = client.post(
+        "/api/fleet/essentials/action",
+        json={"server_ids": [0], "action": "install_selected", "packages": ["sys_update", "btop", "jq", "sys_clean"], "stream": True},
+    )
+    assert r_pkg.status_code == 200 and r_pkg.get_json()["streamed"] is True
+    assert _wait_terminal_idle(client)["exit_code"] == 0
+
+    r_tz = client.post(
+        "/api/fleet/essentials/action",
+        json={"server_ids": [0], "action": "set_timezone", "timezone": "Europe/Berlin", "stream": True},
+    )
+    assert r_tz.status_code == 200 and r_tz.get_json()["streamed"] is True
+    assert _wait_terminal_idle(client)["exit_code"] == 0
+
+    st2 = client.get("/api/fleet/essentials/status?ids=0").get_json()
+    assert st2["servers"][0]["hardening"]["timezone"] == "Europe/Berlin"
+
+    r_rb = client.post(
+        "/api/fleet/essentials/action",
+        json={"server_ids": [0], "action": "reboot_server", "stream": True},
+    )
+    assert r_rb.status_code == 200 and r_rb.get_json()["streamed"] is True
+    assert _wait_terminal_idle(client)["exit_code"] == 0

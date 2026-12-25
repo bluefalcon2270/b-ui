@@ -22,11 +22,17 @@ PACKAGE_CATALOG = [
     {"id": "dnsutils", "name": "dnsutils", "category": "Networking", "desc": "Provides dig and nslookup to check DNS records and domain resolution."},
     {"id": "net-tools", "name": "net-tools", "category": "Networking", "desc": "Classic network tools like netstat and ifconfig for checking open ports."},
     {"id": "socat", "name": "socat", "category": "Networking", "desc": "Relays TCP/UDP traffic and is needed for SSL certificate verification."},
+    {"id": "mtr-tiny", "name": "mtr-tiny", "category": "Networking", "desc": "Live ping and traceroute tool for diagnosing network hops and packet loss."},
+    {"id": "iperf3", "name": "iperf3", "category": "Networking", "desc": "Measures real TCP/UDP bandwidth throughput between your servers."},
+    {"id": "vnstat", "name": "vnstat", "category": "Networking", "desc": "Lightweight CLI monitor for daily and monthly VPS network traffic."},
     {"id": "git", "name": "git", "category": "System & Utilities", "desc": "Clones and updates software repositories directly from GitHub."},
     {"id": "htop", "name": "htop", "category": "System & Utilities", "desc": "Interactive live monitor for CPU, memory, and running processes."},
+    {"id": "btop", "name": "btop", "category": "System & Utilities", "desc": "Modern colorful terminal dashboard for CPU, RAM, disk, and network."},
     {"id": "nano", "name": "nano", "category": "System & Utilities", "desc": "Easy beginner-friendly text editor for editing server config files."},
     {"id": "tmux", "name": "tmux", "category": "System & Utilities", "desc": "Keeps terminal sessions running even if your SSH connection drops."},
     {"id": "screen", "name": "screen", "category": "System & Utilities", "desc": "Lightweight background terminal multiplexer for long-running tasks."},
+    {"id": "jq", "name": "jq", "category": "System & Utilities", "desc": "Fast command-line JSON viewer and formatter for inspecting APIs and configs."},
+    {"id": "ncdu", "name": "ncdu", "category": "System & Utilities", "desc": "Interactive disk usage analyzer to quickly find what is filling up storage."},
     {"id": "unzip", "name": "unzip", "category": "System & Utilities", "desc": "Extracts .zip archives downloaded to your server."},
     {"id": "zip", "name": "zip", "category": "System & Utilities", "desc": "Compresses files and folders into .zip backups."},
     {"id": "cron", "name": "cron", "category": "System & Utilities", "desc": "Runs automatic scheduled tasks like SSL renewals and expiry checks."},
@@ -36,7 +42,7 @@ PACKAGE_CATALOG = [
     {"id": "nftables", "name": "nftables", "category": "Firewall & Routing", "desc": "Modern Linux firewall and routing backend used on Debian/Ubuntu."},
 ]
 ESSENTIAL_PACKAGES = [p["id"] for p in PACKAGE_CATALOG]
-ALLOWED_SELECT_IDS = set(ESSENTIAL_PACKAGES) | {"docker", "sys_update", "sys_upgrade"}
+ALLOWED_SELECT_IDS = set(ESSENTIAL_PACKAGES) | {"docker", "sys_update", "sys_upgrade", "sys_clean"}
 
 
 def _run_quick(cmd: list[str]) -> str:
@@ -158,6 +164,16 @@ def _collect_hardening_state() -> dict[str, Any]:
     swap_gb_int = max(1, min(8, int(round(swap_gb_float)))) if swap_active else 0
     swap_str = f"{swap_gb_float:.1f} GB" if swap_active else "None"
 
+    tz = _run_quick(["timedatectl", "show", "-p", "Timezone", "--value"])
+    if not tz:
+        tz_file = Path("/etc/timezone")
+        if tz_file.is_file():
+            try:
+                tz = tz_file.read_text(encoding="utf-8", errors="ignore").strip()
+            except OSError:
+                tz = ""
+    tz = tz or "UTC"
+
     return {
         "bbr": bbr,
         "fail2ban": f2b,
@@ -169,6 +185,7 @@ def _collect_hardening_state() -> dict[str, Any]:
         "swap": swap_str,
         "swap_active": swap_active,
         "swap_gb": swap_gb_int,
+        "timezone": tz,
     }
 
 
@@ -402,6 +419,7 @@ def create_blueprint(app: Flask) -> Blueprint:
             "disable_ufw": ("Disable UFW Firewall", ["bash", str(ACTIONS_SCRIPT), "disable_ufw"]),
             "reload_ufw": ("Reload UFW Firewall", ["bash", str(ACTIONS_SCRIPT), "reload_ufw"]),
             "remove_swap": ("Remove Swap File", ["bash", str(ACTIONS_SCRIPT), "remove_swap"]),
+            "reboot_server": ("Reboot Server", ["bash", str(ACTIONS_SCRIPT), "reboot_server"]),
         }
 
         def _start(title: str, cmd: list[str], act_key: str):
@@ -478,6 +496,17 @@ def create_blueprint(app: Flask) -> Blueprint:
                 f"Create {size}GB Swap",
                 ["bash", str(ACTIONS_SCRIPT), "create_swap", size],
                 "create_swap",
+            )
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "set_timezone":
+            tz = str(payload.get("timezone") or "").strip()
+            if not tz or ".." in tz or not re.match(r"^[A-Za-z0-9_+./-]{1,64}$", tz):
+                return jsonify({"ok": False, "error": "Invalid timezone name."}), 400
+            ok, msg = _start(
+                f"Set Timezone ({tz})",
+                ["bash", str(ACTIONS_SCRIPT), "set_timezone", tz],
+                "set_timezone",
             )
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 

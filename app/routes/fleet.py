@@ -845,8 +845,15 @@ def _fleet_essentials_fanout(
                 status_fn(sid, "ok" if ok_one else "error")
                 return ok_one
 
-            with ThreadPoolExecutor(max_workers=min(6, len(server_ids))) as pool:
-                oks = list(pool.map(_run_e, server_ids))
+            is_reboot = str(body.get("action") or "").strip().lower() == "reboot_server"
+            if is_reboot and any(int(s) == 0 for s in server_ids) and any(int(s) != 0 for s in server_ids):
+                sub_only = [s for s in server_ids if int(s) != 0]
+                with ThreadPoolExecutor(max_workers=min(6, len(sub_only))) as pool:
+                    oks = list(pool.map(_run_e, sub_only))
+                oks.append(_run_e(0))
+            else:
+                with ThreadPoolExecutor(max_workers=min(6, len(server_ids))) as pool:
+                    oks = list(pool.map(_run_e, server_ids))
             return 0 if all(oks) else 1
 
         started, msg = runner.start_fleet_task(f"Essentials · {act_lbl}", servers_meta, _ess_worker, module_id="essentials", action="action")

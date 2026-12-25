@@ -798,17 +798,29 @@ async function savePanelLoginModal() {
 }
 
 async function runSingleServerUpdate(id) {
-    const sid = Number(id);
-    const res = await fetch('/api/servers/bulk-op', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ server_ids: [sid], op: 'bui_update', params: {} }),
-    });
-    const d = await res.json();
-    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Update failed to start', 'error'); return; }
-    document.getElementById('srv-fleet-title').textContent = 'BlueFalcon UI Update Progress';
-    document.getElementById('srv-fleet-progress')?.classList.remove('hidden');
-    pollFleetJob(d.job_id);
+    return runStreamedServerUpdate([Number(id)]);
+}
+
+async function runStreamedServerUpdate(serverIds) {
+    const ids = (serverIds || []).map(Number).filter(n => Number.isFinite(n));
+    if (!ids.length) return;
+    try {
+        const res = await fetch('/api/servers/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ server_ids: ids }),
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok) {
+            if (window.bfToast) window.bfToast(d.error || 'Update failed to start.', 'error');
+            return;
+        }
+        document.getElementById('srv-fleet-progress')?.classList.add('hidden');
+        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+        if (window.bfToast) window.bfToast(d.message || 'Updating BlueFalcon UI…', 'info', 2800);
+    } catch (err) {
+        if (window.bfToast) window.bfToast('Failed to start update: ' + (err.message || err), 'error');
+    }
 }
 
 let _resModalTimer = null;
@@ -958,6 +970,9 @@ async function testSingleServerFilter(id, btn) {
 async function runFleetOp(op) {
     const ids = Array.from(srvSelected);
     if (!ids.length) return;
+    if (op === 'bui_update') {
+        return runStreamedServerUpdate(ids);
+    }
     const res = await fetch('/api/servers/bulk-op', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -965,9 +980,13 @@ async function runFleetOp(op) {
     });
     const d = await res.json();
     if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Operation failed', 'error'); return; }
-    document.getElementById('srv-fleet-title').textContent = op === 'filter_check' ? 'IP Filter Check Progress' : 'BlueFalcon UI Update Progress';
+    document.getElementById('srv-fleet-title').textContent = op === 'filter_check' ? 'IP Filter Check Progress' : 'Fleet Operation';
     document.getElementById('srv-fleet-progress')?.classList.remove('hidden');
     pollFleetJob(d.job_id);
+}
+
+function _stripAnsi(s) {
+    return String(s ?? '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 }
 
 async function pollFleetJob(jobId) {
@@ -978,7 +997,9 @@ async function pollFleetJob(jobId) {
         if (listEl && Array.isArray(d.items)) {
             listEl.innerHTML = d.items.map(it => {
                 const cls = it.stage === 'done' ? 'text-emerald-400' : (it.stage === 'failed' ? 'text-red-400' : 'text-sky-400');
-                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface);border:1px solid var(--bf-border);"><span class="font-bold">${escH(it.name)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(it.detail)}</span></div>`;
+                const cleanNm = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(it.name) || it.name) : it.name;
+                const cleanDetail = _stripAnsi(it.detail);
+                return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface);border:1px solid var(--bf-border);"><span class="font-bold">${escH(cleanNm)}</span><span class="${cls} font-semibold truncate max-w-[65%]">${escH(cleanDetail)}</span></div>`;
             }).join('');
         }
         if (!d.done) { setTimeout(() => pollFleetJob(jobId), 1200); return; }
@@ -1240,6 +1261,10 @@ document.addEventListener('click', (e) => {
 });
 window.addEventListener('scroll', closeServerMenu, true);
 window.addEventListener('resize', closeServerMenu);
+
+window.addEventListener('bf:fleet-task-done', () => {
+    loadServers(true);
+});
 
 loadServers(false);
 </script>

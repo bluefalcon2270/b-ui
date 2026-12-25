@@ -665,6 +665,10 @@ class DeploymentRunner:
                         self._needs_reload = True
                 self._finish_history_task(rc, cancelled=cancelled)
 
+            if not cancelled and rc == 0 and reload_panel_on_success:
+                self._append_log("\033[0;36m[*] Reloading BlueFalcon Web Panel to mount updates...\033[0m\n")
+                self._schedule_panel_restart()
+
         threading.Thread(target=_runner, daemon=True).start()
         return True, "Fleet task started."
 

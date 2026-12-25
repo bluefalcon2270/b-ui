@@ -14,8 +14,9 @@ readonly F2B_JAIL_FILE="/etc/fail2ban/jail.d/bluefalcon-sshd.local"
 readonly SWAP_FILE="/swapfile"
 
 readonly -a ESSENTIAL_PACKAGES=(
-    curl wget git htop unzip zip nano net-tools tmux screen
+    curl wget git htop btop unzip zip nano net-tools tmux screen
     socat cron ufw iptables nftables qrencode dnsutils
+    mtr-tiny iperf3 vnstat jq ncdu
 )
 
 # --- Colors ---
@@ -134,6 +135,7 @@ action_install_selected() {
 
     local want_update=0
     local want_upgrade=0
+    local want_clean=0
     local want_docker=0
     local to_install=()
     local raw_pkg allowed ok
@@ -144,6 +146,10 @@ action_install_selected() {
         fi
         if [[ "${raw_pkg}" == "sys_upgrade" ]]; then
             want_upgrade=1
+            continue
+        fi
+        if [[ "${raw_pkg}" == "sys_clean" ]]; then
+            want_clean=1
             continue
         fi
         if [[ "${raw_pkg}" == "docker" ]]; then
@@ -199,6 +205,14 @@ action_install_selected() {
         else
             action_install_docker
         fi
+    fi
+
+    if (( want_clean == 1 )); then
+        echo ""
+        echo -e "${BOLD_BLUE}=== Cleaning Unused Packages & Cache ===${NC}"
+        apt-get autoremove -y --purge
+        apt-get autoclean -y
+        echo -e "${GREEN}[✔]${NC} Unused packages and apt cache cleaned."
     fi
 
     echo ""
@@ -782,6 +796,39 @@ action_remove_swap() {
     echo -e "${GREEN}[✔]${NC} Swap file removed."
 }
 
+action_set_timezone() {
+    local tz="${1:-UTC}"
+    if [[ -z "${tz}" || "${tz}" == *".."* || ! "${tz}" =~ ^[A-Za-z0-9_+./-]{1,64}$ ]]; then
+        echo -e "${RED}[✖] Invalid timezone: ${tz}${NC}"
+        return 1
+    fi
+    if [[ -d "/usr/share/zoneinfo" && ! -f "/usr/share/zoneinfo/${tz}" ]]; then
+        echo -e "${RED}[✖] Unknown timezone '${tz}' on this system.${NC}"
+        return 1
+    fi
+    if command -v timedatectl >/dev/null 2>&1; then
+        timedatectl set-timezone "${tz}" || {
+            ln -sf "/usr/share/zoneinfo/${tz}" /etc/localtime
+            printf '%s\n' "${tz}" > /etc/timezone
+        }
+    else
+        ln -sf "/usr/share/zoneinfo/${tz}" /etc/localtime
+        printf '%s\n' "${tz}" > /etc/timezone
+    fi
+    echo -e "${GREEN}[✔]${NC} Server timezone set to ${BOLD}${tz}${NC} ($(date '+%Y-%m-%d %H:%M:%S %Z'))."
+}
+
+action_reboot_server() {
+    echo -e "${CYAN}[*]${NC} Scheduling clean system reboot in 2 seconds..."
+    if command -v systemd-run >/dev/null 2>&1; then
+        systemd-run --quiet --collect --no-block sh -c "sleep 2 && systemctl reboot" >/dev/null 2>&1 || \
+            nohup sh -c "sleep 2 && reboot" >/dev/null 2>&1 </dev/null &
+    else
+        nohup sh -c "sleep 2 && reboot" >/dev/null 2>&1 </dev/null &
+    fi
+    echo -e "${GREEN}[✔]${NC} Reboot scheduled. The server will restart momentarily."
+}
+
 # ==============================================================================
 # --- Direct CLI Dispatch (when executed directly rather than sourced) ---
 # ==============================================================================
@@ -812,6 +859,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         ufw_delete)          action_ufw_delete "${1:-}" ;;
         create_swap)         action_create_swap "${1:-2}" ;;
         remove_swap)         action_remove_swap ;;
+        set_timezone)        action_set_timezone "${1:-UTC}" ;;
+        reboot_server)       action_reboot_server ;;
         *)
             echo "Usage: $0 <action> [args...]"
             exit 1
