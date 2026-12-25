@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.77 (2026.12.25)
+
+- IMPROVE - Modern Apple Glass Compact Bars & Full-Height Network Sparkline Box:
+Replaced the retro diagonal-striped bars with sleek translucent gradient glass meters using the modern sans-serif UI font (with crisp luminous right-edge accents and centered labels), removed cluttering percentages from **RAM**, **Swap**, and **Storage** bars (`used / total` centered cleanly), and expanded the **Network** live sparkline box to full row height (`48px`) with **Upload (`↑`)** above **Download (`↓`)** overlaid cleanly on the left side.
+
 ## v1.76 (2026.12.25)
 
 - IMPROVE - Dashboard Auto-Switch (1 Server Full Charts · 2+ Compact Bars), Zero-Jitter Fixed Columns, Striped In-Bar Meters, Swap & Network Sparkline:

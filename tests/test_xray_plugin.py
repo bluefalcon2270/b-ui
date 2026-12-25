@@ -2068,6 +2068,8 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert "dash-meter-fill" in dash_tpl
         assert "Memory / Swap" in dash_tpl
         assert "dash-net-spark-box" in dash_tpl
+        assert "dash-net-overlay" in dash_tpl
+        assert "repeating-linear-gradient" not in dash_tpl
         assert "_renderNetSparkSvg(" in dash_tpl
     finally:
         http_srv.shutdown()

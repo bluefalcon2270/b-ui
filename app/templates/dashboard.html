@@ -376,27 +376,28 @@
         transition: width 280ms ease, background-color 240ms ease;
     }
 
-    /* v1.76 Tall Striped In-Bar Meters & Mini Network Sparkline Box */
+    /* v1.77 Modern Apple Glass In-Bar Meters & Full-Height Network Sparkline Box */
     .dash-meter {
         position: relative;
         width: 100%;
-        height: 28px;
-        border-radius: 9px;
+        height: 36px;
+        border-radius: 10px;
         overflow: hidden;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid var(--bf-border);
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 0 9px;
-        gap: 6px;
+        justify-content: center;
+        padding: 0 10px;
+        font-family: inherit;
         font-variant-numeric: tabular-nums;
     }
     html[data-mode="light"] .dash-meter {
-        background: rgba(15, 23, 42, 0.07);
+        background: rgba(15, 23, 42, 0.045);
+        border-color: rgba(15, 23, 42, 0.09);
     }
     .dash-meter.is-sm {
-        height: 21px;
+        height: 22px;
         border-radius: 7px;
         padding: 0 8px;
     }
@@ -405,77 +406,84 @@
         inset: 0 auto 0 0;
         height: 100%;
         border-radius: inherit;
-        background-image: repeating-linear-gradient(
-            -45deg,
-            rgba(255, 255, 255, 0.16) 0px,
-            rgba(255, 255, 255, 0.16) 5px,
-            rgba(255, 255, 255, 0.02) 5px,
-            rgba(255, 255, 255, 0.02) 10px
-        );
-        transition: width 280ms ease, background-color 240ms ease;
+        background: linear-gradient(90deg, var(--m-start, rgba(56,189,248,0.16)), var(--m-end, rgba(56,189,248,0.38)));
+        box-shadow: inset -2px 0 0 var(--m-edge, #38BDF8);
+        transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1);
         z-index: 1;
         pointer-events: none;
     }
-    .dash-meter-lbl,
-    .dash-meter-val {
+    .dash-meter-text {
         position: relative;
         z-index: 2;
-        font-family: var(--bf-mono, monospace);
-        font-size: 11px;
-        font-weight: 700;
-        color: #FFFFFF;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--bf-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        max-width: 100%;
     }
-    .dash-meter.is-sm .dash-meter-lbl,
-    .dash-meter.is-sm .dash-meter-val {
-        font-size: 10.5px;
+    .dash-meter.is-sm .dash-meter-text {
+        font-size: 11px;
     }
-    html[data-mode="light"] .dash-meter-lbl,
-    html[data-mode="light"] .dash-meter-val {
-        color: #0F172A;
-        text-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
-    }
-    .dash-meter-val {
-        flex-shrink: 0;
-        opacity: 0.92;
-    }
-    .dash-meter.is-disabled .dash-meter-lbl,
-    .dash-meter.is-disabled .dash-meter-val {
+    .dash-meter-tag {
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
         color: var(--bf-text-muted);
-        text-shadow: none;
-        font-weight: 600;
+    }
+    .dash-meter-sub {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--bf-text-muted);
+    }
+    .dash-meter.is-disabled .dash-meter-text {
+        color: var(--bf-text-muted);
+        font-weight: 500;
     }
     .dash-net-spark-box {
         width: 100%;
-        height: 28px;
-        border-radius: 8px;
+        height: 48px;
+        border-radius: 10px;
         overflow: hidden;
-        background: rgba(8, 10, 14, 0.72);
-        border: 1px solid var(--bf-border);
+        background: rgba(8, 10, 14, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         position: relative;
     }
     html[data-mode="light"] .dash-net-spark-box {
         background: #F8FAFC;
-        border-color: rgba(15, 23, 42, 0.14);
+        border-color: rgba(15, 23, 42, 0.11);
     }
     .dash-net-spark-svg {
         width: 100%;
         height: 100%;
         display: block;
     }
-    .dash-net-readout {
+    .dash-net-overlay {
+        position: absolute;
+        inset: 0 auto 0 0;
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        margin-top: 4px;
-        font-family: var(--bf-mono, monospace);
-        font-size: 10.5px;
-        font-weight: 700;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        padding: 0 18px 0 9px;
+        background: linear-gradient(90deg, rgba(10, 12, 18, 0.86) 0%, rgba(10, 12, 18, 0.62) 72%, rgba(10, 12, 18, 0) 100%);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.25;
         font-variant-numeric: tabular-nums;
+        pointer-events: none;
+        z-index: 2;
+    }
+    html[data-mode="light"] .dash-net-overlay {
+        background: linear-gradient(90deg, rgba(248, 250, 252, 0.94) 0%, rgba(248, 250, 252, 0.72) 72%, rgba(248, 250, 252, 0) 100%);
     }
 </style>
 
@@ -1458,9 +1466,19 @@
         pollDashTick();
     }
 
+    function _dashMeterPalette(pct, kind) {
+        const p = Number(pct || 0);
+        if (p >= 90) return { start: 'rgba(239,68,68,0.16)', end: 'rgba(239,68,68,0.40)', edge: '#F87171' };
+        if (p >= 75) return { start: 'rgba(245,158,11,0.16)', end: 'rgba(245,158,11,0.38)', edge: '#FBBF24' };
+        if (kind === 'ram') return { start: 'rgba(139,92,246,0.15)', end: 'rgba(167,139,250,0.36)', edge: '#A78BFA' };
+        if (kind === 'swap') return { start: 'rgba(245,158,11,0.14)', end: 'rgba(251,191,36,0.34)', edge: '#F59E0B' };
+        if (kind === 'disk') return { start: 'rgba(34,197,94,0.14)', end: 'rgba(52,211,153,0.34)', edge: '#34D399' };
+        return { start: 'rgba(56,189,248,0.15)', end: 'rgba(56,189,248,0.38)', edge: '#38BDF8' };
+    }
+
     function _renderNetSparkSvg(hist) {
         const pts = (hist && hist.length) ? hist : [{ down: 0, up: 0 }];
-        const W = 180, H = 26, pad = 2;
+        const W = 200, H = 44, pad = 4;
         const maxV = Math.max(1024, ...pts.map(p => Math.max(p.down || 0, p.up || 0)));
         const mkPath = (key) => {
             if (pts.length === 1) {
@@ -1476,21 +1494,21 @@
         const dPath = mkPath('down');
         const uPath = mkPath('up');
         return `<svg class="dash-net-spark-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-            <line x1="0" y1="${(H / 2).toFixed(1)}" x2="${W}" y2="${(H / 2).toFixed(1)}" stroke="rgba(148,163,184,0.16)" stroke-width="1" stroke-dasharray="2 2"/>
-            <path d="${dPath} L ${W} ${H} L 0 ${H} Z" fill="rgba(56,189,248,0.16)"/>
-            <path d="${dPath}" fill="none" stroke="#38BDF8" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
-            <path d="${uPath}" fill="none" stroke="#F472B6" stroke-width="1.4" vector-effect="non-scaling-stroke"/>
+            <line x1="0" y1="${(H / 2).toFixed(1)}" x2="${W}" y2="${(H / 2).toFixed(1)}" stroke="rgba(148,163,184,0.12)" stroke-width="1" stroke-dasharray="3 3"/>
+            <path d="${dPath} L ${W} ${H} L 0 ${H} Z" fill="rgba(56,189,248,0.14)"/>
+            <path d="${uPath} L ${W} ${H} L 0 ${H} Z" fill="rgba(244,114,182,0.10)"/>
+            <path d="${dPath}" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            <path d="${uPath}" fill="none" stroke="#F472B6" stroke-width="1.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
         </svg>`;
     }
 
-    function _inBarMeter(pct, kind, leftText, rightText, small = false, disabled = false) {
+    function _inBarMeter(pct, kind, innerHtml, small = false, disabled = false) {
         const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
-        const col = _dashBarColor(clamped, kind);
+        const pal = _dashMeterPalette(clamped, kind);
         const fillW = disabled ? 0 : (clamped > 0 ? Math.max(2, clamped) : 0);
         return `<div class="dash-meter ${small ? 'is-sm' : ''} ${disabled ? 'is-disabled' : ''}">
-            <div class="dash-meter-fill" style="width:${fillW.toFixed(1)}%;background-color:${col};"></div>
-            <span class="dash-meter-lbl">${_dashEsc(leftText)}</span>
-            <span class="dash-meter-val">${_dashEsc(rightText)}</span>
+            ${fillW > 0 ? `<div class="dash-meter-fill" style="width:${fillW.toFixed(1)}%;--m-start:${pal.start};--m-end:${pal.end};--m-edge:${pal.edge};"></div>` : ''}
+            <span class="dash-meter-text">${innerHtml}</span>
         </div>`;
     }
 
@@ -1513,8 +1531,8 @@
             const disk = Number(s.disk_percent || 0);
             const hist = dashFleetHistory[s.id] || [];
             const swapBar = swTotal > 0
-                ? _inBarMeter(swPct, 'swap', `Swap · ${fmtBytes(s.swap_used)} / ${fmtBytes(swTotal)}`, `${swPct.toFixed(0)}%`, true, false)
-                : _inBarMeter(0, 'swap', 'Swap · None', 'Off', true, true);
+                ? _inBarMeter(swPct, 'swap', `<span class="dash-meter-tag">Swap</span><span>${_dashEsc(fmtBytes(s.swap_used))} / ${_dashEsc(fmtBytes(swTotal))}</span>`, true, false)
+                : _inBarMeter(0, 'swap', `<span class="dash-meter-tag">Swap</span><span>None</span>`, true, true);
             return `<tr>
                 <td>
                     <div class="font-bold flex items-center gap-1.5 min-w-0">
@@ -1522,25 +1540,27 @@
                         ${_dashFlagName(s, 18)}
                         ${s.is_main ? '<span class="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-sky-500/15 text-sky-400 shrink-0">Primary</span>' : ''}
                     </div>
-                    <div class="text-[10.5px] font-mono mt-0.5 truncate" style="color:var(--bf-text-muted);" title="${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}">${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}</div>
+                    <div class="text-[10.5px] mt-0.5 truncate" style="color:var(--bf-text-muted);" title="${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}">${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}</div>
                 </td>
                 <td>
-                    ${_inBarMeter(cpu, 'cpu', `${cpu.toFixed(1)}%`, `${s.cpu_cores || 1}c`, false, false)}
+                    ${_inBarMeter(cpu, 'cpu', `<span>${cpu.toFixed(1)}%</span><span class="dash-meter-sub">· ${s.cpu_cores || 1}c</span>`, false, false)}
                 </td>
                 <td>
-                    <div class="space-y-1.5">
-                        ${_inBarMeter(ram, 'ram', `RAM · ${fmtBytes(s.ram_used)} / ${fmtBytes(s.ram_total)}`, `${ram.toFixed(0)}%`, true, false)}
+                    <div class="space-y-1">
+                        ${_inBarMeter(ram, 'ram', `<span class="dash-meter-tag">RAM</span><span>${_dashEsc(fmtBytes(s.ram_used))} / ${_dashEsc(fmtBytes(s.ram_total))}</span>`, true, false)}
                         ${swapBar}
                     </div>
                 </td>
                 <td>
-                    ${_inBarMeter(disk, 'disk', `${fmtBytes(s.disk_used)} / ${fmtBytes(s.disk_total)}`, `${disk.toFixed(1)}%`, false, false)}
+                    ${_inBarMeter(disk, 'disk', `<span>${_dashEsc(fmtBytes(s.disk_used))} / ${_dashEsc(fmtBytes(s.disk_total))}</span>`, false, false)}
                 </td>
                 <td>
-                    <div class="dash-net-spark-box" title="Total: ${fmtBytes((s.recv || 0) + (s.sent || 0))}">${_renderNetSparkSvg(hist)}</div>
-                    <div class="dash-net-readout">
-                        <span style="color:#38BDF8;">↓ ${fmtBytes(s.speed_down)}/s</span>
-                        <span style="color:#F472B6;">↑ ${fmtBytes(s.speed_up)}/s</span>
+                    <div class="dash-net-spark-box" title="Total: ${fmtBytes((s.recv || 0) + (s.sent || 0))}">
+                        ${_renderNetSparkSvg(hist)}
+                        <div class="dash-net-overlay">
+                            <span style="color:#F472B6;">↑ ${fmtBytes(s.speed_up)}/s</span>
+                            <span style="color:#38BDF8;">↓ ${fmtBytes(s.speed_down)}/s</span>
+                        </div>
                     </div>
                 </td>
             </tr>`;
@@ -1594,7 +1614,7 @@
                 const p = Number(s.disk_percent || 0);
                 return `<div class="space-y-1">
                     <div class="text-xs font-semibold">${_dashFlagName(s, 16)}</div>
-                    ${_inBarMeter(p, 'disk', `${fmtBytes(s.disk_used)} / ${fmtBytes(s.disk_total)}`, `${p.toFixed(1)}%`, true, false)}
+                    ${_inBarMeter(p, 'disk', `<span>${_dashEsc(fmtBytes(s.disk_used))} / ${_dashEsc(fmtBytes(s.disk_total))}</span>`, true, false)}
                 </div>`;
             }).join('');
         }
