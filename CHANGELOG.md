@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.78 (2026.12.25)
+
+- ADD - Multi-Server Dashboard Time Range (`1m`–`All`) & 4 Live Views (`Bars`, `Graphs`, `Cards`, `Overlay`):
+Added parallel `/api/fleet/resources/history?ids=...&range=...` fetching real SQLite telemetry history across Main + all selected Sub-Servers, added a **Time Range** dropdown (`1m`, `5m`, `30m`, `1h`, `6h`, `12h`, `1d`, `1w`, `1mo`, `All`) to the Multi-Server Monitor Bar, and added 4 switchable live views: **`Bars`** (modern Apple Glass meters + Network sparkline), **`Graphs`** (1-row-per-VPS table where CPU, RAM/Swap, Storage, and Network are all live mini-area sparklines with overlaid labels), **`Cards`** (responsive Apple Glass server cards grid), and **`Overlay`** (full multi-server comparison charts including Swap).
+
 ## v1.77 (2026.12.25)
 
 - IMPROVE - Modern Apple Glass Compact Bars & Full-Height Network Sparkline Box:

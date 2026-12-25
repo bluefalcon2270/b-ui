@@ -2071,6 +2071,20 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert "dash-net-overlay" in dash_tpl
         assert "repeating-linear-gradient" not in dash_tpl
         assert "_renderNetSparkSvg(" in dash_tpl
+
+        # 18) v1.78 checks: Multi-Server Time Range (1m..all) + 4 Live Views (Bars, Graphs, Cards, Overlay)
+        frh = c.get(f'/api/fleet/resources/history?ids=0,{srv["id"]}&range=1h')
+        assert frh.status_code == 200
+        frh_j = frh.get_json()
+        assert frh_j["ok"] is True and frh_j["range"] == "1h"
+        frh_map = {s["id"]: s for s in frh_j["servers"]}
+        assert frh_map[0]["online"] is True and len(frh_map[0]["points"]) >= 1
+        assert frh_map[srv["id"]]["online"] is True and len(frh_map[srv["id"]]["points"]) >= 1
+        assert 'id="dash-multi-range-sel"' in dash_tpl
+        assert 'id="dash-graphs-view"' in dash_tpl
+        assert 'id="dash-cards-view"' in dash_tpl
+        assert "renderDashCompactGraphs(" in dash_tpl
+        assert "renderDashServerCards(" in dash_tpl
     finally:
         http_srv.shutdown()
 

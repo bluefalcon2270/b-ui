@@ -716,3 +716,127 @@ def api_fleet_sysinfo_history():
     if ok2 and isinstance(res2, dict):
         return jsonify({"ok": True, "range": rng, "current": res2, "points": []})
     return jsonify({"ok": False, "error": str(res.get("error") or "Server unreachable.")}), 502
+
+
+def _compact_history_points(raw_pts: list[Any], max_pts: int = 90) -> list[dict[str, Any]]:
+    """Normalize and lightly downsample telemetry points for fast multi-server sparklines/charts."""
+    if not isinstance(raw_pts, list) or not raw_pts:
+        return []
+    n = len(raw_pts)
+    if n > max_pts:
+        step = (n - 1) / float(max_pts - 1)
+        picked = [raw_pts[min(n - 1, int(round(i * step)))] for i in range(max_pts)]
+    else:
+        picked = raw_pts
+    out: list[dict[str, Any]] = []
+    for p in picked:
+        if not isinstance(p, dict):
+            continue
+        net_edge = (p.get("net") or {}).get("edge")
+        dn = float(net_edge[0] or 0.0) if isinstance(net_edge, (list, tuple)) and len(net_edge) >= 2 else float(p.get("down") or 0.0)
+        up = float(net_edge[1] or 0.0) if isinstance(net_edge, (list, tuple)) and len(net_edge) >= 2 else float(p.get("up") or 0.0)
+        out.append(
+            {
+                "ts": int(p.get("ts") or 0),
+                "cpu": round(float(p.get("cpu") or 0.0), 1),
+                "ram": round(float(p.get("ram") or 0.0), 1),
+                "swap": round(float(p.get("swap") or 0.0), 1),
+                "disk": round(float(p.get("disk") or 0.0), 1),
+                "down": round(dn, 1),
+                "up": round(up, 1),
+            }
+        )
+    return out
+
+
+@fleet_bp.route("/api/fleet/resources/history", methods=["GET"])
+@login_required
+def api_fleet_resources_history():
+    """Return live resources + real SQLite history points (1m..all) for all selected servers in parallel."""
+    rng = (request.args.get("range") or "1m").strip().lower()
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    app_cfg = dict(current_app.config)
+    recorder = current_app.extensions["bluefalcon"].get("metrics")
+    roster = _fleet_server_roster(db_path, app_cfg)
+    req_ids = _parse_ids_param(request.args.get("ids"), [int(s["id"]) for s in roster])
+    roster_map = {int(s["id"]): s for s in roster}
+    sub_tokens = {
+        int(s["id"]): s
+        for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+        if str(s.get("server_type") or "subserver") == "subserver"
+    }
+
+    def _pack_server(meta: dict[str, Any], info: dict[str, Any], pts: list[Any]) -> dict[str, Any]:
+        edge = (info.get("network") or {}).get("edge") or {}
+        compact_pts = _compact_history_points(pts)
+        dn = float(edge.get("speed_down") or 0.0)
+        up = float(edge.get("speed_up") or 0.0)
+        if not compact_pts:
+            compact_pts = [
+                {
+                    "ts": int(time.time()),
+                    "cpu": round(float(info.get("cpu_percent") or 0.0), 1),
+                    "ram": round(float(info.get("ram_percent") or 0.0), 1),
+                    "swap": round(float(info.get("swap_percent") or 0.0), 1),
+                    "disk": round(float(info.get("disk_percent") or 0.0), 1),
+                    "down": round(dn, 1),
+                    "up": round(up, 1),
+                }
+            ]
+        return {
+            "id": int(meta["id"]),
+            "name": meta["name"],
+            "host": meta["host"],
+            "country_code": meta["country_code"],
+            "is_main": meta["is_main"],
+            "online": True,
+            "os_distro": str(info.get("os_distro") or info.get("os_info") or ""),
+            "arch": str(info.get("arch") or ""),
+            "uptime": str(info.get("uptime") or "—"),
+            "cpu_percent": float(info.get("cpu_percent") or 0.0),
+            "cpu_cores": int(info.get("cpu_cores") or 1),
+            "ram_percent": float(info.get("ram_percent") or 0.0),
+            "ram_used": int(info.get("ram_used") or 0),
+            "ram_total": int(info.get("ram_total") or 0),
+            "swap_percent": float(info.get("swap_percent") or 0.0),
+            "swap_used": int(info.get("swap_used") or 0),
+            "swap_total": int(info.get("swap_total") or 0),
+            "disk_percent": float(info.get("disk_percent") or 0.0),
+            "disk_used": int(info.get("disk_used") or 0),
+            "disk_total": int(info.get("disk_total") or 0),
+            "speed_down": dn,
+            "speed_up": up,
+            "recv": int(edge.get("recv") or 0),
+            "sent": int(edge.get("sent") or 0),
+            "points": compact_pts,
+            "error": "",
+        }
+
+    def _fetch_one(sid: int) -> dict[str, Any]:
+        meta = roster_map[sid]
+        if sid == 0:
+            if recorder is not None:
+                h = recorder.query_history(range_key=rng)
+                cur = h.get("current") or collect_sysinfo()
+                pts = h.get("points") or []
+            else:
+                cur = collect_sysinfo()
+                pts = []
+            return _pack_server(meta, cur, pts)
+
+        srv = sub_tokens.get(sid)
+        if not srv:
+            return {"id": sid, "name": meta["name"], "host": meta["host"], "country_code": meta["country_code"], "is_main": False, "online": False, "points": [], "error": "Not found"}
+        ok, res = cluster_json_request(srv, "GET", f"/api/cluster/sysinfo/history?range={rng}", timeout=4.0)
+        if ok and isinstance(res, dict) and res.get("current"):
+            return _pack_server(meta, res["current"], res.get("points") or [])
+        ok2, res2 = cluster_json_request(srv, "GET", "/api/cluster/resources", timeout=3.5)
+        if ok2 and isinstance(res2, dict):
+            return _pack_server(meta, res2, [])
+        return {"id": sid, "name": meta["name"], "host": meta["host"], "country_code": meta["country_code"], "is_main": False, "online": False, "points": [], "error": str(res.get("error") or "Offline")}
+
+    out: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(req_ids))) as pool:
+        for item in pool.map(_fetch_one, req_ids):
+            out.append(item)
+    return jsonify({"ok": True, "range": rng, "ts": int(time.time()), "servers": out})
