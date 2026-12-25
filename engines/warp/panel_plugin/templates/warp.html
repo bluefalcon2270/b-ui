@@ -93,11 +93,12 @@
             </div>
 
             <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="warp-bulk-edit-btn" onclick="openSelectedWarpModal('all')" class="hidden bf-bulk-inline bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
                 <button type="button" id="warp-bulk-install-btn" onclick="openSelectedWarpModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
-                <button type="button" id="warp-bulk-edit-btn" onclick="openSelectedWarpModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
-                <button type="button" id="warp-bulk-start-btn" onclick="runSelectedWarpService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
-                <button type="button" id="warp-bulk-stop-btn" onclick="runSelectedWarpService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
-                <button type="button" id="warp-refresh-btn" onclick="loadWarpFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+                <button type="button" id="warp-top-more-btn" data-bf-menu-trigger onclick="openWarpTopMenu(event)" class="bf-btn-secondary !h-[34px] !px-2.5 !text-sm relative" title="More actions" aria-label="More WARP actions">
+                    <span>⋯</span>
+                    <span id="warp-top-dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-[#111216]"></span>
+                </button>
             </div>
         </div>
 
@@ -306,7 +307,7 @@
             if (isLegacy) actHtml = '<a href="/servers" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Upgrade</a>';
             else if (!s.online) actHtml = '<button type="button" onclick="loadWarpFleet(true)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Retry</button>';
             else if (!s.installed) actHtml = `<button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
-            else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWarpService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openWarpRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
+            else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWarpService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" data-bf-menu-trigger onclick="openWarpRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
 
             return `<tr><td class="bf-mc-chk !pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td class="bf-mc-title"><div class="flex items-center gap-2 flex-wrap"><span class="font-bold text-sm inline-flex items-center gap-2" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 20) : ''}<span>${_wEsc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span></span>${badge}</div>${locLine ? `<div class="text-[11px] mt-0.5" style="color: var(--bf-text-muted);">${_wEsc(locLine)}</div>` : ''}</td><td data-label="Server IP">${vpsIp}</td><td data-label="WARP IP">${warpIp}</td><td data-label="Mode &amp; Plan">${modePlan}</td><td class="bf-mc-status">${stHtml}</td><td class="bf-mc-actions !text-right !pr-4">${actHtml}</td></tr>`;
         }).join('');
@@ -320,11 +321,24 @@
         const chkAll = document.getElementById('warp-chk-all');
         if (chkAll) { chkAll.checked = selectable.length > 0 && _warpSelected.size === selectable.length; chkAll.indeterminate = _warpSelected.size > 0 && _warpSelected.size < selectable.length; }
         const sel = selectable.filter(s => _warpSelected.has(Number(s.id))), miss = sel.filter(s => !s.installed), inst = sel.filter(s => s.installed);
-        const bi = document.getElementById('warp-bulk-install-btn'), be = document.getElementById('warp-bulk-edit-btn'), bs = document.getElementById('warp-bulk-start-btn'), bp = document.getElementById('warp-bulk-stop-btn');
+        const bi = document.getElementById('warp-bulk-install-btn'), be = document.getElementById('warp-bulk-edit-btn'), dot = document.getElementById('warp-top-dot');
         if (bi) { bi.classList.toggle('hidden', miss.length === 0); bi.textContent = miss.length === 1 ? 'Install (1)' : `Install Selected (${miss.length})`; }
         if (be) { be.classList.toggle('hidden', sel.length === 0 || (sel.length === miss.length && miss.length > 0)); be.textContent = sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit (1)'; }
-        if (bs) bs.classList.toggle('hidden', !inst.some(s => !s.running));
-        if (bp) bp.classList.toggle('hidden', !inst.some(s => s.running));
+        if (dot) dot.classList.toggle('hidden', inst.length === 0);
+    }
+    function openWarpTopMenu(ev) {
+        const selectable = _warpServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const sel = selectable.filter(s => _warpSelected.has(Number(s.id)));
+        const inst = sel.filter(s => s.installed);
+        const ico = window.bfMenuIcon || (() => '');
+        let bulk = '';
+        if (sel.length > 0) {
+            if (inst.length > 0) bulk += `<button type="button" onclick="bfCloseFloatMenu(); openSelectedWarpModal('all')">${ico('edit')}<span>${sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit Selected'}</span></button>`;
+            if (inst.some(s => !s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedWarpService('start')">${ico('play')}<span>Start Selected</span></button>`;
+            if (inst.some(s => s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedWarpService('stop')">${ico('stop')}<span>Stop Selected</span></button>`;
+            if (bulk) bulk += '<div class="bf-menu-sep"></div>';
+        }
+        window.bfOpenFloatMenu(ev, `${bulk}<button type="button" onclick="bfCloseFloatMenu(); loadWarpFleet(true)">${ico('refresh')}<span>Refresh</span></button>`);
     }
     function openSelectedWarpModal(mode) {
         const sel = _warpServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _warpSelected.has(Number(s.id)));
@@ -332,18 +346,11 @@
         if (ids.length) openWarpModal(ids);
     }
 
-    function closeWarpRowMenu() { document.getElementById('warp-float-menu')?.classList.add('hidden'); }
+    function closeWarpRowMenu() { window.bfCloseFloatMenu?.(); }
     function openWarpRowMenu(ev, sid) {
-        ev.stopPropagation();
-        const menu = document.getElementById('warp-float-menu');
-        if (!menu) return;
-        menu.innerHTML = `<button type="button" class="is-danger" onclick="closeWarpRowMenu(); uninstallWarpServers([${sid}])">Uninstall WARP</button>`;
-        menu.classList.remove('hidden');
-        const r = ev.currentTarget.getBoundingClientRect(), mw = menu.offsetWidth || 165, mh = menu.offsetHeight || 48;
-        menu.style.left = `${Math.min(window.innerWidth - mw - 12, Math.max(12, r.right - mw))}px`;
-        menu.style.top = `${(r.bottom + 6 + mh > window.innerHeight - 12) ? Math.max(12, r.top - mh - 6) : r.bottom + 6}px`;
+        const ico = window.bfMenuIcon || (() => '');
+        window.bfOpenFloatMenu(ev, `<button type="button" class="is-danger" onclick="bfCloseFloatMenu(); uninstallWarpServers([${sid}])">${ico('trash')}<span>Uninstall WARP</span></button>`);
     }
-    document.addEventListener('click', () => closeWarpRowMenu());
 
     function _warpReadTopper(f) { return f === 'target' ? document.getElementById('warp-reconfig-target').value : (document.getElementById('warp-plus-key').value || '').trim(); }
     function _warpSetTopperLocked(f, locked) {

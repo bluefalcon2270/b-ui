@@ -137,69 +137,253 @@ html[data-mode="light"] .bf-brand-emblem {
 }
 
 /* ==========================================================================
-   Locked-In Edge 5: Bigger Divider-Aligned Accent Ring Handle (36x36px)
+   YouTube Music Style Top Header + Switchable Sidebar Layouts (1A / 1B / 1C)
    ========================================================================== */
-.bf-edge-rail-btn {
-    position: fixed;
-    top: 23px;
-    left: 254px;
-    z-index: 46;
-    width: 36px;
-    height: 36px;
+.bf-nav-toggle-btn {
+    width: 38px;
+    height: 38px;
     border-radius: 999px;
-    display: none;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--bf-surface);
-    border: 1.5px solid rgba(59, 130, 246, 0.38);
-    color: var(--bf-accent);
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.08), 0 8px 20px rgba(0, 0, 0, 0.48);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--bf-text);
     cursor: pointer;
-    transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.2s ease, transform 0.18s ease;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
-.bf-edge-rail-btn .bf-edge-chev {
-    transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+.bf-nav-toggle-btn:hover {
+    background: var(--bf-surface-3);
+    border-color: var(--bf-border);
 }
-.bf-edge-rail-btn:hover {
-    border-color: var(--bf-accent);
+.bf-yt-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--bf-border-strong);
+    flex-shrink: 0;
+}
+.bf-sidebar-mobile-head {
+    display: none;
+}
+.bf-rail-mini-lbl {
+    display: none;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
+    color: inherit;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.bf-rail-dot {
+    display: none;
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #4ADE80;
+    box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+}
+
+/* Lab Switcher Pill in Header */
+.bf-lab-pill-btn {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: rgba(59, 130, 246, 0.13);
+    border: 1px solid rgba(59, 130, 246, 0.34);
+    color: var(--bf-accent);
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.bf-lab-pill-btn:hover,
+.bf-lab-pill-btn.is-open {
     background: var(--bf-accent);
-    color: var(--bf-accent-fg);
-    box-shadow: 0 0 22px var(--bf-accent-ring);
-    transform: scale(1.07);
-}
-.bf-edge-rail-btn:active {
-    transform: scale(0.95);
+    border-color: var(--bf-accent);
+    color: #FFFFFF;
 }
 
+/* --- 1A & 1B: Flush YouTube Music Full-Width Top Header + Left Dock --- */
+html[data-lab-nav="1a"],
+html[data-lab-nav="1b"],
+html:not([data-lab-nav]) {
+    --bf-sidebar-w: 244px;
+}
+html[data-lab-nav="1a"] .bf-yt-header,
+html[data-lab-nav="1b"] .bf-yt-header,
+html:not([data-lab-nav]) .bf-yt-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 45;
+    height: 58px;
+    min-height: 58px;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    border-bottom: 1px solid var(--bf-border);
+    box-shadow: none;
+    padding: 0 16px;
+    background: var(--bf-surface);
+    backdrop-filter: var(--bf-blur);
+    -webkit-backdrop-filter: var(--bf-blur);
+}
+html[data-lab-nav="1a"] .bf-glass-sidebar,
+html[data-lab-nav="1b"] .bf-glass-sidebar,
+html:not([data-lab-nav]) .bf-glass-sidebar {
+    top: 58px;
+    left: 0;
+    bottom: 0;
+    width: 244px;
+    border-radius: 0;
+    border: none;
+    border-right: 1px solid var(--bf-border);
+    box-shadow: none;
+    padding: 12px 10px;
+}
+html[data-lab-nav="1a"] .bf-main,
+html[data-lab-nav="1b"] .bf-main,
+html:not([data-lab-nav]) .bf-main {
+    padding-top: 58px;
+}
+html[data-lab-nav="1a"] .bf-content,
+html[data-lab-nav="1b"] .bf-content,
+html:not([data-lab-nav]) .bf-content {
+    padding: 16px 18px 22px 18px;
+}
+html[data-lab-nav="1a"] .bf-terminal,
+html[data-lab-nav="1b"] .bf-terminal,
+html:not([data-lab-nav]) .bf-terminal {
+    left: calc(var(--bf-sidebar-w, 244px) + 14px);
+    right: 14px;
+}
+
+/* --- 1C: Floating Rounded Glass Header + Floating Glass Sidebar --- */
+html[data-lab-nav="1c"] {
+    --bf-sidebar-w: 274px;
+}
+html[data-lab-nav="1c"] .bf-yt-header {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 45;
+    height: 54px;
+    min-height: 54px;
+    margin: 0;
+    border-radius: var(--bf-radius-card, 18px);
+    background: var(--bf-surface);
+    border: 1px solid var(--bf-border);
+    box-shadow: var(--bf-shadow-card);
+    backdrop-filter: var(--bf-blur);
+    -webkit-backdrop-filter: var(--bf-blur);
+    padding: 0 14px;
+}
+html[data-lab-nav="1c"] .bf-glass-sidebar {
+    top: 78px;
+    left: 12px;
+    bottom: 12px;
+    width: 248px;
+    border-radius: var(--bf-radius-card, 18px);
+    border: 1px solid var(--bf-border);
+    box-shadow: var(--bf-shadow-card);
+    padding: 12px;
+}
+html[data-lab-nav="1c"] .bf-main {
+    padding-top: 66px;
+}
+html[data-lab-nav="1c"] .bf-content {
+    padding: 14px 14px 20px 0;
+}
+html[data-lab-nav="1c"] .bf-terminal {
+    left: var(--bf-sidebar-w, 274px);
+    right: 12px;
+}
+
+/* --- Desktop Collapsed Rail Behavior --- */
 @media (min-width: 1024px) {
-    .bf-edge-rail-btn { display: inline-flex; }
-
-    html[data-sidebar-rail="1"] {
-        --bf-sidebar-w: 100px;
+    /* 1A: YouTube Music Compact Rail (78px) with Stacked Icon + Tiny Label */
+    html[data-sidebar-rail="1"][data-lab-nav="1a"],
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) {
+        --bf-sidebar-w: 78px;
     }
-    html[data-sidebar-rail="1"] .bf-glass-sidebar {
-        width: 72px;
-        padding: 14px 10px;
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-glass-sidebar,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-glass-sidebar {
+        width: 78px;
+        padding: 10px 6px;
     }
-    html[data-sidebar-rail="1"] .bf-edge-rail-btn {
-        left: 68px;
-    }
-    html[data-sidebar-rail="1"] .bf-edge-rail-btn .bf-edge-chev {
-        transform: rotate(180deg);
-    }
-    html[data-sidebar-rail="1"] .bf-sidebar-label {
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-sidebar-label,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-sidebar-label {
         display: none !important;
     }
-    html[data-sidebar-rail="1"] .bf-glass-nav {
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-glass-nav,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-glass-nav {
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 4px;
+        padding: 7px 4px;
+        border-radius: 12px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-nav-inner,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-nav-inner {
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-rail-mini-lbl,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-rail-mini-lbl {
+        display: block;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-rail-dot,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-rail-dot {
+        display: block;
+    }
+
+    /* 1B: Slim Icon-Only Rail (66px) */
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] {
+        --bf-sidebar-w: 66px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-glass-sidebar {
+        width: 66px;
+        padding: 12px 8px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-sidebar-label {
+        display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-glass-nav {
         justify-content: center;
         padding: 8px;
     }
-    html[data-sidebar-rail="1"] .bf-sidebar-brand-row {
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-rail-dot {
+        display: block;
+    }
+
+    /* 1C: Floating Glass Compact Rail (96px sidebar-w / 72px dock) */
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] {
+        --bf-sidebar-w: 96px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-glass-sidebar {
+        width: 72px;
+        padding: 12px 10px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-sidebar-label {
+        display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-glass-nav {
         justify-content: center;
-        padding-left: 0;
-        padding-right: 0;
+        padding: 8px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-rail-dot {
+        display: block;
     }
 }
 
@@ -209,11 +393,11 @@ html[data-mode="light"] .bf-brand-emblem {
     align-items: center;
     gap: 11px;
     padding: 8px 10px;
-    border-radius: 15px;
+    border-radius: 13px;
     color: var(--bf-text-muted);
-    font-size: 0.89rem;
+    font-size: 0.88rem;
     font-weight: 500;
-    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     text-decoration: none;
     white-space: nowrap;
 }
@@ -221,14 +405,14 @@ html[data-mode="light"] .bf-brand-emblem {
 .bf-glass-nav .bf-icon-pill {
     width: 32px;
     height: 32px;
-    border-radius: 11px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: var(--bf-surface-3);
     color: var(--bf-text);
     flex-shrink: 0;
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
 }
 
 .bf-glass-nav:hover {
@@ -240,7 +424,7 @@ html[data-mode="light"] .bf-brand-emblem {
     background: var(--bf-accent-soft);
     color: var(--bf-text);
     font-weight: 700;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .bf-glass-nav.active .bf-icon-pill {
@@ -257,49 +441,51 @@ html[data-mode="light"] .bf-brand-emblem {
     color: #FCA5A5;
 }
 
-/* ==========================================================================
-   Unified Floating Glass Top Header (Aligned with Floating Sidebar & Cards)
-   ========================================================================== */
-.bf-slim-header {
-    position: sticky;
-    top: 14px;
-    z-index: 40;
-    margin: 14px 14px 0 0;
-    border-radius: var(--bf-radius-card, 18px);
-    background: var(--bf-surface);
-    border: 1px solid var(--bf-border);
-    box-shadow: var(--bf-shadow-card);
-    backdrop-filter: var(--bf-blur);
-    -webkit-backdrop-filter: var(--bf-blur);
-    min-height: 54px;
-    padding: 8px 18px;
-}
-html[data-mode="light"] .bf-slim-header {
-    background: var(--bf-surface);
-}
-
 /* Mobile / Phone Parity (< 1024px) */
 @media (max-width: 1023px) {
+    .bf-sidebar-mobile-head {
+        display: flex;
+    }
     .bf-glass-sidebar {
-        top: 0;
-        left: 0;
-        bottom: 0;
-        width: min(82vw, 290px);
-        border-radius: 0 18px 18px 0;
-        border-left: none;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: min(82vw, 290px) !important;
+        border-radius: 0 18px 18px 0 !important;
+        border-left: none !important;
+        padding: 14px !important;
+        z-index: 60 !important;
     }
-
-    .bf-mobile-menu-btn {
-        border-color: rgba(59, 130, 246, 0.36) !important;
-        color: var(--bf-accent) !important;
-        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.08);
+    html[data-lab-nav="1a"] .bf-yt-header,
+    html[data-lab-nav="1b"] .bf-yt-header,
+    html:not([data-lab-nav]) .bf-yt-header {
+        height: 54px;
+        min-height: 54px;
+        padding: 0 10px;
     }
-
-    .bf-slim-header {
-        top: 10px;
-        margin: 10px 10px 0 10px;
-        border-radius: 16px;
-        padding: 8px 12px;
+    html[data-lab-nav="1a"] .bf-main,
+    html[data-lab-nav="1b"] .bf-main,
+    html:not([data-lab-nav]) .bf-main {
+        padding-top: 54px;
+    }
+    html[data-lab-nav="1c"] .bf-yt-header {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        height: 52px;
         min-height: 52px;
+        border-radius: 15px;
+        padding: 0 10px;
+    }
+    html[data-lab-nav="1c"] .bf-main {
+        padding-top: 62px;
+    }
+    .bf-content {
+        padding: 12px 10px 18px !important;
+    }
+    .bf-terminal {
+        left: 10px !important;
+        right: 10px !important;
+        bottom: 10px !important;
     }
 }

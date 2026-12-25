@@ -237,11 +237,12 @@
             </div>
 
             <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="ovpn-bulk-edit-btn" onclick="openSelectedOvpnModal('all')" class="hidden bf-bulk-inline bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
                 <button type="button" id="ovpn-bulk-install-btn" onclick="openSelectedOvpnModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
-                <button type="button" id="ovpn-bulk-edit-btn" onclick="openSelectedOvpnModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
-                <button type="button" id="ovpn-bulk-start-btn" onclick="runSelectedOvpnService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
-                <button type="button" id="ovpn-bulk-stop-btn" onclick="runSelectedOvpnService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
-                <button type="button" id="ovpn-refresh-btn" onclick="loadOvpnFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+                <button type="button" id="ovpn-top-more-btn" data-bf-menu-trigger onclick="openOvpnTopMenu(event)" class="bf-btn-secondary !h-[34px] !px-2.5 !text-sm relative" title="More actions" aria-label="More OpenVPN actions">
+                    <span>⋯</span>
+                    <span id="ovpn-top-dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-[#111216]"></span>
+                </button>
             </div>
         </div>
 
@@ -643,7 +644,7 @@
                     <div class="inline-flex items-center justify-end gap-1.5">
                         <button type="button" onclick="openOvpnModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button>
                         <button type="button" onclick="runOvpnService([${sid}], '${svcAct}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${svcLbl}</button>
-                        <button type="button" onclick="openOvpnRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More actions">⋯</button>
+                        <button type="button" data-bf-menu-trigger onclick="openOvpnRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More actions">⋯</button>
                     </div>
                 `;
             }
@@ -698,8 +699,7 @@
 
         const bInst = document.getElementById('ovpn-bulk-install-btn');
         const bEdit = document.getElementById('ovpn-bulk-edit-btn');
-        const bStart = document.getElementById('ovpn-bulk-start-btn');
-        const bStop = document.getElementById('ovpn-bulk-stop-btn');
+        const dot = document.getElementById('ovpn-top-dot');
 
         if (bInst) {
             bInst.classList.toggle('hidden', missing.length === 0);
@@ -709,8 +709,22 @@
             bEdit.classList.toggle('hidden', selList.length === 0 || (selList.length === missing.length && missing.length > 0));
             bEdit.textContent = selList.length > 1 ? `Bulk Edit (${selList.length})` : 'Edit (1)';
         }
-        if (bStart) bStart.classList.toggle('hidden', !installed.some(s => !s.running));
-        if (bStop) bStop.classList.toggle('hidden', !installed.some(s => s.running));
+        if (dot) dot.classList.toggle('hidden', installed.length === 0);
+    }
+
+    function openOvpnTopMenu(ev) {
+        const selectable = _ovpnServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const sel = selectable.filter(s => _ovpnSelected.has(Number(s.id)));
+        const inst = sel.filter(s => s.installed);
+        const ico = window.bfMenuIcon || (() => '');
+        let bulk = '';
+        if (sel.length > 0) {
+            if (inst.length > 0) bulk += `<button type="button" onclick="bfCloseFloatMenu(); openSelectedOvpnModal('all')">${ico('edit')}<span>${sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit Selected'}</span></button>`;
+            if (inst.some(s => !s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedOvpnService('start')">${ico('play')}<span>Start Selected</span></button>`;
+            if (inst.some(s => s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedOvpnService('stop')">${ico('stop')}<span>Stop Selected</span></button>`;
+            if (bulk) bulk += '<div class="bf-menu-sep"></div>';
+        }
+        window.bfOpenFloatMenu(ev, `${bulk}<button type="button" onclick="bfCloseFloatMenu(); loadOvpnFleet(true)">${ico('refresh')}<span>Refresh</span></button>`);
     }
 
     function openSelectedOvpnModal(mode) {
@@ -720,28 +734,16 @@
         openOvpnModal(ids);
     }
 
-    // Floating Row Menu (Restart / Uninstall)
-    function closeOvpnRowMenu() {
-        document.getElementById('ovpn-float-menu')?.classList.add('hidden');
-    }
+    function closeOvpnRowMenu() { window.bfCloseFloatMenu?.(); }
     function openOvpnRowMenu(ev, sid) {
-        ev.stopPropagation();
-        const menu = document.getElementById('ovpn-float-menu');
         const srv = _ovpnServers.find(x => Number(x.id) === Number(sid));
-        if (!menu || !srv) return;
-        menu.innerHTML = `
-            <button type="button" onclick="closeOvpnRowMenu(); runOvpnService([${sid}], 'restart')">Restart OpenVPN</button>
-            <button type="button" class="is-danger" onclick="closeOvpnRowMenu(); uninstallOvpnServers([${sid}])">Uninstall OpenVPN</button>
-        `;
-        menu.classList.remove('hidden');
-        const rect = ev.currentTarget.getBoundingClientRect();
-        const mw = menu.offsetWidth || 175;
-        const mh = menu.offsetHeight || 80;
-        let left = Math.min(window.innerWidth - mw - 12, Math.max(12, rect.right - mw));
-        let top = rect.bottom + 6;
-        if (top + mh > window.innerHeight - 12) top = Math.max(12, rect.top - mh - 6);
-        menu.style.left = `${left}px`;
-        menu.style.top = `${top}px`;
+        if (!srv) return;
+        const ico = window.bfMenuIcon || (() => '');
+        window.bfOpenFloatMenu(ev, `
+            <button type="button" onclick="bfCloseFloatMenu(); runOvpnService([${sid}], 'restart')">${ico('restart')}<span>Restart OpenVPN</span></button>
+            <div class="bf-menu-sep"></div>
+            <button type="button" class="is-danger" onclick="bfCloseFloatMenu(); uninstallOvpnServers([${sid}])">${ico('trash')}<span>Uninstall OpenVPN</span></button>
+        `);
     }
     document.addEventListener('click', () => closeOvpnRowMenu());
 

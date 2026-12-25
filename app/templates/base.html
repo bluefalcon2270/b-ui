@@ -15,6 +15,17 @@
                 document.documentElement.dataset.mode = mode;
                 var rl = localStorage.getItem('bf_sidebar_rail');
                 if (rl === '1' || rl === '0') document.documentElement.dataset.sidebarRail = rl;
+                var labDefaults = { nav: '1a', graph: '2a', srvbar: '3c', toolbar: '4b', status: '5b' };
+                try {
+                    var savedLab = JSON.parse(localStorage.getItem('bf_ui_lab') || '{}');
+                    if (savedLab && typeof savedLab === 'object') labDefaults = Object.assign(labDefaults, savedLab);
+                } catch (_) {}
+                document.documentElement.dataset.labNav = labDefaults.nav;
+                document.documentElement.dataset.labGraph = labDefaults.graph;
+                document.documentElement.dataset.labSrvbar = labDefaults.srvbar;
+                document.documentElement.dataset.labToolbar = labDefaults.toolbar;
+                document.documentElement.dataset.labStatus = labDefaults.status;
+                window.__bfLab = labDefaults;
             } catch (_) {}
 
             /* Global CSRF + Secret Panel URL base-path interceptor for same-origin fetch(), forms & dynamic links */
@@ -145,6 +156,82 @@
     <div id="bf-info-popover" role="tooltip" aria-hidden="true">
         <div class="bf-pop-title hidden" id="bf-pop-title"></div>
         <div class="bf-pop-body" id="bf-pop-body"></div>
+    </div>
+
+    <!-- Global Status Detail Popover (5A / 5B) -->
+    <div id="bf-status-popover" class="bf-status-popover hidden" role="dialog" aria-label="Status Details"></div>
+
+    <!-- Global Status Detail Modal (5C) -->
+    <div id="bf-status-modal" class="fixed inset-0 z-[165] hidden items-center justify-center p-4" style="background: rgba(0,0,0,0.68); backdrop-filter: blur(8px);" onclick="if(event.target===this) bfCloseStatusDetail()">
+        <div class="material-card w-full max-w-md p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <h3 id="bf-status-modal-title" class="text-sm font-bold" style="color:var(--bf-text);">Status Details</h3>
+                <button type="button" onclick="bfCloseStatusDetail()" class="bf-row-btn !px-2.5">✕</button>
+            </div>
+            <div id="bf-status-modal-body" class="space-y-2.5 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- Shared Floating Top/Row Overflow Menu -->
+    <div id="bf-global-float-menu" class="bf-float-menu hidden"></div>
+
+    <!-- Temporary Live UI Lab Switcher Popover -->
+    <div id="bf-lab-popover" class="bf-lab-popover hidden" role="dialog" aria-label="UI Lab Options">
+        <div class="flex items-center justify-between gap-2 pb-2.5" style="border-bottom: 1px solid var(--bf-border);">
+            <div>
+                <div class="text-xs font-extrabold tracking-tight" style="color:var(--bf-text);">UI Lab · Test Options Live</div>
+                <div class="text-[10.5px]" style="color:var(--bf-text-muted);">Changes apply instantly across all tabs</div>
+            </div>
+            <button type="button" onclick="bfCloseLabMenu()" class="bf-row-btn !px-2 !py-0.5 text-xs">✕</button>
+        </div>
+
+        <div class="bf-lab-group space-y-1.5">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">1. Sidebar &amp; Logo</div>
+            <div class="flex gap-1.5">
+                <button type="button" class="bf-lab-opt" data-lab-k="nav" data-lab-v="1a" onclick="bfSetLab('nav','1a')">1A · YT Rail</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="nav" data-lab-v="1b" onclick="bfSetLab('nav','1b')">1B · Icon Rail</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="nav" data-lab-v="1c" onclick="bfSetLab('nav','1c')">1C · Glass Dock</button>
+            </div>
+        </div>
+
+        <div class="bf-lab-group space-y-1.5">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">2. Dashboard Graph Click</div>
+            <div class="flex gap-1.5">
+                <button type="button" class="bf-lab-opt" data-lab-k="graph" data-lab-v="2a" onclick="bfSetLab('graph','2a')">2A · Modal Popup</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="graph" data-lab-v="2b" onclick="bfSetLab('graph','2b')">2B · Row Drawer</button>
+            </div>
+        </div>
+
+        <div class="bf-lab-group space-y-1.5">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">3. Server Selector Bar</div>
+            <div class="flex gap-1.5">
+                <button type="button" class="bf-lab-opt" data-lab-k="srvbar" data-lab-v="3a" onclick="bfSetLab('srvbar','3a')">3A · Slim Pills</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="srvbar" data-lab-v="3b" onclick="bfSetLab('srvbar','3b')">3B · Dropdown</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="srvbar" data-lab-v="3c" onclick="bfSetLab('srvbar','3c')">3C · Auto</button>
+            </div>
+        </div>
+
+        <div class="bf-lab-group space-y-1.5">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">4. Top Action Bar</div>
+            <div class="flex gap-1.5">
+                <button type="button" class="bf-lab-opt" data-lab-k="toolbar" data-lab-v="4a" onclick="bfSetLab('toolbar','4a')">4A · Strict [Btn][⋯]</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="toolbar" data-lab-v="4b" onclick="bfSetLab('toolbar','4b')">4B · Bulk + [Btn][⋯]</button>
+            </div>
+        </div>
+
+        <div class="bf-lab-group space-y-1.5">
+            <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">5. Status Details</div>
+            <div class="flex gap-1.5">
+                <button type="button" class="bf-lab-opt" data-lab-k="status" data-lab-v="5a" onclick="bfSetLab('status','5a')">5A · Popover</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="status" data-lab-v="5b" onclick="bfSetLab('status','5b')">5B · Inline+Pop</button>
+                <button type="button" class="bf-lab-opt" data-lab-k="status" data-lab-v="5c" onclick="bfSetLab('status','5c')">5C · Modal</button>
+            </div>
+        </div>
+
+        <div class="pt-3 flex items-center justify-between gap-2">
+            <button type="button" onclick="bfResetLab()" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Reset Defaults</button>
+            <button type="button" onclick="bfCopyLabPicks()" class="bf-btn-primary !h-[32px] !px-3.5 !text-xs">Copy My Picks</button>
+        </div>
     </div>
 
     <!-- Global Persistent Deployment Terminal (Unified Floating Rounded Dock) -->
@@ -305,6 +392,208 @@
             root.dataset.sidebarRail = next;
             try { localStorage.setItem('bf_sidebar_rail', next); } catch (_) {}
         }
+
+        function bfToggleSidebarUnified() {
+            if (window.innerWidth < 1024) {
+                const sb = document.getElementById('bf-sidebar');
+                bfToggleMobileNav(!(sb && sb.classList.contains('open')));
+            } else {
+                bfToggleSidebarRail();
+            }
+        }
+
+        /* --- v1.92 UI Lab Switcher + Shared SVG Menu Icons + Status Popover/Modal --- */
+        function bfGetLab() {
+            const d = document.documentElement.dataset;
+            return {
+                nav: d.labNav || '1a',
+                graph: d.labGraph || '2a',
+                srvbar: d.labSrvbar || '3c',
+                toolbar: d.labToolbar || '4b',
+                status: d.labStatus || '5b',
+            };
+        }
+        function _syncLabButtons() {
+            const cur = bfGetLab();
+            document.querySelectorAll('#bf-lab-popover .bf-lab-opt').forEach(btn => {
+                const k = btn.getAttribute('data-lab-k');
+                const v = btn.getAttribute('data-lab-v');
+                btn.classList.toggle('is-active', cur[k] === v);
+            });
+        }
+        function bfSetLab(key, val) {
+            const cur = bfGetLab();
+            cur[key] = val;
+            const root = document.documentElement;
+            root.dataset.labNav = cur.nav;
+            root.dataset.labGraph = cur.graph;
+            root.dataset.labSrvbar = cur.srvbar;
+            root.dataset.labToolbar = cur.toolbar;
+            root.dataset.labStatus = cur.status;
+            window.__bfLab = cur;
+            try { localStorage.setItem('bf_ui_lab', JSON.stringify(cur)); } catch (_) {}
+            _syncLabButtons();
+            window.dispatchEvent(new CustomEvent('bf:lab-change', { detail: cur }));
+        }
+        function bfResetLab() {
+            const def = { nav: '1a', graph: '2a', srvbar: '3c', toolbar: '4b', status: '5b' };
+            Object.keys(def).forEach(k => bfSetLab(k, def[k]));
+            if (window.bfToast) window.bfToast('Reset to recommended defaults.', 'info', 2200);
+        }
+        async function bfCopyLabPicks() {
+            const c = bfGetLab();
+            const txt = [c.nav, c.graph, c.srvbar, c.toolbar, c.status].map(x => x.toUpperCase()).join(', ');
+            const ok = window.bfCopyText ? await window.bfCopyText(txt) : false;
+            if (window.bfToast) window.bfToast(ok ? `Copied picks: ${txt}` : `Your picks: ${txt}`, 'success', 3200);
+        }
+        function bfToggleLabMenu(e) {
+            if (e) e.stopPropagation();
+            const pop = document.getElementById('bf-lab-popover');
+            const btn = document.getElementById('bf-lab-toggle');
+            if (!pop) return;
+            const open = pop.classList.contains('hidden');
+            pop.classList.toggle('hidden', !open);
+            btn?.classList.toggle('is-open', open);
+            if (open) _syncLabButtons();
+        }
+        function bfCloseLabMenu() {
+            document.getElementById('bf-lab-popover')?.classList.add('hidden');
+            document.getElementById('bf-lab-toggle')?.classList.remove('is-open');
+        }
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('bf-lab-popover');
+            if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && !e.target.closest?.('#bf-lab-toggle')) {
+                bfCloseLabMenu();
+            }
+        });
+
+        /* Shared Monochrome SVG Icons for ALL (...) Overflow Menus Panel-Wide */
+        window.bfMenuIcon = function(name) {
+            const map = {
+                edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+                update: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+                refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+                trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+                open: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+                key: '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+                shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+                play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+                stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+                restart: '<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>',
+                scan: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+                bulk: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+                plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+                upgrade: '<polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/>',
+                copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+                link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+                power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+                users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+            };
+            const d = map[name] || '<circle cx="12" cy="12" r="4"/>';
+            return `<svg class="bf-menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+        };
+
+        /* Shared Floating Menu Launcher for Top-Bar (...) and Row (...) */
+        window.bfCloseFloatMenu = function() {
+            document.getElementById('bf-global-float-menu')?.classList.add('hidden');
+        };
+        window.bfOpenFloatMenu = function(ev, html) {
+            if (ev) ev.stopPropagation();
+            const menu = document.getElementById('bf-global-float-menu');
+            if (!menu) return;
+            menu.innerHTML = html;
+            menu.classList.remove('hidden');
+            const r = (ev && ev.currentTarget) ? ev.currentTarget.getBoundingClientRect() : { right: window.innerWidth - 16, bottom: 80, top: 60 };
+            const mw = menu.offsetWidth || 200;
+            const mh = menu.offsetHeight || 180;
+            const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
+            const top = (r.bottom + mh + 12 > window.innerHeight) ? Math.max(8, r.top - mh - 6) : (r.bottom + 6);
+            menu.style.left = left + 'px';
+            menu.style.top = top + 'px';
+        };
+        document.addEventListener('click', (e) => {
+            const m = document.getElementById('bf-global-float-menu');
+            if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !e.target.closest?.('[data-bf-menu-trigger]')) {
+                window.bfCloseFloatMenu();
+            }
+        });
+        window.addEventListener('scroll', () => window.bfCloseFloatMenu(), true);
+        window.addEventListener('resize', () => window.bfCloseFloatMenu());
+
+        /* Unified Status Detail Viewer (5A/5B Anchored Popover, 5C Centered Modal) */
+        let _bfStatusActionFn = null;
+        window.bfCloseStatusDetail = function() {
+            document.getElementById('bf-status-popover')?.classList.add('hidden');
+            const m = document.getElementById('bf-status-modal');
+            if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+            _bfStatusActionFn = null;
+        };
+        window._bfRunStatusAction = function() {
+            const fn = _bfStatusActionFn;
+            window.bfCloseStatusDetail();
+            if (typeof fn === 'function') fn();
+        };
+        window.bfShowStatusDetail = function(triggerEl, spec) {
+            const mode = (document.documentElement.dataset.labStatus || '5b');
+            const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+            const rowsHtml = (spec.rows || []).map(rw => `
+                <div class="flex items-start justify-between gap-3 py-1.5" style="border-bottom:1px solid var(--bf-border);">
+                    <span class="text-[11px] font-semibold shrink-0" style="color:var(--bf-text-muted);">${esc(rw.label)}</span>
+                    <span class="text-[11.5px] font-semibold text-right break-words" style="color:${rw.color || 'var(--bf-text)'};">${esc(rw.value)}</span>
+                </div>`).join('');
+            const noteHtml = spec.note ? `<div class="text-[11px] leading-relaxed pt-1" style="color:var(--bf-text-muted);">${esc(spec.note)}</div>` : '';
+            _bfStatusActionFn = typeof spec.onAction === 'function' ? spec.onAction : null;
+            const actBtnHtml = (spec.actionLabel && _bfStatusActionFn)
+                ? `<div class="pt-2.5 flex justify-end"><button type="button" onclick="_bfRunStatusAction()" class="bf-btn-primary !h-[30px] !px-3 !text-[11px]">${esc(spec.actionLabel)}</button></div>`
+                : '';
+            const badgeHtml = spec.badge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${spec.badgeClass || 'bg-white/10 text-gray-300'}">${esc(spec.badge)}</span>` : '';
+
+            if (mode === '5c') {
+                document.getElementById('bf-status-popover')?.classList.add('hidden');
+                const tEl = document.getElementById('bf-status-modal-title');
+                const bEl = document.getElementById('bf-status-modal-body');
+                if (tEl) tEl.innerHTML = `<span class="inline-flex items-center gap-2">${esc(spec.title || 'Details')} ${badgeHtml}</span>`;
+                if (bEl) bEl.innerHTML = `${rowsHtml}${noteHtml}${actBtnHtml}`;
+                const m = document.getElementById('bf-status-modal');
+                m?.classList.remove('hidden'); m?.classList.add('flex');
+                return;
+            }
+
+            const pop = document.getElementById('bf-status-popover');
+            if (!pop) return;
+            pop.innerHTML = `
+                <div class="flex items-center justify-between gap-2 pb-2 mb-1" style="border-bottom:1px solid var(--bf-border);">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="font-bold text-xs truncate">${esc(spec.title || 'Status')}</span>
+                        ${badgeHtml}
+                    </div>
+                    <button type="button" onclick="bfCloseStatusDetail()" class="text-xs px-1.5 py-0.5 rounded hover:bg-white/10" style="color:var(--bf-text-muted);">✕</button>
+                </div>
+                <div>${rowsHtml}${noteHtml}${actBtnHtml}</div>`;
+            pop.classList.remove('hidden');
+            const r = triggerEl ? triggerEl.getBoundingClientRect() : { left: window.innerWidth / 2 - 140, bottom: 120, top: 100, width: 40 };
+            const pw = pop.offsetWidth || 300;
+            const ph = pop.offsetHeight || 160;
+            let left = r.left + r.width / 2 - pw / 2;
+            left = Math.max(10, Math.min(window.innerWidth - pw - 10, left));
+            let top = r.bottom + 8;
+            if (top + ph > window.innerHeight - 12 && r.top - ph - 8 > 10) top = r.top - ph - 8;
+            pop.style.left = Math.round(left) + 'px';
+            pop.style.top = Math.round(top) + 'px';
+        };
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('bf-status-popover');
+            if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && !e.target.closest?.('[data-bf-status-trigger]')) {
+                window.bfCloseStatusDetail();
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                bfCloseLabMenu();
+                window.bfCloseFloatMenu();
+                window.bfCloseStatusDetail();
+            }
+        });
 
         /* --- Locked-In Mobile Overflow (...) Action Menu Handler --- */
         (function initMobileBarMenus() {

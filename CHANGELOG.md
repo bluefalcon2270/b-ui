@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.92 (2026.12.25)
+
+- ADD - Live Interactive UI Lab Switcher & Whole-Panel UX Polish:
+Added a temporary **Lab** switcher pill in the top header so you can test and compare every layout option live across Desktop & Mobile without page reloads: (1) YouTube Music style fixed `☰` + Brand Logo top bar with 3 sidebar modes (`1A` YT Rail with mini labels, `1B` Icon-Only Rail, `1C` Floating Glass Dock); (2) Dashboard Multi-Server live sparkline hover cards (showing Total Upload, Total Download, combined traffic, free RAM/Disk, and peaks) + click-to-expand detailed view (`2A` Full Modal Popup with metric switcher tabs, `2B` In-Place Row Drawer); (3) Minimal borderless Server Selector across **Dashboard** and **Essentials** (`3A` Slim Pills, `3B` Compact Dropdown Chip, `3C` Auto-Switch); (4) Clean `[ Primary Button ] [ ⋯ ]` top action bars (`4A` strict vs `4B` contextual bulk) + consistent monochrome SVG icons across every `⋯` menu in **Servers**, **Users**, **WARP**, **OpenVPN**, **WireGuard**, **AmneziaWG**; (5) Rich interactive Status & Filter Status details (`5A` anchored popover, `5B` inline summary + popover, `5C` centered detail modal).
+
+- IMPROVE - Servers Tab Cleanup:
+Removed the redundant `Resources` option from the **Servers** row menu (Dashboard covers it), merged **Panel Login** directly into the unified **Edit Server** modal (General + Panel Login sections with Show/Hide & Copy), and renamed **SSH Keys** to **Identities** (covering both SSH Private Keys and Passwords).
+
 ## v1.91 (2026.12.25)
 
 - FIX - Live Streaming Multi-Server `b-ui` Updates with Per-Server Terminal Logs, Detached Reload & Auto-Refresh:

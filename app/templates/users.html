@@ -146,8 +146,12 @@
                 <span class="bf-count-pill {{ 'is-ok' if (users | length) > 0 else '' }}"><span id="uni-user-count">{{ users | length }}</span></span>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                <button type="button" id="uni-bulk-edit-btn" onclick="openUniBulkEditModal()" class="bf-btn-secondary hidden !py-1.5 !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>Bulk Edit</span></button>
-                <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('user_plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add User</span></button>
+                <button type="button" id="uni-bulk-edit-btn" onclick="openUniBulkEditModal()" class="bf-bulk-inline bf-btn-secondary hidden !h-[34px] !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>Bulk Edit</span></button>
+                <button type="button" onclick="openUniAddModal()" class="bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">{{ action_icon('user_plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add User</span></button>
+                <button type="button" data-bf-menu-trigger onclick="openUsersTopMenu(event)" class="bf-btn-secondary !h-[34px] !px-2.5 !text-sm relative" title="More actions" aria-label="More user actions">
+                    <span>⋯</span>
+                    <span id="uni-top-dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-[#111216]"></span>
+                </button>
             </div>
         </div>
 
@@ -739,10 +743,21 @@
             master.indeterminate = ids.length > 0 && ids.length < allCbs.length;
         }
         const editBtn = document.getElementById('uni-bulk-edit-btn');
+        const dot = document.getElementById('uni-top-dot');
         if (editBtn) {
             editBtn.classList.toggle('hidden', ids.length === 0);
             editBtn.textContent = ids.length ? `Bulk Edit (${ids.length})` : 'Bulk Edit';
         }
+        if (dot) dot.classList.toggle('hidden', ids.length === 0);
+    }
+
+    function openUsersTopMenu(ev) {
+        const ids = getUniSelectedIds();
+        const ico = window.bfMenuIcon || (() => '');
+        const bulk = ids.length > 0
+            ? `<button type="button" onclick="bfCloseFloatMenu(); openUniBulkEditModal()">${ico('edit')}<span>Bulk Edit (${ids.length})</span></button><div class="bf-menu-sep"></div>`
+            : '';
+        window.bfOpenFloatMenu(ev, `${bulk}<button type="button" onclick="bfCloseFloatMenu(); window.location.reload()">${ico('refresh')}<span>Refresh Users</span></button>`);
     }
 
     function uniSelectAll(checked) {

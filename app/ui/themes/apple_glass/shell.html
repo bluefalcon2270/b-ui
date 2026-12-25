@@ -4,54 +4,82 @@
 <div class="bf-shell">
     <div id="bf-mobile-backdrop" class="bf-mobile-backdrop" onclick="bfToggleMobileNav(false)"></div>
 
-    <!-- Locked-In Edge 5: Bigger Divider-Aligned Accent Ring Handle (Desktop) -->
-    <button type="button" id="bf-rail-toggle" onclick="bfToggleSidebarRail()" class="bf-edge-rail-btn" title="Collapse / Expand Sidebar" aria-label="Collapse or Expand Sidebar">
-        <svg class="bf-edge-chev w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
-    </button>
+    <!-- Unified YouTube Music Style Top Bar (Fixed ☰ + Brand Logo on Left, Page Title, Lab & Day/Night on Right) -->
+    <header class="bf-header bf-slim-header bf-yt-header">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button type="button" id="bf-rail-toggle" onclick="bfToggleSidebarUnified()" class="bf-nav-toggle-btn shrink-0" title="Toggle Sidebar" aria-label="Toggle Sidebar">
+                {{ action_icon('menu', 'w-5 h-5') }}
+            </button>
+            <a href="/dashboard" class="bf-yt-brand flex items-center gap-2 shrink-0 no-underline" title="BlueFalcon UI {{ panel_version }}">
+                <span class="bf-brand-emblem !w-8 !h-8" aria-hidden="true">
+                    {{ brand_logo('w-6 h-6') }}
+                </span>
+                <span class="hidden sm:flex flex-col leading-none">
+                    <span class="bf-brand-title">BlueFalcon UI</span>
+                    <span class="bf-brand-ver">{{ panel_version }}</span>
+                </span>
+            </a>
+            <span class="bf-yt-divider hidden sm:inline-block" aria-hidden="true"></span>
+            <h1 class="text-[15px] lg:text-[16.5px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
+        </div>
+        <div class="flex items-center shrink-0">
+            {{ ui_controls(available_themes, active_theme, uid='side') }}
+        </div>
+    </header>
 
     <aside id="bf-sidebar" class="bf-sidebar bf-glass-sidebar">
-        <!-- GROUP 1 (Top): Static Non-Clickable Brand Wordmark -->
-        <div class="bf-sidebar-brand-row flex items-center justify-between gap-2 pb-3.5 mb-3" style="border-bottom: 1px solid var(--bf-border);">
+        <!-- Mobile Drawer Header (shown only when drawer slides open on <1024px) -->
+        <div class="bf-sidebar-mobile-head flex items-center justify-between gap-2 pb-3.5 mb-3" style="border-bottom: 1px solid var(--bf-border);">
             <div class="bf-brand-static flex items-center gap-2.5 min-w-0">
                 <span class="bf-brand-emblem" aria-hidden="true">
                     {{ brand_logo('w-7 h-7') }}
                 </span>
-                <div class="bf-sidebar-label bf-brand-text-stack min-w-0">
+                <div class="bf-brand-text-stack min-w-0">
                     <div class="bf-brand-title truncate">BlueFalcon UI</div>
                     <div class="bf-brand-ver">{{ panel_version }}</div>
                 </div>
             </div>
-            <button type="button" onclick="bfToggleMobileNav(false)" class="bf-mobile-menu-btn shrink-0" aria-label="Close menu">
+            <button type="button" onclick="bfToggleMobileNav(false)" class="bf-nav-toggle-btn shrink-0" aria-label="Close menu">
                 {{ action_icon('close', 'w-4 h-4') }}
             </button>
         </div>
 
-        <!-- Nav Area: GROUP 2 (Dashboard & Users) + GROUP 3 (Direct Per-Tool Tabs) -->
+        <!-- Nav Area: Core Tabs + Direct Per-Tool Tabs -->
         <nav class="flex-1 flex flex-col overflow-y-auto pr-0.5">
-            <!-- GROUP 2: Dashboard & Unified Users -->
+            <!-- Core Navigation -->
             <div class="space-y-1 pb-3" style="border-bottom: 1px solid var(--bf-border);">
                 <a href="/dashboard" title="Dashboard" class="bf-glass-nav {% if request.path == '/dashboard' %}active{% endif %}">
                     <span class="bf-icon-pill">{{ action_icon('dashboard') }}</span>
                     <span class="bf-sidebar-label">Dashboard</span>
+                    <span class="bf-rail-mini-lbl">Home</span>
                 </a>
                 <a href="/users" id="nav-unified-users" title="Users" class="bf-glass-nav {% if request.path == '/users' %}active{% endif %}">
                     <span class="bf-icon-pill">{{ action_icon('users') }}</span>
                     <span class="bf-sidebar-label">Users</span>
+                    <span class="bf-rail-mini-lbl">Users</span>
                 </a>
                 <a href="/servers" id="nav-servers" title="Servers" class="bf-glass-nav {% if request.path == '/servers' or request.path.startswith('/servers/') %}active{% endif %}">
                     <span class="bf-icon-pill">{{ action_icon('servers') }}</span>
                     <span class="bf-sidebar-label">Servers</span>
+                    <span class="bf-rail-mini-lbl">Servers</span>
                 </a>
             </div>
 
-            <!-- GROUP 3: All Built-In Tools (Subtle Green Dot on Installed Tools) -->
+            <!-- Built-In Tools -->
             <div class="space-y-1.5 pt-3 flex-1">
+                {% set short_names = {'essentials': 'Tools', 'warp': 'WARP', 'telegram': 'Bot', 'openvpn': 'OVPN', 'wireguard': 'WG', 'amneziawg': 'AWG', 'xray': 'Xray'} %}
                 {% for tool in sidebar_tools %}
                 {% set tp = tool.url_prefix.rstrip('/') %}
                 <a href="{{ tool.url_prefix }}" title="{{ tool.name }}{{ ' (Installed)' if tool.installed else '' }}" class="bf-glass-nav justify-between {% if request.path == tp or request.path.startswith(tp ~ '/') %}active{% endif %}">
-                    <span class="flex items-center gap-3 min-w-0">
-                        <span class="bf-icon-pill">{{ module_icon(tool.id, tool.icon) }}</span>
+                    <span class="bf-nav-inner flex items-center gap-3 min-w-0">
+                        <span class="bf-icon-pill relative">
+                            {{ module_icon(tool.id, tool.icon) }}
+                            {% if tool.installed %}
+                            <span class="bf-rail-dot" aria-hidden="true"></span>
+                            {% endif %}
+                        </span>
                         <span class="bf-sidebar-label truncate">{{ tool.name }}</span>
+                        <span class="bf-rail-mini-lbl">{{ short_names.get(tool.id, tool.name[:6]) }}</span>
                     </span>
                     {% if tool.installed %}
                     <span class="bf-sidebar-label w-1.5 h-1.5 rounded-full shrink-0" style="background: #4ADE80; box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);" aria-label="Installed"></span>
@@ -61,9 +89,10 @@
 
                 {% for bad in failed_plugins %}
                 <a href="{{ bad.url_prefix }}" title="{{ bad.name }} (Error)" class="bf-glass-nav justify-between text-red-400 {% if request.path == bad.url_prefix %}active{% endif %}">
-                    <span class="flex items-center gap-3 truncate">
+                    <span class="bf-nav-inner flex items-center gap-3 truncate">
                         <span class="w-2 h-2 rounded-full bg-red-400 shrink-0"></span>
                         <span class="bf-sidebar-label truncate">{{ bad.name }}</span>
+                        <span class="bf-rail-mini-lbl">Err</span>
                     </span>
                     <span class="bf-sidebar-label text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-400">Err</span>
                 </a>
@@ -71,33 +100,22 @@
             </div>
         </nav>
 
-        <!-- GROUP 4: Preferences & Logout -->
+        <!-- Preferences & Logout -->
         <div class="pt-3 mt-3 space-y-1.5" style="border-top: 1px solid var(--bf-border);">
             <a href="/preferences" title="Preferences" class="bf-glass-nav {% if request.path == '/preferences' %}active{% endif %}">
                 <span class="bf-icon-pill">{{ action_icon('preferences') }}</span>
                 <span class="bf-sidebar-label">Preferences</span>
+                <span class="bf-rail-mini-lbl">Prefs</span>
             </a>
             <a href="/logout" title="Logout" class="bf-glass-nav bf-glass-nav-danger">
                 <span class="bf-icon-pill" style="color: #F87171;">{{ action_icon('logout') }}</span>
                 <span class="bf-sidebar-label">Logout</span>
+                <span class="bf-rail-mini-lbl">Exit</span>
             </a>
         </div>
     </aside>
 
     <main class="bf-main">
-        <!-- Slim Minimal Top Header: Tab Title on Left, Animated Day/Night Toggle on Top Right -->
-        <header class="bf-header bf-slim-header">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <button type="button" onclick="bfToggleMobileNav(true)" class="bf-mobile-menu-btn" aria-label="Open menu">
-                    {{ action_icon('menu', 'w-5 h-5') }}
-                </button>
-                <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
-            </div>
-            <div class="flex items-center shrink-0">
-                {{ ui_controls(available_themes, active_theme, uid='side') }}
-            </div>
-        </header>
-
         <div class="bf-content">
             {{ page_content }}
         </div>

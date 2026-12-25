@@ -3169,5 +3169,219 @@ html[data-mode="light"] .bf-srv-dd-menu {
     }
 }
 
+/* ==========================================================================
+   v1.92 UI Lab Panel, Unified Float Menus w/ Icons, Minimal Server Selectors
+   & Interactive Status Detail Popover / Modal
+   ========================================================================== */
+.bf-lab-popover {
+    position: fixed;
+    top: 64px;
+    right: 14px;
+    z-index: 160;
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    padding: 14px;
+    border-radius: 16px;
+    background: #121319;
+    border: 1px solid var(--bf-border-strong);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68);
+}
+html[data-mode="light"] .bf-lab-popover {
+    background: #FFFFFF;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+}
+.bf-lab-group {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--bf-border);
+}
+.bf-lab-group:last-of-type { border-bottom: none; }
+.bf-lab-opt {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    background: var(--bf-surface-2);
+    border: 1px solid var(--bf-border);
+    color: var(--bf-text-muted);
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+}
+.bf-lab-opt:hover { color: var(--bf-text); border-color: var(--bf-border-strong); }
+.bf-lab-opt.is-active {
+    background: var(--bf-accent);
+    border-color: var(--bf-accent);
+    color: #FFFFFF;
+}
+
+/* Shared Floating Overflow Menu (Row ... & Top-Right ...) with Crisp SVG Icons */
+.bf-float-menu {
+    position: fixed;
+    min-width: 192px;
+    padding: 5px;
+    border-radius: 12px;
+    background: #121319;
+    border: 1px solid var(--bf-border-strong);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68);
+    z-index: 150;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+html[data-mode="light"] .bf-float-menu {
+    background: #FFFFFF;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18);
+}
+.bf-float-menu.hidden { display: none !important; }
+.bf-float-menu button {
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--bf-text);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 120ms ease;
+}
+.bf-float-menu button:hover { background: var(--bf-surface-3); }
+.bf-float-menu button.is-danger { color: #F87171; }
+.bf-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+.bf-float-menu .bf-menu-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--bf-border);
+}
+.bf-float-menu .bf-menu-ico {
+    width: 14px;
+    height: 14px;
+    opacity: 0.78;
+    flex-shrink: 0;
+}
+.bf-float-menu button.is-danger .bf-menu-ico { opacity: 0.92; }
+
+/* Unified Minimal Server Selector Modes (3A Slim Pills / 3B Dropdown / 3C Auto) */
+.bf-fleet-bar {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 2px 0 !important;
+    border-radius: 0 !important;
+    min-height: 36px;
+}
+.bf-srv-pill-min {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bf-surface);
+    border: 1px solid var(--bf-border);
+    color: var(--bf-text-muted);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.bf-srv-pill-min:hover {
+    border-color: var(--bf-border-strong);
+    color: var(--bf-text);
+}
+.bf-srv-pill-min.is-on {
+    background: var(--bf-accent-soft);
+    border-color: rgba(59, 130, 246, 0.55);
+    color: var(--bf-text);
+}
+.bf-srv-dd-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bf-surface);
+    border: 1px solid var(--bf-border-strong);
+    color: var(--bf-text);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.bf-srv-dd-btn:hover { border-color: var(--bf-accent); }
+.bf-srv-dd-menu {
+    position: fixed;
+    min-width: 240px;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 8px;
+    border-radius: 14px;
+    background: #121319;
+    border: 1px solid var(--bf-border-strong);
+    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.68);
+    z-index: 155;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+html[data-mode="light"] .bf-srv-dd-menu {
+    background: #FFFFFF;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+}
+.bf-srv-dd-menu.hidden { display: none !important; }
+.bf-srv-dd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--bf-text);
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+.bf-srv-dd-row:hover { background: var(--bf-surface-3); }
+
+/* Mode 4A hides contextual inline bulk pills (they stay inside the top-right ...) */
+html[data-lab-toolbar="4a"] .bf-bulk-inline {
+    display: none !important;
+}
+
+/* Status Detail Anchored Popover (5A / 5B) & Modal (5C) */
+.bf-status-popover {
+    position: fixed;
+    z-index: 158;
+    width: min(310px, calc(100vw - 24px));
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: #121319;
+    border: 1px solid var(--bf-border-strong);
+    box-shadow: 0 22px 56px rgba(0, 0, 0, 0.68);
+    color: var(--bf-text);
+    font-size: 12px;
+}
+html[data-mode="light"] .bf-status-popover {
+    background: #FFFFFF;
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+}
+.bf-status-popover.hidden { display: none !important; }
+.bf-status-sub-5b { display: none; }
+html[data-lab-status="5b"] .bf-status-sub-5b,
+html:not([data-lab-status]) .bf-status-sub-5b {
+    display: block;
+}
+
+
 
 

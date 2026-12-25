@@ -211,20 +211,21 @@
 
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
-    <!-- v1.83 Unified Multi-Server Bar (Shared .bf-fleet-bar: Centered Servers + Right Sync Status) -->
+    <!-- v1.92 Unified Minimal Multi-Server Selector Bar (3A Slim Pills / 3B Dropdown / 3C Auto) -->
     <div id="ess-fleet-bar" class="hidden bf-fleet-bar">
         <div class="bf-fleet-left">
             <span id="ess-fleet-mode-hint" class="text-[11px] font-medium" style="color: var(--bf-text-muted);"></span>
         </div>
         <div class="bf-fleet-center">
-            <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
             <div id="ess-fleet-pills" class="flex items-center justify-center gap-1.5 flex-wrap"></div>
-            <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+            <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="bf-srv-pill-min !px-2.5 !text-[11px] !font-bold" style="color: var(--bf-accent);">All</button>
+            <button type="button" id="ess-srv-dd-trigger" onclick="toggleEssSrvDropdown(event)" class="hidden bf-srv-dd-btn"></button>
         </div>
         <div class="bf-fleet-right">
-            <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync Status</button>
+            <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync</button>
         </div>
     </div>
+    <div id="ess-srv-dd-menu" class="bf-srv-dd-menu hidden"></div>
 
     <!-- Multi-Server Live Action Results Strip -->
     <div id="ess-fleet-result" class="hidden p-3.5 rounded-xl space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
@@ -1092,6 +1093,7 @@
         const bar = document.getElementById('ess-fleet-bar');
         const pills = document.getElementById('ess-fleet-pills');
         const allBtn = document.getElementById('ess-fleet-all-btn');
+        const ddBtn = document.getElementById('ess-srv-dd-trigger');
         const hint = document.getElementById('ess-fleet-mode-hint');
         if (!bar || !pills) return;
         const show = essRoster.length > 1;
@@ -1099,19 +1101,87 @@
         if (!show) return;
         const ESS_SRV_COLORS = ['#38BDF8', '#34D399', '#A78BFA', '#F59E0B', '#F472B6', '#FB7185', '#2DD4BF', '#818CF8'];
         const selSet = new Set(essSelectedServerIds.map(Number));
-        pills.innerHTML = essRoster.map((s, idx) => {
-            const sid = Number(s.id);
-            const on = selSet.has(sid);
-            const dotCol = ESS_SRV_COLORS[idx % ESS_SRV_COLORS.length];
-            return `<label class="bf-srv-chip ${on ? 'is-on' : ''}">
-                <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleEssServer(${sid}, this.checked)">
-                <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
-                ${_essFlagName(s, 16)}
-            </label>`;
-        }).join('');
-        if (allBtn) allBtn.textContent = (selSet.size === essRoster.length) ? 'Main Only' : 'All';
+        const mode = (document.documentElement.dataset.labSrvbar || '3c');
+        const useDropdown = (mode === '3b') || (mode === '3c' && essRoster.length >= 5);
+
+        pills.classList.toggle('hidden', useDropdown);
+        allBtn?.classList.toggle('hidden', useDropdown);
+        ddBtn?.classList.toggle('hidden', !useDropdown);
+
+        if (useDropdown) {
+            const selSrvs = essRoster.filter(s => selSet.has(Number(s.id)));
+            const flagsHtml = selSrvs.slice(0, 3).map(s => {
+                const raw = String(s?.name || '').trim();
+                const cc = String(s?.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '').trim();
+                return (cc && window.bfFlagImg) ? window.bfFlagImg(cc, 14) : '';
+            }).join('');
+            const lbl = selSrvs.length === 1 ? _essCleanName(selSrvs[0]) : `${selSrvs.length}/${essRoster.length} Servers`;
+            if (ddBtn) {
+                ddBtn.innerHTML = `<span class="inline-flex items-center gap-1">${flagsHtml}</span><span>${_essEsc(lbl)}</span><svg class="w-3.5 h-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+            }
+            _renderEssSrvDropdownMenu();
+        } else {
+            pills.innerHTML = essRoster.map((s, idx) => {
+                const sid = Number(s.id);
+                const on = selSet.has(sid);
+                const dotCol = ESS_SRV_COLORS[idx % ESS_SRV_COLORS.length];
+                return `<button type="button" onclick="toggleEssServer(${sid}, ${!on})" class="bf-srv-pill-min ${on ? 'is-on' : ''}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}; opacity:${on ? '1' : '0.4'};"></span>
+                    ${_essFlagName(s, 15)}
+                </button>`;
+            }).join('');
+            if (allBtn) allBtn.textContent = (selSet.size === essRoster.length) ? 'Main Only' : 'All';
+        }
         if (hint) hint.textContent = `${selSet.size} of ${essRoster.length} selected`;
     }
+
+    function _renderEssSrvDropdownMenu() {
+        const menu = document.getElementById('ess-srv-dd-menu');
+        if (!menu) return;
+        const ESS_SRV_COLORS = ['#38BDF8', '#34D399', '#A78BFA', '#F59E0B', '#F472B6', '#FB7185', '#2DD4BF', '#818CF8'];
+        const selSet = new Set(essSelectedServerIds.map(Number));
+        menu.innerHTML = `
+            <div class="flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted); border-bottom:1px solid var(--bf-border);">
+                <span>Select Servers</span>
+                <button type="button" onclick="toggleEssAllServers()" class="hover:underline" style="color:var(--bf-accent);">${selSet.size === essRoster.length ? 'Main Only' : 'Select All'}</button>
+            </div>
+            ${essRoster.map((s, idx) => {
+                const sid = Number(s.id);
+                const on = selSet.has(sid);
+                const dotCol = ESS_SRV_COLORS[idx % ESS_SRV_COLORS.length];
+                return `<label class="bf-srv-dd-row">
+                    <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleEssServer(${sid}, this.checked)">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
+                    ${_essFlagName(s, 16)}
+                </label>`;
+            }).join('')}`;
+    }
+
+    function toggleEssSrvDropdown(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('ess-srv-dd-menu');
+        const btn = document.getElementById('ess-srv-dd-trigger');
+        if (!menu || !btn) return;
+        const opening = menu.classList.contains('hidden');
+        if (opening) {
+            _renderEssSrvDropdownMenu();
+            menu.classList.remove('hidden');
+            const r = btn.getBoundingClientRect();
+            const mw = menu.offsetWidth || 250;
+            const left = Math.max(10, Math.min(window.innerWidth - mw - 10, r.left + r.width / 2 - mw / 2));
+            menu.style.left = Math.round(left) + 'px';
+            menu.style.top = Math.round(r.bottom + 6) + 'px';
+        } else {
+            menu.classList.add('hidden');
+        }
+    }
+    document.addEventListener('click', (e) => {
+        const m = document.getElementById('ess-srv-dd-menu');
+        if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !e.target.closest?.('#ess-srv-dd-trigger')) {
+            m.classList.add('hidden');
+        }
+    });
+    window.addEventListener('bf:lab-change', () => renderEssFleetBar());
 
     function toggleEssServer(sid, checked) {
         const set = new Set(essSelectedServerIds.map(Number));

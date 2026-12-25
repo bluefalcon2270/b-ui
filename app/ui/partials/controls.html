@@ -1,6 +1,12 @@
 {# Animated Sun <-> Moon Day/Night Toggle Button #}
 {% macro ui_controls(available_themes=None, active_theme=None, show_switcher=false, uid='main') %}
 <div class="flex items-center gap-2 shrink-0">
+    {% if uid == 'side' or uid == 'main' %}
+    <button type="button" id="bf-lab-toggle" onclick="bfToggleLabMenu(event)" class="bf-lab-pill-btn" title="Test UI Layout Options" aria-label="UI Lab Options">
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M10 2v7.31"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
+        <span class="hidden sm:inline">Lab</span>
+    </button>
+    {% endif %}
     <button type="button" {% if uid == 'main' or uid == 'side' %}id="bf-mode-toggle"{% endif %} onclick="bfToggleColorMode()" class="bf-mode-btn" title="Switch Dark / Light Mode" aria-label="Toggle Dark or Light Mode">
         <svg class="bf-sun-moon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <defs>

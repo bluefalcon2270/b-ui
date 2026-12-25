@@ -379,10 +379,53 @@
         background: rgba(8, 10, 14, 0.62);
         border: 1px solid rgba(255, 255, 255, 0.08);
         position: relative;
+        cursor: pointer;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+    }
+    .dash-net-spark-box:hover {
+        border-color: var(--bf-accent);
+        box-shadow: 0 0 0 2px var(--bf-accent-ring);
+    }
+    .dash-net-spark-box.is-expanded-cell {
+        border-color: var(--bf-accent);
+        box-shadow: 0 0 0 2px var(--bf-accent-ring);
     }
     html[data-mode="light"] .dash-net-spark-box {
         background: #F8FAFC;
         border-color: rgba(15, 23, 42, 0.11);
+    }
+    .dash-hover-tip {
+        position: fixed;
+        z-index: 156;
+        min-width: 220px;
+        max-width: 280px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #111218;
+        border: 1px solid var(--bf-border-strong);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+        pointer-events: none;
+        font-size: 11.5px;
+        color: var(--bf-text);
+    }
+    html[data-mode="light"] .dash-hover-tip {
+        background: #FFFFFF;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+    }
+    .dash-hover-tip.hidden { display: none !important; }
+    .dash-drawer-tr td {
+        padding: 0 10px 12px 10px !important;
+        white-space: normal !important;
+        overflow: visible !important;
+    }
+    @media (max-width: 767px) {
+        .dash-bars-table tbody tr.dash-drawer-tr {
+            display: block !important;
+            padding: 12px !important;
+        }
+        .dash-bars-table tbody tr.dash-drawer-tr td {
+            padding: 0 !important;
+        }
     }
     .dash-net-spark-svg {
         width: 100%;
@@ -421,7 +464,7 @@
 {% endmacro %}
 
 <div class="w-full space-y-4">
-    <!-- v1.83 Unified Multi-Server Bar (Shared .bf-fleet-bar: Centered Servers + Right Time Range & Refresh Rate) -->
+    <!-- v1.92 Unified Minimal Multi-Server Selector Bar (3A Slim Pills / 3B Dropdown / 3C Auto) -->
     <div id="dash-monitor-bar" class="bf-fleet-bar">
         <div class="bf-fleet-left">
             <span id="dash-single-lbl" class="text-xs font-bold inline-flex items-center gap-2" style="color: var(--bf-text-muted);">
@@ -430,9 +473,9 @@
             </span>
         </div>
         <div class="bf-fleet-center dash-mon-center">
-            <span id="dash-srv-label" class="hidden text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
             <div id="dash-srv-pills" class="hidden flex items-center justify-center gap-1.5 flex-wrap"></div>
-            <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+            <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden bf-srv-pill-min !px-2.5 !text-[11px] !font-bold" style="color: var(--bf-accent);">All</button>
+            <button type="button" id="dash-srv-dd-trigger" onclick="toggleDashSrvDropdown(event)" class="hidden bf-srv-dd-btn"></button>
         </div>
         <div class="bf-fleet-right">
             <select id="dash-range-sel" onchange="setDashRange(this.value)" class="bf-group-range-select" title="Chart time range" aria-label="Chart time range">
@@ -445,6 +488,31 @@
                 <option value="2000" selected>2s</option>
                 <option value="5000">5s</option>
             </select>
+        </div>
+    </div>
+
+    <!-- Server Selector Multi-Select Dropdown (3B / 3C) -->
+    <div id="dash-srv-dd-menu" class="bf-srv-dd-menu hidden"></div>
+
+    <!-- Live Graph Hover Card -->
+    <div id="dash-hover-tip" class="dash-hover-tip hidden"></div>
+
+    <!-- Multi-Server Click-to-Expand Modal (Option 2A) -->
+    <div id="dash-fleet-detail-modal" class="fixed inset-0 z-[162] hidden items-center justify-center p-4" style="background: rgba(0,0,0,0.68); backdrop-filter: blur(8px);" onclick="if(event.target===this) closeFleetDetail()">
+        <div class="material-card bf-modal-panel w-full max-w-3xl p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                    <h3 id="dfm-title" class="text-sm sm:text-base font-bold flex items-center gap-2 truncate" style="color:var(--bf-text);"></h3>
+                    <div id="dfm-sub" class="text-[11px] mt-0.5 truncate" style="color:var(--bf-text-muted);"></div>
+                </div>
+                <button type="button" onclick="closeFleetDetail()" class="bf-row-btn !px-2.5">✕</button>
+            </div>
+            <div id="dfm-tabs" class="flex items-center gap-1.5 flex-wrap"></div>
+            <div id="dfm-chart-wrap" class="bf-chart-box modal-tall">
+                <div id="dfm-tip" class="bf-chart-tooltip"></div>
+                <svg id="dfm-svg" class="bf-chart-svg" viewBox="0 0 600 220" preserveAspectRatio="none"></svg>
+            </div>
+            <div id="dfm-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
         </div>
     </div>
 
@@ -1258,28 +1326,101 @@
 
     function renderDashServerPills() {
         const hasMulti = dashRoster.length > 1;
-        document.getElementById('dash-srv-label')?.classList.toggle('hidden', !hasMulti);
-        document.getElementById('dash-srv-pills')?.classList.toggle('hidden', !hasMulti);
-        document.getElementById('dash-srv-all-btn')?.classList.toggle('hidden', !hasMulti);
-        document.getElementById('dash-single-lbl')?.classList.toggle('hidden', hasMulti);
-        if (!hasMulti) return;
-
-        const box = document.getElementById('dash-srv-pills');
-        if (!box) return;
-        const selSet = new Set(dashSelectedIds.map(Number));
-        box.innerHTML = dashRoster.map((s, idx) => {
-            const sid = Number(s.id);
-            const on = selSet.has(sid);
-            const dotCol = DASH_SRV_COLORS[idx % DASH_SRV_COLORS.length];
-            return `<label class="bf-srv-chip ${on ? 'is-on' : ''}">
-                <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleDashServer(${sid}, this.checked)">
-                <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
-                ${_dashFlagName(s, 16)}
-            </label>`;
-        }).join('');
+        const pillsEl = document.getElementById('dash-srv-pills');
         const allBtn = document.getElementById('dash-srv-all-btn');
+        const ddBtn = document.getElementById('dash-srv-dd-trigger');
+        document.getElementById('dash-single-lbl')?.classList.toggle('hidden', hasMulti);
+        if (!hasMulti) {
+            pillsEl?.classList.add('hidden');
+            allBtn?.classList.add('hidden');
+            ddBtn?.classList.add('hidden');
+            return;
+        }
+
+        const mode = (document.documentElement.dataset.labSrvbar || '3c');
+        const useDropdown = (mode === '3b') || (mode === '3c' && dashRoster.length >= 5);
+        const selSet = new Set(dashSelectedIds.map(Number));
+
+        pillsEl?.classList.toggle('hidden', useDropdown);
+        allBtn?.classList.toggle('hidden', useDropdown);
+        ddBtn?.classList.toggle('hidden', !useDropdown);
+
+        if (useDropdown) {
+            const selSrvs = dashRoster.filter(s => selSet.has(Number(s.id)));
+            const flagsHtml = selSrvs.slice(0, 3).map(s => {
+                const raw = String(s?.name || '').trim();
+                const cc = String(s?.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '').trim();
+                return (cc && window.bfFlagImg) ? window.bfFlagImg(cc, 14) : '';
+            }).join('');
+            const labelTxt = selSrvs.length === 1
+                ? (window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(selSrvs[0].name) || selSrvs[0].name) : selSrvs[0].name)
+                : `${selSrvs.length}/${dashRoster.length} Servers`;
+            if (ddBtn) {
+                ddBtn.innerHTML = `<span class="inline-flex items-center gap-1">${flagsHtml}</span><span>${_dashEsc(labelTxt)}</span><svg class="w-3.5 h-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+            }
+            _renderDashSrvDropdownMenu();
+            return;
+        }
+
+        if (pillsEl) {
+            pillsEl.innerHTML = dashRoster.map((s, idx) => {
+                const sid = Number(s.id);
+                const on = selSet.has(sid);
+                const dotCol = DASH_SRV_COLORS[idx % DASH_SRV_COLORS.length];
+                return `<button type="button" onclick="toggleDashServer(${sid}, ${!on})" class="bf-srv-pill-min ${on ? 'is-on' : ''}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}; opacity:${on ? '1' : '0.4'};"></span>
+                    ${_dashFlagName(s, 15)}
+                </button>`;
+            }).join('');
+        }
         if (allBtn) allBtn.textContent = (selSet.size === dashRoster.length) ? 'Main Only' : 'All';
     }
+
+    function _renderDashSrvDropdownMenu() {
+        const menu = document.getElementById('dash-srv-dd-menu');
+        if (!menu) return;
+        const selSet = new Set(dashSelectedIds.map(Number));
+        menu.innerHTML = `
+            <div class="flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted); border-bottom:1px solid var(--bf-border);">
+                <span>Select Servers</span>
+                <button type="button" onclick="toggleDashAllServers()" class="hover:underline" style="color:var(--bf-accent);">${selSet.size === dashRoster.length ? 'Main Only' : 'Select All'}</button>
+            </div>
+            ${dashRoster.map((s, idx) => {
+                const sid = Number(s.id);
+                const on = selSet.has(sid);
+                const dotCol = DASH_SRV_COLORS[idx % DASH_SRV_COLORS.length];
+                return `<label class="bf-srv-dd-row">
+                    <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleDashServer(${sid}, this.checked)">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
+                    ${_dashFlagName(s, 16)}
+                </label>`;
+            }).join('')}`;
+    }
+
+    function toggleDashSrvDropdown(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('dash-srv-dd-menu');
+        const btn = document.getElementById('dash-srv-dd-trigger');
+        if (!menu || !btn) return;
+        const opening = menu.classList.contains('hidden');
+        if (opening) {
+            _renderDashSrvDropdownMenu();
+            menu.classList.remove('hidden');
+            const r = btn.getBoundingClientRect();
+            const mw = menu.offsetWidth || 250;
+            const left = Math.max(10, Math.min(window.innerWidth - mw - 10, r.left + r.width / 2 - mw / 2));
+            menu.style.left = Math.round(left) + 'px';
+            menu.style.top = Math.round(r.bottom + 6) + 'px';
+        } else {
+            menu.classList.add('hidden');
+        }
+    }
+    document.addEventListener('click', (e) => {
+        const m = document.getElementById('dash-srv-dd-menu');
+        if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !e.target.closest?.('#dash-srv-dd-trigger')) {
+            m.classList.add('hidden');
+        }
+    });
 
     function toggleDashServer(sid, checked) {
         const set = new Set(dashSelectedIds.map(Number));
@@ -1362,6 +1503,241 @@
             <div class="text-[10.5px] mt-0.5 truncate" style="color:var(--bf-text-muted);" title="${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}">${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}</div>`;
     }
 
+    /* ---------- v1.92 Multi-Server Graph Hover Cards + Click-to-Expand (2A Modal / 2B Drawer) ---------- */
+    let fleetDetail = null; // { sid, metric }
+
+    function _metricColor(metric) {
+        const light = isLightMode();
+        if (metric === 'cpu') return light ? '#0284C7' : '#38BDF8';
+        if (metric === 'ram') return light ? '#7C3AED' : '#A78BFA';
+        if (metric === 'swap') return light ? '#D97706' : '#F59E0B';
+        if (metric === 'disk') return light ? '#059669' : '#34D399';
+        return light ? '#0284C7' : '#38BDF8';
+    }
+
+    function _metricSummaryRows(s, metric, hist) {
+        const pts = hist && hist.length ? hist : [];
+        if (metric === 'cpu') {
+            const vals = pts.map(p => p.cpu || 0);
+            const peak = vals.length ? Math.max(...vals) : Number(s.cpu_percent || 0);
+            const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : Number(s.cpu_percent || 0);
+            return {
+                title: 'CPU Usage',
+                stats: [
+                    { label: 'Current', value: `${Number(s.cpu_percent || 0).toFixed(1)}%`, color: _metricColor('cpu') },
+                    { label: 'Cores', value: `${s.cpu_cores || 1} vCPU` },
+                    { label: `Peak (${dashTimeRange})`, value: `${peak.toFixed(1)}%` },
+                    { label: `Avg (${dashTimeRange})`, value: `${avg.toFixed(1)}%` },
+                ],
+            };
+        }
+        if (metric === 'ram') {
+            const vals = pts.map(p => p.ram || 0);
+            const peak = vals.length ? Math.max(...vals) : Number(s.ram_percent || 0);
+            const free = Math.max(0, Number(s.ram_total || 0) - Number(s.ram_used || 0));
+            return {
+                title: 'Memory (RAM)',
+                stats: [
+                    { label: 'Used', value: `${fmtBytes(s.ram_used)} (${Number(s.ram_percent || 0).toFixed(1)}%)`, color: _metricColor('ram') },
+                    { label: 'Total', value: fmtBytes(s.ram_total) },
+                    { label: 'Available', value: fmtBytes(free) },
+                    { label: `Peak (${dashTimeRange})`, value: `${peak.toFixed(1)}%` },
+                ],
+            };
+        }
+        if (metric === 'swap') {
+            const swTot = Number(s.swap_total || 0);
+            const swUsed = Number(s.swap_used || 0);
+            return {
+                title: 'Swap Memory',
+                stats: swTot > 0 ? [
+                    { label: 'Used', value: `${fmtBytes(swUsed)} (${Number(s.swap_percent || 0).toFixed(1)}%)`, color: _metricColor('swap') },
+                    { label: 'Total', value: fmtBytes(swTot) },
+                    { label: 'Free', value: fmtBytes(Math.max(0, swTot - swUsed)) },
+                    { label: 'Status', value: 'Active' },
+                ] : [
+                    { label: 'Status', value: 'Disabled' },
+                    { label: 'Tip', value: 'Enable in Essentials → Hardening' },
+                ],
+            };
+        }
+        if (metric === 'disk') {
+            const free = Math.max(0, Number(s.disk_total || 0) - Number(s.disk_used || 0));
+            return {
+                title: 'Storage (Disk)',
+                stats: [
+                    { label: 'Used', value: `${fmtBytes(s.disk_used)} (${Number(s.disk_percent || 0).toFixed(1)}%)`, color: _metricColor('disk') },
+                    { label: 'Total', value: fmtBytes(s.disk_total) },
+                    { label: 'Free Space', value: fmtBytes(free) },
+                    { label: 'Uptime', value: s.uptime || '—' },
+                ],
+            };
+        }
+        const pkUp = pts.length ? Math.max(...pts.map(p => p.up || 0)) : Number(s.speed_up || 0);
+        const pkDn = pts.length ? Math.max(...pts.map(p => p.down || 0)) : Number(s.speed_down || 0);
+        const light = isLightMode();
+        const upCol = light ? '#DB2777' : '#F472B6';
+        const dnCol = light ? '#0284C7' : '#38BDF8';
+        return {
+            title: 'Network & Traffic',
+            stats: [
+                { label: 'Live Speed', value: `↑ ${fmtBytes(s.speed_up)}/s · ↓ ${fmtBytes(s.speed_down)}/s` },
+                { label: 'Total Uploaded', value: `↑ ${fmtBytes(s.sent || 0)}`, color: upCol },
+                { label: 'Total Downloaded', value: `↓ ${fmtBytes(s.recv || 0)}`, color: dnCol },
+                { label: `Total · Peak`, value: `${fmtBytes((s.sent || 0) + (s.recv || 0))} · ↑${fmtBytes(pkUp)}/s` },
+            ],
+        };
+    }
+
+    function showDashHoverTip(ev, sid, metric) {
+        const tip = document.getElementById('dash-hover-tip');
+        const s = dashLatestFleet.find(x => Number(x.id) === Number(sid));
+        if (!tip || !s || !s.online) return;
+        const info = _metricSummaryRows(s, metric, dashFleetHistory[s.id] || []);
+        const cleanNm = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name;
+        tip.innerHTML = `
+            <div class="flex items-center justify-between gap-2 pb-1.5 mb-1.5" style="border-bottom:1px solid var(--bf-border);">
+                <span class="font-bold text-[11.5px] truncate">${_dashEsc(cleanNm)} · ${_dashEsc(info.title)}</span>
+            </div>
+            <div class="space-y-1">
+                ${info.stats.map(st => `<div class="flex items-center justify-between gap-3 text-[11px]"><span style="color:var(--bf-text-muted);">${_dashEsc(st.label)}</span><span class="font-mono font-bold" style="color:${st.color || 'var(--bf-text)'};">${_dashEsc(st.value)}</span></div>`).join('')}
+            </div>
+            <div class="mt-1.5 pt-1 text-[10px] text-center" style="border-top:1px solid var(--bf-border); color:var(--bf-accent);">Click graph to expand detailed view</div>`;
+        tip.classList.remove('hidden');
+        const r = ev.currentTarget.getBoundingClientRect();
+        const tw = tip.offsetWidth || 240;
+        const th = tip.offsetHeight || 130;
+        let left = r.left + r.width / 2 - tw / 2;
+        left = Math.max(10, Math.min(window.innerWidth - tw - 10, left));
+        let top = r.top - th - 8;
+        if (top < 64) top = r.bottom + 8;
+        tip.style.left = Math.round(left) + 'px';
+        tip.style.top = Math.round(top) + 'px';
+    }
+    function hideDashHoverTip() {
+        document.getElementById('dash-hover-tip')?.classList.add('hidden');
+    }
+
+    function openFleetDetail(sid, metric) {
+        hideDashHoverTip();
+        const mode = (document.documentElement.dataset.labGraph || '2a');
+        const idNum = Number(sid);
+        if (mode === '2b' && fleetDetail && fleetDetail.sid === idNum && fleetDetail.metric === metric) {
+            fleetDetail = null;
+            renderDashCompactGraphs(dashLatestFleet);
+            return;
+        }
+        fleetDetail = { sid: idNum, metric };
+        if (mode === '2a') {
+            const m = document.getElementById('dash-fleet-detail-modal');
+            m?.classList.remove('hidden'); m?.classList.add('flex');
+            renderFleetDetailModal();
+        } else {
+            document.getElementById('dash-fleet-detail-modal')?.classList.add('hidden');
+            renderDashCompactGraphs(dashLatestFleet);
+        }
+    }
+
+    function closeFleetDetail() {
+        fleetDetail = null;
+        const m = document.getElementById('dash-fleet-detail-modal');
+        m?.classList.add('hidden'); m?.classList.remove('flex');
+        if (dashLatestFleet.length) renderDashCompactGraphs(dashLatestFleet);
+    }
+
+    function _buildLargeDetailSvg(hist, metric) {
+        const pts = (hist && hist.length) ? hist : [{ cpu: 0, ram: 0, swap: 0, disk: 0, up: 0, down: 0 }];
+        const light = isLightMode();
+        if (metric === 'net') {
+            const maxV = Math.max(1024, ...pts.map(p => Math.max(p.down || 0, p.up || 0)));
+            const dnCol = light ? '#0284C7' : '#38BDF8';
+            const upCol = light ? '#DB2777' : '#F472B6';
+            return _renderDetailSvgInner([
+                { values: pts.map(p => p.down || 0), color: dnCol, fill: 'rgba(56,189,248,0.16)' },
+                { values: pts.map(p => p.up || 0), color: upCol, fill: 'rgba(244,114,182,0.12)' },
+            ], maxV);
+        }
+        const col = _metricColor(metric);
+        return _renderDetailSvgInner([{ values: pts.map(p => Number(p[metric] || 0)), color: col, fill: col + '26' }], 100);
+    }
+
+    function _renderDetailSvgInner(seriesList, maxVal) {
+        const W = 600, H = 220, pad = 12;
+        const mv = Math.max(1, Number(maxVal || 100));
+        const grid = [0.25, 0.5, 0.75].map(f => `<line x1="0" y1="${(H * f).toFixed(1)}" x2="${W}" y2="${(H * f).toFixed(1)}" class="bf-chart-grid dashed"/>`).join('');
+        const paths = seriesList.map(ser => {
+            const vals = (ser.values && ser.values.length) ? ser.values : [0];
+            let d = '';
+            if (vals.length === 1) {
+                const y = (H - pad) - (Math.min(mv, Math.max(0, vals[0])) / mv) * (H - pad * 2);
+                d = `M 0 ${y.toFixed(1)} L ${W} ${y.toFixed(1)}`;
+            } else {
+                d = vals.map((v, i) => {
+                    const x = (i / (vals.length - 1)) * W;
+                    const y = (H - pad) - (Math.min(mv, Math.max(0, v)) / mv) * (H - pad * 2);
+                    return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+                }).join(' ');
+            }
+            const area = ser.fill ? `<path d="${d} L ${W} ${H} L 0 ${H} Z" fill="${ser.fill}"/>` : '';
+            const line = `<path d="${d}" fill="none" stroke="${ser.color}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+            return area + line;
+        }).join('');
+        return grid + paths;
+    }
+
+    function renderFleetDetailModal() {
+        if (!fleetDetail) return;
+        const s = dashLatestFleet.find(x => Number(x.id) === Number(fleetDetail.sid));
+        if (!s || !s.online) return;
+        const hist = dashFleetHistory[s.id] || [];
+        const info = _metricSummaryRows(s, fleetDetail.metric, hist);
+        const tEl = document.getElementById('dfm-title');
+        const subEl = document.getElementById('dfm-sub');
+        const tabsEl = document.getElementById('dfm-tabs');
+        const svgEl = document.getElementById('dfm-svg');
+        const statsEl = document.getElementById('dfm-stats');
+        if (tEl) tEl.innerHTML = `${_dashFlagName(s, 20)} <span style="color:var(--bf-text-muted);">·</span> <span>${_dashEsc(info.title)}</span>`;
+        if (subEl) subEl.textContent = [s.host, s.os_distro, s.uptime, `Range: ${dashTimeRange}`].filter(Boolean).join(' · ');
+        const mTabs = [['cpu','CPU'], ['ram','Memory'], ['swap','Swap'], ['disk','Storage'], ['net','Network']];
+        if (tabsEl) {
+            tabsEl.innerHTML = mTabs.map(([mk, ml]) => `<button type="button" onclick="openFleetDetail(${s.id}, '${mk}')" class="bf-srv-pill-min ${fleetDetail.metric === mk ? 'is-on' : ''}">${ml}</button>`).join('');
+        }
+        if (svgEl) svgEl.innerHTML = _buildLargeDetailSvg(hist, fleetDetail.metric);
+        if (statsEl) {
+            statsEl.innerHTML = info.stats.map(st => `
+                <div class="p-3 rounded-xl" style="background:var(--bf-surface-2); border:1px solid var(--bf-border);">
+                    <div class="text-[10px] font-bold uppercase tracking-wider" style="color:var(--bf-text-muted);">${_dashEsc(st.label)}</div>
+                    <div class="text-xs sm:text-sm font-mono font-bold mt-1 truncate" style="color:${st.color || 'var(--bf-text)'};">${_dashEsc(st.value)}</div>
+                </div>`).join('');
+        }
+    }
+
+    function _renderInlineDrawerTr(s, metric, hist) {
+        const info = _metricSummaryRows(s, metric, hist);
+        const mTabs = [['cpu','CPU'], ['ram','Memory'], ['swap','Swap'], ['disk','Storage'], ['net','Network']];
+        return `<tr class="dash-drawer-tr">
+            <td colspan="6">
+                <div class="p-4 rounded-xl space-y-3" style="background:var(--bf-surface); border:1px solid var(--bf-accent-ring);">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-bold">${_dashFlagName(s, 16)}</span>
+                            <div class="flex items-center gap-1 flex-wrap">
+                                ${mTabs.map(([mk, ml]) => `<button type="button" onclick="openFleetDetail(${s.id}, '${mk}')" class="bf-srv-pill-min !h-[26px] !px-2.5 !text-[11px] ${metric === mk ? 'is-on' : ''}">${ml}</button>`).join('')}
+                            </div>
+                        </div>
+                        <button type="button" onclick="closeFleetDetail()" class="bf-row-btn !px-2.5 !text-xs">Close ✕</button>
+                    </div>
+                    <div class="bf-chart-box" style="height: 175px;">
+                        <svg class="bf-chart-svg" viewBox="0 0 600 220" preserveAspectRatio="none">${_buildLargeDetailSvg(hist, metric)}</svg>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        ${info.stats.map(st => `<div class="px-3 py-2 rounded-lg" style="background:var(--bf-surface-2); border:1px solid var(--bf-border);"><div class="text-[10px] font-bold uppercase" style="color:var(--bf-text-muted);">${_dashEsc(st.label)}</div><div class="text-xs font-mono font-bold mt-0.5 truncate" style="color:${st.color || 'var(--bf-text)'};">${_dashEsc(st.value)}</div></div>`).join('')}
+                    </div>
+                </div>
+            </td>
+        </tr>`;
+    }
+
     function renderDashCompactGraphs(servers) {
         const tb = document.getElementById('dash-graphs-tbody');
         const meta = document.getElementById('dash-graphs-meta');
@@ -1372,6 +1748,8 @@
         const swapCol = light ? '#D97706' : '#F59E0B';
         const downCol = light ? '#0284C7' : '#38BDF8';
         const upCol = light ? '#DB2777' : '#F472B6';
+        const graphMode = (document.documentElement.dataset.labGraph || '2a');
+
         tb.innerHTML = servers.map(s => {
             if (!s.online) {
                 return `<tr>
@@ -1395,10 +1773,15 @@
                 : _renderMiniSparkSvg([{ values: [0], color: 'rgba(148,163,184,0.28)', fill: '', width: 1.2 }], 100);
             const diskSvg = _renderMiniSparkSvg([{ values: hist.map(p => p.disk), color: diskCol, fill: diskFill, width: 1.6 }], 100);
 
+            const isSel = (mk) => (fleetDetail && Number(fleetDetail.sid) === Number(s.id) && fleetDetail.metric === mk) ? 'is-expanded-cell' : '';
+            const drawerHtml = (graphMode === '2b' && fleetDetail && Number(fleetDetail.sid) === Number(s.id))
+                ? _renderInlineDrawerTr(s, fleetDetail.metric, hist)
+                : '';
+
             return `<tr>
                 <td>${_serverCellHtml(s)}</td>
                 <td data-label="CPU">
-                    <div class="dash-net-spark-box">
+                    <div class="dash-net-spark-box ${isSel('cpu')}" onclick="openFleetDetail(${s.id}, 'cpu')" onmouseenter="showDashHoverTip(event, ${s.id}, 'cpu')" onmouseleave="hideDashHoverTip()">
                         ${cpuSvg}
                         <div class="dash-net-overlay">
                             <span style="color:${cpuCol};">${cpu.toFixed(1)}%</span>
@@ -1407,7 +1790,7 @@
                     </div>
                 </td>
                 <td data-label="Memory">
-                    <div class="dash-net-spark-box">
+                    <div class="dash-net-spark-box ${isSel('ram')}" onclick="openFleetDetail(${s.id}, 'ram')" onmouseenter="showDashHoverTip(event, ${s.id}, 'ram')" onmouseleave="hideDashHoverTip()">
                         ${ramSvg}
                         <div class="dash-net-overlay">
                             <span style="color:${ramCol};">${_dashEsc(fmtBytes(s.ram_used))}</span>
@@ -1416,7 +1799,7 @@
                     </div>
                 </td>
                 <td data-label="Swap">
-                    <div class="dash-net-spark-box">
+                    <div class="dash-net-spark-box ${isSel('swap')}" onclick="openFleetDetail(${s.id}, 'swap')" onmouseenter="showDashHoverTip(event, ${s.id}, 'swap')" onmouseleave="hideDashHoverTip()">
                         ${swapSvg}
                         <div class="dash-net-overlay">
                             ${swTotal > 0
@@ -1426,7 +1809,7 @@
                     </div>
                 </td>
                 <td data-label="Storage">
-                    <div class="dash-net-spark-box">
+                    <div class="dash-net-spark-box ${isSel('disk')}" onclick="openFleetDetail(${s.id}, 'disk')" onmouseenter="showDashHoverTip(event, ${s.id}, 'disk')" onmouseleave="hideDashHoverTip()">
                         ${diskSvg}
                         <div class="dash-net-overlay">
                             <span style="color:${diskCol};">${_dashEsc(fmtBytes(s.disk_used))}</span>
@@ -1435,7 +1818,7 @@
                     </div>
                 </td>
                 <td data-label="Network">
-                    <div class="dash-net-spark-box" title="Total: ${fmtBytes((s.recv || 0) + (s.sent || 0))}">
+                    <div class="dash-net-spark-box ${isSel('net')}" onclick="openFleetDetail(${s.id}, 'net')" onmouseenter="showDashHoverTip(event, ${s.id}, 'net')" onmouseleave="hideDashHoverTip()">
                         ${_renderNetSparkSvg(hist)}
                         <div class="dash-net-overlay">
                             <span style="color:${upCol};">↑ ${_dashEsc(fmtBytes(s.speed_up))}/s</span>
@@ -1443,8 +1826,9 @@
                         </div>
                     </div>
                 </td>
-            </tr>`;
+            </tr>${drawerHtml}`;
         }).join('');
+        if (graphMode === '2a' && fleetDetail) renderFleetDetailModal();
     }
 
     async function fetchFleetResourcesAndRender() {
@@ -1508,6 +1892,20 @@
     }
 
     initDashFleetMonitor();
+    window.addEventListener('bf:lab-change', () => {
+        renderDashServerPills();
+        if (fleetDetail) {
+            const gm = document.documentElement.dataset.labGraph || '2a';
+            const m = document.getElementById('dash-fleet-detail-modal');
+            if (gm === '2a') {
+                m?.classList.remove('hidden'); m?.classList.add('flex');
+                renderFleetDetailModal();
+            } else {
+                m?.classList.add('hidden'); m?.classList.remove('flex');
+            }
+        }
+        if (dashLatestFleet.length && !_isSingleServerSelected()) renderDashCompactGraphs(dashLatestFleet);
+    });
     /* Re-render charts immediately when switching dark <-> light mode */
     new MutationObserver(() => {
         if (_isSingleServerSelected() && latestCurrent) renderAllCharts();
