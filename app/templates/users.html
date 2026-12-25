@@ -600,18 +600,6 @@
 
         const groups = [];
         const bySrv = {};
-        MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
         XRAY_INB_CHOICES.forEach(ch => {
             if (!bySrv[ch.server]) {
                 bySrv[ch.server] = [];
@@ -1062,18 +1050,6 @@
         }
         const groups = [];
         const bySrv = {};
-        MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
         XRAY_INB_CHOICES.forEach(ch => {
             if (!bySrv[ch.server]) {
                 bySrv[ch.server] = [];
@@ -1106,18 +1082,6 @@
                 <div class="max-h-40 overflow-y-auto space-y-1.5 pr-0.5">${listHtml}</div>
             </div>`;
         wrap.classList.remove('hidden');
-
-        MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
 
         XRAY_INB_CHOICES.forEach(ch => {
             const st = uniBulkState.inbs[ch.key];
@@ -1157,50 +1121,14 @@
         }
         if (p === 'xray' && XRAY_INB_CHOICES.length) {
             if (st.cur === 'none') {
-                MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
-        XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = 'none'; });
+                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = 'none'; });
             } else if (st.cur === 'mixed') {
-                MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
-        XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = uniBulkState.inbs[ch.key].init; });
+                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = uniBulkState.inbs[ch.key].init; });
             } else if (st.cur === 'all') {
                 const anyAll = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'all');
                 if (!anyAll) {
                     const anyMixed = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'mixed');
-                    MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
-        XRAY_INB_CHOICES.forEach(ch => {
+                    XRAY_INB_CHOICES.forEach(ch => {
                         const ist = uniBulkState.inbs[ch.key];
                         ist.cur = anyMixed ? (ist.cur === 'mixed' ? 'all' : ist.cur) : 'all';
                     });
@@ -1239,18 +1167,6 @@
 
     function onUniBulkInbMasterChange(checked) {
         const next = checked ? 'all' : 'none';
-        MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
         XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = next; });
         const xSt = uniBulkState.protos['xray'];
         if (xSt) {
@@ -1331,19 +1247,7 @@
         const addInbs = [];
         const remInbs = [];
         if (!remProtos.includes('xray')) {
-            MULTI_SRV_PROTOS.forEach(p => {
-            uniBulkState.sp[p] = {};
-            const list = FLEET_PROTO_CHOICES[p] || [];
-            list.forEach(s => {
-                const sid = Number(s.server_id);
-                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
-                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
-                uniBulkState.sp[p][sid] = { init, cur: init, count };
-            });
-        });
-        _renderBulkSrvProtos();
-
-        XRAY_INB_CHOICES.forEach(ch => {
+            XRAY_INB_CHOICES.forEach(ch => {
                 const st = uniBulkState.inbs[ch.key];
                 if (!st || st.cur === st.init) return;
                 if (st.cur === 'all') addInbs.push(ch.key);

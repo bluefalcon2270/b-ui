@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.89 (2026.12.25)
+
+- FIX - Users Tab Add User, Edit User & Bulk Edit Modals (`ReferenceError: users is not defined`):
+Removed 8 accidentally duplicated `MULTI_SRV_PROTOS.forEach(...)` blocks in `app/templates/users.html` (including inside `renderXrayInbPicker`, `_renderBulkXrayInbounds`, `onUniBulkProtoChange`, `onUniBulkInbMasterChange`, and `submitUniBulkEdit`) that broke opening **Add User**, **Edit User**, and **Bulk Edit** whenever Xray had an inbound configured. Kept the single legitimate initialization inside `openUniBulkEditModal()`. Upgraded `scripts/browser_smoke.py` to seed an Xray inbound and actively open **Add User**, **Edit User**, **Bulk Edit**, **Add Server**, **SSH Keys**, and **Add Inbound** modals in real Chrome so no modal can break silently in CI.
+
 ## v1.88 (2026.12.25)
 
 - FIX - Auto-Link Paired Sub-Servers into Xray + On-Demand Sub-Server Xray Setup + Native IPv6 Detection:

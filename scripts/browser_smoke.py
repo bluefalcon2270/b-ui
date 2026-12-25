@@ -248,11 +248,16 @@ def _start_flask(tmp_dir: Path, all_installed: bool):
         apply_local_wireguard_config({"port": 51820, "dns": "1.1.1.1", "dns2": "1.0.0.1"}, mroot, cfg)
         apply_local_amneziawg_config({"port": 51821, "dns": "1.1.1.1", "dns2": "1.0.0.1", "stealth_mode": "awg31"}, mroot, cfg)
         apply_local_warp_config({"target": "3", "license": ""}, mroot, cfg)
+        from engines.xray.core import db as xdb_mod
+        xdb_path = mroot / "xray" / "data" / "xray.db"
+        xdb_mod.init_db(xdb_path)
+        xdb_mod.create_inbound({"remark": "Paris - Microsoft", "port": 443, "dest": "www.microsoft.com:443", "snis": "www.microsoft.com"}, db_path=xdb_path)
         create_unified_user(
             db_path,
             app.extensions["bluefalcon"]["unified_adapter"],
             username="demo_user",
             password="password123",
+            protocols=["openvpn", "wireguard", "amneziawg", "xray"],
         )
 
     port = _find_free_port()
@@ -453,6 +458,49 @@ def run_scenario(label: str, all_installed: bool) -> list[dict]:
                         elif path == "/warp/":
                             if cdp.eval_js("(() => { if (typeof openWarpModal==='function') { openWarpModal([0]); closeWarpModal(); return 'ok'; } return 'missing'; })()") != "ok":
                                 issues.append({"scenario": label, "vp": vp_name, "page": path, "type": "MODAL_FAIL", "detail": "openWarpModal"})
+                        elif path == "/users":
+                            u_ok = cdp.eval_js("""(() => {
+                                openUniAddModal();
+                                const aOpen = !document.getElementById('uni-add-modal')?.classList.contains('hidden');
+                                closeUniAddModal();
+                                const uid = Number(document.querySelector('.uni-row-chk')?.value || 0);
+                                let eOpen = true, bOpen = true;
+                                if (uid > 0) {
+                                    openUniEditModal(uid);
+                                    eOpen = !document.getElementById('uni-edit-modal')?.classList.contains('hidden');
+                                    closeUniEditModal();
+                                    document.querySelectorAll('.uni-row-chk').forEach(c => c.checked = true);
+                                    syncUniSelection();
+                                    openUniBulkEditModal();
+                                    bOpen = !document.getElementById('uni-bulk-edit-modal')?.classList.contains('hidden');
+                                    closeUniBulkEditModal();
+                                }
+                                return (aOpen && eOpen && bOpen) ? 'ok' : `bad:a=${aOpen},e=${eOpen},b=${bOpen}`;
+                            })()""")
+                            if u_ok != "ok":
+                                issues.append({"scenario": label, "vp": vp_name, "page": path, "type": "USERS_MODAL_FAIL", "detail": u_ok})
+                        elif path == "/servers":
+                            s_ok = cdp.eval_js("""(() => {
+                                openAddServersModal();
+                                const a = !document.getElementById('srv-add-modal')?.classList.contains('hidden');
+                                closeAddServersModal();
+                                openSshKeysModal();
+                                const k = !document.getElementById('srv-ident-modal')?.classList.contains('hidden');
+                                closeSshKeysModal();
+                                return (a && k) ? 'ok' : `bad:a=${a},k=${k}`;
+                            })()""")
+                            if s_ok != "ok":
+                                issues.append({"scenario": label, "vp": vp_name, "page": path, "type": "SERVERS_MODAL_FAIL", "detail": s_ok})
+                        elif path == "/xray/" and all_installed:
+                            x_ok = cdp.eval_js("""(() => {
+                                if (typeof openXrayInboundModal !== 'function') return 'missing';
+                                openXrayInboundModal(null);
+                                const o = !document.getElementById('xinb-modal')?.classList.contains('hidden');
+                                if (typeof closeXrayInboundModal === 'function') closeXrayInboundModal();
+                                return o ? 'ok' : 'not-opened';
+                            })()""")
+                            if x_ok != "ok":
+                                issues.append({"scenario": label, "vp": vp_name, "page": path, "type": "XRAY_MODAL_FAIL", "detail": x_ok})
                         elif path == "/dashboard":
                             cdp.eval_js("(() => { if (typeof toggleColorMode==='function') { toggleColorMode(); toggleColorMode(); } })()")
                             cdp.drain_events(0.25)
