@@ -1548,6 +1548,34 @@ def test_v155_separate_advanced_tabs_and_warp_telegram_refinements(tmp_path):
         assert b'id="ti-pane-advanced"' in inst.data
 
 
+def test_v170_panel_auto_reload_and_uninstall_scope(isolated_env):
+    """v1.70: Fast gunicorn restart, Connection: close on needs_reload, AbortController reload & top-level bfUninstallTool."""
+    app = create_app(isolated_env)
+    c = app.test_client()
+    c.post("/setup", data={"server_name": "ReloadBox", "username": "admin", "password": "pw", "confirm_password": "pw"})
+
+    runner = app.extensions["bluefalcon"]["runner"]
+    t_idle = c.get("/api/terminal")
+    assert t_idle.status_code == 200
+    assert t_idle.headers.get("Connection") != "close"
+
+    runner._needs_reload = True
+    t_rel = c.get("/api/terminal")
+    assert t_rel.status_code == 200
+    assert t_rel.get_json()["needs_reload"] is True
+    assert t_rel.headers.get("Connection") == "close"
+
+    inst_sh = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
+    assert "--graceful-timeout 5" in inst_sh
+
+    base_html = (Path(__file__).resolve().parents[1] / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    assert "AbortController" in base_html
+    assert "else if (!data.running && data.needs_reload)" in base_html
+    # window.bfUninstallTool must be declared BEFORE window.bfCancelTerminalTask (never nested inside its finally block)
+    assert base_html.index("window.bfUninstallTool = async function") < base_html.index("window.bfCancelTerminalTask = async function")
+
+
+
 
 
 

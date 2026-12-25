@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.70 (2026.12.25)
+
+- FIX - Automatic Web Panel Reload After Updates & Tool Actions:
+Added `--graceful-timeout 5` to `b-ui.service`'s `gunicorn` command in `install.sh`, returned `Connection: close` on `/api/terminal` when `needs_reload` is active so Gunicorn restarts cleanly in ~1–2 seconds instead of stalling 30s on keep-alive sockets, hardened `_schedule_panel_restart()` with `systemd-run --collect`, added a 2.5s `AbortController` timeout + reconnect detection + `needs_reload` catch-up in `base.html`, and moved `window.bfUninstallTool` back out to proper top-level scope.
+
 ## v1.69 (2026.12.25)
 
 - FIX - Panel-Wide Toggle Switches Stuck Red When Switching OFF → ON:

@@ -274,7 +274,12 @@ def api_dashboard_tools():
 @login_required
 def api_terminal():
     runner = current_app.extensions["bluefalcon"]["runner"]
-    return jsonify(runner.status())
+    st = runner.status()
+    resp = jsonify(st)
+    if st.get("needs_reload"):
+        resp.headers["Connection"] = "close"
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @api_bp.route("/terminal/cancel", methods=["POST"])

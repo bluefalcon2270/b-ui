@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.69
+# Version: v1.70
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.69"
+readonly FALLBACK_VERSION="v1.70"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -240,7 +240,7 @@ Environment="BF_PANEL_PORT=${PANEL_PORT}"
 Environment="BF_MODULES_ROOT=${INSTALL_DIR}/engines"
 Environment="BF_BIN_DIR=/usr/local/bin"
 Environment="BF_PANEL_SERVICE=${SERVICE_NAME}"
-ExecStart=${INSTALL_DIR}/.venv/bin/gunicorn --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:${PANEL_PORT}${ssl_flags} wsgi:app
+ExecStart=${INSTALL_DIR}/.venv/bin/gunicorn --workers 1 --threads 8 --timeout 120 --graceful-timeout 5 --bind 0.0.0.0:${PANEL_PORT}${ssl_flags} wsgi:app
 Restart=always
 RestartSec=3
 

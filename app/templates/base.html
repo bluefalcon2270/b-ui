@@ -657,24 +657,65 @@
                 return;
             }
 
+            if (!initialBootId && window.__bfLastTerminalStatus && window.__bfLastTerminalStatus.boot_id) {
+                initialBootId = window.__bfLastTerminalStatus.boot_id;
+            }
+
             if (titleEl) titleEl.textContent = '· Restarting Web Panel to mount updates...';
             const titleMob = document.getElementById('global-term-title-mobile');
             if (titleMob) titleMob.textContent = 'Restarting Web Panel to mount updates...';
-            for (let i = 0; i < 45; i++) {
-                await new Promise(r => setTimeout(r, 750));
+
+            let sawDisconnect = false;
+            const startedAt = Date.now();
+            for (let i = 0; i < 30; i++) {
+                await new Promise(r => setTimeout(r, 600));
+                const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
                 try {
-                    const ping = await fetch('/api/terminal', { cache: 'no-store' });
+                    const ping = await fetch('/api/terminal', {
+                        cache: 'no-store',
+                        signal: ctrl ? ctrl.signal : undefined,
+                    });
+                    if (tid) clearTimeout(tid);
                     if (ping.ok) {
                         const pdata = await ping.json();
-                        if (pdata.boot_id && initialBootId && pdata.boot_id !== initialBootId) {
+                        const newBoot = Boolean(pdata.boot_id && initialBootId && pdata.boot_id !== initialBootId);
+                        if (newBoot || (sawDisconnect && !pdata.needs_reload)) {
                             window.location.reload();
                             return;
                         }
+                    } else if (ping.status >= 500) {
+                        sawDisconnect = true;
                     }
-                } catch (_) {}
+                } catch (_) {
+                    if (tid) clearTimeout(tid);
+                    sawDisconnect = true;
+                }
+                if (Date.now() - startedAt >= 15000) break;
             }
             window.location.reload();
         }
+
+        window.bfUninstallTool = async function(toolId, displayName) {
+            const label = displayName || toolId;
+            if (!confirm(`Uninstall ${label}? This removes its service and configuration.`)) return;
+            try {
+                const res = await fetch('/api/store/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ module_id: toolId, action: 'uninstall' })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    if (typeof window.bfToast === 'function') window.bfToast(data.error || data.message || `Could not uninstall ${label}.`, 'error');
+                    return;
+                }
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (typeof window.bfToast === 'function') window.bfToast(`Uninstalling ${label}…`, 'info', 3000);
+            } catch (err) {
+                if (typeof window.bfToast === 'function') window.bfToast('Uninstall failed: ' + err, 'error');
+            }
+        };
 
         window.bfCancelTerminalTask = async function(ev) {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
@@ -699,28 +740,7 @@
                     window.bfToast('Cancel request failed: ' + err, 'error', 3500);
                 }
             } finally {
-                window.bfUninstallTool = async function(toolId, displayName) {
-            const label = displayName || toolId;
-            if (!confirm(`Uninstall ${label}? This removes its service and configuration.`)) return;
-            try {
-                const res = await fetch('/api/store/action', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ module_id: toolId, action: 'uninstall' })
-                });
-                const data = await res.json();
-                if (!res.ok || !data.ok) {
-                    if (typeof window.bfToast === 'function') window.bfToast(data.error || data.message || `Could not uninstall ${label}.`, 'error');
-                    return;
-                }
-                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-                if (typeof window.bfToast === 'function') window.bfToast(`Uninstalling ${label}…`, 'info', 3000);
-            } catch (err) {
-                if (typeof window.bfToast === 'function') window.bfToast('Uninstall failed: ' + err, 'error');
-            }
-        };
-
-        pollDeploymentTerminal();
+                pollDeploymentTerminal();
             }
         };
 
@@ -804,6 +824,8 @@
                             window.bfToast((data.title || 'Task') + ' failed', 'error', 4000);
                         }
                     }
+                } else if (!data.running && data.needs_reload) {
+                    waitForPanelAndReload(true);
                 }
                 termWasRunning = Boolean(data.running);
             } catch (_) {

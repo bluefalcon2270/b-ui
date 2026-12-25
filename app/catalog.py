@@ -694,26 +694,28 @@ class DeploymentRunner:
         """Restart systemd service cleanly outside our cgroup without timer-property pitfalls."""
         if not shutil.which("systemctl"):
             return
+        svc = (self.systemd_service or "b-ui").strip() or "b-ui"
         try:
             check = subprocess.run(
-                ["systemctl", "is-active", "--quiet", self.systemd_service],
+                ["systemctl", "is-active", "--quiet", svc],
                 check=False,
             )
             if check.returncode != 0:
                 return
 
-            # Give the browser's 1.5s poll loop time to render the final line before restarting
-            time.sleep(1.8)
+            # Give the browser's poll loop a brief moment to fetch the final line before restarting
+            time.sleep(0.8)
 
             if shutil.which("systemd-run"):
                 res = subprocess.run(
                     [
                         "systemd-run",
                         "--quiet",
+                        "--collect",
                         "--no-block",
                         "systemctl",
                         "restart",
-                        self.systemd_service,
+                        svc,
                     ],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
@@ -726,16 +728,19 @@ class DeploymentRunner:
                     return
 
             # Direct non-blocking handoff to PID 1 systemd as guaranteed fallback
-            subprocess.run(
-                ["systemctl", "restart", "--no-block", self.systemd_service],
+            fb = subprocess.run(
+                ["systemctl", "restart", "--no-block", svc],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
+                text=True,
                 timeout=5,
                 check=False,
             )
-        except OSError:
-            pass
+            if fb.returncode != 0 and fb.stderr:
+                self._append_log(f"\033[1;33m[!] Panel restart notice: {fb.stderr.strip()}\033[0m\n")
+        except OSError as exc:
+            self._append_log(f"\033[1;33m[!] Panel restart notice: {exc}\033[0m\n")
 
 
 def _fetch_catalog_remote(catalog_url: str, timeout: float = 5.0) -> dict[str, Any] | None:
