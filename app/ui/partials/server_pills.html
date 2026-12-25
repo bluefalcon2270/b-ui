@@ -1,0 +1,15 @@
+{# Inline Server Pill Selector — shown on Dashboard & Essentials only when Sub-Servers exist #}
+{% if cluster_servers %}
+<div id="bf-inline-server-pills" class="flex items-center justify-center gap-1.5 flex-wrap mb-4">
+    <button type="button" onclick="bfSwitchActiveServer(0)" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition inline-flex items-center gap-1.5 cursor-pointer" style="{{ 'background: var(--bf-accent); color: var(--bf-accent-fg); border: 1px solid var(--bf-accent);' if active_server_id == 0 else 'background: var(--bf-surface); border: 1px solid var(--bf-border); color: var(--bf-text-muted);' }}">
+        <span class="bf-srv-dot is-main"></span>
+        <span>{{ cluster_main_name or 'Main VPS' }}</span>
+    </button>
+    {% for srv in cluster_servers %}
+    <button type="button" onclick="bfSwitchActiveServer({{ srv.id }})" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition inline-flex items-center gap-1.5 cursor-pointer" style="{{ 'background: var(--bf-accent); color: var(--bf-accent-fg); border: 1px solid var(--bf-accent);' if active_server_id == srv.id else 'background: var(--bf-surface); border: 1px solid var(--bf-border); color: var(--bf-text-muted);' }}">
+        <span class="bf-srv-dot {{ 'is-off' if srv.status == 'offline' else 'is-remote' }}"></span>
+        <span>{{ srv.name }}</span>
+    </button>
+    {% endfor %}
+</div>
+{% endif %}

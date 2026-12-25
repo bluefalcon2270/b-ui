@@ -153,7 +153,7 @@
             <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
                 <div class="flex items-center gap-2 min-w-0">
                     <h2 class="bf-card-title truncate">Servers</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Universal Server Management" data-tip="Use the top-right switcher (or check servers below and click Manage Selected) to control 1 server or multiple servers together across every tool — Essentials, WARP, OpenVPN, WireGuard, AmneziaWG, and Xray."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" class="bf-info-tip" data-tip-title="Server Fleet Management" data-tip="Add and monitor your Main VPS and Sub-Servers, test IPs against country censorship, and update BlueFalcon UI across your fleet."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
 
                 <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0">
@@ -162,7 +162,6 @@
                 </div>
 
                 <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                    <button type="button" id="srv-manage-sel-btn" onclick="manageSelectedServers()" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Manage Selected (0)</button>
                     <button type="button" id="srv-test-sel-btn" onclick="runFleetOp('filter_check')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test IPs</button>
                     <button type="button" id="srv-upd-sel-btn" onclick="runFleetOp('bui_update')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Update b-ui</button>
                     <button type="button" onclick="openSshKeysModal()" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">{{ action_icon('key', 'w-3.5 h-3.5 shrink-0') }}<span>SSH Keys</span><span id="srv-ident-badge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-white/10">0</span></button>
@@ -457,15 +456,10 @@ function _syncSelectionBar() {
         master.checked = allIds.length > 0 && selCnt === allIds.length;
         master.indeterminate = selCnt > 0 && selCnt < allIds.length;
     }
-    const mBtn = document.getElementById('srv-manage-sel-btn');
     const tBtn = document.getElementById('srv-test-sel-btn');
     const uBtn = document.getElementById('srv-upd-sel-btn');
-    if (mBtn) {
-        mBtn.classList.toggle('hidden', selCnt === 0);
-        mBtn.textContent = selCnt === 1 ? 'Manage Selected (1)' : `Manage Together (${selCnt})`;
-    }
-    if (tBtn) tBtn.classList.toggle('hidden', selCnt === 0);
-    if (uBtn) uBtn.classList.toggle('hidden', selCnt === 0);
+    if (tBtn) { tBtn.classList.toggle('hidden', selCnt === 0); tBtn.textContent = `Test IPs (${selCnt})`; }
+    if (uBtn) { uBtn.classList.toggle('hidden', selCnt === 0); uBtn.textContent = `Update b-ui (${selCnt})`; }
 }
 
 function toggleSelectAllServers(checked) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.67 (2026.12.25)
+
+- ADD - Unified OpenVPN Fleet Table Pilot & `Sync to All` Port Toggle:
+Redesigned the **OpenVPN** tab into a single unified **Fleet Table** showing **Main VPS + all Sub-Servers** (live Status, Port & Proto, DNS, User Limit, and per-row `Install` / `Edit` / `Start` / `Stop` / `⋯` actions), plus multi-server selection and a unified **Install / Edit / Bulk Edit** modal with a **`Sync to All`** port toggle — keeping per-server port boxes always visible below (locked and mirrored when ON, unlocked with per-server roll & `Randomize All` when OFF) backed by parallel `/api/fleet/openvpn/*` endpoints.
+
+- CHANGE - Remove Global Top-Right Header Server Switcher & Add Inline Pills:
+Removed the global top-right **Header Server Switcher** and **Multi-Server Banner** to keep the top bar clean (Title + Dark/Light toggle only), and placed a lightweight inline **Server Pill Selector** inside **Dashboard** and **Essentials** (shown only when Sub-Servers exist).
+
 ## v1.66 (2026.12.25)
 
 - FIX - Offline / New-Device Login Page Layout & Phantom 2FA Field:

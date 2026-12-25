@@ -1380,11 +1380,11 @@ def test_v159_multi_server_warp_remote_nodes(tmp_path: Path, monkeypatch):
         c = panel_app.test_client()
         c.post("/setup", data={"server_name": "Main", "username": "admin", "password": "pw", "confirm_password": "pw"})
 
-        # 1) Main WARP page uses global Header Server Switcher (separate #warp-server-selector removed in v1.63)
+        # 1) Main WARP page has clean header (separate #warp-server-selector & global #bf-srv-switcher-btn removed)
         main_pg = c.get("/warp/")
         assert main_pg.status_code == 200
         assert b'id="warp-server-selector"' not in main_pg.data
-        assert b'id="bf-srv-switcher-btn"' in main_pg.data
+        assert b'id="bf-srv-switcher-btn"' not in main_pg.data
 
         # 2) Selecting Remote Node renders its WARP setup state (not installed yet)
         node_pg = c.get(f'/warp/?node={node["id"]}')
@@ -1557,14 +1557,14 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
             },
         )
 
-        # 3) Top-level Servers page & Sidebar link + Header Switcher + Fixed Capsule Subtabs & Tool Icons
+        # 3) Top-level Servers page & Sidebar link + clean Header (no global switcher) + Capsule Subtabs & Tool Icons
         pg = c.get("/servers")
         assert pg.status_code == 200
         assert b'id="nav-servers"' in pg.data
-        assert b'id="bf-srv-switcher-btn"' in pg.data
+        assert b'id="bf-srv-switcher-btn"' not in pg.data
         assert b'class="bf-subtabs-wrap"' in pg.data
         assert b'bf-subtab-btn is-active' in pg.data
-        assert b'id="srv-manage-sel-btn"' in pg.data
+        assert b'id="srv-manage-sel-btn"' not in pg.data
         assert b'id="srv-icon-templates"' in pg.data
         assert b"Filter Check" in pg.data
 
@@ -1573,38 +1573,37 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert rs.status_code == 200
         assert rs.get_json()["ok"] is True
 
-        # 4) Switch active server to Sub-Server -> Per-Server routes proxy transparently!
+        # 4) Switch active server to Sub-Server -> Per-Server routes proxy transparently with inline server pills!
         sw = c.post("/api/servers/active", json={"server_id": srv["id"]})
         assert sw.status_code == 200
         assert sw.get_json()["active_server_id"] == srv["id"]
 
-        # Dashboard proxies to Sub-Server while preserving Header Switcher showing Riga 01
+        # Dashboard proxies to Sub-Server while rendering inline #bf-inline-server-pills showing Riga 01
         dash = c.get("/dashboard")
         assert dash.status_code == 200
         assert "🇱🇻 Riga 01".encode("utf-8") in dash.data
-        assert b"bf-srv-switcher is-remote" in dash.data
+        assert b'id="bf-inline-server-pills"' in dash.data
 
         # Global tabs (Users, Servers, Preferences) ALWAYS stay on Main Server
         assert c.get("/users").status_code == 200
         assert c.get("/servers").status_code == 200
 
-        # 5) Universal Multi-Server Mode (Main VPS + Sub-Server selected together!)
+        # 5) Unified OpenVPN Fleet Table + Multi-Server Fan-Out on remaining Per-Server tools
         sw_multi = c.post("/api/servers/active", json={"server_ids": [0, srv["id"]]})
         assert sw_multi.status_code == 200
         assert sw_multi.get_json()["active_server_ids"] == [0, srv["id"]]
 
-        # Option A: OpenVPN installed on 1/2 -> shows management page + Multi-Server Banner + Install on Missing (1)
-        ovpn_multi = c.get("/openvpn/")
-        assert ovpn_multi.status_code == 200
-        assert b'id="bf-multi-banner"' in ovpn_multi.data
-        assert b"Multi-Server Mode" in ovpn_multi.data
-        assert b"Installed on 1/2" in ovpn_multi.data
-        assert b"Install on Missing (1)" in ovpn_multi.data
+        # v1.67: /openvpn/ ALWAYS renders Main's Unified Fleet Table (zero duplicate banner/switcher)
+        ovpn_fleet_pg = c.get("/openvpn/")
+        assert ovpn_fleet_pg.status_code == 200
+        assert b'id="ovpn-fleet-table"' in ovpn_fleet_pg.data
+        assert b'id="ovpn-fleet-modal"' in ovpn_fleet_pg.data
+        assert b'id="ovpn-sync-all-sw"' in ovpn_fleet_pg.data
+        assert b'id="bf-multi-banner"' not in ovpn_fleet_pg.data
 
-        # Option A: WireGuard installed on 0/2 -> opens Install page so 1 click installs on ALL selected servers!
+        # WireGuard installed on 0/2 -> opens Install page
         wg_multi = c.get("/wireguard/")
         assert wg_multi.status_code == 200
-        assert b'id="bf-multi-banner"' in wg_multi.data
         assert b"Install WireGuard" in wg_multi.data
 
         # Universal Parallel Fan-Out on mutating Per-Server tool request (POST /xray/api/settings across BOTH servers!)
@@ -1678,6 +1677,67 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         )
         assert rewritten == "/admin/essentials/?tab=ssh"
         assert c.post("/api/servers/active", json={"server_id": 0}).status_code == 200
+
+        # 10) v1.67 OpenVPN Fleet Table API: list, Sync to All port, independent per-server ports, service & uninstall
+        fl0 = c.get("/api/fleet/openvpn")
+        assert fl0.status_code == 200
+        rows0 = fl0.get_json()["servers"]
+        assert len(rows0) == 2
+        assert rows0[0]["id"] == 0 and rows0[0]["installed"] is True
+        assert rows0[1]["id"] == srv["id"] and rows0[1]["installed"] is False
+
+        # 10a) Sync to All ON: apply identical port 2323 + DNS + 4-device limit across Main + Sub-Server
+        ap_sync = c.post(
+            "/api/fleet/openvpn/apply",
+            json={
+                "targets": [{"server_id": 0, "port": 2323}, {"server_id": srv["id"], "port": 2323}],
+                "protocol": "udp",
+                "dns": "9.9.9.9",
+                "dns2": "149.112.112.112",
+                "conn_limit": "4",
+                "cipher": "AES-256-GCM",
+                "mssfix": 1240,
+                "ipv6": "1",
+                "client_to_client": "0",
+            },
+        )
+        assert ap_sync.status_code == 200
+        j_sync = ap_sync.get_json()
+        assert j_sync["ok"] is True and j_sync["succeeded"] == 2 and j_sync["failed"] == 0
+        s_after_sync = {s["id"]: s for s in j_sync["servers"]}
+        assert s_after_sync[0]["installed"] is True and s_after_sync[0]["port"] == 2323 and s_after_sync[0]["max_clients"] == 4
+        assert s_after_sync[srv["id"]]["installed"] is True and s_after_sync[srv["id"]]["port"] == 2323 and s_after_sync[srv["id"]]["dns"] == "9.9.9.9"
+
+        # 10b) Sync to All OFF: assign independent custom ports (Main :1194, Sub-Server :2343)
+        ap_indep = c.post(
+            "/api/fleet/openvpn/apply",
+            json={
+                "targets": [{"server_id": 0, "port": 1194}, {"server_id": srv["id"], "port": 2343}],
+                "protocol": "tcp",
+                "dns": "1.1.1.1",
+                "dns2": "1.0.0.1",
+                "conn_limit": "unlimited",
+                "cipher": "CHACHA20-POLY1305",
+                "mssfix": 1300,
+                "ipv6": "1",
+                "client_to_client": "0",
+            },
+        )
+        assert ap_indep.status_code == 200
+        s_after_ind = {s["id"]: s for s in ap_indep.get_json()["servers"]}
+        assert s_after_ind[0]["port"] == 1194 and s_after_ind[0]["protocol"] == "tcp"
+        assert s_after_ind[srv["id"]]["port"] == 2343 and s_after_ind[srv["id"]]["protocol"] == "tcp" and s_after_ind[srv["id"]]["cipher"] == "CHACHA20-POLY1305"
+
+        # 10c) Fleet service action & uninstall on Sub-Server only (Main stays installed)
+        svc_r = c.post("/api/fleet/openvpn/service", json={"server_ids": [0, srv["id"]], "action": "restart"})
+        assert svc_r.status_code == 200
+        assert svc_r.get_json()["succeeded"] == 2
+
+        un_r = c.post("/api/fleet/openvpn/uninstall", json={"server_ids": [srv["id"]]})
+        assert un_r.status_code == 200
+        s_after_un = {s["id"]: s for s in un_r.get_json()["servers"]}
+        assert s_after_un[0]["installed"] is True
+        assert s_after_un[srv["id"]]["installed"] is False
     finally:
         http_srv.shutdown()
 

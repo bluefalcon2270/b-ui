@@ -4,156 +4,387 @@
 {% block header_title %}OpenVPN{% endblock %}
 
 {% block content %}
-{% set s = ovpn_settings or {} %}
-{% set proto = (s.protocol or 'udp') | lower %}
-{% set port = s.port or 1194 %}
-{% set dns1 = s.dns or '1.1.1.1' %}
-{% set dns2 = '' if (s.dns2 in [None, '', 'None', 'none']) else s.dns2 %}
-{% set mcl = (s.max_clients or 0) | int %}
-{% set cipher = s.cipher or 'AES-256-GCM' %}
-{% set mtu = s.mtu or 1240 %}
-{% set ipv6 = '1' if (s.get('ipv6_enabled', s.get('ipv6', 1)) | int == 1) else '0' %}
-{% set c2c = '1' if (s.get('client_to_client', 0) | int == 1) else '0' %}
 <style>
-    .bf-field-lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); margin-bottom: 6px; }
-    .bf-port-wrap { position: relative; display: flex; align-items: center; }
-    .bf-port-wrap input { padding-right: 40px !important; }
-    .bf-port-roll { position: absolute; right: 6px; width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer; }
-    .bf-port-roll:hover { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .ovpn-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        text-align: left;
+    }
+    .ovpn-table thead th {
+        padding: 11px 14px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-muted);
+        background: var(--bf-surface-2);
+        border-bottom: 1px solid var(--bf-border);
+        white-space: nowrap;
+        text-align: left;
+    }
+    .ovpn-table tbody tr {
+        border-bottom: 1px solid var(--bf-border);
+        transition: background 120ms ease;
+    }
+    .ovpn-table tbody tr:last-child { border-bottom: none; }
+    .ovpn-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .ovpn-table tbody tr:hover { background: rgba(15, 23, 42, 0.03); }
+    .ovpn-table tbody td {
+        padding: 12px 14px;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .ovpn-float-menu {
+        position: fixed;
+        min-width: 170px;
+        padding: 5px;
+        border-radius: 12px;
+        background: #121319;
+        border: 1px solid var(--bf-border-strong);
+        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68);
+        z-index: 140;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    html[data-mode="light"] .ovpn-float-menu {
+        background: #FFFFFF;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18);
+    }
+    .ovpn-float-menu.hidden { display: none !important; }
+    .ovpn-float-menu button {
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--bf-text);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: background 120ms ease;
+    }
+    .ovpn-float-menu button:hover { background: var(--bf-surface-3); }
+    .ovpn-float-menu button.is-danger { color: #F87171; }
+    .ovpn-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+
+    .bf-field-lbl {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-muted);
+        margin-bottom: 6px;
+    }
+    .bf-port-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+    .bf-port-wrap input {
+        padding-right: 38px !important;
+    }
+    .bf-port-roll {
+        position: absolute;
+        right: 5px;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        color: var(--bf-text-muted);
+        cursor: pointer;
+        transition: color 120ms ease, background 120ms ease;
+    }
+    .bf-port-roll:hover:not(:disabled) {
+        color: var(--bf-accent);
+        background: var(--bf-accent-soft);
+    }
+    .bf-port-roll:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+    .ovpn-port-locked {
+        opacity: 0.52;
+        cursor: not-allowed;
+    }
+    .ovpn-port-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 10px;
+        border-radius: 11px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        transition: opacity 150ms ease, border-color 150ms ease;
+    }
+    .ovpn-port-row.is-locked {
+        opacity: 0.56;
+    }
+    .ovpn-port-row .bf-port-wrap {
+        width: 132px;
+        flex-shrink: 0;
+    }
+    .ovpn-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(5, 7, 13, 0.72);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+    }
+    .ovpn-modal-backdrop.hidden { display: none !important; }
+    .ovpn-modal-card {
+        width: 100%;
+        max-width: 580px;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        border-radius: 20px;
+        background: #101219;
+        border: 1px solid var(--bf-border-strong);
+        box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72);
+        padding: 20px 22px;
+    }
+    html[data-mode="light"] .ovpn-modal-card {
+        background: #FFFFFF;
+        box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22);
+    }
 </style>
 
-<div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="ovpn-tab-general" onclick="switchOvpnTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
-            <button type="button" id="ovpn-tab-advanced" onclick="switchOvpnTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-
-    <div id="ovpn-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-
-    <form id="ovpn-settings-form" onsubmit="submitOvpnSettings(event)" class="space-y-5">
-        <!-- TAB 1: GENERAL -->
-        <div id="ovpn-pane-general" class="material-card p-5 sm:p-6 space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="bf-tool-icon-chip is-openvpn w-8 h-8 rounded-xl">{{ module_icon('openvpn', 'shield', 'w-4 h-4 shrink-0') }}</span>
-                    <h2 class="bf-card-title truncate">OpenVPN</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="OpenVPN" data-tip="Dual-stack UDP/TCP OpenVPN server with Easy-RSA PKI and username + password auth. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    <button type="button" onclick="toggleOvpnService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
-                        <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
-                        <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
-                    </button>
-                </div>
-                <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
+<div class="w-full space-y-5 pb-6">
+    <!-- Single Unified Fleet Card (Main VPS + all Sub-Servers) -->
+    <div class="material-card p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-tool-icon-chip is-openvpn w-8 h-8 rounded-xl shrink-0">{{ module_icon('openvpn', 'shield', 'w-4 h-4 shrink-0') }}</span>
+                <h2 class="bf-card-title truncate">OpenVPN</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="OpenVPN Fleet" data-tip="Manage OpenVPN across your Main VPS and all Sub-Servers from one table. Install, edit ports, DNS, and user limits individually or select multiple servers for bulk updates with Sync to All."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="ovpn-proto" class="bf-field-lbl">Protocol</label>
-                    <select id="ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="udp" {{ 'selected' if proto == 'udp' else '' }}>UDP (Fastest)</option>
-                        <option value="tcp" {{ 'selected' if proto == 'tcp' else '' }}>TCP (Strict Firewalls)</option>
-                    </select>
+            <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0 flex-wrap">
+                <span id="ovpn-pill-running" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Running 0</span></span>
+                <span id="ovpn-pill-stopped" class="bf-count-pill hidden"><span>Stopped 0</span></span>
+                <span id="ovpn-pill-uninst" class="bf-count-pill hidden"><span>Not Installed 0</span></span>
+            </div>
+
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="ovpn-bulk-install-btn" onclick="openSelectedOvpnModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
+                <button type="button" id="ovpn-bulk-edit-btn" onclick="openSelectedOvpnModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
+                <button type="button" id="ovpn-bulk-start-btn" onclick="runSelectedOvpnService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
+                <button type="button" id="ovpn-bulk-stop-btn" onclick="runSelectedOvpnService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
+                <button type="button" id="ovpn-refresh-btn" onclick="loadOvpnFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+            </div>
+        </div>
+
+        <div class="bf-table-shell overflow-x-auto">
+            <table id="ovpn-fleet-table" class="ovpn-table">
+                <thead>
+                    <tr>
+                        <th class="w-11 !pl-4 text-center"><input type="checkbox" id="ovpn-chk-all" onchange="toggleSelectAllOvpn(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                        <th>Server</th>
+                        <th>Status</th>
+                        <th>Port &amp; Proto</th>
+                        <th>DNS</th>
+                        <th>User Limit</th>
+                        <th class="!text-right !pr-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="ovpn-fleet-body">
+                    <tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading OpenVPN servers…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Floating Opaque Row Action Menu -->
+<div id="ovpn-float-menu" class="ovpn-float-menu hidden" role="menu"></div>
+
+<!-- ======================================================================== -->
+<!-- UNIFIED INSTALL / EDIT / BULK EDIT MODAL (with Sync to All Port Toggle)  -->
+<!-- ======================================================================== -->
+<div id="ovpn-fleet-modal" class="ovpn-modal-backdrop hidden" onclick="if (event.target === this) closeOvpnModal()">
+    <div class="ovpn-modal-card space-y-4">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="ovpn-modal-title" class="text-base font-bold truncate" style="color: var(--bf-text);">Configure OpenVPN</h3>
+                <div id="ovpn-modal-targets" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+            </div>
+            <button type="button" onclick="closeOvpnModal()" class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <!-- Capsule Tabs inside Modal (General | Advanced) -->
+        <div class="bf-subtabs-wrap !mb-0">
+            <div class="bf-subtabs">
+                <button type="button" id="ovpn-tab-general" onclick="switchOvpnTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+                <button type="button" id="ovpn-tab-advanced" onclick="switchOvpnTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+            </div>
+        </div>
+
+        <div id="ovpn-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+        <form id="ovpn-settings-form" onsubmit="submitOvpnFleet(event)" class="space-y-4">
+            <!-- TAB 1: GENERAL -->
+            <div id="ovpn-pane-general" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ovpn-proto" class="bf-field-lbl">Protocol</label>
+                        <select id="ovpn-proto" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="udp">UDP (Fastest)</option>
+                            <option value="tcp">TCP (Strict Firewalls)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ovpn-conn-mode" class="bf-field-lbl">Connection Limit</label>
+                        <select id="ovpn-conn-mode" onchange="document.getElementById('ovpn-conn-custom-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="unlimited">Unlimited</option>
+                            <option value="custom">Custom (Per User)</option>
+                        </select>
+                    </div>
                 </div>
-                <div>
-                    <label for="ovpn-port" class="bf-field-lbl">Port</label>
-                    <div class="bf-port-wrap">
-                        <input id="ovpn-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                        <button type="button" onclick="document.getElementById('ovpn-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+
+                <div id="ovpn-conn-custom-wrap" class="hidden">
+                    <label for="ovpn-conn-num" class="bf-field-lbl">Max Devices / User (1–50)</label>
+                    <input id="ovpn-conn-num" type="number" min="1" max="50" value="2" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                </div>
+
+                <!-- PORT + SYNC TO ALL SECTION -->
+                <div class="space-y-2.5 p-3.5 rounded-2xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <label for="ovpn-port" class="bf-field-lbl !mb-0">Port</label>
+                        <div id="ovpn-sync-ctrl" class="hidden flex items-center gap-2.5">
+                            <button type="button" id="ovpn-rand-all-btn" onclick="randomizeAllPerServerPorts()" class="hidden text-[11px] font-semibold hover:underline" style="color: var(--bf-accent);">Randomize All</button>
+                            <span class="text-[11px] font-semibold" style="color: var(--bf-text-muted);">Sync to All</span>
+                            <button type="button" id="ovpn-sync-all-sw" role="switch" aria-checked="true" onclick="toggleOvpnSyncAll()" class="scroll-toggle is-on" aria-label="Sync port to all selected servers"><span class="thumb"></span></button>
+                        </div>
+                    </div>
+
+                    <div id="ovpn-main-port-wrap" class="bf-port-wrap">
+                        <input id="ovpn-port" type="number" min="1" max="65535" required value="1194" oninput="onMainPortInput(this.value)" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" id="ovpn-port-roll-btn" onclick="rollMainPort()" class="bf-port-roll" title="Random port">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Per-Server Port List (always visible when 2+ servers selected; locked when Sync to All is ON) -->
+                    <div id="ovpn-per-server-ports" class="hidden space-y-2 pt-1.5"></div>
+                </div>
+
+                <!-- DNS -->
+                <div class="space-y-3">
+                    <div>
+                        <label for="ovpn-dns-preset" class="bf-field-lbl">DNS</label>
+                        <select id="ovpn-dns-preset" onchange="document.getElementById('ovpn-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                            <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                            <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                            <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
+                            <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                            <option value="manual">Manual</option>
+                        </select>
+                    </div>
+                    <div id="ovpn-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ovpn-dns1" type="text" value="1.1.1.1" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
+                        <div><label class="bf-field-lbl">Secondary DNS IP</label><input id="ovpn-dns2" type="text" value="1.0.0.1" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
                     </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="ovpn-conn-mode" class="bf-field-lbl">Connection Limit <button type="button" class="bf-info-tip" data-tip-title="Connection Limit" data-tip="Maximum simultaneous devices allowed per user account."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></label>
-                    <select id="ovpn-conn-mode" onchange="document.getElementById('ovpn-conn-custom-wrap')?.classList.toggle('hidden', this.value !== 'custom')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="unlimited" {{ 'selected' if mcl <= 0 else '' }}>Unlimited</option>
-                        <option value="custom" {{ 'selected' if mcl > 0 else '' }}>Custom (Per User)</option>
-                    </select>
+            <!-- TAB 2: ADVANCED -->
+            <div id="ovpn-pane-advanced" class="hidden space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="ovpn-cipher" class="bf-field-lbl">Cipher</label>
+                        <select id="ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="AES-256-GCM">AES-256-GCM (Default)</option>
+                            <option value="AES-128-GCM">AES-128-GCM (Faster)</option>
+                            <option value="CHACHA20-POLY1305">CHACHA20-POLY1305 (Mobile)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ovpn-mtu" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
+                        <input id="ovpn-mtu" type="number" min="1200" max="1450" value="1240" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    </div>
+                    <div>
+                        <label for="ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
+                        <select id="ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="1">On</option>
+                            <option value="0">Off</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
+                        <select id="ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="0">Off</option>
+                            <option value="1">On</option>
+                        </select>
+                    </div>
                 </div>
-                <div id="ovpn-conn-custom-wrap" class="{{ '' if mcl > 0 else 'hidden' }}">
-                    <label for="ovpn-conn-num" class="bf-field-lbl">Max Devices / User (1–50)</label>
-                    <input id="ovpn-conn-num" type="number" min="1" max="50" value="{{ mcl if mcl > 0 else 2 }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+
+                <div id="ovpn-modal-uninstall-row" class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove OpenVPN service and server config.</span>
+                    <button type="button" id="ovpn-modal-uninstall-btn" onclick="uninstallOvpnModalTargets()" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall OpenVPN</button>
                 </div>
             </div>
 
-            <div class="space-y-3">
-                <div>
-                    <label for="ovpn-dns-preset" class="bf-field-lbl">DNS</label>
-                    <select id="ovpn-dns-preset" onchange="document.getElementById('ovpn-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                        <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                        <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                        <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
-                        <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                        <option value="manual">Manual</option>
-                    </select>
-                </div>
-                <div id="ovpn-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div><label class="bf-field-lbl">Primary DNS IP</label><input id="ovpn-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                    <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="ovpn-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                </div>
-            </div>
+            <!-- Live Per-Server Apply Progress -->
+            <div id="ovpn-modal-progress" class="hidden space-y-1.5 p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
 
-            <div class="flex justify-center pt-1">
-                <button type="submit" id="ovpn-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
+            <div class="flex items-center justify-end gap-2.5 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <button type="button" onclick="closeOvpnModal()" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Cancel</button>
+                <button type="submit" id="ovpn-save-btn" class="bf-btn-primary !h-[38px] !px-5 !text-xs">Save &amp; Apply</button>
             </div>
-        </div>
-
-        <!-- TAB 2: ADVANCED -->
-        <div id="ovpn-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
-            <div class="flex items-center gap-2.5">
-                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-                <h2 class="bf-card-title">Advanced Settings</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="OpenVPN Advanced Settings" data-tip="Encryption cipher, packet MTU / MSSFix tuning, IPv6, client-to-client routing, and uninstall."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="ovpn-cipher" class="bf-field-lbl">Cipher</label>
-                    <select id="ovpn-cipher" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="AES-256-GCM" {{ 'selected' if cipher == 'AES-256-GCM' else '' }}>AES-256-GCM (Default)</option>
-                        <option value="AES-128-GCM" {{ 'selected' if cipher == 'AES-128-GCM' else '' }}>AES-128-GCM (Faster)</option>
-                        <option value="CHACHA20-POLY1305" {{ 'selected' if cipher == 'CHACHA20-POLY1305' else '' }}>CHACHA20-POLY1305 (Mobile)</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="ovpn-mtu" class="bf-field-lbl">MTU / MSSFix (1200–1450)</label>
-                    <input id="ovpn-mtu" type="number" min="1200" max="1450" value="{{ mtu }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                </div>
-                <div>
-                    <label for="ovpn-ipv6" class="bf-field-lbl">IPv6 Support</label>
-                    <select id="ovpn-ipv6" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="1" {{ 'selected' if ipv6 == '1' else '' }}>On</option>
-                        <option value="0" {{ 'selected' if ipv6 == '0' else '' }}>Off</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="ovpn-c2c" class="bf-field-lbl">Client-to-Client</label>
-                    <select id="ovpn-c2c" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="0" {{ 'selected' if c2c == '0' else '' }}>Off</option>
-                        <option value="1" {{ 'selected' if c2c == '1' else '' }}>On</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-            </div>
-
-            <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                <span class="text-xs" style="color: var(--bf-text-muted);">Remove OpenVPN service and server config.</span>
-                <button type="button" onclick="bfUninstallTool('openvpn', 'OpenVPN')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall OpenVPN</button>
-            </div>
-        </div>
-    </form>
+        </form>
+    </div>
 </div>
 
 <script>
-    function switchOvpnTab(tab, updateUrl = true) {
+    let _ovpnServers = [];
+    const _ovpnSelected = new Set();
+    let _ovpnModalTargets = [];
+    let _ovpnSyncAll = true;
+    let _ovpnPerPorts = {};
+
+    const _OVPN_DNS_LABELS = {
+        '1.1.1.1': 'Cloudflare',
+        '8.8.8.8': 'Google',
+        '9.9.9.9': 'Quad9',
+        '208.67.222.222': 'OpenDNS',
+        '94.140.14.14': 'AdGuard',
+    };
+
+    function _esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function _randPort() {
+        return 10000 + Math.floor(Math.random() * 45000);
+    }
+
+    function _formatDns(dns1, dns2) {
+        const d1 = String(dns1 || '').trim();
+        if (!d1) return '—';
+        const lbl = _OVPN_DNS_LABELS[d1];
+        return lbl ? `${lbl} (${d1})` : d1;
+    }
+
+    function switchOvpnTab(tab) {
         const t = (tab === 'advanced') ? 'advanced' : 'general';
         ['general', 'advanced'].forEach(k => {
             const btn = document.getElementById('ovpn-tab-' + k);
@@ -161,39 +392,574 @@
             if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
             if (pane) pane.classList.toggle('hidden', t !== k);
         });
-        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
     }
 
-    (function initOvpn() {
-        const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
-        const sel = document.getElementById('ovpn-dns-preset');
-        if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
-        else { sel.value = 'manual'; document.getElementById('ovpn-dns-manual')?.classList.remove('hidden'); }
-        const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'advanced') switchOvpnTab('advanced', false);
-    })();
-
-    async function toggleOvpnService(running) {
-        const res = await fetch('/openvpn/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' }) });
-        const d = await res.json();
-        if (window.bfToast) window.bfToast(d.message || (d.ok ? 'Done' : d.error), d.ok ? 'success' : 'error');
-        if (d.ok) setTimeout(() => window.location.reload(), 500);
+    async function loadOvpnFleet(showSpin = false) {
+        const btn = document.getElementById('ovpn-refresh-btn');
+        if (showSpin && btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+        try {
+            const res = await fetch('/api/fleet/openvpn');
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || 'Could not load OpenVPN servers');
+            _ovpnServers = d.servers || [];
+            // Prune stale selections
+            const validIds = new Set(_ovpnServers.filter(s => s.online && s.server_type !== 'legacy_agent').map(s => Number(s.id)));
+            for (const sid of Array.from(_ovpnSelected)) {
+                if (!validIds.has(sid)) _ovpnSelected.delete(sid);
+            }
+            renderOvpnFleet();
+        } catch (err) {
+            const tb = document.getElementById('ovpn-fleet-body');
+            if (tb) tb.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs text-red-400">${_esc(err.message || err)}</td></tr>`;
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; }
+        }
     }
 
-    async function submitOvpnSettings(e) {
+    function renderOvpnFleet() {
+        const tb = document.getElementById('ovpn-fleet-body');
+        if (!tb) return;
+
+        let nRun = 0, nStop = 0, nUninst = 0;
+        _ovpnServers.forEach(s => {
+            if (!s.online || s.server_type === 'legacy_agent') return;
+            if (!s.installed) nUninst++;
+            else if (s.running) nRun++;
+            else nStop++;
+        });
+
+        const pRun = document.getElementById('ovpn-pill-running');
+        const pStop = document.getElementById('ovpn-pill-stopped');
+        const pUn = document.getElementById('ovpn-pill-uninst');
+        if (pRun) {
+            pRun.innerHTML = `<span class="bf-pulse-dot ${nRun > 0 ? 'is-live' : 'is-off'}"></span><span>Running ${nRun}</span>`;
+            pRun.className = nRun > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill';
+        }
+        if (pStop) {
+            pStop.classList.toggle('hidden', nStop === 0);
+            pStop.innerHTML = `<span>Stopped ${nStop}</span>`;
+        }
+        if (pUn) {
+            pUn.classList.toggle('hidden', nUninst === 0);
+            pUn.innerHTML = `<span>Not Installed ${nUninst}</span>`;
+        }
+
+        if (!_ovpnServers.length) {
+            tb.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">No servers found.</td></tr>';
+            updateOvpnSelectionBar();
+            return;
+        }
+
+        tb.innerHTML = _ovpnServers.map(s => {
+            const sid = Number(s.id);
+            const isMain = sid === 0;
+            const isLegacy = s.server_type === 'legacy_agent';
+            const selectable = Boolean(s.online && !isLegacy);
+            const checked = _ovpnSelected.has(sid);
+
+            const locParts = [s.city, s.country].filter(Boolean).join(', ');
+            const subLine = [locParts, s.host].filter(Boolean).join(' · ');
+            const badge = isMain
+                ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-400">Primary</span>'
+                : (isLegacy ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
+
+            let statusHtml = '';
+            if (isLegacy) {
+                statusHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400">Upgrade Required</span>';
+            } else if (!s.online) {
+                statusHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400" title="${_esc(s.error || 'Unreachable')}">Offline</span>`;
+            } else if (!s.installed) {
+                statusHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Not Installed</span>';
+            } else if (s.running) {
+                statusHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400"><span class="bf-pulse-dot is-live"></span>Running</span>';
+            } else {
+                statusHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400"><span class="bf-pulse-dot is-off"></span>Stopped</span>';
+            }
+
+            const protoPort = (s.online && !isLegacy && s.installed)
+                ? `<span class="font-mono text-xs px-2 py-0.5 rounded-lg" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">${_esc(String(s.protocol || 'udp').toUpperCase())} :${Number(s.port || 1194)}</span>`
+                : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            const dnsCell = (s.online && !isLegacy && s.installed)
+                ? `<span class="text-xs">${_esc(_formatDns(s.dns, s.dns2))}</span>`
+                : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            const limVal = Number(s.max_clients || 0);
+            const limitCell = (s.online && !isLegacy && s.installed)
+                ? `<span class="text-xs">${limVal > 0 ? `${limVal} device${limVal === 1 ? '' : 's'}` : 'Unlimited'}</span>`
+                : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            let actionsHtml = '';
+            if (isLegacy) {
+                actionsHtml = '<a href="/servers" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Upgrade</a>';
+            } else if (!s.online) {
+                actionsHtml = '<button type="button" onclick="loadOvpnFleet(true)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Retry</button>';
+            } else if (!s.installed) {
+                actionsHtml = `<button type="button" onclick="openOvpnModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
+            } else {
+                const svcAct = s.running ? 'stop' : 'start';
+                const svcLbl = s.running ? 'Stop' : 'Start';
+                actionsHtml = `
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                        <button type="button" onclick="openOvpnModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button>
+                        <button type="button" onclick="runOvpnService([${sid}], '${svcAct}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${svcLbl}</button>
+                        <button type="button" onclick="openOvpnRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More actions">⋯</button>
+                    </div>
+                `;
+            }
+
+            return `
+                <tr>
+                    <td class="!pl-4 text-center">
+                        <input type="checkbox" class="bf-row-chk" ${checked ? 'checked' : ''} ${selectable ? '' : 'disabled'} onchange="toggleSelectOvpn(${sid}, this.checked)" aria-label="Select ${_esc(s.name)}">
+                    </td>
+                    <td>
+                        <div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${_esc(s.name)} ${badge}</div>
+                        ${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_esc(subLine)}</div>` : ''}
+                    </td>
+                    <td>${statusHtml}</td>
+                    <td>${protoPort}</td>
+                    <td>${dnsCell}</td>
+                    <td>${limitCell}</td>
+                    <td class="!text-right !pr-4">${actionsHtml}</td>
+                </tr>
+            `;
+        }).join('');
+
+        updateOvpnSelectionBar();
+    }
+
+    function toggleSelectOvpn(sid, checked) {
+        if (checked) _ovpnSelected.add(Number(sid));
+        else _ovpnSelected.delete(Number(sid));
+        updateOvpnSelectionBar();
+    }
+
+    function toggleSelectAllOvpn(checked) {
+        _ovpnSelected.clear();
+        if (checked) {
+            _ovpnServers.forEach(s => {
+                if (s.online && s.server_type !== 'legacy_agent') _ovpnSelected.add(Number(s.id));
+            });
+        }
+        renderOvpnFleet();
+    }
+
+    function updateOvpnSelectionBar() {
+        const selectable = _ovpnServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const chkAll = document.getElementById('ovpn-chk-all');
+        if (chkAll) {
+            chkAll.checked = selectable.length > 0 && _ovpnSelected.size === selectable.length;
+            chkAll.indeterminate = _ovpnSelected.size > 0 && _ovpnSelected.size < selectable.length;
+        }
+        const selList = selectable.filter(s => _ovpnSelected.has(Number(s.id)));
+        const missing = selList.filter(s => !s.installed);
+        const installed = selList.filter(s => s.installed);
+
+        const bInst = document.getElementById('ovpn-bulk-install-btn');
+        const bEdit = document.getElementById('ovpn-bulk-edit-btn');
+        const bStart = document.getElementById('ovpn-bulk-start-btn');
+        const bStop = document.getElementById('ovpn-bulk-stop-btn');
+
+        if (bInst) {
+            bInst.classList.toggle('hidden', missing.length === 0);
+            bInst.textContent = missing.length === 1 ? 'Install (1)' : `Install Selected (${missing.length})`;
+        }
+        if (bEdit) {
+            bEdit.classList.toggle('hidden', selList.length === 0 || (selList.length === missing.length && missing.length > 0));
+            bEdit.textContent = selList.length > 1 ? `Bulk Edit (${selList.length})` : 'Edit (1)';
+        }
+        if (bStart) bStart.classList.toggle('hidden', !installed.some(s => !s.running));
+        if (bStop) bStop.classList.toggle('hidden', !installed.some(s => s.running));
+    }
+
+    function openSelectedOvpnModal(mode) {
+        const selectable = _ovpnServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _ovpnSelected.has(Number(s.id)));
+        const ids = (mode === 'missing' ? selectable.filter(s => !s.installed) : selectable).map(s => Number(s.id));
+        if (!ids.length) return;
+        openOvpnModal(ids);
+    }
+
+    // Floating Row Menu (Restart / Uninstall)
+    function closeOvpnRowMenu() {
+        document.getElementById('ovpn-float-menu')?.classList.add('hidden');
+    }
+    function openOvpnRowMenu(ev, sid) {
+        ev.stopPropagation();
+        const menu = document.getElementById('ovpn-float-menu');
+        const srv = _ovpnServers.find(x => Number(x.id) === Number(sid));
+        if (!menu || !srv) return;
+        menu.innerHTML = `
+            <button type="button" onclick="closeOvpnRowMenu(); runOvpnService([${sid}], 'restart')">Restart OpenVPN</button>
+            <button type="button" class="is-danger" onclick="closeOvpnRowMenu(); uninstallOvpnServers([${sid}])">Uninstall OpenVPN</button>
+        `;
+        menu.classList.remove('hidden');
+        const rect = ev.currentTarget.getBoundingClientRect();
+        const mw = menu.offsetWidth || 175;
+        const mh = menu.offsetHeight || 80;
+        let left = Math.min(window.innerWidth - mw - 12, Math.max(12, rect.right - mw));
+        let top = rect.bottom + 6;
+        if (top + mh > window.innerHeight - 12) top = Math.max(12, rect.top - mh - 6);
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+    }
+    document.addEventListener('click', () => closeOvpnRowMenu());
+
+    // Unified Install / Edit / Bulk Edit Modal + Sync to All Port Controls
+    function openOvpnModal(serverIds) {
+        const targets = serverIds
+            .map(id => _ovpnServers.find(s => Number(s.id) === Number(id)))
+            .filter(s => s && s.online && s.server_type !== 'legacy_agent');
+        if (!targets.length) return;
+
+        _ovpnModalTargets = targets;
+        const isMulti = targets.length > 1;
+        const anyInstalled = targets.some(s => s.installed);
+        const allMissing = targets.every(s => !s.installed);
+        const seed = targets.find(s => s.installed) || targets[0];
+
+        document.getElementById('ovpn-err')?.classList.add('hidden');
+        document.getElementById('ovpn-modal-progress')?.classList.add('hidden');
+        switchOvpnTab('general');
+
+        const titleEl = document.getElementById('ovpn-modal-title');
+        if (titleEl) {
+            if (!isMulti) {
+                titleEl.textContent = `${targets[0].installed ? 'Edit' : 'Install'} OpenVPN · ${targets[0].name}`;
+            } else {
+                titleEl.textContent = `${allMissing ? 'Install' : 'Bulk Configure'} OpenVPN · ${targets.length} Servers`;
+            }
+        }
+        const targetsEl = document.getElementById('ovpn-modal-targets');
+        if (targetsEl) {
+            targetsEl.innerHTML = targets.map(s => `
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">
+                    ${_esc(s.name)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 1194) : 'New'})</span>
+                </span>
+            `).join('');
+        }
+
+        // Seed shared form fields
+        document.getElementById('ovpn-proto').value = String(seed.protocol || 'udp').toLowerCase();
+        const mcl = Number(seed.max_clients || 0);
+        document.getElementById('ovpn-conn-mode').value = mcl > 0 ? 'custom' : 'unlimited';
+        document.getElementById('ovpn-conn-num').value = mcl > 0 ? mcl : 2;
+        document.getElementById('ovpn-conn-custom-wrap')?.classList.toggle('hidden', mcl <= 0);
+
+        const d1 = String(seed.dns || '1.1.1.1').trim();
+        const d2 = String(seed.dns2 || '').trim();
+        const dKey = `${d1}|${d2}`;
+        const dnsSel = document.getElementById('ovpn-dns-preset');
+        if (Array.from(dnsSel.options).some(o => o.value === dKey)) {
+            dnsSel.value = dKey;
+            document.getElementById('ovpn-dns-manual')?.classList.add('hidden');
+        } else {
+            dnsSel.value = 'manual';
+            document.getElementById('ovpn-dns-manual')?.classList.remove('hidden');
+        }
+        document.getElementById('ovpn-dns1').value = d1 || '1.1.1.1';
+        document.getElementById('ovpn-dns2').value = d2;
+
+        document.getElementById('ovpn-cipher').value = seed.cipher || 'AES-256-GCM';
+        document.getElementById('ovpn-mtu').value = Number(seed.mtu || 1240);
+        document.getElementById('ovpn-ipv6').value = Number(seed.ipv6 ?? 1) === 1 ? '1' : '0';
+        document.getElementById('ovpn-c2c').value = Number(seed.client_to_client ?? 0) === 1 ? '1' : '0';
+
+        // Uninstall row in Advanced tab shown only when 1+ target has OpenVPN installed
+        document.getElementById('ovpn-modal-uninstall-row')?.classList.toggle('hidden', !anyInstalled);
+
+        // Port & Sync to All setup
+        const mainPort = Number(seed.port || 1194);
+        document.getElementById('ovpn-port').value = mainPort;
+        _ovpnSyncAll = true;
+        _ovpnPerPorts = {};
+        targets.forEach(s => {
+            _ovpnPerPorts[s.id] = s.installed ? Number(s.port || 1194) : mainPort;
+        });
+
+        document.getElementById('ovpn-sync-ctrl')?.classList.toggle('hidden', !isMulti);
+        document.getElementById('ovpn-per-server-ports')?.classList.toggle('hidden', !isMulti);
+
+        if (isMulti) {
+            renderPerServerPortRows();
+            applySyncPortUiState();
+        } else {
+            const mp = document.getElementById('ovpn-port');
+            const rb = document.getElementById('ovpn-port-roll-btn');
+            if (mp) { mp.disabled = false; mp.classList.remove('ovpn-port-locked'); }
+            if (rb) rb.disabled = false;
+        }
+
+        const saveBtn = document.getElementById('ovpn-save-btn');
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = isMulti
+                ? (allMissing ? `Install on ${targets.length} Servers` : `Apply to ${targets.length} Servers`)
+                : (targets[0].installed ? 'Save & Apply' : 'Install OpenVPN');
+        }
+
+        document.getElementById('ovpn-fleet-modal')?.classList.remove('hidden');
+    }
+
+    function closeOvpnModal() {
+        document.getElementById('ovpn-fleet-modal')?.classList.add('hidden');
+    }
+
+    function renderPerServerPortRows() {
+        const wrap = document.getElementById('ovpn-per-server-ports');
+        if (!wrap) return;
+        const mainVal = String(document.getElementById('ovpn-port')?.value || '1194');
+        wrap.innerHTML = _ovpnModalTargets.map(s => {
+            const val = _ovpnSyncAll ? mainVal : String(_ovpnPerPorts[s.id] || mainVal);
+            return `
+                <div class="ovpn-port-row ${_ovpnSyncAll ? 'is-locked' : ''}" data-port-row="${s.id}">
+                    <div class="min-w-0">
+                        <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_esc(s.name)}</div>
+                        <div class="text-[10.5px]" style="color: var(--bf-text-muted);">${s.installed ? 'Installed' : 'Will install'}</div>
+                    </div>
+                    <div class="bf-port-wrap">
+                        <input id="ovpn-srv-port-${s.id}" type="number" min="1" max="65535" value="${_esc(val)}"
+                            ${_ovpnSyncAll ? 'disabled' : ''}
+                            oninput="_ovpnPerPorts[${s.id}] = Number(this.value) || 1194"
+                            class="w-full px-3 py-1.5 rounded-lg font-mono text-xs ${_ovpnSyncAll ? 'ovpn-port-locked' : ''}">
+                        <button type="button" id="ovpn-srv-roll-${s.id}" onclick="rollSingleServerPort(${s.id})"
+                            ${_ovpnSyncAll ? 'disabled' : ''} class="bf-port-roll" title="Random port for ${_esc(s.name)}">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function applySyncPortUiState() {
+        const sw = document.getElementById('ovpn-sync-all-sw');
+        if (sw) {
+            sw.classList.toggle('is-on', _ovpnSyncAll);
+            sw.setAttribute('aria-checked', _ovpnSyncAll ? 'true' : 'false');
+        }
+        const randAll = document.getElementById('ovpn-rand-all-btn');
+        if (randAll) randAll.classList.toggle('hidden', _ovpnSyncAll);
+
+        const mainInput = document.getElementById('ovpn-port');
+        const mainRoll = document.getElementById('ovpn-port-roll-btn');
+        if (mainInput) {
+            mainInput.disabled = !_ovpnSyncAll;
+            mainInput.classList.toggle('ovpn-port-locked', !_ovpnSyncAll);
+        }
+        if (mainRoll) mainRoll.disabled = !_ovpnSyncAll;
+
+        const mainVal = String(mainInput?.value || '1194');
+        _ovpnModalTargets.forEach(s => {
+            const row = document.querySelector(`[data-port-row="${s.id}"]`);
+            const inp = document.getElementById(`ovpn-srv-port-${s.id}`);
+            const btn = document.getElementById(`ovpn-srv-roll-${s.id}`);
+            if (row) row.classList.toggle('is-locked', _ovpnSyncAll);
+            if (inp) {
+                inp.disabled = _ovpnSyncAll;
+                inp.classList.toggle('ovpn-port-locked', _ovpnSyncAll);
+                if (_ovpnSyncAll) inp.value = mainVal;
+                else inp.value = String(_ovpnPerPorts[s.id] || mainVal);
+            }
+            if (btn) btn.disabled = _ovpnSyncAll;
+        });
+    }
+
+    function toggleOvpnSyncAll() {
+        _ovpnSyncAll = !_ovpnSyncAll;
+        applySyncPortUiState();
+    }
+
+    function onMainPortInput(val) {
+        if (!_ovpnSyncAll || _ovpnModalTargets.length <= 1) return;
+        _ovpnModalTargets.forEach(s => {
+            const inp = document.getElementById(`ovpn-srv-port-${s.id}`);
+            if (inp) inp.value = val;
+        });
+    }
+
+    function rollMainPort() {
+        const p = String(_randPort());
+        const mp = document.getElementById('ovpn-port');
+        if (mp) mp.value = p;
+        onMainPortInput(p);
+    }
+
+    function rollSingleServerPort(sid) {
+        if (_ovpnSyncAll) return;
+        const p = _randPort();
+        _ovpnPerPorts[sid] = p;
+        const inp = document.getElementById(`ovpn-srv-port-${sid}`);
+        if (inp) inp.value = String(p);
+    }
+
+    function randomizeAllPerServerPorts() {
+        if (_ovpnSyncAll) return;
+        const used = new Set();
+        _ovpnModalTargets.forEach(s => {
+            let p = _randPort();
+            while (used.has(p)) p = _randPort();
+            used.add(p);
+            _ovpnPerPorts[s.id] = p;
+            const inp = document.getElementById(`ovpn-srv-port-${s.id}`);
+            if (inp) inp.value = String(p);
+        });
+    }
+
+    async function submitOvpnFleet(e) {
         e.preventDefault();
-        const err = document.getElementById('ovpn-err'); err?.classList.add('hidden');
+        const err = document.getElementById('ovpn-err');
+        const prog = document.getElementById('ovpn-modal-progress');
+        const saveBtn = document.getElementById('ovpn-save-btn');
+        err?.classList.add('hidden');
+
         const preset = document.getElementById('ovpn-dns-preset').value;
         let dns = '1.1.1.1', dns2 = '1.0.0.1';
-        if (preset === 'manual') { dns = (document.getElementById('ovpn-dns1').value || '').trim(); dns2 = (document.getElementById('ovpn-dns2').value || '').trim(); }
-        else { [dns, dns2] = preset.split('|'); }
+        if (preset === 'manual') {
+            dns = (document.getElementById('ovpn-dns1').value || '').trim();
+            dns2 = (document.getElementById('ovpn-dns2').value || '').trim();
+        } else {
+            [dns, dns2] = preset.split('|');
+        }
         const connMode = document.getElementById('ovpn-conn-mode').value;
-        const body = { protocol: document.getElementById('ovpn-proto').value, port: document.getElementById('ovpn-port').value, conn_limit: connMode === 'custom' ? document.getElementById('ovpn-conn-num').value : 'unlimited', dns, dns2: dns2 || 'None', cipher: document.getElementById('ovpn-cipher').value, mtu: document.getElementById('ovpn-mtu').value, ipv6_enabled: document.getElementById('ovpn-ipv6').value, client_to_client: document.getElementById('ovpn-c2c').value };
-        const res = await fetch('/openvpn/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { err.textContent = d.error || 'Could not apply settings.'; err.classList.remove('hidden'); return; }
-        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-        if (window.bfToast) window.bfToast('Applying OpenVPN settings…', 'success');
+        const mainPort = Number(document.getElementById('ovpn-port').value || 1194);
+        const isMulti = _ovpnModalTargets.length > 1;
+
+        const targets = _ovpnModalTargets.map(s => {
+            let port = mainPort;
+            if (isMulti && !_ovpnSyncAll) {
+                const inp = document.getElementById(`ovpn-srv-port-${s.id}`);
+                port = Number(inp?.value || _ovpnPerPorts[s.id] || mainPort);
+            }
+            return { server_id: Number(s.id), port };
+        });
+
+        for (const t of targets) {
+            if (!Number.isInteger(t.port) || t.port < 1 || t.port > 65535) {
+                if (err) { err.textContent = 'Every port must be between 1 and 65535.'; err.classList.remove('hidden'); }
+                return;
+            }
+        }
+
+        const body = {
+            targets,
+            protocol: document.getElementById('ovpn-proto').value,
+            conn_limit: connMode === 'custom' ? document.getElementById('ovpn-conn-num').value : 'unlimited',
+            dns,
+            dns2: dns2 || '',
+            cipher: document.getElementById('ovpn-cipher').value,
+            mssfix: Number(document.getElementById('ovpn-mtu').value || 1240),
+            ipv6: document.getElementById('ovpn-ipv6').value,
+            client_to_client: document.getElementById('ovpn-c2c').value,
+        };
+
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = `Applying to ${targets.length}…`; }
+        if (prog) {
+            prog.classList.remove('hidden');
+            prog.innerHTML = _ovpnModalTargets.map((s, idx) => `
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold" style="color: var(--bf-text);">${_esc(s.name)} <span class="font-mono" style="color: var(--bf-text-muted);">:${targets[idx].port}</span></span>
+                    <span style="color: var(--bf-text-muted);">Applying…</span>
+                </div>
+            `).join('');
+        }
+
+        try {
+            const res = await fetch('/api/fleet/openvpn/apply', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) {
+                _ovpnServers = d.servers;
+                renderOvpnFleet();
+            }
+            if (prog && Array.isArray(d.results)) {
+                prog.innerHTML = d.results.map(r => `
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold" style="color: var(--bf-text);">${_esc(r.name)} <span class="font-mono" style="color: var(--bf-text-muted);">:${Number(r.port || 0)}</span></span>
+                        <span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _esc(r.detail || 'Failed')}</span>
+                    </div>
+                `).join('');
+            }
+            if (!res.ok || !d.ok) {
+                if (err) { err.textContent = d.error || d.message || 'Could not apply settings.'; err.classList.remove('hidden'); }
+                if (window.bfToast) window.bfToast(d.error || d.message || 'Failed', 'error');
+            } else {
+                if (window.bfToast) window.bfToast(d.message || 'OpenVPN applied.', d.failed ? 'warning' : 'success');
+                if (!d.failed) setTimeout(() => closeOvpnModal(), 900);
+            }
+        } catch (ex) {
+            if (err) { err.textContent = ex.message || 'Network error'; err.classList.remove('hidden'); }
+        } finally {
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? `Apply to ${targets.length} Servers` : 'Save & Apply'; }
+        }
     }
+
+    async function runOvpnService(serverIds, action) {
+        if (!serverIds.length) return;
+        try {
+            const res = await fetch('/api/fleet/openvpn/service', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ server_ids: serverIds, action }),
+            });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) {
+                _ovpnServers = d.servers;
+                renderOvpnFleet();
+            }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Action failed', 'error');
+        }
+    }
+
+    function runSelectedOvpnService(action) {
+        const ids = _ovpnServers
+            .filter(s => s.online && s.installed && _ovpnSelected.has(Number(s.id)))
+            .map(s => Number(s.id));
+        if (!ids.length) return;
+        runOvpnService(ids, action);
+    }
+
+    async function uninstallOvpnServers(serverIds) {
+        if (!serverIds.length) return;
+        if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') {
+            closeOvpnModal();
+            bfUninstallTool('openvpn', 'OpenVPN');
+            return;
+        }
+        const names = serverIds.map(id => (_ovpnServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const okConfirm = typeof window.bfConfirm === 'function'
+            ? await window.bfConfirm(`Uninstall OpenVPN from ${names}?`, 'Uninstall OpenVPN')
+            : window.confirm(`Uninstall OpenVPN from ${names}?`);
+        if (!okConfirm) return;
+        try {
+            const res = await fetch('/api/fleet/openvpn/uninstall', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ server_ids: serverIds }),
+            });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) {
+                _ovpnServers = d.servers;
+                renderOvpnFleet();
+            }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+            if (d.ok) closeOvpnModal();
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Uninstall failed', 'error');
+        }
+    }
+
+    function uninstallOvpnModalTargets() {
+        const ids = _ovpnModalTargets.filter(s => s.installed).map(s => Number(s.id));
+        if (!ids.length) return;
+        uninstallOvpnServers(ids);
+    }
+
+    loadOvpnFleet(false);
 </script>
 {% endblock %}

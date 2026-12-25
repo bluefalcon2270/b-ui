@@ -93,100 +93,12 @@
                 </button>
                 <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-                {% set total_fleet = 1 + (cluster_servers|length) %}
-                {% set sel_count = active_server_ids|length %}
-                <div class="bf-srv-switcher-wrap" id="bf-srv-switcher-wrap">
-                    <button type="button" id="bf-srv-switcher-btn" onclick="bfToggleServerSwitcher(event)" class="bf-srv-switcher {% if is_multi_server_mode or active_server_id %}is-remote{% endif %}" title="Switch active server or select multiple servers">
-                        <span class="bf-srv-dot {% if is_multi_server_mode %}is-remote{% elif active_server_id %}{% if active_server and active_server.status == 'offline' %}is-off{% else %}is-remote{% endif %}{% else %}is-main{% endif %}"></span>
-                        <span class="truncate max-w-[125px] sm:max-w-[175px]">
-                            {% if is_multi_server_mode %}
-                                {% if sel_count == total_fleet and total_fleet > 1 %}All Servers ({{ sel_count }}){% else %}{{ sel_count }} Servers{% endif %}
-                            {% else %}
-                                {{ active_server.name if active_server else (cluster_main_name or 'Main VPS') }}
-                            {% endif %}
-                        </span>
-                        <svg class="w-3.5 h-3.5 opacity-70 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                    </button>
-                    <div id="bf-srv-switcher-menu" class="bf-srv-dd-menu hidden" onclick="event.stopPropagation()">
-                        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                            <span class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Target Server(s)</span>
-                            {% if cluster_servers %}
-                            <div class="flex items-center gap-2 text-[11px]">
-                                <button type="button" onclick="bfSelectAllSwitcher(true)" class="font-bold hover:underline" style="color: var(--bf-accent);">All</button>
-                                <button type="button" onclick="bfSelectAllSwitcher(false)" class="font-semibold hover:underline" style="color: var(--bf-text-muted);">Main</button>
-                            </div>
-                            {% endif %}
-                        </div>
-                        <div class="bf-srv-dd-row {% if 0 in active_server_ids %}is-active{% endif %}">
-                            {% if cluster_servers %}
-                            <input type="checkbox" class="bf-row-chk bf-sw-chk shrink-0" data-srv-id="0" {% if 0 in active_server_ids %}checked{% endif %} onchange="bfOnSwitcherChkChange()" aria-label="Select Main VPS">
-                            {% endif %}
-                            <button type="button" onclick="bfSwitchActiveServer(0)" class="flex-1 flex items-center justify-between gap-2 min-w-0 bg-transparent border-0 text-left cursor-pointer p-0" style="color: inherit;">
-                                <span class="flex items-center gap-2 min-w-0">
-                                    <span class="bf-srv-dot is-main"></span>
-                                    <span class="truncate font-semibold">{{ cluster_main_name or 'Main VPS' }}</span>
-                                </span>
-                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 shrink-0">Main</span>
-                            </button>
-                        </div>
-                        {% for srv in cluster_servers %}
-                        <div class="bf-srv-dd-row {% if srv.id in active_server_ids %}is-active{% endif %}">
-                            <input type="checkbox" class="bf-row-chk bf-sw-chk shrink-0" data-srv-id="{{ srv.id }}" {% if srv.id in active_server_ids %}checked{% endif %} onchange="bfOnSwitcherChkChange()" aria-label="Select {{ srv.name }}">
-                            <button type="button" onclick="bfSwitchActiveServer({{ srv.id }})" class="flex-1 flex items-center justify-between gap-2 min-w-0 bg-transparent border-0 text-left cursor-pointer p-0" style="color: inherit;">
-                                <span class="flex items-center gap-2 min-w-0">
-                                    <span class="bf-srv-dot {% if srv.status == 'offline' %}is-off{% else %}is-remote{% endif %}"></span>
-                                    <span class="truncate font-semibold">{{ srv.name }}</span>
-                                </span>
-                                {% if srv.server_type == 'legacy_agent' %}
-                                <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 shrink-0">Legacy</span>
-                                {% else %}
-                                <span class="text-[10px] font-mono shrink-0" style="color: var(--bf-text-muted);">{{ srv.host }}</span>
-                                {% endif %}
-                            </button>
-                        </div>
-                        {% endfor %}
-                        {% if cluster_servers %}
-                        <div id="bf-sw-apply-wrap" class="hidden pt-1.5 px-1">
-                            <button type="button" id="bf-sw-apply-btn" onclick="bfApplySwitcherSelection()" class="bf-btn-primary w-full !h-[32px] !text-xs">Apply Selection</button>
-                        </div>
-                        {% endif %}
-                        <div class="my-1" style="border-top: 1px solid var(--bf-border);"></div>
-                        <a href="/servers" class="bf-srv-dd-item text-xs font-semibold" style="color: var(--bf-accent);">
-                            <span>Manage Servers…</span>
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-                        </a>
-                    </div>
-                </div>
+            <div class="flex items-center shrink-0">
                 {{ ui_controls(available_themes, active_theme, uid='side') }}
             </div>
         </header>
 
         <div class="bf-content">
-            {% if is_multi_server_mode and is_per_server_page %}
-            <div id="bf-multi-banner" class="bf-multi-banner mb-4">
-                <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-blue-500/20 text-blue-300 shrink-0">
-                        <span class="bf-srv-dot is-remote"></span>
-                        <span>Multi-Server Mode · {{ active_server_ids|length }} Servers</span>
-                    </span>
-                    <span class="text-xs truncate" style="color: var(--bf-text-muted);">
-                        Changes apply to: <strong style="color: var(--bf-text);">{{ active_server_names|join(', ') }}</strong>
-                    </span>
-                    {% if multi_tool_summary and multi_tool_summary.missing_ids %}
-                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 shrink-0">
-                        Installed on {{ multi_tool_summary.installed_ids|length }}/{{ multi_tool_summary.total }}
-                    </span>
-                    {% endif %}
-                </div>
-                <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                    {% if multi_tool_summary and multi_tool_summary.missing_ids %}
-                    <button type="button" onclick="bfSwitchActiveServers({{ multi_tool_summary.missing_ids|tojson }}, '/{{ multi_tool_summary.tool_id }}')" class="bf-btn-primary !h-[30px] !px-3 !text-[11px]">Install on Missing ({{ multi_tool_summary.missing_ids|length }})</button>
-                    {% endif %}
-                    <button type="button" onclick="bfSwitchActiveServer(0)" class="bf-btn-secondary !h-[30px] !px-3 !text-[11px]">Main Only</button>
-                </div>
-            </div>
-            {% endif %}
             {{ page_content }}
         </div>
     </main>

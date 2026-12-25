@@ -28,6 +28,7 @@ from .routes.api import api_bp
 from .routes.auth import auth_bp, login_required
 from .routes.cluster_api import cluster_api_bp
 from .routes.core import BUILTIN_TOOL_IDS, core_bp, render_tool_install_page
+from .routes.fleet import fleet_bp
 from .routes.portal import portal_bp
 from .routes.servers import servers_bp
 from .routes.users import users_bp
@@ -166,6 +167,7 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(core_bp)
     app.register_blueprint(servers_bp)
     app.register_blueprint(cluster_api_bp)
+    app.register_blueprint(fleet_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(portal_bp)
     app.register_blueprint(api_bp)
@@ -335,6 +337,14 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         if request.method == "GET" and (session.get("logged_in") or g.cluster_authed):
             clean = (request.path or "").strip("/")
             if clean in BUILTIN_TOOL_IDS:
+                if clean == "openvpn" and not is_builtin_tool_installed("openvpn"):
+                    # If Sub-Servers exist, open the unified OpenVPN Fleet Table even when Main VPS doesn't have OpenVPN yet
+                    if list_servers(db_path, app_config=app.config, include_tokens=False):
+                        ovpn_tpl = Path(__file__).resolve().parents[1] / "engines" / "openvpn" / "panel_plugin" / "templates" / "openvpn.html"
+                        if ovpn_tpl.is_file():
+                            from flask import render_template_string
+                            return render_template_string(ovpn_tpl.read_text(encoding="utf-8"), ovpn_settings={}, running=False, user_count=0)
+                    return render_tool_install_page(clean)
                 if not is_builtin_tool_installed(clean):
                     return render_tool_install_page(clean)
                 loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
