@@ -123,6 +123,19 @@ def init_db(
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS unified_user_server_protocols (
+                user_id INTEGER NOT NULL,
+                server_id INTEGER NOT NULL,
+                protocol TEXT NOT NULL,
+                system_name TEXT NOT NULL,
+                PRIMARY KEY (user_id, server_id, protocol),
+                FOREIGN KEY (user_id) REFERENCES unified_users(id) ON DELETE CASCADE,
+                FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS ssh_identities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 label TEXT UNIQUE NOT NULL,

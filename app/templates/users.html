@@ -179,7 +179,8 @@
                             <div class="flex items-center gap-1 flex-wrap mt-0.5">
                                 {% if u.protocols %}
                                     {% for p in u.protocols %}
-                                    <span class="bf-proto-pill is-{{ p }}">{{ protocol_short[p] }}</span>
+                                    {% set p_sids = (u.server_protocols or {}).get(p, []) %}
+                                    <span class="bf-proto-pill is-{{ p }}">{{ protocol_short[p] }}{% if p != 'xray' and p_sids|length > 1 %} ×{{ p_sids|length }}{% endif %}</span>
                                     {% endfor %}
                                 {% else %}
                                     <span class="bf-proto-pill">No VPN</span>
@@ -279,10 +280,11 @@
                     {% for p in installed_protocols %}
                     <label class="bf-proto-check-card">
                         <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
-                        <input type="checkbox" name="add_proto" value="{{ p }}" checked onchange="syncXrayInbPickerVis('add')" class="bf-row-chk">
+                        <input type="checkbox" name="add_proto" value="{{ p }}" checked onchange="syncXrayInbPickerVis('add'); syncSrvProtoPickerVis('add')" class="bf-row-chk">
                     </label>
                     {% endfor %}
                 </div>
+                <div id="uni-add-srv-proto-wrap" class="hidden mt-2.5 space-y-2"></div>
                 <div id="uni-add-xray-inb-wrap" class="hidden mt-2.5"></div>
                 {% else %}
                 <div class="text-xs rounded-xl px-3.5 py-2.5" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">
@@ -341,10 +343,11 @@
                     {% for p in installed_protocols %}
                     <label class="bf-proto-check-card">
                         <span class="text-xs font-bold" style="color: var(--bf-text);">{{ protocol_labels[p] }}</span>
-                        <input type="checkbox" name="edit_proto" value="{{ p }}" onchange="syncXrayInbPickerVis('edit')" class="bf-row-chk">
+                        <input type="checkbox" name="edit_proto" value="{{ p }}" onchange="syncXrayInbPickerVis('edit'); syncSrvProtoPickerVis('edit')" class="bf-row-chk">
                     </label>
                     {% endfor %}
                 </div>
+                <div id="uni-edit-srv-proto-wrap" class="hidden mt-2.5 space-y-2"></div>
                 <div id="uni-edit-xray-inb-wrap" class="hidden mt-2.5"></div>
                 {% else %}
                 <div class="text-xs rounded-xl px-3.5 py-2" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">No VPN protocols installed yet.</div>
@@ -435,6 +438,7 @@
                     </label>
                     {% endfor %}
                 </div>
+                <div id="uni-be-srv-proto-wrap" class="hidden mt-2.5 space-y-2"></div>
                 <div id="uni-be-xray-inb-wrap" class="hidden mt-2.5"></div>
             </div>
             {% endif %}
@@ -479,11 +483,109 @@
 <script>
     const UNI_USERS_INIT = {{ users | tojson }};
     const XRAY_INB_CHOICES = {{ (xray_inbounds_choices or []) | tojson }};
+    const FLEET_PROTO_CHOICES = {{ (fleet_protocol_choices or {}) | tojson }};
+    const PROTO_LABELS_JS = {{ (protocol_labels or {}) | tojson }};
+    const MULTI_SRV_PROTOS = ['openvpn', 'wireguard', 'amneziawg'];
     let uniUsersMap = {};
     UNI_USERS_INIT.forEach(u => { uniUsersMap[u.id] = u; });
 
     function _escXInb(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function _srvFlagNameHtml(srv, w = 16) {
+        const raw = String(srv?.name || srv?.server_name || srv?.host || 'Server').trim();
+        const clean = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        const cc = String(srv?.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '').trim();
+        const fl = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, w) : '';
+        return `<span class="inline-flex items-center gap-1.5 min-w-0">${fl}<span class="truncate">${_escXInb(clean)}</span></span>`;
+    }
+
+    function _protoNeedsServerPicker(proto) {
+        const list = FLEET_PROTO_CHOICES[proto] || [];
+        return list.length > 1 || list.some(s => Number(s.server_id) > 0);
+    }
+
+    function renderSrvProtoPicker(prefix, selectedMap) {
+        const wrap = document.getElementById(`uni-${prefix}-srv-proto-wrap`);
+        if (!wrap) return;
+        const blocks = [];
+        MULTI_SRV_PROTOS.forEach(proto => {
+            if (!_protoNeedsServerPicker(proto)) return;
+            const list = FLEET_PROTO_CHOICES[proto] || [];
+            const selList = (selectedMap && Array.isArray(selectedMap[proto]))
+                ? selectedMap[proto].map(Number)
+                : list.map(s => Number(s.server_id));
+            const selSet = new Set(selList);
+            blocks.push(`
+                <div id="uni-${prefix}-sp-card-${proto}" class="rounded-xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">${_escXInb(PROTO_LABELS_JS[proto] || proto)} Servers <span id="uni-${prefix}-sp-cnt-${proto}" class="font-mono"></span></span>
+                        <input type="checkbox" id="uni-${prefix}-sp-all-${proto}" onchange="setAllSrvProto('${prefix}', '${proto}', this.checked)" class="bf-row-chk shrink-0" aria-label="Toggle all servers">
+                    </div>
+                    <div class="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                        ${list.map(s => `
+                        <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer text-xs" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                            <span class="flex items-center gap-1.5 min-w-0 font-semibold" style="color: var(--bf-text);">
+                                ${_srvFlagNameHtml(s, 16)}
+                                ${s.is_main ? '<span class="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-sky-500/15 text-sky-400 shrink-0">Primary</span>' : ''}
+                            </span>
+                            <input type="checkbox" name="${prefix}_sp_${proto}" value="${Number(s.server_id)}" ${selSet.has(Number(s.server_id)) ? 'checked' : ''} onchange="updateSrvProtoCount('${prefix}', '${proto}')" class="bf-row-chk shrink-0">
+                        </label>`).join('')}
+                    </div>
+                </div>`);
+        });
+        wrap.innerHTML = blocks.join('');
+        MULTI_SRV_PROTOS.forEach(p => { if (_protoNeedsServerPicker(p)) updateSrvProtoCount(prefix, p); });
+        syncSrvProtoPickerVis(prefix);
+    }
+
+    function updateSrvProtoCount(prefix, proto) {
+        const cbs = document.querySelectorAll(`input[name="${prefix}_sp_${proto}"]`);
+        const ch = document.querySelectorAll(`input[name="${prefix}_sp_${proto}"]:checked`).length;
+        const el = document.getElementById(`uni-${prefix}-sp-cnt-${proto}`);
+        if (el) el.textContent = `(${ch}/${cbs.length})`;
+        const master = document.getElementById(`uni-${prefix}-sp-all-${proto}`);
+        if (master) {
+            master.checked = cbs.length > 0 && ch === cbs.length;
+            master.indeterminate = ch > 0 && ch < cbs.length;
+        }
+    }
+
+    function setAllSrvProto(prefix, proto, checked) {
+        document.querySelectorAll(`input[name="${prefix}_sp_${proto}"]`).forEach(cb => { cb.checked = !!checked; });
+        updateSrvProtoCount(prefix, proto);
+    }
+
+    function syncSrvProtoPickerVis(prefix) {
+        const wrap = document.getElementById(`uni-${prefix}-srv-proto-wrap`);
+        if (!wrap) return;
+        let anyVisible = false;
+        MULTI_SRV_PROTOS.forEach(proto => {
+            const card = document.getElementById(`uni-${prefix}-sp-card-${proto}`);
+            if (!card) return;
+            const pChk = document.querySelector(`input[name="${prefix}_proto"][value="${proto}"]`);
+            const show = !!(pChk && pChk.checked);
+            card.classList.toggle('hidden', !show);
+            if (show) anyVisible = true;
+        });
+        wrap.classList.toggle('hidden', !anyVisible);
+    }
+
+    function collectSrvProtocolsSelection(prefix, protos) {
+        const out = {};
+        let hasMulti = false;
+        MULTI_SRV_PROTOS.forEach(proto => {
+            if (!protos.includes(proto)) return;
+            const list = FLEET_PROTO_CHOICES[proto] || [];
+            if (_protoNeedsServerPicker(proto)) {
+                hasMulti = true;
+                out[proto] = Array.from(document.querySelectorAll(`input[name="${prefix}_sp_${proto}"]:checked`)).map(c => Number(c.value));
+            } else if (list.length === 1) {
+                out[proto] = [Number(list[0].server_id)];
+            }
+        });
+        return hasMulti || Object.keys(out).some(p => (out[p] || []).some(sid => sid > 0)) ? out : null;
     }
 
     function renderXrayInbPicker(prefix, selectedKeys) {
@@ -498,6 +600,18 @@
 
         const groups = [];
         const bySrv = {};
+        MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
         XRAY_INB_CHOICES.forEach(ch => {
             if (!bySrv[ch.server]) {
                 bySrv[ch.server] = [];
@@ -654,6 +768,7 @@
 
     /* ---------- Add / Bulk Create ---------- */
     function openUniAddModal() {
+        renderSrvProtoPicker('add', null);
         renderXrayInbPicker('add', null);
         document.getElementById('uni-add-modal')?.classList.remove('hidden');
         document.getElementById('uni-add-name')?.focus();
@@ -691,6 +806,15 @@
         const days = parseInt(document.getElementById('uni-add-days').value || '0', 10) || 0;
         const maxDev = parseInt(document.getElementById('uni-add-devices')?.value || '0', 10) || 0;
         const protos = Array.from(document.querySelectorAll('input[name="add_proto"]:checked')).map(c => c.value);
+        const srvProtos = collectSrvProtocolsSelection('add', protos);
+        if (srvProtos) {
+            for (const p of Object.keys(srvProtos)) {
+                if (protos.includes(p) && (!srvProtos[p] || !srvProtos[p].length)) {
+                    showUniAlert(`Select at least one server for ${PROTO_LABELS_JS[p] || p}.`, true);
+                    return;
+                }
+            }
+        }
         const xrayInbs = protos.includes('xray') ? collectXrayInboundsSelection('add') : 'all';
         if (Array.isArray(xrayInbs) && xrayInbs.length === 0) {
             showUniAlert('Select at least one Xray inbound (or switch back to All).', true);
@@ -700,8 +824,8 @@
         try {
             const url = uniBulkCreate ? '/api/users/bulk' : '/api/users';
             const body = uniBulkCreate
-                ? { prefix: name, count: parseInt(document.getElementById('uni-add-count').value || '5', 10), password: pw, protocols: protos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev }
-                : { username: name, password: pw, protocols: protos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev };
+                ? { prefix: name, count: parseInt(document.getElementById('uni-add-count').value || '5', 10), password: pw, protocols: protos, server_protocols: srvProtos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev }
+                : { username: name, password: pw, protocols: protos, server_protocols: srvProtos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev };
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
             const data = await res.json();
             if (!res.ok || !data.ok) { showUniAlert(data.error || 'Could not create user.', true); return; }
@@ -726,6 +850,7 @@
         if (devEl) devEl.value = u.max_devices || 0;
         const set = new Set(u.protocols || []);
         document.querySelectorAll('input[name="edit_proto"]').forEach(cb => { cb.checked = set.has(cb.value); });
+        renderSrvProtoPicker('edit', u.server_protocols || null);
         renderXrayInbPicker('edit', Array.isArray(u.xray_inbounds) ? u.xray_inbounds : null);
         document.getElementById('uni-edit-modal')?.classList.remove('hidden');
     }
@@ -740,6 +865,15 @@
         const days = parseInt(document.getElementById('uni-edit-days').value || '0', 10) || 0;
         const maxDev = parseInt(document.getElementById('uni-edit-devices')?.value || '0', 10) || 0;
         const protos = Array.from(document.querySelectorAll('input[name="edit_proto"]:checked')).map(c => c.value);
+        const srvProtos = collectSrvProtocolsSelection('edit', protos);
+        if (srvProtos) {
+            for (const p of Object.keys(srvProtos)) {
+                if (protos.includes(p) && (!srvProtos[p] || !srvProtos[p].length)) {
+                    showUniAlert(`Select at least one server for ${PROTO_LABELS_JS[p] || p}.`, true);
+                    return;
+                }
+            }
+        }
         const xrayInbs = protos.includes('xray') ? collectXrayInboundsSelection('edit') : 'all';
         if (Array.isArray(xrayInbs) && xrayInbs.length === 0) {
             showUniAlert('Select at least one Xray inbound (or switch back to All).', true);
@@ -747,7 +881,7 @@
         }
         if (btn) btn.disabled = true;
         try {
-            const payload = { protocols: protos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev };
+            const payload = { protocols: protos, server_protocols: srvProtos, xray_inbounds: xrayInbs, data_limit_gb: gb, exp_days: days, max_devices: maxDev };
             if (pw) payload.password = pw;
             const res = await fetch(`/api/users/${uid}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             const data = await res.json();
@@ -792,8 +926,83 @@
         else showUniAlert('Could not delete user.', true);
     }
 
-    /* ---------- Unified Bulk Edit (Tri-State Protocols & Inbounds) ---------- */
-    let uniBulkState = { status: 'keep', total: 0, protos: {}, inbs: {} };
+    /* ---------- Unified Bulk Edit (Tri-State Protocols, Servers & Inbounds) ---------- */
+    let uniBulkState = { status: 'keep', total: 0, protos: {}, inbs: {}, sp: {} };
+
+    function _renderBulkSrvProtos() {
+        const wrap = document.getElementById('uni-be-srv-proto-wrap');
+        if (!wrap) return;
+        const blocks = [];
+        MULTI_SRV_PROTOS.forEach(proto => {
+            if (!_protoNeedsServerPicker(proto)) return;
+            const pSt = uniBulkState.protos[proto];
+            if (!pSt || pSt.cur === 'none') return;
+            const list = FLEET_PROTO_CHOICES[proto] || [];
+            blocks.push(`
+                <div class="rounded-xl p-3 space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">${_escXInb(PROTO_LABELS_JS[proto] || proto)} Servers</span>
+                        <input type="checkbox" id="uni-be-sp-all-${proto}" onchange="onUniBulkSpMaster('${proto}', this.checked)" class="bf-row-chk shrink-0">
+                    </div>
+                    <div class="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                        ${list.map(s => `
+                        <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer text-xs" style="background: var(--bf-surface-1); border: 1px solid var(--bf-border);">
+                            <span class="flex items-center gap-1.5 min-w-0 font-semibold" style="color: var(--bf-text);">
+                                ${_srvFlagNameHtml(s, 16)}
+                                <span data-be-sp-cnt="${proto}:${Number(s.server_id)}" class="bf-mixed-badge hidden shrink-0"></span>
+                            </span>
+                            <input type="checkbox" data-be-sp="${proto}:${Number(s.server_id)}" onchange="onUniBulkSpChange('${proto}', ${Number(s.server_id)})" class="bf-row-chk shrink-0">
+                        </label>`).join('')}
+                    </div>
+                </div>`);
+        });
+        wrap.innerHTML = blocks.join('');
+        wrap.classList.toggle('hidden', blocks.length === 0);
+        MULTI_SRV_PROTOS.forEach(proto => {
+            const list = FLEET_PROTO_CHOICES[proto] || [];
+            if (!_protoNeedsServerPicker(proto)) return;
+            const pMap = uniBulkState.sp[proto] || {};
+            list.forEach(s => {
+                const key = `${proto}:${Number(s.server_id)}`;
+                const st = pMap[Number(s.server_id)];
+                if (!st) return;
+                _applyTriCheckbox(
+                    wrap.querySelector(`input[data-be-sp="${CSS.escape(key)}"]`),
+                    wrap.querySelector(`[data-be-sp-cnt="${CSS.escape(key)}"]`),
+                    st,
+                    uniBulkState.total
+                );
+            });
+            const m = document.getElementById(`uni-be-sp-all-${proto}`);
+            if (m) {
+                const vals = list.map(s => (pMap[Number(s.server_id)] || {}).cur || 'none');
+                m.checked = vals.length > 0 && vals.every(v => v === 'all');
+                m.indeterminate = !m.checked && !vals.every(v => v === 'none');
+            }
+        });
+    }
+
+    function onUniBulkSpChange(proto, sid) {
+        const st = (uniBulkState.sp[proto] || {})[Number(sid)];
+        if (!st) return;
+        st.cur = _triNext(st);
+        const list = FLEET_PROTO_CHOICES[proto] || [];
+        const allOff = list.every(s => ((uniBulkState.sp[proto] || {})[Number(s.server_id)]?.cur || 'none') === 'none');
+        const pSt = uniBulkState.protos[proto];
+        if (pSt && allOff) { pSt.cur = 'none'; _syncBulkProtoDom(proto); }
+        _renderBulkSrvProtos();
+    }
+
+    function onUniBulkSpMaster(proto, checked) {
+        const next = checked ? 'all' : 'none';
+        const list = FLEET_PROTO_CHOICES[proto] || [];
+        list.forEach(s => {
+            if (uniBulkState.sp[proto]?.[Number(s.server_id)]) uniBulkState.sp[proto][Number(s.server_id)].cur = next;
+        });
+        const pSt = uniBulkState.protos[proto];
+        if (pSt) { pSt.cur = next; _syncBulkProtoDom(proto); }
+        _renderBulkSrvProtos();
+    }
 
     function _triNext(st) {
         if (st.init === 'mixed') {
@@ -853,6 +1062,18 @@
         }
         const groups = [];
         const bySrv = {};
+        MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
         XRAY_INB_CHOICES.forEach(ch => {
             if (!bySrv[ch.server]) {
                 bySrv[ch.server] = [];
@@ -886,6 +1107,18 @@
             </div>`;
         wrap.classList.remove('hidden');
 
+        MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
         XRAY_INB_CHOICES.forEach(ch => {
             const st = uniBulkState.inbs[ch.key];
             const cb = wrap.querySelector(`input[data-be-inb="${CSS.escape(ch.key)}"]`);
@@ -911,16 +1144,63 @@
         if (!st) return;
         st.cur = _triNext(st);
         _syncBulkProtoDom(p);
+        if (MULTI_SRV_PROTOS.includes(p) && _protoNeedsServerPicker(p)) {
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            if (st.cur === 'none') {
+                list.forEach(s => { if (uniBulkState.sp[p]?.[Number(s.server_id)]) uniBulkState.sp[p][Number(s.server_id)].cur = 'none'; });
+            } else if (st.cur === 'mixed') {
+                list.forEach(s => { if (uniBulkState.sp[p]?.[Number(s.server_id)]) uniBulkState.sp[p][Number(s.server_id)].cur = uniBulkState.sp[p][Number(s.server_id)].init; });
+            } else if (st.cur === 'all') {
+                list.forEach(s => { if (uniBulkState.sp[p]?.[Number(s.server_id)]) uniBulkState.sp[p][Number(s.server_id)].cur = 'all'; });
+            }
+            _renderBulkSrvProtos();
+        }
         if (p === 'xray' && XRAY_INB_CHOICES.length) {
             if (st.cur === 'none') {
-                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = 'none'; });
+                MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
+        XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = 'none'; });
             } else if (st.cur === 'mixed') {
-                XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = uniBulkState.inbs[ch.key].init; });
+                MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
+        XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = uniBulkState.inbs[ch.key].init; });
             } else if (st.cur === 'all') {
                 const anyAll = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'all');
                 if (!anyAll) {
                     const anyMixed = XRAY_INB_CHOICES.some(ch => uniBulkState.inbs[ch.key].cur === 'mixed');
-                    XRAY_INB_CHOICES.forEach(ch => {
+                    MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
+        XRAY_INB_CHOICES.forEach(ch => {
                         const ist = uniBulkState.inbs[ch.key];
                         ist.cur = anyMixed ? (ist.cur === 'mixed' ? 'all' : ist.cur) : 'all';
                     });
@@ -959,6 +1239,18 @@
 
     function onUniBulkInbMasterChange(checked) {
         const next = checked ? 'all' : 'none';
+        MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
         XRAY_INB_CHOICES.forEach(ch => { uniBulkState.inbs[ch.key].cur = next; });
         const xSt = uniBulkState.protos['xray'];
         if (xSt) {
@@ -973,7 +1265,7 @@
         if (!ids.length) return;
         const users = ids.map(id => uniUsersMap[id]).filter(Boolean);
         const total = users.length;
-        uniBulkState = { status: 'keep', total, protos: {}, inbs: {} };
+        uniBulkState = { status: 'keep', total, protos: {}, inbs: {}, sp: {} };
 
         const cntEl = document.getElementById('uni-be-count');
         if (cntEl) cntEl.textContent = `${total} ${total === 1 ? 'User' : 'Users'}`;
@@ -995,6 +1287,18 @@
             uniBulkState.protos[p] = { init, cur: init, count };
             _syncBulkProtoDom(p);
         });
+
+        MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
 
         XRAY_INB_CHOICES.forEach(ch => {
             const count = users.filter(u => (u.protocols || []).includes('xray') && (u.xray_inbounds || []).includes(ch.key)).length;
@@ -1027,13 +1331,40 @@
         const addInbs = [];
         const remInbs = [];
         if (!remProtos.includes('xray')) {
-            XRAY_INB_CHOICES.forEach(ch => {
+            MULTI_SRV_PROTOS.forEach(p => {
+            uniBulkState.sp[p] = {};
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const count = users.filter(u => ((u.server_protocols || {})[p] || []).map(Number).includes(sid)).length;
+                const init = (count === total) ? 'all' : (count === 0 ? 'none' : 'mixed');
+                uniBulkState.sp[p][sid] = { init, cur: init, count };
+            });
+        });
+        _renderBulkSrvProtos();
+
+        XRAY_INB_CHOICES.forEach(ch => {
                 const st = uniBulkState.inbs[ch.key];
                 if (!st || st.cur === st.init) return;
                 if (st.cur === 'all') addInbs.push(ch.key);
                 else if (st.cur === 'none') remInbs.push(ch.key);
             });
         }
+
+        const addSp = {};
+        const remSp = {};
+        let hasSpChanges = false;
+        MULTI_SRV_PROTOS.forEach(p => {
+            if (!_protoNeedsServerPicker(p) || remProtos.includes(p)) return;
+            const list = FLEET_PROTO_CHOICES[p] || [];
+            list.forEach(s => {
+                const sid = Number(s.server_id);
+                const st = (uniBulkState.sp[p] || {})[sid];
+                if (!st || st.cur === st.init) return;
+                if (st.cur === 'all') { (addSp[p] = addSp[p] || []).push(sid); hasSpChanges = true; }
+                else if (st.cur === 'none') { (remSp[p] = remSp[p] || []).push(sid); hasSpChanges = true; }
+            });
+        });
 
         const trafficMode = document.getElementById('uni-be-traffic-mode')?.value || 'keep';
         const trafficValRaw = (document.getElementById('uni-be-traffic-val')?.value || '').trim();
@@ -1044,6 +1375,7 @@
             uniBulkState.status !== 'keep' ||
             addProtos.length > 0 ||
             remProtos.length > 0 ||
+            hasSpChanges ||
             addInbs.length > 0 ||
             remInbs.length > 0 ||
             trafficMode !== 'keep' ||
@@ -1061,6 +1393,8 @@
             status: uniBulkState.status,
             add_protocols: addProtos,
             remove_protocols: remProtos,
+            add_server_protocols: addSp,
+            remove_server_protocols: remSp,
             add_xray_inbounds: addInbs,
             remove_xray_inbounds: remInbs,
             traffic_mode: trafficMode,
@@ -1159,6 +1493,14 @@
     let uniCfgActiveIdx = 0;
     let uniCfgQrMode = 'app';
     let uniCfgInboundIdx = 0;
+    let uniCfgSrvIdx = 0;
+
+    function _activeCfgServer(c) {
+        if (!c || c.protocol === 'xray') return c;
+        const srvs = Array.isArray(c.servers) ? c.servers : [];
+        if (!srvs.length) return c;
+        return srvs[Math.max(0, Math.min(srvs.length - 1, uniCfgSrvIdx))] || srvs[0];
+    }
 
     function _uniCfgDefaultHint(c, mode, inbIdx) {
         if (!c) return '';
@@ -1167,12 +1509,16 @@
             const lk = (c.links || [])[inbIdx] || (c.links || [])[0];
             return lk ? `${lk.remark} (:${lk.port}) · Click QR to copy` : 'Direct vless:// · Click QR to copy';
         }
+        const srv = _activeCfgServer(c);
+        const sPrefix = (Array.isArray(c.servers) && c.servers.length > 1 && srv?.server_name)
+            ? `${window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(srv.server_name) || srv.server_name) : srv.server_name} · `
+            : '';
         return mode === 'app'
-            ? `Scan in ${c.label} · Click QR to copy`
-            : `Scan to download ${c.ext} · Click QR to copy`;
+            ? `${sPrefix}Scan in ${c.label} · Click QR to copy`
+            : `${sPrefix}Scan to download ${c.ext} · Click QR to copy`;
     }
 
-    function renderUniCfgTab(idx, modeOverride, inbIdxOverride) {
+    function renderUniCfgTab(idx, modeOverride, inbIdxOverride, srvIdxOverride) {
         if (!uniCfgPayload || !uniCfgPayload.configs[idx]) return;
         const switchedProto = (idx !== uniCfgActiveIdx);
         uniCfgActiveIdx = idx;
@@ -1181,8 +1527,16 @@
 
         const isXray = c.protocol === 'xray';
         const links = Array.isArray(c.links) ? c.links : [];
-        const hasApp = isXray ? !!c.sub_url : !!c.app_qr_svg;
-        const hasDl = isXray ? (links.length > 0) : !!c.dl_qr_svg;
+        const srvs = (!isXray && Array.isArray(c.servers)) ? c.servers : [];
+        if (typeof srvIdxOverride === 'number') {
+            uniCfgSrvIdx = Math.max(0, Math.min(Math.max(0, srvs.length - 1), srvIdxOverride));
+        } else if (switchedProto || uniCfgSrvIdx >= srvs.length) {
+            uniCfgSrvIdx = 0;
+        }
+        const curSrv = _activeCfgServer(c);
+
+        const hasApp = isXray ? !!c.sub_url : !!curSrv.app_qr_svg;
+        const hasDl = isXray ? (links.length > 0) : !!curSrv.dl_qr_svg;
 
         let mode = modeOverride || (hasApp ? 'app' : 'dl');
         if (mode === 'app' && !hasApp) mode = 'dl';
@@ -1196,13 +1550,20 @@
         }
 
         const body = document.getElementById('uni-cfg-body');
+        let srvPillsHtml = '';
+        if (!isXray && srvs.length > 1) {
+            srvPillsHtml = `<div class="bf-inb-pills pb-1">${srvs.map((sv, si) =>
+                `<button type="button" onclick="renderUniCfgTab(${idx}, '${mode}', 0, ${si})" class="bf-inb-pill inline-flex items-center gap-1.5 ${si === uniCfgSrvIdx ? 'is-active' : ''}">${_srvFlagNameHtml(sv, 15)}</button>`
+            ).join('')}</div>`;
+        }
+
         let segHtml = '';
         if (hasApp && hasDl) {
             const appLbl = isXray ? 'Subscription' : 'App QR';
             const dlLbl = isXray ? 'Inbounds' : 'Download QR';
             segHtml = `<div class="bf-seg-switch max-w-xs mx-auto">
-                <button type="button" onclick="renderUniCfgTab(${idx}, 'app')" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">${appLbl}</button>
-                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl', ${uniCfgInboundIdx})" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">${dlLbl}</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'app', ${uniCfgInboundIdx}, ${uniCfgSrvIdx})" class="bf-seg-btn ${mode === 'app' ? 'active' : ''}">${appLbl}</button>
+                <button type="button" onclick="renderUniCfgTab(${idx}, 'dl', ${uniCfgInboundIdx}, ${uniCfgSrvIdx})" class="bf-seg-btn ${mode === 'dl' ? 'active' : ''}">${dlLbl}</button>
             </div>`;
         } else {
             const onlyLbl = isXray ? (mode === 'app' ? 'Subscription' : 'Inbounds') : (mode === 'app' ? 'App QR' : 'Download QR');
@@ -1226,11 +1587,12 @@
                 }
             }
         } else {
-            activeSvg = (mode === 'app' ? c.app_qr_svg : c.dl_qr_svg) || '';
+            activeSvg = (mode === 'app' ? curSrv.app_qr_svg : curSrv.dl_qr_svg) || '';
         }
 
         const hint = _uniCfgDefaultHint(c, mode, uniCfgInboundIdx);
         const qrHtml = `<div class="space-y-2.5 pt-0.5">
+            ${srvPillsHtml}
             ${segHtml}
             ${activeSvg ? `<button type="button" onclick="copyUniActiveQr()" class="bf-qr-copy-btn" title="Click QR to copy"><div class="bf-qr-frame">${activeSvg}</div></button>` : ''}
             <p id="uni-cfg-qr-hint" class="text-[11px] font-medium" style="color: var(--bf-text-muted);">${_escCfgHtml(hint)}</p>
@@ -1241,10 +1603,13 @@
             return;
         }
 
+        const dlLabel = srvs.length > 1 && curSrv?.server_name
+            ? `Download ${curSrv.ext || c.ext} (${window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(curSrv.server_name) || curSrv.server_name) : curSrv.server_name})`
+            : `Download ${curSrv.ext || c.ext}`;
         body.innerHTML = `
             ${qrHtml}
             <div class="pt-1">
-                <a href="${c.direct_dl_url}" class="bf-btn-primary w-full h-[40px]">Download ${c.ext}</a>
+                <a href="${curSrv.direct_dl_url || c.direct_dl_url}" class="bf-btn-primary w-full h-[40px]">${_escCfgHtml(dlLabel)}</a>
             </div>
         `;
     }
@@ -1277,12 +1642,15 @@
                 toCopy = (lk && lk.uri) || c.direct_uri || '';
                 okMsg = lk ? `${lk.remark} link copied!` : 'Inbound link copied!';
             }
-        } else if (uniCfgQrMode === 'app' && c.conf_text) {
-            toCopy = c.conf_text;
-            okMsg = 'Config copied to clipboard!';
         } else {
-            toCopy = c.dl_url || '';
-            okMsg = 'Download link copied!';
+            const curSrv = _activeCfgServer(c);
+            if (uniCfgQrMode === 'app' && curSrv.conf_text) {
+                toCopy = curSrv.conf_text;
+                okMsg = 'Config copied to clipboard!';
+            } else {
+                toCopy = curSrv.dl_url || c.dl_url || '';
+                okMsg = 'Download link copied!';
+            }
         }
         const ok = await window.bfCopyText(toCopy);
         _flashUniQrHint(ok, okMsg);

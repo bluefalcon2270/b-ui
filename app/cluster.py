@@ -1427,7 +1427,7 @@ def deploy_subserver_single(
     safe_name = srv_name.replace("'", "").replace('"', "").replace("\n", " ")[:48]
     req_panel_user = str(entry.get("panel_username") or options.get("panel_username") or "admin").strip() or "admin"
     req_panel_pass = str(entry.get("panel_password") or options.get("panel_password") or "").strip()
-    gen_panel_pass = req_panel_pass or secrets.token_urlsafe(12)
+    gen_panel_pass = req_panel_pass or "admin"
     safe_puser = req_panel_user.replace("'", "").replace('"', "").replace("\n", "")[:32]
     safe_ppass = gen_panel_pass.replace("'", "").replace('"', "").replace("\n", "")[:64]
 

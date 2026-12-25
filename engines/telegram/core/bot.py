@@ -1775,20 +1775,53 @@ class TelegramStoreBot:
             self.send_message(tg_id, tr(lang, "no_configs"))
             return
 
-        # Fallback if customer linked a legacy non-Xray account
-        for proto in protos:
-            sname = u["protocol_map"][proto]
-            conf_file = self.adapter.get_config_file(proto, sname)
-            if conf_file and conf_file.is_file():
-                raw = conf_file.read_bytes()
-                ext = ".ovpn" if proto == "openvpn" else ".conf"
-                fname = f"{u['display_name']}_{proto}{ext}"
+        # Deliver Main + Sub-Server non-Xray VPN configs
+        from app.unified_users import fetch_remote_user_config
+        srv_links = u.get("server_links") or []
+        sent_any = False
+        for rl in srv_links:
+            proto = str(rl.get("protocol") or "")
+            sid = int(rl.get("server_id") or 0)
+            sname = str(rl.get("system_name") or "")
+            s_lbl = str(rl.get("server_name") or server_name)
+            ext = ".ovpn" if proto == "openvpn" else ".conf"
+            raw: bytes | None = None
+            if sid == 0:
+                conf_file = self.adapter.get_config_file(proto, sname)
+                if conf_file and conf_file.is_file():
+                    raw = conf_file.read_bytes()
+            else:
+                ok_r, txt_r, _, fetched_lbl = fetch_remote_user_config(self.panel_db_path, sid, proto, sname)
+                if ok_r and txt_r:
+                    raw = txt_r.encode("utf-8")
+                    if fetched_lbl:
+                        s_lbl = fetched_lbl
+            if raw:
+                sent_any = True
+                safe_s = re.sub(r"[^a-zA-Z0-9_-]+", "", s_lbl)[:14] or f"s{sid}"
+                fname = f"{safe_s}_{u['display_name']}_{proto}{ext}" if sid > 0 else f"{u['display_name']}_{proto}{ext}"
                 self.send_document_bytes(
                     tg_id,
                     fname,
                     raw,
-                    caption=f"📄 <b>{PROTOCOL_LABELS.get(proto, proto)} — {_esc(u['display_name'])}</b>",
+                    caption=f"📄 <b>{PROTOCOL_LABELS.get(proto, proto)} ({_esc(s_lbl)}) — {_esc(u['display_name'])}</b>",
                 )
+        if not sent_any:
+            for proto in protos:
+                if proto not in (u.get("protocol_map") or {}):
+                    continue
+                sname = u["protocol_map"][proto]
+                conf_file = self.adapter.get_config_file(proto, sname)
+                if conf_file and conf_file.is_file():
+                    raw = conf_file.read_bytes()
+                    ext = ".ovpn" if proto == "openvpn" else ".conf"
+                    fname = f"{u['display_name']}_{proto}{ext}"
+                    self.send_document_bytes(
+                        tg_id,
+                        fname,
+                        raw,
+                        caption=f"📄 <b>{PROTOCOL_LABELS.get(proto, proto)} — {_esc(u['display_name'])}</b>",
+                    )
         self.send_message(
             tg_id,
             tr(lang, "configs_sent", username=_esc(u["display_name"])),

@@ -1912,6 +1912,101 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert sub_browser.get("/dashboard").status_code == 200
         # Reusing the same single-use ticket must be rejected
         assert sub_app.test_client().get(f"/cluster-sso?t={ticket}").status_code == 403
+
+        # 15) v1.74 checks: Unified Multi-Server Users (create/config/download/toggle/update/delete across Main + Sub-Server),
+        #     OpenVPN duplicate-cn fix, and default admin/admin in Add Sub-Server modal
+        ov_re = c.post(
+            "/api/fleet/openvpn/apply",
+            json={
+                "targets": [
+                    {"server_id": 0, "protocol": "udp", "port": 1194, "dns": "1.1.1.1", "dns2": "1.0.0.1", "conn_limit": "2", "cipher": "AES-256-GCM", "mssfix": 1240, "ipv6": 1, "client_to_client": 0},
+                    {"server_id": srv["id"], "protocol": "udp", "port": 1195, "dns": "1.1.1.1", "dns2": "1.0.0.1", "conn_limit": "2", "cipher": "AES-256-GCM", "mssfix": 1240, "ipv6": 1, "client_to_client": 0},
+                ]
+            },
+        )
+        assert ov_re.status_code == 200 and ov_re.get_json()["succeeded"] == 2
+        assert c.post(f'/api/servers/{srv["id"]}/sync').status_code == 200
+
+        # Ensure mock .ovpn config files exist when provisioning on Windows test env
+        from engines.openvpn.core.db import get_client as ovpn_get_client
+
+        usr_pg = c.get("/users").data.decode("utf-8")
+        assert "FLEET_PROTO_CHOICES" in usr_pg
+        assert 'id="uni-add-srv-proto-wrap"' in usr_pg
+        assert 'id="uni-edit-srv-proto-wrap"' in usr_pg
+
+        # Create multi-server user on Main (0) + Sub-Server (srv["id"]) with max_devices=3
+        cr = c.post(
+            "/api/users",
+            json={
+                "username": "multi_alice",
+                "password": "AlicePass123",
+                "protocols": ["openvpn"],
+                "server_protocols": {"openvpn": [0, srv["id"]]},
+                "data_limit_gb": 25,
+                "exp_days": 30,
+                "max_devices": 3,
+            },
+        )
+        assert cr.status_code == 200 and cr.get_json()["ok"] is True
+        mu = cr.get_json()["user"]
+        mu_id = mu["id"]
+        assert mu["server_protocols"]["openvpn"] == [0, srv["id"]]
+
+        # Verify OpenVPN peer exists in BOTH Main DB and Sub-Server DB with max_devices=3
+        main_ovpn_db = main_mods / "openvpn" / "data" / "openvpn.db"
+        sub_ovpn_db = sub_mods / "openvpn" / "data" / "openvpn.db"
+        assert ovpn_get_client("multi_alice", db_path=main_ovpn_db)["max_devices"] == 3
+        assert ovpn_get_client("multi_alice", db_path=sub_ovpn_db)["max_devices"] == 3
+
+        # Write sample .ovpn files on both Main & Sub-Server so config & download endpoints can serve them
+        (main_mods / "openvpn" / "configs").mkdir(parents=True, exist_ok=True)
+        (sub_mods / "openvpn" / "configs").mkdir(parents=True, exist_ok=True)
+        (main_mods / "openvpn" / "configs" / "multi_alice.ovpn").write_text("client\nremote 185.181.112.137 1194\n", encoding="utf-8")
+        (sub_mods / "openvpn" / "configs" / "multi_alice.ovpn").write_text("client\nremote 46.8.230.173 1195\n", encoding="utf-8")
+
+        cfg_r = c.get(f"/api/users/{mu_id}/config")
+        assert cfg_r.status_code == 200
+        cfg_ov = next(x for x in cfg_r.get_json()["configs"] if x["protocol"] == "openvpn")
+        assert len(cfg_ov["servers"]) == 2
+        assert {s["server_id"] for s in cfg_ov["servers"]} == {0, srv["id"]}
+
+        dl_sub = c.get(f'/api/users/{mu_id}/download/openvpn?server_id={srv["id"]}')
+        assert dl_sub.status_code == 200
+        assert b"remote 46.8.230.173 1195" in dl_sub.data
+
+        # Pause & resume syncs to Sub-Server OpenVPN DB
+        assert c.post(f"/api/users/{mu_id}/toggle").status_code == 200
+        assert ovpn_get_client("multi_alice", db_path=sub_ovpn_db)["status"] == "paused"
+        assert c.post(f"/api/users/{mu_id}/toggle").status_code == 200
+        assert ovpn_get_client("multi_alice", db_path=sub_ovpn_db)["status"] == "active"
+
+        # Update max_devices & remove Main VPS (keeping only Sub-Server)
+        up_r = c.post(
+            f"/api/users/{mu_id}",
+            json={
+                "protocols": ["openvpn"],
+                "server_protocols": {"openvpn": [srv["id"]]},
+                "max_devices": 1,
+                "password": "NewAlice99",
+            },
+        )
+        assert up_r.status_code == 200 and up_r.get_json()["ok"] is True
+        assert ovpn_get_client("multi_alice", db_path=main_ovpn_db) is None
+        sub_after = ovpn_get_client("multi_alice", db_path=sub_ovpn_db)
+        assert sub_after is not None and sub_after["max_devices"] == 1 and sub_after["password"] == "NewAlice99"
+
+        # Delete user syncs removal to Sub-Server too
+        assert c.post(f"/api/users/{mu_id}/delete").status_code == 200
+        assert ovpn_get_client("multi_alice", db_path=sub_ovpn_db) is None
+
+        # Verify OpenVPN duplicate-cn fix & default admin/admin in Add Sub-Server modal
+        ov_sh = (PANEL_REPO / "engines" / "openvpn" / "core" / "setup_server.sh").read_text(encoding="utf-8")
+        assert 'if [[ "${CONN_LIMIT}" != "1" ]]; then' not in ov_sh
+        assert 'echo "duplicate-cn" >> /etc/openvpn/server/server.conf' in ov_sh
+        srv_tpl = (PANEL_REPO / "app" / "templates" / "servers.html").read_text(encoding="utf-8")
+        assert 'id="srv-add-puser" type="text" value="admin"' in srv_tpl
+        assert 'id="srv-add-ppass" type="text" value="admin"' in srv_tpl
     finally:
         http_srv.shutdown()
 

@@ -15,9 +15,10 @@ from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .db import get_connection
+from .db import get_connection, get_raw_setting
 
 UNIFIED_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg", "xray")
+MULTI_SERVER_PROTOCOLS: tuple[str, ...] = ("openvpn", "wireguard", "amneziawg")
 PROTOCOL_LABELS: dict[str, str] = {
     "openvpn": "OpenVPN",
     "wireguard": "WireGuard",
@@ -233,10 +234,21 @@ class ProtocolAdapter:
             return Path(override)
         return self._module_dir(proto) / "configs"
 
-    def _load_core(self, proto: str) -> tuple[Any, Any] | None:
+    def _core_dir(self, proto: str) -> Path | None:
         mod_dir = self._module_dir(proto)
-        core_dir = mod_dir / "core"
-        if not core_dir.is_dir():
+        cand = mod_dir / "core"
+        if cand.is_dir():
+            return cand
+        # Fleet-installed engines on Sub-Servers keep data/ in modules_root and scripts in repo engines/<proto>/core
+        if (mod_dir / "data" / ".installed").is_file() or self._db_path(proto).is_file():
+            repo_core = Path(__file__).resolve().parent.parent / "engines" / proto / "core"
+            if repo_core.is_dir():
+                return repo_core
+        return None
+
+    def _load_core(self, proto: str) -> tuple[Any, Any] | None:
+        core_dir = self._core_dir(proto)
+        if not core_dir:
             return None
         pkg_name = self._CORE_PKG[proto]
         try:
@@ -329,6 +341,7 @@ class ProtocolAdapter:
         db_path = self._db_path(proto)
         db_mod.init_db(db_path)
         mod_dir = self._module_dir(proto)
+        core_dir = self._core_dir(proto) or (mod_dir / "core")
 
         try:
             if proto == "openvpn":
@@ -356,7 +369,7 @@ class ProtocolAdapter:
                     db_path=db_path,
                     users_db_path=users_db_path,
                 )
-                client_ops = mod_dir / "core" / "client_ops.sh"
+                client_ops = (self._core_dir("openvpn") or (mod_dir / "core")) / "client_ops.sh"
                 if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
                     subprocess.run(
                         ["bash", str(client_ops), "build_client", client["system_name"], client["password"]],
@@ -409,7 +422,7 @@ class ProtocolAdapter:
                 return True, sys_name, ""
 
             peer = db_mod.add_peer(display_name, exp_days=0, data_limit_gb=0, db_path=db_path)
-            peer_ops = mod_dir / "core" / "peer_ops.sh"
+            peer_ops = (self._core_dir(proto) or (mod_dir / "core")) / "peer_ops.sh"
             conf_check = (
                 Path("/etc/wireguard/wg0.conf")
                 if proto == "wireguard"
@@ -475,7 +488,7 @@ class ProtocolAdapter:
                 return False
             if peer.get("status") != target:
                 db_mod.set_peer_status(system_name, target, db_path=db_path)
-            peer_ops = mod_dir / "core" / "peer_ops.sh"
+            peer_ops = (self._core_dir(proto) or (mod_dir / "core")) / "peer_ops.sh"
             if peer_ops.is_file() and peer.get("pub_key"):
                 if paused:
                     subprocess.run(
@@ -541,7 +554,7 @@ class ProtocolAdapter:
                     db_path=db_path,
                     users_db_path=users_db_path,
                 )
-                client_ops = mod_dir / "core" / "client_ops.sh"
+                client_ops = (self._core_dir("openvpn") or (mod_dir / "core")) / "client_ops.sh"
                 if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file() and updated.get("password"):
                     subprocess.run(
                         ["bash", str(client_ops), "build_client", updated["system_name"], updated["password"]],
@@ -572,7 +585,7 @@ class ProtocolAdapter:
             if not updated:
                 return None
             new_sname = str(updated["system_name"])
-            client_ops = mod_dir / "core" / "client_ops.sh"
+            client_ops = (self._core_dir("openvpn") or (mod_dir / "core")) / "client_ops.sh"
             if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file() and updated.get("password"):
                 subprocess.run(
                     ["bash", str(client_ops), "build_client", new_sname, updated["password"]],
@@ -626,7 +639,7 @@ class ProtocolAdapter:
                 if not client:
                     return used_bytes
                 svc_mod.kill_live_client(system_name)
-                client_ops = mod_dir / "core" / "client_ops.sh"
+                client_ops = (self._core_dir("openvpn") or (mod_dir / "core")) / "client_ops.sh"
                 if client_ops.is_file() and (mod_dir / "easy-rsa" / "easyrsa").is_file():
                     subprocess.run(
                         ["bash", str(client_ops), "revoke_cert", system_name],
@@ -648,7 +661,7 @@ class ProtocolAdapter:
                 peer = db_mod.get_peer(system_name, db_path=db_path)
                 if not peer:
                     return used_bytes
-                peer_ops = mod_dir / "core" / "peer_ops.sh"
+                peer_ops = (self._core_dir(proto) or (mod_dir / "core")) / "peer_ops.sh"
                 if peer_ops.is_file():
                     subprocess.run(
                         ["bash", str(peer_ops), "delete_peer", system_name, peer.get("pub_key") or ""],
@@ -979,17 +992,192 @@ def next_default_username(db_path: Path) -> str:
         conn.close()
 
 
+def _get_subserver_map(db_path: Path, include_tokens: bool = True) -> dict[int, dict[str, Any]]:
+    """Return {server_id: server_dict} for all full Sub-Servers in panel.db."""
+    from .cluster import list_servers
+
+    out: dict[int, dict[str, Any]] = {}
+    try:
+        for srv in list_servers(db_path, include_tokens=include_tokens):
+            if str(srv.get("server_type") or "subserver") == "subserver":
+                out[int(srv["id"])] = srv
+    except Exception:
+        pass
+    return out
+
+
+def list_fleet_protocol_choices(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+) -> dict[str, list[dict[str, Any]]]:
+    """Return selectable servers for each multi-server VPN protocol (openvpn, wireguard, amneziawg)."""
+    from .cluster import _detect_local_public_ip, detect_local_geo
+
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_ip = _detect_local_public_ip(adapter.app_config) or "This VPS"
+    main_geo = detect_local_geo(db_path, adapter.app_config)
+    main_cc = str(main_geo.get("country_code") or "").strip().upper()
+
+    local_installed = set(adapter.installed_protocols())
+    sub_map = _get_subserver_map(db_path, include_tokens=False)
+
+    choices: dict[str, list[dict[str, Any]]] = {p: [] for p in MULTI_SERVER_PROTOCOLS}
+    for proto in MULTI_SERVER_PROTOCOLS:
+        if proto in local_installed:
+            choices[proto].append(
+                {
+                    "server_id": 0,
+                    "name": main_name,
+                    "host": main_ip,
+                    "country_code": main_cc,
+                    "is_main": True,
+                }
+            )
+        for sid, srv in sorted(sub_map.items()):
+            if int(srv.get("enabled", 1)) == 0:
+                continue
+            tools = set(srv.get("installed_tools") or [])
+            if proto in tools:
+                choices[proto].append(
+                    {
+                        "server_id": sid,
+                        "name": str(srv.get("name") or srv.get("host") or f"Server #{sid}"),
+                        "host": str(srv.get("host") or ""),
+                        "country_code": str(srv.get("country_code") or "").strip().upper(),
+                        "is_main": False,
+                    }
+                )
+    return choices
+
+
+def fleet_installed_protocols(db_path: Path, adapter: ProtocolAdapter) -> list[str]:
+    """Return ordered protocols installed on Main VPS OR any linked Sub-Server."""
+    local = set(adapter.installed_protocols())
+    choices = list_fleet_protocol_choices(db_path, adapter)
+    out: list[str] = []
+    for proto in UNIFIED_PROTOCOLS:
+        if proto in local or bool(choices.get(proto)):
+            out.append(proto)
+    return out
+
+
+def fetch_remote_user_config(
+    db_path: Path,
+    server_id: int,
+    proto: str,
+    system_name: str,
+) -> tuple[bool, str, str, str]:
+    """Fetch a user's VPN config text from a Sub-Server. Returns (ok, config_text, ext, server_name)."""
+    from urllib.parse import urlencode
+    from .cluster import cluster_json_request
+
+    sub_map = _get_subserver_map(db_path, include_tokens=True)
+    srv = sub_map.get(int(server_id))
+    if not srv:
+        return False, "", ".ovpn" if proto == "openvpn" else ".conf", f"Server #{server_id}"
+    qs = urlencode({"protocol": proto, "system_name": system_name})
+    ok, res = cluster_json_request(srv, "GET", f"/api/cluster/users/config?{qs}", timeout=8.0)
+    ext = ".ovpn" if proto == "openvpn" else ".conf"
+    sname_lbl = str(srv.get("name") or srv.get("host") or f"Server #{server_id}")
+    if not ok or not res.get("conf_exists"):
+        return False, "", ext, sname_lbl
+    return True, str(res.get("config_text") or ""), str(res.get("ext") or ext), sname_lbl
+
+
+def _fetch_remote_users_traffic(
+    db_path: Path,
+    server_ids: set[int],
+) -> dict[int, dict[str, Any]]:
+    """Fetch /api/cluster/users/traffic in parallel across Sub-Servers with active user links."""
+    if not server_ids:
+        return {}
+    from concurrent.futures import ThreadPoolExecutor
+    from .cluster import cluster_json_request
+
+    sub_map = _get_subserver_map(db_path, include_tokens=True)
+    targets = [sub_map[sid] for sid in server_ids if sid in sub_map]
+    if not targets:
+        return {}
+
+    def _one(srv: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        ok, res = cluster_json_request(srv, "GET", "/api/cluster/users/traffic", timeout=3.5)
+        if ok and isinstance(res, dict):
+            return int(srv["id"]), res
+        return int(srv["id"]), {}
+
+    results: dict[int, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=min(8, len(targets))) as pool:
+        for sid, data in pool.map(_one, targets):
+            results[sid] = data
+    return results
+
+
+def _normalize_server_protocols(
+    db_path: Path,
+    adapter: ProtocolAdapter,
+    protocols: list[str] | None,
+    server_protocols: dict[str, Any] | None,
+) -> tuple[list[str], dict[str, list[int]]]:
+    """Resolve effective Main protocols and per-protocol server IDs (including 0=Main, >0=Sub-Server)."""
+    local_installed = set(adapter.installed_protocols())
+    choices = list_fleet_protocol_choices(db_path, adapter)
+    valid_sids_by_proto: dict[str, set[int]] = {
+        p: {int(c["server_id"]) for c in choices.get(p, [])}
+        for p in MULTI_SERVER_PROTOCOLS
+    }
+
+    chosen_set = set(str(p) for p in (protocols or []))
+    srv_map: dict[str, list[int]] = {}
+
+    if isinstance(server_protocols, dict):
+        for p in MULTI_SERVER_PROTOCOLS:
+            if p not in chosen_set and p not in server_protocols:
+                continue
+            raw_ids = server_protocols.get(p)
+            if p not in chosen_set:
+                # Protocol checkbox itself is unchecked -> assign no servers
+                continue
+            if isinstance(raw_ids, list):
+                valid = valid_sids_by_proto.get(p, set())
+                sids = sorted({int(x) for x in raw_ids if str(x).lstrip("-").isdigit() and int(x) in valid})
+                if sids:
+                    srv_map[p] = sids
+            else:
+                # Protocol checked without explicit server list -> all available servers (or Main if local)
+                avail = sorted(valid_sids_by_proto.get(p, set()))
+                if avail:
+                    srv_map[p] = avail
+    else:
+        # Backward-compatible mode: assign Main VPS (server_id=0) for each locally installed protocol
+        for p in MULTI_SERVER_PROTOCOLS:
+            if p in chosen_set and p in local_installed:
+                srv_map[p] = [0]
+
+    # Xray is always managed via Main's Xray engine (which already fans out to all nodes via xray_inbounds)
+    if "xray" in chosen_set and "xray" in local_installed:
+        srv_map["xray"] = [0]
+
+    eff_protos = [p for p in UNIFIED_PROTOCOLS if p in srv_map and srv_map[p]]
+    return eff_protos, srv_map
+
+
 def list_unified_users(
     db_path: Path,
     adapter: ProtocolAdapter,
     include_traffic: bool = True,
 ) -> list[dict[str, Any]]:
-    """Return all unified users enriched with their linked protocols & aggregated live traffic."""
+    """Return all unified users enriched with Main + Sub-Server protocol links & aggregated live traffic."""
     sync_existing_protocol_users(db_path, adapter)
     conn = get_connection(db_path)
     try:
         users = [dict(r) for r in conn.execute("SELECT * FROM unified_users ORDER BY id DESC").fetchall()]
         links = conn.execute("SELECT user_id, protocol, system_name FROM unified_user_protocols").fetchall()
+        try:
+            srv_links_rows = conn.execute(
+                "SELECT user_id, server_id, protocol, system_name FROM unified_user_server_protocols"
+            ).fetchall()
+        except Exception:
+            srv_links_rows = []
     finally:
         conn.close()
 
@@ -997,10 +1185,32 @@ def list_unified_users(
     for ln in links:
         by_uid.setdefault(int(ln["user_id"]), {})[str(ln["protocol"])] = str(ln["system_name"])
 
+    remote_by_uid: dict[int, list[dict[str, Any]]] = {}
+    needed_sids: set[int] = set()
+    for rl in srv_links_rows:
+        sid = int(rl["server_id"])
+        needed_sids.add(sid)
+        remote_by_uid.setdefault(int(rl["user_id"]), []).append(
+            {
+                "server_id": sid,
+                "protocol": str(rl["protocol"]),
+                "system_name": str(rl["system_name"]),
+            }
+        )
+
+    from .cluster import detect_local_geo
+
+    sub_meta = _get_subserver_map(db_path, include_tokens=False) if needed_sids else {}
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_cc = str((detect_local_geo(db_path, adapter.app_config) or {}).get("country_code") or "").strip().upper()
+
     proto_traffic: dict[str, dict[str, Any]] = {}
+    remote_traffic: dict[int, dict[str, Any]] = {}
     if include_traffic:
         for proto in adapter.installed_protocols():
             proto_traffic[proto] = adapter.get_protocol_traffic(proto)
+        if needed_sids:
+            remote_traffic = _fetch_remote_users_traffic(db_path, needed_sids)
     xray_inb_map = adapter.get_xray_user_inbounds_map() if adapter.is_protocol_installed("xray") else {}
 
     now = int(time.time())
@@ -1008,12 +1218,17 @@ def list_unified_users(
     for u in users:
         uid = int(u["id"])
         u_protos = by_uid.get(uid, {})
+        u_remote = remote_by_uid.get(uid, [])
         total_used = int(u.get("archived_bytes") or 0)
         rx_bps = 0.0
         tx_bps = 0.0
         online = False
         per_proto: dict[str, dict[str, Any]] = {}
+        server_protocols: dict[str, list[int]] = {}
+        server_links_out: list[dict[str, Any]] = []
+        assigned_server_ids: set[int] = set()
 
+        # 1) Main VPS (server_id = 0)
         for proto in UNIFIED_PROTOCOLS:
             if proto not in u_protos:
                 continue
@@ -1028,6 +1243,8 @@ def list_unified_users(
             tx_bps += p_tx
             if p_online:
                 online = True
+            assigned_server_ids.add(0)
+            server_protocols.setdefault(proto, []).append(0)
             per_proto[proto] = {
                 "protocol": proto,
                 "label": PROTOCOL_LABELS[proto],
@@ -1037,6 +1254,74 @@ def list_unified_users(
                 "total_fmt": format_bytes(p_bytes),
                 "online": p_online,
             }
+            if proto in MULTI_SERVER_PROTOCOLS:
+                server_links_out.append(
+                    {
+                        "server_id": 0,
+                        "server_name": main_name,
+                        "country_code": main_cc,
+                        "protocol": proto,
+                        "system_name": sname,
+                        "total_bytes": p_bytes,
+                        "total_fmt": format_bytes(p_bytes),
+                        "online": p_online,
+                    }
+                )
+
+        # 2) Sub-Servers (server_id > 0)
+        for rl in u_remote:
+            sid = int(rl["server_id"])
+            proto = str(rl["protocol"])
+            sname = str(rl["system_name"])
+            if proto not in MULTI_SERVER_PROTOCOLS:
+                continue
+            smeta = sub_meta.get(sid) or {}
+            s_lbl = str(smeta.get("name") or smeta.get("host") or f"Server #{sid}")
+            s_cc = str(smeta.get("country_code") or "").strip().upper()
+            rt_proto = ((remote_traffic.get(sid) or {}).get("traffic") or {}).get(proto) or {}
+            t = rt_proto.get(sname) or {}
+            p_bytes = int(t.get("total") or t.get("total_bytes") or 0)
+            p_online = bool(t.get("online", False))
+            p_rx = float(t.get("speed_down") or t.get("rx_bps") or 0.0)
+            p_tx = float(t.get("speed_up") or t.get("tx_bps") or 0.0)
+            total_used += p_bytes
+            rx_bps += p_rx
+            tx_bps += p_tx
+            if p_online:
+                online = True
+            assigned_server_ids.add(sid)
+            if sid not in server_protocols.setdefault(proto, []):
+                server_protocols[proto].append(sid)
+            if proto in per_proto:
+                prev_b = int(per_proto[proto]["total_bytes"]) + p_bytes
+                per_proto[proto]["total_bytes"] = prev_b
+                per_proto[proto]["total_fmt"] = format_bytes(prev_b)
+                per_proto[proto]["online"] = bool(per_proto[proto]["online"] or p_online)
+            else:
+                per_proto[proto] = {
+                    "protocol": proto,
+                    "label": PROTOCOL_LABELS[proto],
+                    "short": PROTOCOL_SHORT[proto],
+                    "system_name": sname,
+                    "total_bytes": p_bytes,
+                    "total_fmt": format_bytes(p_bytes),
+                    "online": p_online,
+                }
+            server_links_out.append(
+                {
+                    "server_id": sid,
+                    "server_name": s_lbl,
+                    "country_code": s_cc,
+                    "protocol": proto,
+                    "system_name": sname,
+                    "total_bytes": p_bytes,
+                    "total_fmt": format_bytes(p_bytes),
+                    "online": p_online,
+                }
+            )
+
+        for p_key in server_protocols:
+            server_protocols[p_key] = sorted(server_protocols[p_key])
 
         limit_bytes = int(u.get("data_limit_bytes") or 0)
         pct = min(100.0, round((total_used / limit_bytes) * 100.0, 1)) if limit_bytes > 0 else 0.0
@@ -1067,8 +1352,11 @@ def list_unified_users(
             "rx_bps": rx_bps,
             "tx_bps": tx_bps,
             "speed_bps": rx_bps + tx_bps,
-            "protocols": [p for p in UNIFIED_PROTOCOLS if p in u_protos],
+            "protocols": [p for p in UNIFIED_PROTOCOLS if p in per_proto],
             "protocol_map": u_protos,
+            "server_protocols": server_protocols,
+            "server_links": server_links_out,
+            "assigned_servers_count": len(assigned_server_ids),
             "by_protocol": per_proto,
             "xray_inbounds": (
                 xray_inb_map.get(u_protos["xray"].lower())
@@ -1129,19 +1417,21 @@ def create_unified_user(
     username: str,
     password: str = "",
     protocols: list[str] | None = None,
+    server_protocols: dict[str, Any] | None = None,
     data_limit_gb: float = 0.0,
     exp_days: int = 0,
     max_devices: int = 0,
     xray_inbounds: Any = None,
 ) -> tuple[bool, dict[str, Any] | None, str]:
-    clean = (username or "").strip()
-    installed = set(adapter.installed_protocols())
-    chosen = [p for p in (protocols or []) if p in installed]
+    from .cluster import cluster_json_request
 
-    u_err = validate_username_for_protocols(clean, chosen)
+    clean = (username or "").strip()
+    eff_protos, srv_map = _normalize_server_protocols(db_path, adapter, protocols, server_protocols)
+
+    u_err = validate_username_for_protocols(clean, eff_protos)
     if u_err:
         return False, None, u_err
-    p_err = validate_password_for_protocols(password, chosen, required=True)
+    p_err = validate_password_for_protocols(password, eff_protos, required=True)
     if p_err:
         return False, None, p_err
 
@@ -1176,42 +1466,87 @@ def create_unified_user(
     finally:
         conn.close()
 
-    # Provision selected protocols
-    provisioned: list[tuple[str, str]] = []
-    for proto in chosen:
-        ok, sys_name, err = adapter.provision_peer(
-            proto,
-            clean,
-            vpn_password=password,
-            paused=False,
-            xray_inbounds=(xray_inbounds if proto == "xray" else None),
-        )
-        if not ok:
-            # Roll back partially provisioned protocols
-            for p_done, s_done in provisioned:
-                adapter.delete_peer(p_done, s_done)
-            conn = get_connection(db_path)
-            try:
-                conn.execute("DELETE FROM unified_users WHERE id = ?", (user_id,))
-                conn.commit()
-            finally:
-                conn.close()
-            return False, None, err or f"Failed to provision {proto}."
-        provisioned.append((proto, sys_name))
+    # Provision selected protocols across Main (server_id=0) & assigned Sub-Servers (server_id>0)
+    sub_map = _get_subserver_map(db_path, include_tokens=True)
+    provisioned_local: list[tuple[str, str]] = []
+    provisioned_remote: list[tuple[int, str, str]] = []
 
-    if provisioned:
+    def _rollback() -> None:
+        for p_done, s_done in provisioned_local:
+            adapter.delete_peer(p_done, s_done)
+        for sid_done, p_done, s_done in provisioned_remote:
+            srv_obj = sub_map.get(sid_done)
+            if srv_obj:
+                cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/delete",
+                    {"protocol": p_done, "system_name": s_done},
+                    timeout=8.0,
+                )
+        conn_rb = get_connection(db_path)
+        try:
+            conn_rb.execute("DELETE FROM unified_users WHERE id = ?", (user_id,))
+            conn_rb.commit()
+        finally:
+            conn_rb.close()
+
+    for proto in eff_protos:
+        for sid in srv_map.get(proto, []):
+            if sid == 0:
+                ok, sys_name, err = adapter.provision_peer(
+                    proto,
+                    clean,
+                    vpn_password=password,
+                    paused=False,
+                    xray_inbounds=(xray_inbounds if proto == "xray" else None),
+                )
+                if not ok:
+                    _rollback()
+                    return False, None, err or f"Failed to provision {proto}."
+                provisioned_local.append((proto, sys_name))
+            else:
+                srv_obj = sub_map.get(sid)
+                if not srv_obj:
+                    _rollback()
+                    return False, None, f"Sub-Server #{sid} not found."
+                ok, res = cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/provision",
+                    {
+                        "protocol": proto,
+                        "username": clean,
+                        "password": password,
+                        "paused": False,
+                        "max_devices": m_dev,
+                    },
+                    timeout=15.0,
+                )
+                if not ok or not res.get("system_name"):
+                    _rollback()
+                    err_msg = str(res.get("error") or f"Failed to provision {proto} on {srv_obj.get('name') or srv_obj.get('host')}.")
+                    return False, None, err_msg
+                provisioned_remote.append((sid, proto, str(res["system_name"])))
+
+    if provisioned_local or provisioned_remote:
         conn = get_connection(db_path)
         try:
-            for proto, sys_name in provisioned:
+            for proto, sys_name in provisioned_local:
                 conn.execute(
                     "INSERT OR REPLACE INTO unified_user_protocols (user_id, protocol, system_name) VALUES (?, ?, ?)",
                     (user_id, proto, sys_name),
+                )
+            for sid, proto, sys_name in provisioned_remote:
+                conn.execute(
+                    "INSERT OR REPLACE INTO unified_user_server_protocols (user_id, server_id, protocol, system_name) VALUES (?, ?, ?, ?)",
+                    (user_id, sid, proto, sys_name),
                 )
             conn.commit()
         finally:
             conn.close()
         if m_dev > 0:
-            for proto, sys_name in provisioned:
+            for proto, sys_name in provisioned_local:
                 if proto == "openvpn":
                     adapter.update_openvpn_max_devices(sys_name, m_dev)
 
@@ -1225,11 +1560,14 @@ def update_unified_user(
     *,
     password: str | None = None,
     protocols: list[str] | None = None,
+    server_protocols: dict[str, Any] | None = None,
     data_limit_gb: float | None = None,
     exp_days: int | None = None,
     max_devices: int | None = None,
     xray_inbounds: Any = ...,
 ) -> tuple[bool, dict[str, Any] | None, str]:
+    from .cluster import cluster_json_request
+
     conn = get_connection(db_path)
     try:
         conn.execute("PRAGMA foreign_keys = ON")
@@ -1244,14 +1582,55 @@ def update_unified_user(
                 (user_id,),
             ).fetchall()
         }
+        try:
+            remote_links: dict[tuple[int, str], str] = {
+                (int(r["server_id"]), str(r["protocol"])): str(r["system_name"])
+                for r in conn.execute(
+                    "SELECT server_id, protocol, system_name FROM unified_user_server_protocols WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            }
+        except Exception:
+            remote_links = {}
     finally:
         conn.close()
 
-    target_protos = (
-        {p for p in protocols if p in set(adapter.installed_protocols())}
-        if protocols is not None
-        else set(links.keys())
-    )
+    # Determine desired Main + Sub-Server protocol assignments
+    has_proto_change = (protocols is not None) or (server_protocols is not None)
+    if has_proto_change:
+        eff_protos_in = protocols if protocols is not None else sorted(
+            set(links.keys()) | {p for (_, p) in remote_links.keys()}
+        )
+        if server_protocols is not None:
+            eff_protos, desired_srv_map = _normalize_server_protocols(db_path, adapter, eff_protos_in, server_protocols)
+        else:
+            # protocols passed without explicit server_protocols: keep existing remote links for kept protocols,
+            # remove remote links for removed protocols, and manage Main (0) links normally
+            local_inst = set(adapter.installed_protocols())
+            desired_set = set(str(p) for p in eff_protos_in)
+            desired_srv_map = {}
+            for p in UNIFIED_PROTOCOLS:
+                if p not in desired_set:
+                    continue
+                sids: list[int] = []
+                if p in local_inst:
+                    sids.append(0)
+                if p in MULTI_SERVER_PROTOCOLS:
+                    for (rsid, rp) in remote_links:
+                        if rp == p and rsid not in sids:
+                            sids.append(rsid)
+                if sids:
+                    desired_srv_map[p] = sorted(sids)
+            eff_protos = [p for p in UNIFIED_PROTOCOLS if p in desired_srv_map]
+    else:
+        desired_srv_map = {}
+        for p in links:
+            desired_srv_map.setdefault(p, []).append(0)
+        for (rsid, rp) in remote_links:
+            desired_srv_map.setdefault(rp, []).append(rsid)
+        eff_protos = [p for p in UNIFIED_PROTOCOLS if p in desired_srv_map]
+
+    target_protos = set(eff_protos)
     if password is not None and password != "":
         p_err = validate_password_for_protocols(password, target_protos, required=False)
         if p_err:
@@ -1264,9 +1643,10 @@ def update_unified_user(
         new_pw = password
         new_pw_hash = generate_password_hash(password)
 
-    # If OpenVPN (or another password-based protocol) is being added, ensure the effective password is valid for it
-    if protocols is not None:
-        newly_added = target_protos - set(links.keys())
+    # If OpenVPN (or another password-based protocol) is being added anywhere, ensure password is valid
+    existing_all_protos = set(links.keys()) | {p for (_, p) in remote_links.keys()}
+    if has_proto_change:
+        newly_added = target_protos - existing_all_protos
         pw_added = [p for p in newly_added if p in PROTOCOL_PASSWORD_RULES]
         if pw_added:
             add_err = validate_password_for_protocols(new_pw, pw_added, required=True)
@@ -1291,19 +1671,19 @@ def update_unified_user(
     archived_delta = 0
     is_paused = u["status"] == "paused"
     updated_links = dict(links)
+    updated_remote = dict(remote_links)
+    sub_map = _get_subserver_map(db_path, include_tokens=True) if (
+        remote_links or any(sid > 0 for sids in desired_srv_map.values() for sid in sids)
+    ) else {}
 
-    if protocols is not None:
-        installed = set(adapter.installed_protocols())
-        desired = {p for p in protocols if p in installed}
-        current = set(links.keys())
-
-        # Remove unselected protocols (archiving consumed bytes)
-        for proto in current - desired:
+    if has_proto_change:
+        # 1) Main VPS (server_id = 0) diff
+        desired_local = {p for p, sids in desired_srv_map.items() if 0 in sids}
+        current_local = set(links.keys())
+        for proto in current_local - desired_local:
             archived_delta += adapter.delete_peer(proto, links[proto])
             updated_links.pop(proto, None)
-
-        # Provision newly added protocols
-        for proto in desired - current:
+        for proto in desired_local - current_local:
             ok, sys_name, err = adapter.provision_peer(
                 proto,
                 u["display_name"],
@@ -1315,15 +1695,73 @@ def update_unified_user(
                 return False, None, err or f"Failed to add {proto}."
             updated_links[proto] = sys_name
 
+        # 2) Sub-Servers (server_id > 0) diff
+        desired_remote_keys = {
+            (sid, p)
+            for p, sids in desired_srv_map.items()
+            if p in MULTI_SERVER_PROTOCOLS
+            for sid in sids
+            if sid > 0
+        }
+        current_remote_keys = set(remote_links.keys())
+        for (sid, proto) in current_remote_keys - desired_remote_keys:
+            srv_obj = sub_map.get(sid)
+            if srv_obj:
+                ok_d, res_d = cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/delete",
+                    {"protocol": proto, "system_name": remote_links[(sid, proto)]},
+                    timeout=10.0,
+                )
+                if ok_d:
+                    archived_delta += int(res_d.get("archived_bytes") or 0)
+            updated_remote.pop((sid, proto), None)
+        for (sid, proto) in desired_remote_keys - current_remote_keys:
+            srv_obj = sub_map.get(sid)
+            if not srv_obj:
+                return False, None, f"Sub-Server #{sid} not found."
+            ok_p, res_p = cluster_json_request(
+                srv_obj,
+                "POST",
+                "/api/cluster/users/provision",
+                {
+                    "protocol": proto,
+                    "username": u["display_name"],
+                    "password": new_pw,
+                    "paused": is_paused,
+                    "max_devices": new_max_devices,
+                },
+                timeout=15.0,
+            )
+            if not ok_p or not res_p.get("system_name"):
+                return False, None, str(res_p.get("error") or f"Failed to add {proto} on {srv_obj.get('name') or srv_obj.get('host')}.")
+            updated_remote[(sid, proto)] = str(res_p["system_name"])
+
     # Update per-user Xray inbound selection if explicitly passed and user has Xray
     if xray_inbounds is not ... and "xray" in updated_links:
         adapter.set_xray_user_inbounds(updated_links["xray"], xray_inbounds)
 
-    # Sync updated OpenVPN password & max_devices if linked
-    if password is not None and password != "" and "openvpn" in updated_links:
+    # Sync updated OpenVPN password & max_devices on Main + Sub-Servers
+    pw_changed = password is not None and password != ""
+    if pw_changed and "openvpn" in updated_links:
         adapter.update_openvpn_password(updated_links["openvpn"], new_pw)
-    if "openvpn" in updated_links and (max_devices is not None or (protocols is not None and "openvpn" not in links)):
+    if "openvpn" in updated_links and (max_devices is not None or (has_proto_change and "openvpn" not in links)):
         adapter.update_openvpn_max_devices(updated_links["openvpn"], new_max_devices)
+
+    if pw_changed or max_devices is not None:
+        for (sid, proto), sname in updated_remote.items():
+            if proto != "openvpn":
+                continue
+            srv_obj = sub_map.get(sid)
+            if not srv_obj:
+                continue
+            upd_body: dict[str, Any] = {"protocol": "openvpn", "system_name": sname}
+            if pw_changed:
+                upd_body["password"] = new_pw
+            if max_devices is not None:
+                upd_body["max_devices"] = new_max_devices
+            cluster_json_request(srv_obj, "POST", "/api/cluster/users/update", upd_body, timeout=10.0)
 
     conn = get_connection(db_path)
     try:
@@ -1343,6 +1781,12 @@ def update_unified_user(
             conn.execute(
                 "INSERT INTO unified_user_protocols (user_id, protocol, system_name) VALUES (?, ?, ?)",
                 (user_id, proto, sname),
+            )
+        conn.execute("DELETE FROM unified_user_server_protocols WHERE user_id = ?", (user_id,))
+        for (sid, proto), sname in updated_remote.items():
+            conn.execute(
+                "INSERT INTO unified_user_server_protocols (user_id, server_id, protocol, system_name) VALUES (?, ?, ?, ?)",
+                (user_id, sid, proto, sname),
             )
         conn.commit()
     finally:
@@ -1366,7 +1810,9 @@ def rename_unified_user(
     user_id: int,
     new_username: str,
 ) -> tuple[bool, dict[str, Any] | None, str]:
-    """Rename a unified user cleanly with full protocol validation & OpenVPN auth sync."""
+    """Rename a unified user cleanly with full protocol validation & Main + Sub-Server OpenVPN auth sync."""
+    from .cluster import cluster_json_request
+
     clean = (new_username or "").strip()
     conn = get_connection(db_path)
     try:
@@ -1380,7 +1826,18 @@ def rename_unified_user(
                 (user_id,),
             ).fetchall()
         }
-        u_err = validate_username_for_protocols(clean, list(links.keys()))
+        try:
+            remote_ovpn = [
+                (int(r["server_id"]), str(r["system_name"]))
+                for r in conn.execute(
+                    "SELECT server_id, system_name FROM unified_user_server_protocols WHERE user_id = ? AND protocol = 'openvpn'",
+                    (user_id,),
+                ).fetchall()
+            ]
+        except Exception:
+            remote_ovpn = []
+        all_p = set(links.keys()) | ({"openvpn"} if remote_ovpn else set())
+        u_err = validate_username_for_protocols(clean, list(all_p))
         if u_err:
             return False, None, u_err
         dup = conn.execute(
@@ -1396,6 +1853,22 @@ def rename_unified_user(
     if "openvpn" in links and links["openvpn"].lower() != clean.lower():
         ovpn_new_sname = adapter.rename_openvpn_client(links["openvpn"], clean)
 
+    remote_renamed: list[tuple[int, str]] = []
+    if remote_ovpn:
+        sub_map = _get_subserver_map(db_path, include_tokens=True)
+        for sid, old_sn in remote_ovpn:
+            srv_obj = sub_map.get(sid)
+            if srv_obj and old_sn.lower() != clean.lower():
+                ok_r, res_r = cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/update",
+                    {"protocol": "openvpn", "system_name": old_sn, "new_username": clean},
+                    timeout=10.0,
+                )
+                if ok_r and res_r.get("system_name"):
+                    remote_renamed.append((sid, str(res_r["system_name"])))
+
     conn = get_connection(db_path)
     try:
         conn.execute(
@@ -1406,6 +1879,11 @@ def rename_unified_user(
             conn.execute(
                 "UPDATE unified_user_protocols SET system_name = ? WHERE user_id = ? AND protocol = 'openvpn'",
                 (ovpn_new_sname, user_id),
+            )
+        for sid, new_sn in remote_renamed:
+            conn.execute(
+                "UPDATE unified_user_server_protocols SET system_name = ? WHERE user_id = ? AND server_id = ? AND protocol = 'openvpn'",
+                (new_sn, user_id, sid),
             )
         conn.commit()
     finally:
@@ -1422,6 +1900,8 @@ def set_unified_user_status(
     active: bool,
     reason: str = "",
 ) -> bool:
+    from .cluster import cluster_json_request
+
     conn = get_connection(db_path)
     try:
         row = conn.execute("SELECT id FROM unified_users WHERE id = ?", (user_id,)).fetchone()
@@ -1431,6 +1911,13 @@ def set_unified_user_status(
             "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
             (user_id,),
         ).fetchall()
+        try:
+            rlinks = conn.execute(
+                "SELECT server_id, protocol, system_name FROM unified_user_server_protocols WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        except Exception:
+            rlinks = []
         conn.execute(
             "UPDATE unified_users SET status = ?, pause_reason = ? WHERE id = ?",
             ("active" if active else "paused", "" if active else reason, user_id),
@@ -1441,10 +1928,24 @@ def set_unified_user_status(
 
     for ln in links:
         adapter.set_peer_paused(str(ln["protocol"]), str(ln["system_name"]), paused=not active)
+    if rlinks:
+        sub_map = _get_subserver_map(db_path, include_tokens=True)
+        for rl in rlinks:
+            srv_obj = sub_map.get(int(rl["server_id"]))
+            if srv_obj:
+                cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/update",
+                    {"protocol": str(rl["protocol"]), "system_name": str(rl["system_name"]), "paused": not active},
+                    timeout=8.0,
+                )
     return True
 
 
 def reset_unified_user_traffic(db_path: Path, adapter: ProtocolAdapter, user_id: int) -> bool:
+    from .cluster import cluster_json_request
+
     conn = get_connection(db_path)
     try:
         row = conn.execute("SELECT * FROM unified_users WHERE id = ?", (user_id,)).fetchone()
@@ -1454,6 +1955,13 @@ def reset_unified_user_traffic(db_path: Path, adapter: ProtocolAdapter, user_id:
             "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
             (user_id,),
         ).fetchall()
+        try:
+            rlinks = conn.execute(
+                "SELECT server_id, protocol, system_name FROM unified_user_server_protocols WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        except Exception:
+            rlinks = []
         conn.execute("UPDATE unified_users SET archived_bytes = 0 WHERE id = ?", (user_id,))
         conn.commit()
     finally:
@@ -1461,6 +1969,18 @@ def reset_unified_user_traffic(db_path: Path, adapter: ProtocolAdapter, user_id:
 
     for ln in links:
         adapter.reset_peer_traffic(str(ln["protocol"]), str(ln["system_name"]))
+    if rlinks:
+        sub_map = _get_subserver_map(db_path, include_tokens=True)
+        for rl in rlinks:
+            srv_obj = sub_map.get(int(rl["server_id"]))
+            if srv_obj:
+                cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/reset-traffic",
+                    {"protocol": str(rl["protocol"]), "system_name": str(rl["system_name"])},
+                    timeout=8.0,
+                )
 
     # If paused due to quota and not expired, automatically resume across all protocols
     now = int(time.time())
@@ -1471,6 +1991,8 @@ def reset_unified_user_traffic(db_path: Path, adapter: ProtocolAdapter, user_id:
 
 
 def delete_unified_user(db_path: Path, adapter: ProtocolAdapter, user_id: int) -> bool:
+    from .cluster import cluster_json_request
+
     conn = get_connection(db_path)
     try:
         row = conn.execute("SELECT id FROM unified_users WHERE id = ?", (user_id,)).fetchone()
@@ -1480,11 +2002,30 @@ def delete_unified_user(db_path: Path, adapter: ProtocolAdapter, user_id: int) -
             "SELECT protocol, system_name FROM unified_user_protocols WHERE user_id = ?",
             (user_id,),
         ).fetchall()
+        try:
+            rlinks = conn.execute(
+                "SELECT server_id, protocol, system_name FROM unified_user_server_protocols WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        except Exception:
+            rlinks = []
     finally:
         conn.close()
 
     for ln in links:
         adapter.delete_peer(str(ln["protocol"]), str(ln["system_name"]))
+    if rlinks:
+        sub_map = _get_subserver_map(db_path, include_tokens=True)
+        for rl in rlinks:
+            srv_obj = sub_map.get(int(rl["server_id"]))
+            if srv_obj:
+                cluster_json_request(
+                    srv_obj,
+                    "POST",
+                    "/api/cluster/users/delete",
+                    {"protocol": str(rl["protocol"]), "system_name": str(rl["system_name"])},
+                    timeout=8.0,
+                )
 
     conn = get_connection(db_path)
     try:
@@ -1572,6 +2113,30 @@ def collect_active_ips_by_user(
                     active.setdefault(uid, set()).add(ip)
         except Exception:
             pass
+
+    # 3. Sub-Server live IPs across OpenVPN / WireGuard / AmneziaWG
+    remote_lookup: dict[tuple[int, str, str], int] = {}
+    remote_sids: set[int] = set()
+    for u in users:
+        uid = int(u["id"])
+        for rl in (u.get("server_links") or []):
+            sid = int(rl.get("server_id") or 0)
+            if sid > 0:
+                remote_sids.add(sid)
+                remote_lookup[(sid, str(rl["protocol"]), str(rl["system_name"]).lower())] = uid
+    if remote_sids:
+        rem_data = _fetch_remote_users_traffic(db_path, remote_sids)
+        for sid, payload in rem_data.items():
+            aips = payload.get("active_ips") or {}
+            for proto, smap in aips.items():
+                if not isinstance(smap, dict):
+                    continue
+                for sname_low, ips in smap.items():
+                    uid = remote_lookup.get((sid, str(proto), str(sname_low).lower()))
+                    if uid and isinstance(ips, list):
+                        for ip in ips:
+                            if ip:
+                                active.setdefault(uid, set()).add(str(ip))
 
     return active
 

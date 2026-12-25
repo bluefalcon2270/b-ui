@@ -10,6 +10,7 @@ from typing import Any
 
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     jsonify,
@@ -22,15 +23,19 @@ from ..db import get_settings
 from ..security import log_audit
 from ..unified_users import (
     BYTES_PER_GB,
+    MULTI_SERVER_PROTOCOLS,
     PROTOCOL_LABELS,
     PROTOCOL_SHORT,
     UNIFIED_PROTOCOLS,
     create_unified_user,
     delete_unified_user,
     enforce_unified_quotas,
+    fetch_remote_user_config,
+    fleet_installed_protocols,
     format_bytes,
     generate_qr_svg,
     get_unified_user,
+    list_fleet_protocol_choices,
     list_unified_users,
     next_default_username,
     reset_unified_user_traffic,
@@ -44,17 +49,24 @@ from .auth import login_required
 users_bp = Blueprint("users", __name__)
 
 _dl_tokens_lock = threading.Lock()
-_dl_tokens: dict[str, tuple[str, str, str, float]] = {}  # token -> (proto, system_name, display_name, expiry)
+_dl_tokens: dict[str, tuple[str, str, str, float, int, str]] = {}  # token -> (proto, system_name, display_name, expiry, server_id, server_name)
 
 
-def _issue_dl_token(proto: str, system_name: str, display_name: str, ttl: float = 86400.0) -> str:
+def _issue_dl_token(
+    proto: str,
+    system_name: str,
+    display_name: str,
+    ttl: float = 86400.0,
+    server_id: int = 0,
+    server_name: str = "",
+) -> str:
     now = time.time()
     tok = secrets.token_urlsafe(18)
     with _dl_tokens_lock:
         expired = [k for k, v in _dl_tokens.items() if v[3] < now]
         for k in expired:
             _dl_tokens.pop(k, None)
-        _dl_tokens[tok] = (proto, system_name, display_name, now + ttl)
+        _dl_tokens[tok] = (proto, system_name, display_name, now + ttl, int(server_id or 0), str(server_name or ""))
     return tok
 
 
@@ -98,14 +110,16 @@ def _safe_filename(server_name: str, display_name: str, proto: str) -> str:
 def users_page():
     db_path = _db_path()
     adapter = _adapter()
-    installed = adapter.installed_protocols()
+    installed = fleet_installed_protocols(db_path, adapter)
+    fleet_choices = list_fleet_protocol_choices(db_path, adapter)
     users = list_unified_users(db_path, adapter, include_traffic=True)
     settings = get_settings(db_path)
     return render_template(
         "users.html",
         users=users,
         installed_protocols=installed,
-        xray_inbounds_choices=adapter.list_xray_inbound_choices() if "xray" in installed else [],
+        fleet_protocol_choices=fleet_choices,
+        xray_inbounds_choices=adapter.list_xray_inbound_choices() if adapter.is_protocol_installed("xray") else [],
         protocol_labels=PROTOCOL_LABELS,
         protocol_short=PROTOCOL_SHORT,
         default_username=next_default_username(db_path),
@@ -149,12 +163,14 @@ def api_create_user():
         max_devices = 0
 
     xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else None
+    server_protocols = payload.get("server_protocols") if isinstance(payload.get("server_protocols"), dict) else None
     ok, user, err = create_unified_user(
         db_path,
         adapter,
         username=username,
         password=password,
         protocols=[str(p) for p in protocols],
+        server_protocols=server_protocols,
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
         max_devices=max_devices,
@@ -177,7 +193,7 @@ def api_bulk_create_users():
     protocols = payload.get("protocols") or []
     if not isinstance(protocols, list):
         protocols = []
-    installed = set(adapter.installed_protocols())
+    installed = set(fleet_installed_protocols(db_path, adapter))
     chosen_protos = [str(p) for p in protocols if str(p) in installed]
     u_err = validate_username_for_protocols(prefix, chosen_protos)
     if u_err:
@@ -208,6 +224,7 @@ def api_bulk_create_users():
     errors: list[str] = []
     existing = {u["username"].lower() for u in list_unified_users(db_path, adapter, include_traffic=False)}
     idx = 1
+    server_protocols = payload.get("server_protocols") if isinstance(payload.get("server_protocols"), dict) else None
     for _ in range(count):
         while f"{prefix}{idx:02d}".lower() in existing or f"{prefix}{idx}".lower() in existing:
             idx += 1
@@ -221,6 +238,7 @@ def api_bulk_create_users():
             username=uname,
             password=password,
             protocols=[str(p) for p in protocols],
+            server_protocols=server_protocols,
             data_limit_gb=data_limit_gb,
             exp_days=exp_days,
             max_devices=max_devices,
@@ -270,12 +288,14 @@ def api_update_user(user_id: int):
             return jsonify({"ok": False, "error": "Invalid max devices."}), 400
 
     xray_inbounds = payload.get("xray_inbounds") if "xray_inbounds" in payload else ...
+    server_protocols = payload.get("server_protocols") if isinstance(payload.get("server_protocols"), dict) else None
     ok, user, err = update_unified_user(
         db_path,
         adapter,
         user_id,
         password=(str(password) if password is not None else None),
         protocols=([str(p) for p in protocols] if protocols is not None else None),
+        server_protocols=server_protocols,
         data_limit_gb=data_limit_gb,
         exp_days=exp_days,
         max_devices=max_devices,
@@ -429,6 +449,8 @@ def api_batch_users():
             rem_protos = [str(p).strip().lower() for p in (payload.get("remove_protocols") or []) if str(p).strip()]
             add_xinb = [str(x).strip() for x in (payload.get("add_xray_inbounds") or []) if str(x).strip()]
             rem_xinb = [str(x).strip() for x in (payload.get("remove_xray_inbounds") or []) if str(x).strip()]
+            add_sp = payload.get("add_server_protocols") if isinstance(payload.get("add_server_protocols"), dict) else {}
+            rem_sp = payload.get("remove_server_protocols") if isinstance(payload.get("remove_server_protocols"), dict) else {}
 
             traffic_mode = str(payload.get("traffic_mode") or "").strip().lower()
             if traffic_mode not in ("", "keep", "add_gb", "set_gb"):
@@ -461,7 +483,7 @@ def api_batch_users():
             changed_user = False
             upd_kwargs: dict[str, Any] = {}
 
-            if add_protos or rem_protos or add_xinb or rem_xinb:
+            if add_protos or rem_protos or add_xinb or rem_xinb or add_sp or rem_sp:
                 cur_protos = list(u["protocols"])
                 rem_set = set(rem_protos)
                 new_protos = [p for p in cur_protos if p not in rem_set]
@@ -470,6 +492,36 @@ def api_batch_users():
                         new_protos.append(p)
                 if add_xinb and "xray" not in new_protos and "xray" not in rem_set:
                     new_protos.append("xray")
+
+                if add_sp or rem_sp:
+                    cur_sp: dict[str, set[int]] = {
+                        p: set(int(x) for x in sids)
+                        for p, sids in (u.get("server_protocols") or {}).items()
+                        if p in MULTI_SERVER_PROTOCOLS
+                    }
+                    choices_all = list_fleet_protocol_choices(db_path, adapter)
+                    for p in MULTI_SERVER_PROTOCOLS:
+                        if p in rem_set:
+                            cur_sp.pop(p, None)
+                            continue
+                        if p in add_protos and p not in cur_sp:
+                            cur_sp[p] = {int(c["server_id"]) for c in choices_all.get(p, [])}
+                        s_set = cur_sp.setdefault(p, set())
+                        for x in (rem_sp.get(p) or []):
+                            try:
+                                s_set.discard(int(x))
+                            except (TypeError, ValueError):
+                                pass
+                        for x in (add_sp.get(p) or []):
+                            try:
+                                s_set.add(int(x))
+                            except (TypeError, ValueError):
+                                pass
+                        if s_set and p not in new_protos:
+                            new_protos.append(p)
+                        elif not s_set and p in new_protos:
+                            new_protos = [x for x in new_protos if x != p]
+                    upd_kwargs["server_protocols"] = {p: sorted(v) for p, v in cur_sp.items() if v}
 
                 eff_xinb_bulk: Any = ...
                 if "xray" in rem_set:
@@ -545,8 +597,8 @@ def api_user_config(user_id: int):
     configs: list[dict[str, Any]] = []
     server_name = settings.get("server_name", "BlueFalcon")
     for proto in user["protocols"]:
-        sname = user["protocol_map"][proto]
         if proto == "xray":
+            sname = user["protocol_map"]["xray"]
             bundle = adapter.get_xray_user_bundle(sname, server_name=server_name)
             sub_tok = (bundle or {}).get("user", {}).get("sub_token") or ""
             sub_url = f"{origin}/sub/{sub_tok}" if sub_tok else ""
@@ -583,34 +635,97 @@ def api_user_config(user_id: int):
             )
             continue
 
-        conf_file = adapter.get_config_file(proto, sname)
-        conf_exists = conf_file is not None
-        app_qr = None
-        conf_text = ""
-        if conf_exists and proto in ("wireguard", "amneziawg"):
-            try:
-                conf_text = conf_file.read_text(encoding="utf-8", errors="ignore")
+        # Multi-server config entries (Main server_id=0 + any assigned Sub-Servers)
+        proto_links = [
+            rl for rl in (user.get("server_links") or []) if rl.get("protocol") == proto
+        ]
+        if not proto_links and proto in user.get("protocol_map", {}):
+            proto_links = [
+                {
+                    "server_id": 0,
+                    "server_name": server_name,
+                    "country_code": "",
+                    "protocol": proto,
+                    "system_name": user["protocol_map"][proto],
+                    "total_fmt": user["by_protocol"].get(proto, {}).get("total_fmt", "0 B"),
+                }
+            ]
+
+        srv_entries: list[dict[str, Any]] = []
+        ext = ".ovpn" if proto == "openvpn" else ".conf"
+        for lk in proto_links:
+            sid = int(lk.get("server_id") or 0)
+            sname = str(lk.get("system_name") or "")
+            s_lbl = str(lk.get("server_name") or server_name)
+            s_cc = str(lk.get("country_code") or "")
+            conf_exists = False
+            conf_text = ""
+            app_qr = None
+            if sid == 0:
+                conf_file = adapter.get_config_file(proto, sname)
+                conf_exists = conf_file is not None
+                if conf_exists:
+                    try:
+                        conf_text = conf_file.read_text(encoding="utf-8", errors="ignore")
+                    except Exception:
+                        conf_text = ""
+            else:
+                ok_r, r_txt, _, r_lbl = fetch_remote_user_config(db_path, sid, proto, sname)
+                conf_exists = ok_r
+                conf_text = r_txt
+                if r_lbl:
+                    s_lbl = r_lbl
+            if conf_exists and conf_text and proto in ("wireguard", "amneziawg"):
                 app_qr = generate_qr_svg(conf_text)
-            except Exception:
-                app_qr = None
-                conf_text = ""
-        tok = _issue_dl_token(proto, sname, user["display_name"])
-        dl_url = f"{origin}/users/qr-dl/{tok}"
-        dl_qr = generate_qr_svg(dl_url)
+            tok = _issue_dl_token(proto, sname, user["display_name"], server_id=sid, server_name=s_lbl)
+            dl_url = f"{origin}/users/qr-dl/{tok}"
+            dl_qr = generate_qr_svg(dl_url)
+            direct_dl = (
+                f"/api/users/{user_id}/download/{proto}"
+                if sid == 0
+                else f"/api/users/{user_id}/download/{proto}?server_id={sid}"
+            )
+            srv_entries.append(
+                {
+                    "server_id": sid,
+                    "server_name": s_lbl,
+                    "country_code": s_cc,
+                    "system_name": sname,
+                    "conf_exists": conf_exists,
+                    "conf_text": conf_text,
+                    "app_qr_svg": app_qr,
+                    "dl_qr_svg": dl_qr,
+                    "dl_url": dl_url,
+                    "direct_dl_url": direct_dl,
+                    "ext": ext,
+                    "used_fmt": lk.get("total_fmt") or "0 B",
+                }
+            )
+
+        primary_entry = srv_entries[0] if srv_entries else {
+            "system_name": "",
+            "conf_exists": False,
+            "conf_text": "",
+            "app_qr_svg": None,
+            "dl_qr_svg": None,
+            "dl_url": "",
+            "direct_dl_url": f"/api/users/{user_id}/download/{proto}",
+        }
         configs.append(
             {
                 "protocol": proto,
                 "label": PROTOCOL_LABELS[proto],
                 "short": PROTOCOL_SHORT[proto],
-                "system_name": sname,
-                "conf_exists": conf_exists,
-                "conf_text": conf_text,
-                "app_qr_svg": app_qr,
-                "dl_qr_svg": dl_qr,
-                "dl_url": dl_url,
-                "direct_dl_url": f"/api/users/{user_id}/download/{proto}",
-                "ext": ".ovpn" if proto == "openvpn" else ".conf",
+                "system_name": primary_entry["system_name"],
+                "conf_exists": primary_entry["conf_exists"],
+                "conf_text": primary_entry["conf_text"],
+                "app_qr_svg": primary_entry["app_qr_svg"],
+                "dl_qr_svg": primary_entry["dl_qr_svg"],
+                "dl_url": primary_entry["dl_url"],
+                "direct_dl_url": primary_entry["direct_dl_url"],
+                "ext": ext,
                 "used_fmt": user["by_protocol"].get(proto, {}).get("total_fmt", "0 B"),
+                "servers": srv_entries,
             }
         )
 
@@ -639,7 +754,28 @@ def api_user_download(user_id: int, proto: str):
     db_path = _db_path()
     adapter = _adapter()
     user = get_unified_user(db_path, adapter, user_id, include_traffic=False)
-    if not user or proto not in user["protocol_map"]:
+    if not user:
+        abort(404)
+    raw_sid = request.args.get("server_id")
+    sid = int(raw_sid) if (raw_sid is not None and str(raw_sid).lstrip("-").isdigit()) else 0
+    if sid > 0:
+        match = next(
+            (rl for rl in (user.get("server_links") or []) if int(rl.get("server_id") or 0) == sid and rl.get("protocol") == proto),
+            None,
+        )
+        if not match:
+            abort(404)
+        ok_r, conf_text, _, s_lbl = fetch_remote_user_config(db_path, sid, proto, str(match["system_name"]))
+        if not ok_r or not conf_text:
+            abort(404)
+        dl_name = _safe_filename(s_lbl or f"server{sid}", user["display_name"], proto)
+        return Response(
+            conf_text,
+            status=200,
+            mimetype="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{dl_name}"'},
+        )
+    if proto not in user["protocol_map"]:
         abort(404)
     conf = adapter.get_config_file(proto, user["protocol_map"][proto])
     if not conf:
@@ -651,18 +787,30 @@ def api_user_download(user_id: int, proto: str):
 
 @users_bp.route("/users/qr-dl/<token>")
 def public_user_qr_download(token: str):
-    """Public 24h config download link (works even when Admin Secret Path is enabled)."""
+    """Public 24h config download link (supports Main + Sub-Servers; works with Secret Panel URL)."""
     now = time.time()
     with _dl_tokens_lock:
         entry = _dl_tokens.get(token)
     if not entry or entry[3] < now:
         abort(404)
-    proto, sname, disp, _ = entry
+    proto, sname, disp, _, sid, s_lbl = entry
+    db_path = _db_path()
+    if sid > 0:
+        ok_r, conf_text, _, fetched_lbl = fetch_remote_user_config(db_path, sid, proto, sname)
+        if not ok_r or not conf_text:
+            abort(404)
+        dl_name = _safe_filename(s_lbl or fetched_lbl or f"server{sid}", disp, proto)
+        return Response(
+            conf_text,
+            status=200,
+            mimetype="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{dl_name}"'},
+        )
     adapter = _adapter()
     conf = adapter.get_config_file(proto, sname)
     if not conf:
         abort(404)
-    settings = get_settings(_db_path())
+    settings = get_settings(db_path)
     dl_name = _safe_filename(settings.get("server_name", "BlueFalcon"), disp, proto)
     return send_file(str(conf), as_attachment=True, download_name=dl_name)
 

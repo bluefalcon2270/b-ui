@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.74 (2026.12.25)
+
+- ADD - Unified Multi-Server Users Management (1 DB on Main VPS):
+Added `unified_user_server_protocols` and Sub-Server `/api/cluster/users/{provision,update,delete,reset-traffic,config,traffic}` sync endpoints so you can create, edit, bulk-edit, pause/resume, reset traffic, and delete users in one unified **Users** database on Main VPS while assigning **OpenVPN**, **WireGuard**, and **AmneziaWG** configs across **Main + any Sub-Server(s)** (with shared traffic summation, global quota/expiry/device-limit enforcement, per-server SVG flag pickers in **Add / Edit / Bulk Edit**, server switcher pills inside the **Config / QR Modal**, and full multi-server config delivery in the **User Portal** and **Telegram Bot**).
+
+- FIX - OpenVPN Per-User `Max Devices` Override & Default `admin`/`admin` Sub-Server Login:
+Always enabled `duplicate-cn` in `engines/openvpn/core/setup_server.sh` so user-level `Max Devices` overrides (e.g., `3` when server default is `1`) are cleanly enforced by `verify.sh`, and defaulted new Sub-Server panel credentials to `admin` / `admin` in **Add Sub-Server(s)** (while still preserving existing panels automatically).
+
 ## v1.73 (2026.12.25)
 
 - ADD - Real Local Inline SVG Country Flags, Direct New-Tab Sub-Server SSO (`Open ↗`), Panel Login Manager & Existing-Panel Preservation:

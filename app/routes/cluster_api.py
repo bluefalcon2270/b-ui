@@ -1156,3 +1156,191 @@ def cluster_warp_uninstall():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
     res = uninstall_local_warp(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+# ---------------------------------------------------------------------------
+# Unified Multi-Server Users Sync Endpoints (Sub-Server Peer Management)
+# ---------------------------------------------------------------------------
+
+_REMOTE_USER_PROTOS = ("openvpn", "wireguard", "amneziawg")
+
+
+def _cluster_adapter():
+    return current_app.extensions["bluefalcon"]["unified_adapter"]
+
+
+@cluster_api_bp.route("/api/cluster/users/provision", methods=["POST"])
+def cluster_users_provision():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
+    proto = str(payload.get("protocol") or "").strip().lower()
+    if proto not in _REMOTE_USER_PROTOS:
+        return jsonify({"ok": False, "error": f"Unsupported protocol '{proto}'."}), 400
+    username = str(payload.get("username") or "").strip()
+    if not username:
+        return jsonify({"ok": False, "error": "Username is required."}), 400
+    password = str(payload.get("password") or "")
+    paused = bool(payload.get("paused", False))
+    try:
+        max_devices = max(0, min(50, int(payload.get("max_devices") or 0)))
+    except (TypeError, ValueError):
+        max_devices = 0
+
+    adapter = _cluster_adapter()
+    if not adapter.is_protocol_installed(proto):
+        return jsonify({"ok": False, "error": f"{proto} is not installed on this server."}), 400
+
+    ok, sys_name, err = adapter.provision_peer(
+        proto,
+        username,
+        vpn_password=password,
+        paused=paused,
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": err or f"Failed to provision {proto}."}), 400
+    if proto == "openvpn" and max_devices > 0:
+        adapter.update_openvpn_max_devices(sys_name, max_devices)
+    conf_text = ""
+    cf = adapter.get_config_file(proto, sys_name)
+    if cf and cf.is_file():
+        try:
+            conf_text = cf.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            conf_text = ""
+    return jsonify({"ok": True, "protocol": proto, "system_name": sys_name, "config_text": conf_text})
+
+
+@cluster_api_bp.route("/api/cluster/users/update", methods=["POST"])
+def cluster_users_update():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
+    proto = str(payload.get("protocol") or "").strip().lower()
+    sname = str(payload.get("system_name") or "").strip()
+    if proto not in _REMOTE_USER_PROTOS or not sname:
+        return jsonify({"ok": False, "error": "protocol and system_name are required."}), 400
+    adapter = _cluster_adapter()
+    if not adapter.is_protocol_installed(proto):
+        return jsonify({"ok": False, "error": f"{proto} is not installed on this server."}), 400
+
+    cur_sname = sname
+    new_user = str(payload.get("new_username") or "").strip()
+    if new_user and proto == "openvpn" and new_user.lower() != cur_sname.lower():
+        renamed = adapter.rename_openvpn_client(cur_sname, new_user)
+        if renamed:
+            cur_sname = renamed
+
+    if payload.get("password") and proto == "openvpn":
+        adapter.update_openvpn_password(cur_sname, str(payload["password"]))
+
+    if "max_devices" in payload and payload["max_devices"] is not None and proto == "openvpn":
+        try:
+            adapter.update_openvpn_max_devices(cur_sname, max(0, min(50, int(payload["max_devices"]))))
+        except (TypeError, ValueError):
+            pass
+
+    if "paused" in payload and payload["paused"] is not None:
+        adapter.set_peer_paused(proto, cur_sname, paused=bool(payload["paused"]))
+
+    return jsonify({"ok": True, "protocol": proto, "system_name": cur_sname})
+
+
+@cluster_api_bp.route("/api/cluster/users/delete", methods=["POST"])
+def cluster_users_delete():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
+    proto = str(payload.get("protocol") or "").strip().lower()
+    sname = str(payload.get("system_name") or "").strip()
+    if proto not in _REMOTE_USER_PROTOS or not sname:
+        return jsonify({"ok": False, "error": "protocol and system_name are required."}), 400
+    adapter = _cluster_adapter()
+    archived = adapter.delete_peer(proto, sname) if adapter.is_protocol_installed(proto) else 0
+    return jsonify({"ok": True, "archived_bytes": int(archived or 0)})
+
+
+@cluster_api_bp.route("/api/cluster/users/reset-traffic", methods=["POST"])
+def cluster_users_reset_traffic():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
+    proto = str(payload.get("protocol") or "").strip().lower()
+    sname = str(payload.get("system_name") or "").strip()
+    if proto not in _REMOTE_USER_PROTOS or not sname:
+        return jsonify({"ok": False, "error": "protocol and system_name are required."}), 400
+    adapter = _cluster_adapter()
+    if adapter.is_protocol_installed(proto):
+        adapter.reset_peer_traffic(proto, sname)
+    return jsonify({"ok": True})
+
+
+@cluster_api_bp.route("/api/cluster/users/config", methods=["GET"])
+def cluster_users_config():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    proto = str(request.args.get("protocol") or "").strip().lower()
+    sname = str(request.args.get("system_name") or "").strip()
+    if proto not in _REMOTE_USER_PROTOS or not sname:
+        return jsonify({"ok": False, "error": "protocol and system_name are required."}), 400
+    adapter = _cluster_adapter()
+    cf = adapter.get_config_file(proto, sname) if adapter.is_protocol_installed(proto) else None
+    conf_text = ""
+    if cf and cf.is_file():
+        try:
+            conf_text = cf.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            conf_text = ""
+    return jsonify(
+        {
+            "ok": True,
+            "conf_exists": bool(cf and cf.is_file()),
+            "config_text": conf_text,
+            "ext": ".ovpn" if proto == "openvpn" else ".conf",
+        }
+    )
+
+
+@cluster_api_bp.route("/api/cluster/users/traffic", methods=["GET"])
+def cluster_users_traffic():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    adapter = _cluster_adapter()
+    installed = [p for p in _REMOTE_USER_PROTOS if adapter.is_protocol_installed(p)]
+    traffic: dict[str, Any] = {}
+    for proto in installed:
+        traffic[proto] = adapter.get_protocol_traffic(proto)
+
+    # Also collect live source IPs per (protocol, system_name) for global device-limit checks
+    active_ips: dict[str, dict[str, list[str]]] = {}
+    ovpn_log = Path(adapter.app_config.get("BF_OVPN_STATUS_LOG") or "/var/log/openvpn/status.log")
+    if "openvpn" in installed and ovpn_log.is_file():
+        ov_map: dict[str, set[str]] = {}
+        try:
+            for line in ovpn_log.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line.startswith("CLIENT_LIST,"):
+                    continue
+                parts = line.split(",")
+                if len(parts) >= 3:
+                    cn = parts[1].strip().lower()
+                    rip = parts[2].strip().rsplit(":", 1)[0].strip("[]")
+                    if cn and rip:
+                        ov_map.setdefault(cn, set()).add(rip)
+        except Exception:
+            pass
+        if ov_map:
+            active_ips["openvpn"] = {k: sorted(v) for k, v in ov_map.items()}
+
+    for wg_proto in ("wireguard", "amneziawg"):
+        if wg_proto not in installed:
+            continue
+        wm: dict[str, set[str]] = {}
+        for sname, td in (traffic.get(wg_proto) or {}).items():
+            if td.get("online") and td.get("endpoint"):
+                ep = str(td["endpoint"]).strip().rsplit(":", 1)[0].strip("[]")
+                if ep:
+                    wm.setdefault(str(sname).lower(), set()).add(ep)
+        if wm:
+            active_ips[wg_proto] = {k: sorted(v) for k, v in wm.items()}
+
+    return jsonify({"ok": True, "installed_protocols": installed, "traffic": traffic, "active_ips": active_ips})

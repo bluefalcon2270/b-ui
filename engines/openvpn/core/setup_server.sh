@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon OpenVPN Server — Dual-Stack Server Engine Installer
-# Version: v1.73
+# Version: v1.74
 # Usage: setup_server.sh [udp|tcp] [port] [dns1] [dns2] [unlimited|1..50] [cipher] [ipv6] [client_to_client] [mssfix]
 # ==============================================================================
 
@@ -213,9 +213,8 @@ fi
 if [[ "${PROTOCOL}" == "udp" ]]; then
     echo "multihome" >> /etc/openvpn/server/server.conf
 fi
-if [[ "${CONN_LIMIT}" != "1" ]]; then
-    echo "duplicate-cn" >> /etc/openvpn/server/server.conf
-fi
+# Always allow duplicate-cn so verify.sh can enforce per-user max_devices overrides cleanly
+echo "duplicate-cn" >> /etc/openvpn/server/server.conf
 if [[ "${CLIENT_TO_CLIENT}" == "1" ]]; then
     echo "client-to-client" >> /etc/openvpn/server/server.conf
 fi
