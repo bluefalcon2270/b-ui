@@ -234,7 +234,7 @@ def main() -> int:
         if check("Create Temporary QA User", st in (200, 201) and bool(uid), f"username={uname}, id={uid}"):
             st_l, html_u, _ = cli.request("GET", "/users")
             check("List Temporary QA User", st_l == 200 and uname in html_u)
-            st_d, _, jd = cli.request("DELETE", f"/api/users/{uid}")
+            st_d, _, jd = cli.request("POST", f"/api/users/{uid}/delete", json_body={})
             check("Delete Temporary QA User", st_d == 200 and bool((jd or {}).get("ok")))
 
     passed = sum(1 for _, ok, _ in results if ok)
