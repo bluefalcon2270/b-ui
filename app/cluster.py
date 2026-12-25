@@ -180,7 +180,7 @@ def _resolve_xray_paths(app_config: dict[str, Any] | None = None) -> tuple[Path 
             xdir = alt
         else:
             return None, None
-    xdb = Path(cfg.get("BF_XRAY_DB_PATH") or (xdir / "data" / "xray.db"))
+    xdb = Path(cfg.get("BF_XRAY_DB_PATH") or (mroot / "xray" / "data" / "xray.db"))
     return xdir, xdb
 
 
@@ -600,7 +600,7 @@ def sync_server_xray_link(
             if inbounds is not None:
                 upd["inbounds"] = inbounds
             xm["db"].update_node(int(xnode_id), upd, db_path=xdb)
-        elif inbounds or "xray" in (full_srv.get("installed_tools") or []):
+        elif is_sub or inbounds or "xray" in (full_srv.get("installed_tools") or []):
             created = xm["db"].create_node(
                 {
                     "name": full_srv["name"],
@@ -624,6 +624,24 @@ def sync_server_xray_link(
     except Exception:
         pass
     return server
+
+
+def sync_all_subservers_to_xray(
+    db_path: Path,
+    app_config: dict[str, Any] | None = None,
+) -> None:
+    """Ensure every paired Sub-Server in panel.db is linked into xray.db (even if paired before Xray install)."""
+    xm = _load_xray_modules(app_config)
+    if not xm or not xm["db_path"].is_file():
+        return
+    try:
+        srvs = list_servers(db_path, app_config=app_config, include_tokens=True)
+    except Exception:
+        return
+    for srv in srvs:
+        if str(srv.get("server_type") or "subserver") != "subserver":
+            continue
+        sync_server_xray_link(db_path, srv, inbounds=None, app_config=app_config)
 
 
 # ---------------------------------------------------------------------------
@@ -1957,7 +1975,8 @@ def _detect_local_public_ipv6(app_config: dict[str, Any] | None = None) -> str:
     if cfg.get("TESTING") or os.environ.get("BF_SKIP_GEOIP") == "1":
         return str(cfg.get("BF_TEST_IPV6") or "")
     now = time.time()
-    if _IPV6_CACHE["ts"] and (now - _IPV6_CACHE["ts"]) < 300:
+    ttl = 300 if _IPV6_CACHE["val"] else 10
+    if _IPV6_CACHE["ts"] and (now - _IPV6_CACHE["ts"]) < ttl:
         return str(_IPV6_CACHE["val"])
     found = ""
     if os.name == "posix" and shutil.which("ip"):
@@ -1969,8 +1988,14 @@ def _detect_local_public_ipv6(app_config: dict[str, Any] | None = None) -> str:
                 timeout=3,
                 check=False,
             )
+            skip_ifaces = {"wgcf", "wg0", "awg0", "tun0", "lo", "docker0"}
             for ln in (r.stdout or "").splitlines():
                 parts = ln.split()
+                if len(parts) < 4:
+                    continue
+                iface = parts[1].rstrip(":")
+                if iface in skip_ifaces or iface.startswith(("wg", "awg", "tun", "veth", "br-")):
+                    continue
                 for idx, tok in enumerate(parts):
                     if tok == "inet6" and idx + 1 < len(parts):
                         cand = parts[idx + 1].split("/")[0].strip()

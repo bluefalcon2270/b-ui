@@ -210,8 +210,8 @@ def node_request(
         # Map legacy agent paths cleanly to full b-ui Sub-Server Cluster API paths
         if req_path == "/health":
             req_path = "/api/cluster/ping"
-        elif req_path == "/inbounds":
-            req_path = "/api/cluster/xray/inbounds"
+        elif req_path == "/inbounds" or req_path.startswith("/inbounds/"):
+            req_path = "/api/cluster/xray" + req_path
         elif req_path == "/users/sync":
             req_path = "/api/cluster/xray/sync-users"
         elif req_path == "/verify-sni-batch":

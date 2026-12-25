@@ -102,11 +102,16 @@ class LivePanelClient:
         deadline = time.time() + timeout
         last: dict[str, Any] = {}
         while time.time() < deadline:
-            st, _, data = self.request("GET", "/api/terminal", timeout=15.0)
-            if st == 200 and data:
-                last = data
-                if not data.get("running"):
-                    return data
+            try:
+                st, _, data = self.request("GET", "/api/terminal", timeout=15.0)
+                if st == 200 and data:
+                    last = data
+                    if not data.get("running"):
+                        return data
+            except Exception:
+                # Panel may briefly restart (e.g. after Xray/Essentials install)
+                if last:
+                    return last
             time.sleep(1.5)
         return last
 
@@ -227,9 +232,8 @@ def main() -> int:
         st, _, ju = cli.request("POST", "/api/users", json_body={"username": uname, "password": "QaTestPassword123!"})
         uid = ((ju or {}).get("user") or {}).get("id")
         if check("Create Temporary QA User", st in (200, 201) and bool(uid), f"username={uname}, id={uid}"):
-            st_l, _, jl = cli.request("GET", "/api/users")
-            found = any(int(u.get("id") or 0) == int(uid) for u in ((jl or {}).get("users") or []))
-            check("List Temporary QA User", st_l == 200 and found)
+            st_l, html_u, _ = cli.request("GET", "/users")
+            check("List Temporary QA User", st_l == 200 and uname in html_u)
             st_d, _, jd = cli.request("DELETE", f"/api/users/{uid}")
             check("Delete Temporary QA User", st_d == 200 and bool((jd or {}).get("ok")))
 

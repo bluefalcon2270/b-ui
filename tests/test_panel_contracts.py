@@ -301,3 +301,51 @@ def test_favicon_returns_svg_without_404(tmp_path):
     assert res.status_code == 200
     assert "image/svg+xml" in res.content_type
     assert b"<svg" in res.data
+
+
+def test_subserver_added_before_xray_auto_links_and_cluster_xray_bulk(tmp_path):
+    """Sub-servers paired before Xray install must auto-link into xray.db, and cluster Xray bulk must work."""
+    from app.cluster import create_server, sync_all_subservers_to_xray
+    from engines.xray.core import db as xdb_mod
+
+    app, client, mroot = _make_authed_client(tmp_path)
+    db_path = tmp_path / "panel.db"
+
+    # 1. Add Sub-Server BEFORE Xray is installed
+    srv = create_server(
+        db_path,
+        {
+            "name": "\U0001f1f1\U0001f1fb Riga 01",
+            "host": "46.8.230.173",
+            "panel_port": 2020,
+            "cluster_token": "tok_riga_test",
+            "server_type": "subserver",
+            "country": "Latvia",
+            "country_code": "LV",
+            "city": "Riga",
+            "region": "Europe",
+        },
+    )
+    assert srv["xray_node_id"] is None
+
+    # 2. Now initialize Xray DB later -> sync_all_subservers_to_xray must auto-link Riga 01
+    xdb_path = mroot / "xray" / "data" / "xray.db"
+    xdb_path.parent.mkdir(parents=True, exist_ok=True)
+    xdb_mod.init_db(xdb_path)
+    sync_all_subservers_to_xray(db_path, app.config)
+    nodes = xdb_mod.list_nodes(xdb_path)
+    assert len(nodes) == 1
+    assert nodes[0]["host"] == "46.8.230.173"
+    assert nodes[0]["api_token"].startswith("bfsub:")
+
+    # 3. Verify cluster Xray bulk create & delete endpoints work on Sub-Server directly
+    rb = client.post(
+        "/api/cluster/xray/inbounds/bulk",
+        json={"count": 1, "ports": "8443", "targets": ["www.microsoft.com"], "transport": "raw", "security": "reality"},
+    )
+    assert rb.status_code == 200, rb.data
+    jb = rb.get_json()
+    assert jb["ok"] is True and jb["count"] == 1
+    inb_id = jb["created"][0]["id"]
+    rd = client.delete(f"/api/cluster/xray/inbounds/{inb_id}")
+    assert rd.status_code == 200 and rd.get_json()["ok"] is True

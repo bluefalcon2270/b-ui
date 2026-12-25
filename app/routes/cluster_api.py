@@ -306,14 +306,203 @@ def cluster_bulk_op():
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
-@cluster_api_bp.route("/api/cluster/xray/inbounds", methods=["GET"])
+def _ensure_local_xray_ready(app_config: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """Ensure local Xray engine & DB are ready on this Sub-Server (auto-installing Xray-core if needed)."""
+    xm = _load_xray_modules(app_config)
+    if not xm:
+        return None, "Xray engine unavailable."
+    xdb = xm["db_path"]
+    mroot = Path(app_config.get("BF_MODULES_ROOT") or "/opt/b-ui/engines")
+    if app_config.get("TESTING") or os.name != "posix":
+        xdb.parent.mkdir(parents=True, exist_ok=True)
+        xm["db"].init_db(xdb)
+        (mroot / "xray" / "data").mkdir(parents=True, exist_ok=True)
+        (mroot / "xray" / "data" / ".installed").write_text("", encoding="utf-8")
+        return xm, ""
+    xray_bin = Path("/usr/local/bin/xray")
+    if not xray_bin.is_file() or not xdb.is_file():
+        xdir = _resolve_engine_dir(mroot, "xray")
+        setup_sh = xdir / "core" / "setup_server.sh"
+        bash = shutil.which("bash")
+        if not setup_sh.is_file() or not bash:
+            return None, "Xray setup script or bash unavailable."
+        env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
+        r = subprocess.run(
+            [bash, str(setup_sh), "443", "raw", "www.microsoft.com:443", "chrome", "0", "none", "auto", "/api", "reality", "1", "1", "0", "1"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=180,
+            check=False,
+        )
+        if r.returncode != 0:
+            tail = (r.stderr or r.stdout or f"Xray install failed (exit {r.returncode})").strip().splitlines()
+            return None, (tail[-1][:220] if tail else "Xray install failed.")
+        (mroot / "xray" / "data").mkdir(parents=True, exist_ok=True)
+        (mroot / "xray" / "data" / ".installed").write_text("", encoding="utf-8")
+    return xm, ""
+
+
+def _cluster_xray_create_bulk_local(xm: dict[str, Any], payload: dict[str, Any], app_config: dict[str, Any]) -> tuple[bool, dict[str, Any], int]:
+    import random
+    from engines.xray.core import service as xsvc_mod
+
+    xdb = xm["db_path"]
+    cfg_path = Path(app_config.get("BF_XRAY_CONFIG_PATH") or "/etc/xray/config.json")
+    raw_targets = payload.get("targets") if payload.get("targets") is not None else (payload.get("dests") if payload.get("dests") is not None else payload.get("dest"))
+    if isinstance(raw_targets, str):
+        targets = [t.strip() for t in re.split(r"[\s,;]+", raw_targets) if "." in t]
+    elif isinstance(raw_targets, list):
+        targets = [str(t).strip() for t in raw_targets if "." in str(t)]
+    else:
+        targets = []
+    if not targets:
+        targets = ["www.microsoft.com"]
+    try:
+        count = max(1, min(25, int(payload.get("count") or len(targets) or 1)))
+    except (TypeError, ValueError):
+        count = 1
+
+    raw_ports = payload.get("ports") if payload.get("ports") is not None else payload.get("port")
+    ordered_ports: list[int] = []
+    if isinstance(raw_ports, list):
+        p_tokens = [str(x).strip() for x in raw_ports if str(x).strip()]
+    elif raw_ports is not None:
+        p_tokens = [x.strip() for x in re.split(r"[\s,;]+", str(raw_ports)) if x.strip()]
+    else:
+        p_tokens = []
+    for tok in p_tokens:
+        if tok.isdigit() and 1 <= int(tok) <= 65535:
+            ordered_ports.append(int(tok))
+
+    existing_inbs = xm["db"].list_inbounds(xdb)
+    used_ports = {int(i["port"]) for i in existing_inbs}
+    try:
+        vps_loc = xm["sni"].detect_vps_location(public_ip=_detect_local_public_ip(app_config))
+    except Exception:
+        vps_loc = {}
+
+    created: list[dict[str, Any]] = []
+    try:
+        for idx in range(count):
+            dest_raw = targets[idx % len(targets)]
+            host = dest_raw.split(":")[0].strip()
+            dest = dest_raw if ":" in dest_raw else f"{host}:443"
+            port = ordered_ports[idx] if idx < len(ordered_ports) and ordered_ports[idx] not in used_ports else 0
+            if not port:
+                for _ in range(120):
+                    cand = random.randint(10000, 60000)
+                    if cand not in used_ports:
+                        port = cand
+                        break
+            used_ports.add(port)
+            priv, pub = xsvc_mod.generate_x25519()
+            mldsa_on = str(payload.get("mldsa65_enabled") or "0").lower() in {"1", "true", "yes", "on"}
+            seed, verify = xsvc_mod.generate_mldsa65() if mldsa_on else ("", "")
+            venc = str(payload.get("vless_enc_mode") or "none").strip().lower()
+            dec, enc = xsvc_mod.generate_vless_encryption(venc) if venc in {"x25519", "mlkem768"} else ("none", "none")
+            rem_pref = str(payload.get("remark") or "").strip()
+            item_remark = (rem_pref if count == 1 else f"{rem_pref} - {xm['sni'].sni_short_name(dest)}") if rem_pref else ""
+            inb = xm["db"].create_inbound(
+                {
+                    "remark": item_remark,
+                    "port": port,
+                    "transport": payload.get("transport") or "raw",
+                    "security": payload.get("security") or "reality",
+                    "xhttp_mode": payload.get("xhttp_mode") or "auto",
+                    "xhttp_path": (payload.get("xhttp_path") or xsvc_mod.generate_xhttp_path()) if idx == 0 else xsvc_mod.generate_xhttp_path(),
+                    "dest": dest,
+                    "snis": host,
+                    "utls": payload.get("utls") or "chrome",
+                    "private_key": priv,
+                    "public_key": pub,
+                    "mldsa65_enabled": 1 if mldsa_on else 0,
+                    "mldsa65_seed": seed,
+                    "mldsa65_verify": verify,
+                    "vless_enc_mode": venc if venc in {"x25519", "mlkem768"} else "none",
+                    "vless_decryption": dec,
+                    "vless_encryption": enc,
+                    "sniffing": payload.get("sniffing", 1),
+                    "exclude_sub": payload.get("exclude_sub", 0),
+                    "_vps_loc": vps_loc,
+                },
+                db_path=xdb,
+            )
+            created.append(inb)
+    except Exception as exc:
+        for item in created:
+            xm["db"].delete_inbound(int(item["id"]), db_path=xdb)
+        return False, {"ok": False, "error": str(exc)}, 400
+
+    if not app_config.get("TESTING") and os.name == "posix":
+        ok_a, msg_a = xsvc_mod.apply_config(db_path=xdb, config_path=cfg_path)
+        if not ok_a:
+            for item in created:
+                xm["db"].delete_inbound(int(item["id"]), db_path=xdb)
+            return False, {"ok": False, "error": msg_a}, 400
+
+    return True, {"ok": True, "count": len(created), "created": created, "inbound": created[0] if created else None, "inbounds": xm["db"].list_inbounds(xdb)}, 200
+
+
+@cluster_api_bp.route("/api/cluster/xray/inbounds", methods=["GET", "POST"])
 def cluster_xray_inbounds():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    if request.method == "GET":
+        xm = _load_xray_modules(current_app.config)
+        if not xm or not xm["db_path"].is_file():
+            return jsonify({"ok": True, "inbounds": []})
+        return jsonify({"ok": True, "inbounds": xm["db"].list_inbounds(xm["db_path"])})
+    xm, err = _ensure_local_xray_ready(current_app.config)
+    if not xm:
+        return jsonify({"ok": False, "error": err}), 500
+    payload = request.get_json(silent=True) or {}
+    payload["count"] = 1
+    _ok, body, code = _cluster_xray_create_bulk_local(xm, payload, current_app.config)
+    return jsonify(body), code
+
+
+@cluster_api_bp.route("/api/cluster/xray/inbounds/bulk", methods=["POST"])
+def cluster_xray_inbounds_bulk():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    xm, err = _ensure_local_xray_ready(current_app.config)
+    if not xm:
+        return jsonify({"ok": False, "error": err}), 500
+    payload = request.get_json(silent=True) or {}
+    _ok, body, code = _cluster_xray_create_bulk_local(xm, payload, current_app.config)
+    return jsonify(body), code
+
+
+@cluster_api_bp.route("/api/cluster/xray/inbounds/<int:inbound_id>", methods=["POST", "PUT", "DELETE"])
+def cluster_xray_inbound_item(inbound_id: int):
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
     xm = _load_xray_modules(current_app.config)
     if not xm or not xm["db_path"].is_file():
-        return jsonify({"ok": True, "inbounds": []})
-    return jsonify({"ok": True, "inbounds": xm["db"].list_inbounds(xm["db_path"])})
+        return jsonify({"ok": False, "error": "Xray not installed on this server."}), 404
+    from engines.xray.core import service as xsvc_mod
+
+    xdb = xm["db_path"]
+    cfg_path = Path(current_app.config.get("BF_XRAY_CONFIG_PATH") or "/etc/xray/config.json")
+    if request.method == "DELETE":
+        if not xm["db"].delete_inbound(inbound_id, db_path=xdb):
+            return jsonify({"ok": False, "error": "Inbound not found."}), 404
+        if not current_app.config.get("TESTING") and os.name == "posix":
+            xsvc_mod.apply_config(db_path=xdb, config_path=cfg_path)
+        return jsonify({"ok": True, "inbounds": xm["db"].list_inbounds(xdb)})
+    payload = request.get_json(silent=True) or {}
+    try:
+        inb = xm["db"].update_inbound(inbound_id, payload, db_path=xdb)
+    except KeyError:
+        return jsonify({"ok": False, "error": "Inbound not found."}), 404
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    if not current_app.config.get("TESTING") and os.name == "posix":
+        ok_a, msg_a = xsvc_mod.apply_config(db_path=xdb, config_path=cfg_path)
+        if not ok_a:
+            return jsonify({"ok": False, "error": msg_a}), 400
+    return jsonify({"ok": True, "inbound": inb, "inbounds": xm["db"].list_inbounds(xdb)})
 
 
 @cluster_api_bp.route("/api/cluster/xray/sync-users", methods=["POST"])

@@ -60,9 +60,17 @@ def create_blueprint(app: Any) -> Blueprint:
 
     bp = Blueprint("bf_xray", __name__, template_folder="templates")
 
+    def _sync_panel_subservers():
+        try:
+            from app.cluster import sync_all_subservers_to_xray
+            sync_all_subservers_to_xray(Path(current_app.config["BF_DB_PATH"]), current_app.config)
+        except Exception:
+            pass
+
     @bp.route("/")
     @login_required
     def index():
+        _sync_panel_subservers()
         return render_template(
             "xray.html",
             xray_sni_catalog=sni_mod.SNI_CATALOG,
@@ -85,6 +93,7 @@ def create_blueprint(app: Any) -> Blueprint:
     @login_required
     def api_inbounds():
         if request.method == "GET":
+            _sync_panel_subservers()
             active_users = [u for u in db_mod.list_peers(db_path) if u.get("status") == "active"]
             do_refresh = request.args.get("refresh") == "1"
             node_list = nodes_mod.refresh_all_nodes(db_path) if do_refresh else db_mod.list_nodes(db_path)
@@ -109,11 +118,12 @@ def create_blueprint(app: Any) -> Blueprint:
             node = db_mod.get_node(int(target_node), db_path)
             if not node:
                 return jsonify({"ok": False, "error": "Selected remote node not found."}), 404
-            ok, res = nodes_mod.node_request(node, "POST", "/inbounds", payload, timeout=15.0)
+            ok, res = nodes_mod.node_request(node, "POST", "/inbounds", payload, timeout=120.0)
             if not ok:
                 return jsonify({"ok": False, "error": res.get("error") or "Remote inbound create failed."}), 400
             if isinstance(res.get("inbounds"), list):
                 db_mod.update_node(int(node["id"]), {"inbounds": res["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+                nodes_mod.sync_users_to_node(node, db_mod.list_peers(db_path))
             return jsonify(
                 {
                     "ok": True,
@@ -167,11 +177,12 @@ def create_blueprint(app: Any) -> Blueprint:
                 body = dict(payload)
                 if str(payload.get("sni_mode") or "").lower() == "auto" or not str(payload.get("targets") or payload.get("dest") or "").strip():
                     body["targets"] = ssh_mod._pick_auto_snis_for_node(node, int(payload.get("count") or 1))
-                ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=20.0)
+                ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=120.0)
                 if ok_n:
                     total_created += int(res_n.get("count") or 0)
                     if isinstance(res_n.get("inbounds"), list):
                         db_mod.update_node(int(node["id"]), {"inbounds": res_n["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+                        nodes_mod.sync_users_to_node(node, db_mod.list_peers(db_path))
                 else:
                     warnings.append(f"{node['name']}: {res_n.get('error') or 'failed'}")
             return jsonify(
@@ -190,11 +201,12 @@ def create_blueprint(app: Any) -> Blueprint:
             body = dict(payload)
             if str(payload.get("sni_mode") or "").lower() == "auto" or not str(payload.get("targets") or payload.get("dest") or "").strip():
                 body["targets"] = ssh_mod._pick_auto_snis_for_node(node, int(payload.get("count") or 1))
-            ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=20.0)
+            ok_n, res_n = nodes_mod.node_request(node, "POST", "/inbounds/bulk", body, timeout=120.0)
             if not ok_n:
                 return jsonify({"ok": False, "error": res_n.get("error") or "Remote bulk create failed."}), 400
             if isinstance(res_n.get("inbounds"), list):
                 db_mod.update_node(int(node["id"]), {"inbounds": res_n["inbounds"], "status": "online", "last_error": ""}, db_path=db_path)
+                nodes_mod.sync_users_to_node(node, db_mod.list_peers(db_path))
             return jsonify(
                 {
                     "ok": True,
@@ -550,6 +562,7 @@ def create_blueprint(app: Any) -> Blueprint:
     @bp.route("/api/nodes", methods=["GET"])
     @login_required
     def api_nodes_list():
+        _sync_panel_subservers()
         if request.args.get("refresh") == "1":
             nlist = nodes_mod.refresh_all_nodes(db_path)
         else:

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.88 (2026.12.25)
+
+- FIX - Auto-Link Paired Sub-Servers into Xray + On-Demand Sub-Server Xray Setup + Native IPv6 Detection:
+Fixed live 2-VPS QA edge cases: (1) Paired Sub-Servers added *before* installing Xray on the Main VPS are now automatically linked into `xray.db` (`sync_all_subservers_to_xray()` in `app/cluster.py` + `engines/xray/panel_plugin/routes.py`), and added `POST /api/cluster/xray/inbounds`, `POST /api/cluster/xray/inbounds/bulk`, and `POST/PUT/DELETE /api/cluster/xray/inbounds/<id>` in `app/routes/cluster_api.py` (with automatic on-demand Xray-core installation on the Sub-Server and immediate user sync) so creating Xray inbounds on any paired Sub-Server works seamlessly in one click. (2) Updated `_detect_local_public_ipv6()` in `app/cluster.py` to skip tunnel interfaces (`wgcf`/`wg0`/`awg0`) and use a short 10s retry TTL when empty so Sub-Servers reliably show their native IPv6 in the **Servers** tab. (3) Hardened `scripts/live_qa.py` terminal polling against brief panel reloads.
+
 ## v1.87 (2026.12.25)
 
 - ADD - BlueFalcon SVG Favicon (`/favicon.ico`), Real-Chrome Desktop + Mobile Smoke Audit (`scripts/browser_smoke.py`), GitHub Actions Ubuntu CI (`.github/workflows/ci.yml`) & Live VPS QA Script (`scripts/live_qa.py`):
