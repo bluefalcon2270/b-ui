@@ -85,17 +85,29 @@
     </aside>
 
     <main class="bf-main">
-        <!-- Slim Minimal Top Header: Tab Title on Left, Animated Day/Night Toggle on Top Right -->
-        <header class="bf-header bf-slim-header">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <button type="button" onclick="bfToggleMobileNav(true)" class="bf-mobile-menu-btn" aria-label="Open menu">
-                    {{ action_icon('menu', 'w-5 h-5') }}
-                </button>
-                <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
+        <!-- Unified Floating Top Header: Title on Left, Merged Page Controls/Sub-Tabs in Center, Day/Night Toggle on Right -->
+        {% set has_hdr_ctrl = (page_header_controls|default('')|trim|length) > 0 %}
+        {% set has_hdr_sub = (page_header_subrow|default('')|trim|length) > 0 %}
+        <header class="bf-header bf-slim-header{% if has_hdr_ctrl %} has-controls{% endif %}{% if has_hdr_sub %} has-subrow{% endif %}">
+            <div class="bf-hdr-main">
+                <div class="bf-hdr-left">
+                    <button type="button" onclick="bfToggleMobileNav(true)" class="bf-mobile-menu-btn" aria-label="Open menu">
+                        {{ action_icon('menu', 'w-5 h-5') }}
+                    </button>
+                    <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
+                </div>
+                {% if has_hdr_ctrl %}
+                <div class="bf-hdr-center">
+                    {{ page_header_controls }}
+                </div>
+                {% endif %}
+                <div class="bf-hdr-right">
+                    {{ ui_controls(available_themes, active_theme, uid='side') }}
+                </div>
             </div>
-            <div class="flex items-center shrink-0">
-                {{ ui_controls(available_themes, active_theme, uid='side') }}
-            </div>
+            {% if has_hdr_sub %}
+            {{ page_header_subrow }}
+            {% endif %}
         </header>
 
         <div class="bf-content">

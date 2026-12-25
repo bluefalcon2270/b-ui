@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.81 (2026.12.25)
+
+- IMPROVE - Unified Top Header Bar (Merged Sub-Tabs & Dashboard Controls):
+Added a responsive `header_controls` / `header_subrow` slot inside the floating top header (`.bf-slim-header`), merging the **Dashboard** Server Selector, Time Range, and Refresh Rate directly into the top `Dashboard` bar, and merging all page-level capsule sub-tab strips (**Preferences**, **Servers**, **Essentials** + integrated multi-server Target Bar, **Xray**, **Telegram Bot**, and **Tool Install** pages) cleanly into the center of the top bar on desktop and as a hairline-separated second row inside the same single glass card on mobile.
+
 ## v1.80 (2026.12.25)
 
 - FIX - Top Header Spacing & Mobile Overlap Across All Pages:

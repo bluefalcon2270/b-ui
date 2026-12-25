@@ -1562,7 +1562,8 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert pg.status_code == 200
         assert b'id="nav-servers"' in pg.data
         assert b'id="bf-srv-switcher-btn"' not in pg.data
-        assert b'class="bf-subtabs-wrap"' in pg.data
+        assert b'class="bf-hdr-center"' in pg.data
+        assert b'class="bf-subtabs"' in pg.data
         assert b'bf-subtab-btn is-active' in pg.data
         assert b'id="srv-manage-sel-btn"' not in pg.data
         assert b'id="srv-icon-templates"' in pg.data
@@ -2090,6 +2091,21 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="dash-view-seg"' not in dash_tpl
         assert 'id="range-sel-resources"' not in dash_tpl
         assert 'id="range-sel-network"' not in dash_tpl
+        # 19) v1.81 checks: Unified Top Header Bar merges Dashboard controls & page sub-tabs
+        assert "{% block header_controls %}" in dash_tpl
+        assert 'id="dash-monitor-bar"' in dash_tpl[:dash_tpl.index("{% block content %}")]
+        shell_tpl = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "shell.html").read_text(encoding="utf-8")
+        assert "bf-hdr-main" in shell_tpl and "bf-hdr-center" in shell_tpl and "page_header_controls" in shell_tpl
+        for tpl_rel in (
+            "app/templates/preferences.html",
+            "app/templates/servers.html",
+            "app/templates/tool_install.html",
+            "engines/essentials/panel_plugin/templates/essentials.html",
+            "engines/xray/panel_plugin/templates/xray.html",
+            "engines/telegram/panel_plugin/templates/telegram.html",
+        ):
+            t_txt = (PANEL_REPO / tpl_rel).read_text(encoding="utf-8")
+            assert "{% block header_controls %}" in t_txt, f"Missing header_controls in {tpl_rel}"
     finally:
         http_srv.shutdown()
 

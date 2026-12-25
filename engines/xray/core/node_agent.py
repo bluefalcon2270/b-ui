@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Any
 
-AGENT_VERSION = "v1.80"
+AGENT_VERSION = "v1.81"
 DEFAULT_TARGET = "www.microsoft.com:443"
 VALID_TRANSPORTS = ("raw", "xhttp")
 VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")

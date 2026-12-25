@@ -2,6 +2,12 @@
 {% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Xray | BlueFalcon UI{% endblock %}
 {% block header_title %}Xray{% endblock %}
+{% block header_controls %}
+<div class="bf-subtabs">
+    <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn is-active">{{ action_icon('radio', 'w-3.5 h-3.5 shrink-0') }}<span>Inbounds</span></button>
+    <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+</div>
+{% endblock %}
 
 {% block content %}
 <style>
@@ -101,14 +107,6 @@
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (Inbounds | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="xset-tab-inbounds" onclick="switchXraySettingsTab('inbounds')" class="bf-subtab-btn is-active">{{ action_icon('radio', 'w-3.5 h-3.5 shrink-0') }}<span>Inbounds</span></button>
-            <button type="button" id="xset-tab-advanced" onclick="switchXraySettingsTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-
     <div id="xray-set-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
 
     <!-- ====================================================================== -->

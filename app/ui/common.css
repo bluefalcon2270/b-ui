@@ -275,12 +275,14 @@ html[data-mode="light"] .bf-modal-box select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
 }
 .bf-content select option,
-.bf-modal-box select option {
+.bf-modal-box select option,
+.bf-slim-header select option {
     background-color: #111216;
     color: #F8FAFC;
 }
 html[data-mode="light"] .bf-content select option,
-html[data-mode="light"] .bf-modal-box select option {
+html[data-mode="light"] .bf-modal-box select option,
+html[data-mode="light"] .bf-slim-header select option {
     background-color: #FFFFFF;
     color: #0F172A;
 }
@@ -1421,13 +1423,24 @@ html[data-mode="light"] .bf-tool-icon-chip.is-amneziawg { color: #D97706; backgr
 html[data-mode="light"] .bf-tool-icon-chip.is-xray { color: #0284C7; background: rgba(2, 132, 199, 0.10); border-color: rgba(2, 132, 199, 0.28); }
 html[data-mode="light"] .bf-tool-icon-chip.is-telegram { color: #0284C7; background: rgba(2, 132, 199, 0.10); border-color: rgba(2, 132, 199, 0.28); }
 html[data-mode="light"] .bf-tool-icon-chip.is-essentials { color: #4F46E5; background: rgba(79, 70, 229, 0.10); border-color: rgba(79, 70, 229, 0.28); }
+.bf-slim-header .bf-subtabs {
+    background: var(--bf-surface-2, rgba(11, 12, 16, 0.94));
+    border-color: var(--bf-border, rgba(255, 255, 255, 0.09));
+    padding: 3px;
+    border-radius: 18px;
+}
+.bf-slim-header .bf-subtab-btn {
+    padding: 6px 13px;
+    font-size: 12.5px;
+}
 @media (max-width: 639px) {
     .bf-subtabs {
         border-radius: 18px;
         gap: 4px;
         padding: 4px;
     }
-    .bf-subtab-btn {
+    .bf-subtab-btn,
+    .bf-slim-header .bf-subtab-btn {
         padding: 6px 11px;
         font-size: 12px;
         gap: 5px;

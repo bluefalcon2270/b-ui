@@ -2,6 +2,18 @@
 {% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Telegram Bot | BlueFalcon UI{% endblock %}
 {% block header_title %}Telegram Bot{% endblock %}
+{% block header_controls %}
+{% set store_on = store.get('store_enabled', '0') == '1' %}
+<div class="bf-subtabs">
+    <button type="button" onclick="switchTgTab('bot')" id="tg-tab-btn-bot" class="tg-tab bf-subtab-btn is-active">{{ action_icon('bot', 'w-3.5 h-3.5 shrink-0') }}<span>Bot</span></button>
+    <button type="button" onclick="switchTgTab('store')" id="tg-tab-btn-store" class="tg-tab bf-subtab-btn">{{ action_icon('store', 'w-3.5 h-3.5 shrink-0') }}<span>Store</span></button>
+    <button type="button" onclick="switchTgTab('payments')" id="tg-tab-btn-payments" class="tg-tab bf-subtab-btn {{ '' if store_on else 'hidden' }}">
+        {{ action_icon('payments', 'w-3.5 h-3.5 shrink-0') }}<span>Payments</span>{% if stats.pending_payments > 0 %} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white">{{ stats.pending_payments }}</span>{% endif %}
+    </button>
+    <button type="button" onclick="switchTgTab('customers')" id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn {{ '' if store_on else 'hidden' }}">{{ action_icon('users', 'w-3.5 h-3.5 shrink-0') }}<span>Customers</span></button>
+    <button type="button" onclick="switchTgTab('advanced')" id="tg-tab-btn-advanced" class="tg-tab bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+</div>
+{% endblock %}
 
 {% block content %}
 <style>
@@ -28,19 +40,6 @@
 {% set dev_act = settings.get('device_limit_action', 'pause') %}
 
 <div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Tabs (Bot | Store | Payments | Customers | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" onclick="switchTgTab('bot')" id="tg-tab-btn-bot" class="tg-tab bf-subtab-btn is-active">{{ action_icon('bot', 'w-3.5 h-3.5 shrink-0') }}<span>Bot</span></button>
-            <button type="button" onclick="switchTgTab('store')" id="tg-tab-btn-store" class="tg-tab bf-subtab-btn">{{ action_icon('store', 'w-3.5 h-3.5 shrink-0') }}<span>Store</span></button>
-            <button type="button" onclick="switchTgTab('payments')" id="tg-tab-btn-payments" class="tg-tab bf-subtab-btn {{ '' if store_on else 'hidden' }}">
-                {{ action_icon('payments', 'w-3.5 h-3.5 shrink-0') }}<span>Payments</span>{% if stats.pending_payments > 0 %} <span class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white">{{ stats.pending_payments }}</span>{% endif %}
-            </button>
-            <button type="button" onclick="switchTgTab('customers')" id="tg-tab-btn-customers" class="tg-tab bf-subtab-btn {{ '' if store_on else 'hidden' }}">{{ action_icon('users', 'w-3.5 h-3.5 shrink-0') }}<span>Customers</span></button>
-            <button type="button" onclick="switchTgTab('advanced')" id="tg-tab-btn-advanced" class="tg-tab bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-
     <!-- ==================== TAB 1: BOT (CONNECTION, NOTIFICATIONS & BACKUPS) ==================== -->
     <section id="tg-tab-bot" class="tg-panel w-full">
         <div class="bf-tg-stack">

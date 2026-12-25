@@ -2,6 +2,14 @@
 {% from 'partials/brand_icons.html' import brand_logo, action_icon %}
 {% block title %}Preferences | BlueFalcon UI{% endblock %}
 {% block header_title %}Preferences{% endblock %}
+{% block header_controls %}
+<div class="bf-subtabs">
+    <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+    <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn">{{ action_icon('logs', 'w-3.5 h-3.5 shrink-0') }}<span>Logs</span></button>
+    <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn">{{ action_icon('bug', 'w-3.5 h-3.5 shrink-0') }}<span>Report Bug</span></button>
+    <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn">{{ action_icon('info', 'w-3.5 h-3.5 shrink-0') }}<span>About</span></button>
+</div>
+{% endblock %}
 
 {% block content %}
 <style>
@@ -197,16 +205,6 @@
 </style>
 
 <div id="pref-root" class="w-full space-y-4">
-    <!-- Clean Single-Row Sub-Tabs Bar (General + Logs + Report Bug + About) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" onclick="switchTab('general')" id="tab-btn-general" class="pref-tab bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
-            <button type="button" onclick="switchTab('logs')" id="tab-btn-logs" class="pref-tab bf-subtab-btn">{{ action_icon('logs', 'w-3.5 h-3.5 shrink-0') }}<span>Logs</span></button>
-            <button type="button" onclick="switchTab('report')" id="tab-btn-report" class="pref-tab bf-subtab-btn">{{ action_icon('bug', 'w-3.5 h-3.5 shrink-0') }}<span>Report Bug</span></button>
-            <button type="button" onclick="switchTab('about')" id="tab-btn-about" class="pref-tab bf-subtab-btn">{{ action_icon('info', 'w-3.5 h-3.5 shrink-0') }}<span>About</span></button>
-        </div>
-    </div>
-
     <!-- General Tab (Unified Centered Bottom Action Buttons on Desktop & Mobile) -->
     <section id="tab-general" class="pref-panel w-full">
         <div class="bf-pref-stack">
