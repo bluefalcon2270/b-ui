@@ -1562,8 +1562,7 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert pg.status_code == 200
         assert b'id="nav-servers"' in pg.data
         assert b'id="bf-srv-switcher-btn"' not in pg.data
-        assert b'class="bf-hdr-center"' in pg.data
-        assert b'class="bf-subtabs"' in pg.data
+        assert b'class="bf-subtabs-wrap"' in pg.data
         assert b'bf-subtab-btn is-active' in pg.data
         assert b'id="srv-manage-sel-btn"' not in pg.data
         assert b'id="srv-icon-templates"' in pg.data
@@ -1873,10 +1872,9 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="tg-alert-filter"' in tg_tpl
         theme_css = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "theme.css").read_text(encoding="utf-8")
         hdr_chunk = theme_css[theme_css.index(".bf-slim-header {"):theme_css.index("html[data-mode=\"light\"] .bf-slim-header")]
-        assert "top: 14px;" not in hdr_chunk and "top: 0;" in hdr_chunk
+        assert "position: sticky;" in hdr_chunk and "top: 14px;" in hdr_chunk
         common_css_txt = (PANEL_REPO / "app" / "ui" / "common.css").read_text(encoding="utf-8")
-        bf_hdr_chunk = common_css_txt[common_css_txt.index(".bf-header {"):common_css_txt.index(".bf-content {")]
-        assert "top: 14px;" not in bf_hdr_chunk and "top: 0;" in bf_hdr_chunk
+        assert "overflow-x: clip;" in common_css_txt
 
         # 14) v1.73 checks: local inline SVG country flags, clean Add Server modal, 1-click SSO new-tab open,
         #     and Panel Login viewer/updater on Primary + Sub-Server
@@ -2091,21 +2089,18 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="dash-view-seg"' not in dash_tpl
         assert 'id="range-sel-resources"' not in dash_tpl
         assert 'id="range-sel-network"' not in dash_tpl
-        # 19) v1.81 checks: Unified Top Header Bar merges Dashboard controls & page sub-tabs
-        assert "{% block header_controls %}" in dash_tpl
-        assert 'id="dash-monitor-bar"' in dash_tpl[:dash_tpl.index("{% block content %}")]
-        shell_tpl = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "shell.html").read_text(encoding="utf-8")
-        assert "bf-hdr-main" in shell_tpl and "bf-hdr-center" in shell_tpl and "page_header_controls" in shell_tpl
+        # 19) v1.82 checks: Sticky Top Header + Separate Sub-Tabs + Centered Dashboard Servers + Bottom System Info Strip
+        assert "dash-mon-center" in dash_tpl
+        assert dash_tpl.index('id="host-overview-bar"') > dash_tpl.index('id="net-section-root"')
         for tpl_rel in (
             "app/templates/preferences.html",
             "app/templates/servers.html",
-            "app/templates/tool_install.html",
             "engines/essentials/panel_plugin/templates/essentials.html",
             "engines/xray/panel_plugin/templates/xray.html",
             "engines/telegram/panel_plugin/templates/telegram.html",
         ):
             t_txt = (PANEL_REPO / tpl_rel).read_text(encoding="utf-8")
-            assert "{% block header_controls %}" in t_txt, f"Missing header_controls in {tpl_rel}"
+            assert "bf-subtabs-wrap" in t_txt, f"Missing bf-subtabs-wrap in {tpl_rel}"
     finally:
         http_srv.shutdown()
 

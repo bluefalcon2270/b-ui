@@ -261,8 +261,8 @@ html[data-mode="light"] .bf-brand-emblem {
    Unified Floating Glass Top Header (Aligned with Floating Sidebar & Cards)
    ========================================================================== */
 .bf-slim-header {
-    position: relative;
-    top: 0;
+    position: sticky;
+    top: 14px;
     z-index: 40;
     margin: 14px 14px 0 0;
     border-radius: var(--bf-radius-card, 18px);
@@ -273,53 +273,9 @@ html[data-mode="light"] .bf-brand-emblem {
     -webkit-backdrop-filter: var(--bf-blur);
     min-height: 54px;
     padding: 8px 18px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: 0;
 }
 html[data-mode="light"] .bf-slim-header {
     background: var(--bf-surface);
-}
-.bf-hdr-main {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    min-width: 0;
-}
-.bf-hdr-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    flex-shrink: 0;
-}
-.bf-hdr-center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-.bf-hdr-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-}
-.bf-hdr-subrow {
-    width: 100%;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--bf-border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
 }
 
 /* Mobile / Phone Parity (< 1024px) */
@@ -340,30 +296,10 @@ html[data-mode="light"] .bf-slim-header {
     }
 
     .bf-slim-header {
+        top: 10px;
         margin: 10px 10px 0 10px;
         border-radius: 16px;
         padding: 8px 12px;
         min-height: 52px;
-    }
-
-    .bf-slim-header.has-controls .bf-hdr-main {
-        flex-wrap: wrap;
-        row-gap: 8px;
-        column-gap: 8px;
-    }
-    .bf-slim-header.has-controls .bf-hdr-left {
-        order: 1;
-        flex: 1 1 auto;
-    }
-    .bf-slim-header.has-controls .bf-hdr-right {
-        order: 2;
-    }
-    .bf-slim-header.has-controls .bf-hdr-center {
-        order: 3;
-        flex: 1 0 100%;
-        width: 100%;
-        padding-top: 8px;
-        border-top: 1px solid var(--bf-border);
-        justify-content: center;
     }
 }

@@ -2,34 +2,6 @@
 {% from 'partials/brand_icons.html' import module_icon, action_icon %}
 {% block title %}Essentials | BlueFalcon UI{% endblock %}
 {% block header_title %}Essentials{% endblock %}
-{% block header_controls %}
-<div class="bf-subtabs">
-    {% set tabs = [
-        ('system', 'System & Packages', 'package'),
-        ('ssh', 'SSH Settings', 'key'),
-        ('hardening', 'Hardening & Tuning', 'shield'),
-        ('advanced', 'Advanced', 'settings')
-    ] %}
-    {% for key, label, ico in tabs %}
-    <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn {% if active_tab == key %}is-active{% endif %}">
-        {{ action_icon(ico, 'w-3.5 h-3.5 shrink-0') }}<span>{{ label }}</span>
-    </a>
-    {% endfor %}
-</div>
-{% endblock %}
-{% block header_subrow %}
-<div id="ess-fleet-bar" class="hidden bf-hdr-subrow">
-    <div class="flex items-center gap-2 flex-wrap min-w-0">
-        <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Target Servers</span>
-        <div id="ess-fleet-pills" class="flex items-center gap-1.5 flex-wrap"></div>
-        <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
-    </div>
-    <div class="flex items-center gap-2 shrink-0">
-        <span id="ess-fleet-mode-hint" class="text-[11px]" style="color: var(--bf-text-muted);"></span>
-        <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync Status</button>
-    </div>
-</div>
-{% endblock %}
 
 {% block content %}
 {% macro info_tip(title, tip) %}
@@ -252,7 +224,37 @@
 </style>
 
 <div class="w-full space-y-5">
+    <!-- Sub-Navigation Tabs (Always Single-Row on Mobile & Desktop) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            {% set tabs = [
+                ('system', 'System & Packages', 'package'),
+                ('ssh', 'SSH Settings', 'key'),
+                ('hardening', 'Hardening & Tuning', 'shield'),
+                ('advanced', 'Advanced', 'settings')
+            ] %}
+            {% for key, label, ico in tabs %}
+            <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn {% if active_tab == key %}is-active{% endif %}">
+                {{ action_icon(ico, 'w-3.5 h-3.5 shrink-0') }}<span>{{ label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    <!-- v1.75 Multi-Server Target Bar (Shown automatically when Sub-Servers exist) -->
+    <div id="ess-fleet-bar" class="hidden ess-fleet-bar">
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Target Servers</span>
+            <div id="ess-fleet-pills" class="flex items-center gap-1.5 flex-wrap"></div>
+            <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <span id="ess-fleet-mode-hint" class="text-[11px]" style="color: var(--bf-text-muted);"></span>
+            <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync Status</button>
+        </div>
+    </div>
 
     <!-- Multi-Server Live Action Results Strip -->
     <div id="ess-fleet-result" class="hidden p-3.5 rounded-xl space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">

@@ -133,8 +133,6 @@
 </head>
 <body class="bf-theme-{{ active_theme.id }}">
     {% set page_header %}{% block header_title %}Overview{% endblock %}{% endset %}
-    {% set page_header_controls %}{% block header_controls %}{% endblock %}{% endset %}
-    {% set page_header_subrow %}{% block header_subrow %}{% endblock %}{% endset %}
     {% set page_content %}{% block content %}{% endblock %}{% endset %}
 
     {% include active_theme.shell_template %}

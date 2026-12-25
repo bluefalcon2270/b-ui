@@ -2,31 +2,6 @@
 {% from 'partials/brand_icons.html' import action_icon %}
 {% block title %}Dashboard | BlueFalcon UI{% endblock %}
 {% block header_title %}Dashboard{% endblock %}
-{% block header_controls %}
-<div id="dash-monitor-bar" class="dash-mon-bar">
-    <div class="flex items-center gap-2 flex-wrap min-w-0">
-        <span id="dash-srv-label" class="hidden text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
-        <div id="dash-srv-pills" class="hidden flex items-center gap-1.5 flex-wrap"></div>
-        <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
-        <span id="dash-single-lbl" class="hidden text-xs font-semibold items-center gap-1.5" style="color: var(--bf-text-muted);">
-            <span class="w-2 h-2 rounded-full" style="background: var(--bf-success);"></span>
-            <span>Live</span>
-        </span>
-    </div>
-    <div class="flex items-center gap-2 shrink-0 ml-auto">
-        <select id="dash-range-sel" onchange="setDashRange(this.value)" class="bf-group-range-select" title="Chart time range" aria-label="Chart time range">
-            {% for rkey, rlbl in [('1m','1m'), ('5m','5m'), ('30m','30m'), ('1h','1h'), ('6h','6h'), ('12h','12h'), ('1d','1d'), ('1w','1w'), ('1mo','1mo'), ('all','All')] %}
-            <option value="{{ rkey }}" {% if rkey == '1m' %}selected{% endif %}>{{ rlbl }}</option>
-            {% endfor %}
-        </select>
-        <select id="dash-refresh-sel" onchange="setDashRefreshMs(Number(this.value))" class="bf-group-range-select" title="Live refresh interval" aria-label="Live refresh interval">
-            <option value="1000">1s</option>
-            <option value="2000" selected>2s</option>
-            <option value="5000">5s</option>
-        </select>
-    </div>
-</div>
-{% endblock %}
 
 {% block content %}
 <style>
@@ -300,27 +275,46 @@
         box-shadow: 0 4px 14px var(--bf-accent-ring);
     }
 
-    .bf-slim-header .bf-group-range-select {
-        height: 32px;
-        background-color: var(--bf-surface-2) !important;
-        color: var(--bf-text) !important;
-    }
-
-    /* v1.81 Unified Top-Header Monitor Bar & Zero-Jitter Live Graphs Table */
+    /* v1.82 Multi-Server Monitor Bar (Centered Servers + Right Time/Refresh) & Zero-Jitter Live Graphs Table */
     .dash-mon-bar {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 16px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+    }
+    .dash-mon-left {
+        min-width: 0;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
+    }
+    .dash-mon-center {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
         flex-wrap: wrap;
-        width: 100%;
         min-width: 0;
     }
-    @media (min-width: 1024px) {
+    .dash-mon-right {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    @media (max-width: 767px) {
         .dash-mon-bar {
-            padding-left: 14px;
-            border-left: 1px solid var(--bf-border);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
         }
+        .dash-mon-left:empty { display: none; }
+        .dash-mon-center { width: 100%; justify-content: center; }
+        .dash-mon-right { width: 100%; justify-content: center; }
     }
     .dash-srv-chip {
         display: inline-flex;
@@ -423,6 +417,33 @@
 {% endmacro %}
 
 <div class="w-full space-y-4">
+    <!-- v1.82 Unified Dashboard Control Bar (Centered Servers Selector + Right Time Range & Refresh Rate) -->
+    <div id="dash-monitor-bar" class="dash-mon-bar">
+        <div class="dash-mon-left">
+            <span id="dash-single-lbl" class="text-xs font-bold inline-flex items-center gap-2" style="color: var(--bf-text-muted);">
+                <span class="w-2 h-2 rounded-full" style="background: var(--bf-success);"></span>
+                <span>Live Resource Monitor</span>
+            </span>
+        </div>
+        <div class="dash-mon-center">
+            <span id="dash-srv-label" class="hidden text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
+            <div id="dash-srv-pills" class="hidden flex items-center justify-center gap-1.5 flex-wrap"></div>
+            <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+        </div>
+        <div class="dash-mon-right">
+            <select id="dash-range-sel" onchange="setDashRange(this.value)" class="bf-group-range-select" title="Chart time range" aria-label="Chart time range">
+                {% for rkey, rlbl in [('1m','1m'), ('5m','5m'), ('30m','30m'), ('1h','1h'), ('6h','6h'), ('12h','12h'), ('1d','1d'), ('1w','1w'), ('1mo','1mo'), ('all','All')] %}
+                <option value="{{ rkey }}" {% if rkey == '1m' %}selected{% endif %}>{{ rlbl }}</option>
+                {% endfor %}
+            </select>
+            <select id="dash-refresh-sel" onchange="setDashRefreshMs(Number(this.value))" class="bf-group-range-select" title="Live refresh interval" aria-label="Live refresh interval">
+                <option value="1000">1s</option>
+                <option value="2000" selected>2s</option>
+                <option value="5000">5s</option>
+            </select>
+        </div>
+    </div>
+
     <!-- MULTI-SERVER LIVE GRAPHS (6 Locked Zero-Jitter Columns · 2-Line Top/Bottom Overlay Inside Every 48px Graph) -->
     <div id="dash-graphs-view" class="hidden material-card p-4 sm:p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
@@ -461,30 +482,7 @@
 
     <!-- SINGLE SERVER NATIVE VIEW (1 Server Selected — Main or Sub-Server) -->
     <div id="dash-single-view" class="space-y-4">
-    <!-- GROUP 1 (Top): Minimal Single-Line System Information Strip (Server, Distro, Arch, Uptime) -->
-    <div class="bf-sys-strip-shell" aria-label="System Information">
-        <div id="host-overview-bar" class="bf-sys-strip">
-            <span class="bf-sys-chip">
-                <span class="w-2 h-2 rounded-full shrink-0" style="background: var(--bf-success);"></span>
-                <span class="bf-sys-chip-lbl">Server:</span>
-                <span id="val_server_name">{{ settings.server_name if settings and settings.server_name else 'BlueFalcon VPS' }}</span>
-            </span>
-            <span class="bf-sys-chip">
-                <span class="bf-sys-chip-lbl">Distro:</span>
-                <span id="val_distro">--</span>
-            </span>
-            <span class="bf-sys-chip">
-                <span class="bf-sys-chip-lbl">Arch:</span>
-                <span id="val_arch">--</span>
-            </span>
-            <span class="bf-sys-chip">
-                <span class="bf-sys-chip-lbl">Uptime:</span>
-                <span id="val_uptime">--</span>
-            </span>
-        </div>
-    </div>
-
-    <!-- GROUP 2: System Resources (4-in-1-Row Graphs · Controlled by Top Time Range) -->
+    <!-- GROUP 1: System Resources (4-in-1-Row Graphs · Controlled by Top Time Range) -->
     <section class="bf-dash-section">
         <div class="bf-dash-section-head">
             <span class="bf-dash-section-title">
@@ -635,6 +633,29 @@
             </div>
         </div>
     </section>
+
+    <!-- GROUP 3 (Bottom): Minimal Single-Line System Information Strip (Server, Distro, Arch, Uptime) -->
+    <div class="bf-sys-strip-shell" aria-label="System Information">
+        <div id="host-overview-bar" class="bf-sys-strip">
+            <span class="bf-sys-chip">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background: var(--bf-success);"></span>
+                <span class="bf-sys-chip-lbl">Server:</span>
+                <span id="val_server_name">{{ settings.server_name if settings and settings.server_name else 'BlueFalcon VPS' }}</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Distro:</span>
+                <span id="val_distro">--</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Arch:</span>
+                <span id="val_arch">--</span>
+            </span>
+            <span class="bf-sys-chip">
+                <span class="bf-sys-chip-lbl">Uptime:</span>
+                <span id="val_uptime">--</span>
+            </span>
+        </div>
+    </div>
     </div>
 </div>
 
@@ -1236,11 +1257,7 @@
         document.getElementById('dash-srv-label')?.classList.toggle('hidden', !hasMulti);
         document.getElementById('dash-srv-pills')?.classList.toggle('hidden', !hasMulti);
         document.getElementById('dash-srv-all-btn')?.classList.toggle('hidden', !hasMulti);
-        const sl = document.getElementById('dash-single-lbl');
-        if (sl) {
-            sl.classList.toggle('hidden', hasMulti);
-            sl.classList.toggle('inline-flex', !hasMulti);
-        }
+        document.getElementById('dash-single-lbl')?.classList.toggle('hidden', hasMulti);
         if (!hasMulti) return;
 
         const box = document.getElementById('dash-srv-pills');

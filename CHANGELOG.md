@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.82 (2026.12.25)
+
+- IMPROVE - Sticky Floating Top Header, Restored Separate Sub-Tabs, Centered Dashboard Servers & Bottom System Info Strip:
+Restored separate floating capsule sub-tab strips and the dedicated Dashboard Monitor Bar below the slim top header (reverted `v1.81` header merge). Made the top floating header genuinely **sticky** on scroll (`position: sticky; top: 14px` desktop / `top: 10px` mobile + `overflow-x: clip` on `html, body` so it stays pinned without any layout overlap at rest), centered the **Servers** selector in the middle of the Dashboard bar with **Time Range** & **Refresh Rate** aligned on the right, and moved the **System Information** strip (`Server`, `Distro`, `Arch`, `Uptime`) to the bottom of the single-server Dashboard below **Network Monitors**.
+
 ## v1.81 (2026.12.25)
 
 - IMPROVE - Unified Top Header Bar (Merged Sub-Tabs & Dashboard Controls):
