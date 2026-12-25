@@ -2936,4 +2936,233 @@ html[data-mode="light"] .bf-srv-dd-menu {
     backdrop-filter: blur(12px);
 }
 
+/* ==========================================================================
+   v1.83 Unified Multi-Server Selector Bar (Dashboard, Essentials & All Tabs)
+   Desktop (>= 768px): 3-col grid with SERVERS dead-center & controls right.
+   Phone   (< 768px):  Cleanly centered vertical stack.
+   ========================================================================== */
+.bf-fleet-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 16px;
+    background: var(--bf-surface);
+    border: 1px solid var(--bf-border);
+}
+.bf-fleet-left {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.bf-fleet-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.bf-fleet-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.bf-srv-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    background: var(--bf-surface-2);
+    border: 1px solid var(--bf-border);
+    color: var(--bf-text-muted);
+    transition: all 0.14s ease;
+}
+.bf-srv-chip.is-on {
+    background: var(--bf-accent-soft);
+    border-color: var(--bf-accent);
+    color: var(--bf-text);
+}
+@media (max-width: 767px) {
+    .bf-fleet-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+    .bf-fleet-left:empty,
+    .bf-fleet-left:not(:has(> :not(.hidden))) {
+        display: none;
+    }
+    .bf-fleet-left,
+    .bf-fleet-center,
+    .bf-fleet-right {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* ==========================================================================
+   v1.83 Unified Mobile Vertical Card View for All Panel Tables (< 768px)
+   Desktop (>= 768px): Retains crisp multi-column tables untouched.
+   Phone   (< 768px):  Zero horizontal scrolling; rows become stacked Apple
+                       Glass cards with labeled info tiles & bottom actions.
+   ========================================================================== */
+@media (max-width: 767px) {
+    .bf-content .bf-table-shell:has(table.bf-mobile-cards),
+    .bf-content .xr-table-wrap:has(table.bf-mobile-cards),
+    .bf-content .overflow-x-auto:has(table.bf-mobile-cards) {
+        overflow-x: visible !important;
+        border: none !important;
+        background: transparent !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+    }
+    .bf-content table.bf-mobile-cards,
+    .bf-content table.bf-mobile-cards tbody {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+        table-layout: auto !important;
+    }
+    .bf-content table.bf-mobile-cards colgroup {
+        display: none;
+    }
+    /* Hide thead when there is no Select-All checkbox; show compact "Select all" bar when present */
+    .bf-content table.bf-mobile-cards thead:not(:has(input[type="checkbox"])) {
+        display: none;
+    }
+    .bf-content table.bf-mobile-cards thead:has(input[type="checkbox"]) {
+        display: block;
+        background: transparent !important;
+        border: none !important;
+        margin-bottom: 8px;
+    }
+    .bf-content table.bf-mobile-cards thead:has(input[type="checkbox"]) tr {
+        display: flex;
+        align-items: center;
+        background: transparent !important;
+        border: none !important;
+    }
+    .bf-content table.bf-mobile-cards thead:has(input[type="checkbox"]) th:not(:first-child) {
+        display: none !important;
+    }
+    .bf-content table.bf-mobile-cards thead:has(input[type="checkbox"]) th:first-child {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        width: auto;
+        padding: 6px 11px !important;
+        border-radius: 10px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--bf-text-muted);
+    }
+    .bf-content table.bf-mobile-cards thead:has(input[type="checkbox"]) th:first-child::after {
+        content: "Select all";
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--bf-text-muted);
+    }
+    .bf-content table.bf-mobile-cards tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .bf-content table.bf-mobile-cards tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        padding: 12px !important;
+        border-radius: 14px;
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.09)) !important;
+    }
+    .bf-content table.bf-mobile-cards tbody tr:has(> td[colspan]) {
+        display: block;
+        text-align: center;
+        padding: 22px 12px !important;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td {
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
+        min-width: 0;
+        white-space: normal !important;
+        text-align: left !important;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-chk {
+        order: 1;
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-title {
+        order: 2;
+        flex: 1 1 0%;
+        min-width: 0;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-status {
+        order: 3;
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td[data-label] {
+        order: 10;
+        flex: 1 1 calc(50% - 6px);
+        min-width: 118px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        padding: 8px 10px !important;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.026);
+        border: 1px solid var(--bf-border) !important;
+        word-break: break-word;
+    }
+    html[data-mode="light"] .bf-content table.bf-mobile-cards tbody tr > td[data-label] {
+        background: rgba(15, 23, 42, 0.03);
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td[data-label]::before {
+        content: attr(data-label);
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-dim);
+        line-height: 1;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-full[data-label] {
+        flex: 1 0 100%;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-actions {
+        order: 20;
+        flex: 1 0 100%;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 9px !important;
+        margin-top: 2px !important;
+        border-top: 1px solid var(--bf-border) !important;
+    }
+}
+
+
 

@@ -102,7 +102,7 @@
         </div>
 
         <div class="bf-table-shell overflow-x-auto">
-            <table id="warp-fleet-table" class="warp-table">
+            <table id="warp-fleet-table" class="warp-table bf-mobile-cards">
                 <thead>
                     <tr>
                         <th class="w-11 !pl-4 text-center"><input type="checkbox" id="warp-chk-all" onchange="toggleSelectAllWarp(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
@@ -291,7 +291,7 @@
             else if (!s.installed) actHtml = `<button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
             else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWarpService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openWarpRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
 
-            return `<tr><td class="!pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 18) : ''}<span>${_wEsc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span> ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_wEsc(subLine)}</div>` : ''}</td><td>${stHtml}</td><td>${vpsIp}</td><td>${warpIp}</td><td>${modePlan}</td><td class="!text-right !pr-4">${actHtml}</td></tr>`;
+            return `<tr><td class="bf-mc-chk !pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td class="bf-mc-title"><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 18) : ''}<span>${_wEsc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span> ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_wEsc(subLine)}</div>` : ''}</td><td class="bf-mc-status">${stHtml}</td><td data-label="Server IP">${vpsIp}</td><td data-label="WARP IP">${warpIp}</td><td class="bf-mc-full" data-label="Mode &amp; Plan">${modePlan}</td><td class="bf-mc-actions !text-right !pr-4">${actHtml}</td></tr>`;
         }).join('');
         updateWarpSelBar();
     }

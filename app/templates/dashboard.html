@@ -275,67 +275,7 @@
         box-shadow: 0 4px 14px var(--bf-accent-ring);
     }
 
-    /* v1.82 Multi-Server Monitor Bar (Centered Servers + Right Time/Refresh) & Zero-Jitter Live Graphs Table */
-    .dash-mon-bar {
-        display: grid;
-        grid-template-columns: 1fr auto 1fr;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 14px;
-        border-radius: 16px;
-        background: var(--bf-surface);
-        border: 1px solid var(--bf-border);
-    }
-    .dash-mon-left {
-        min-width: 0;
-        display: flex;
-        align-items: center;
-    }
-    .dash-mon-center {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        min-width: 0;
-    }
-    .dash-mon-right {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 8px;
-        flex-shrink: 0;
-    }
-    @media (max-width: 767px) {
-        .dash-mon-bar {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-        .dash-mon-left:empty { display: none; }
-        .dash-mon-center { width: 100%; justify-content: center; }
-        .dash-mon-right { width: 100%; justify-content: center; }
-    }
-    .dash-srv-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px;
-        border-radius: 999px;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        user-select: none;
-        background: var(--bf-surface-2);
-        border: 1px solid var(--bf-border);
-        color: var(--bf-text-muted);
-        transition: all 0.14s ease;
-    }
-    .dash-srv-chip.is-on {
-        background: var(--bf-accent-soft);
-        border-color: var(--bf-accent);
-        color: var(--bf-text);
-    }
+    /* v1.83 Zero-Jitter Live Graphs Table (Desktop 6-Col Table -> Phone 2x2 + Network Stacked Cards) */
     .dash-bars-table {
         width: 100%;
         min-width: 960px;
@@ -366,6 +306,70 @@
         vertical-align: middle;
         white-space: nowrap;
         overflow: hidden;
+    }
+    @media (max-width: 767px) {
+        .bf-table-shell:has(.dash-bars-table) {
+            overflow-x: visible !important;
+            border: none !important;
+            background: transparent !important;
+            border-radius: 0 !important;
+        }
+        .dash-bars-table,
+        .dash-bars-table tbody {
+            display: block;
+            width: 100%;
+            min-width: 0 !important;
+            table-layout: auto !important;
+        }
+        .dash-bars-table thead,
+        .dash-bars-table colgroup {
+            display: none;
+        }
+        .dash-bars-table tbody {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .dash-bars-table tbody tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            padding: 12px !important;
+            border-radius: 14px;
+            background: var(--bf-surface-2);
+            border: 1px solid var(--bf-border) !important;
+        }
+        .dash-bars-table tbody tr:has(> td[colspan]) {
+            display: block;
+            text-align: center;
+            padding: 20px 12px !important;
+        }
+        .dash-bars-table tbody td {
+            padding: 0 !important;
+            border: none !important;
+            white-space: normal !important;
+            overflow: visible;
+        }
+        .dash-bars-table tbody td:nth-child(1) {
+            grid-column: 1 / -1;
+            padding-bottom: 8px !important;
+            border-bottom: 1px solid var(--bf-border) !important;
+        }
+        .dash-bars-table tbody td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--bf-text-dim);
+            margin-bottom: 4px;
+            line-height: 1;
+        }
+        .dash-bars-table tbody td:nth-child(6),
+        .dash-bars-table tbody td[colspan] {
+            grid-column: 1 / -1;
+        }
     }
     .dash-net-spark-box {
         width: 100%;
@@ -417,20 +421,20 @@
 {% endmacro %}
 
 <div class="w-full space-y-4">
-    <!-- v1.82 Unified Dashboard Control Bar (Centered Servers Selector + Right Time Range & Refresh Rate) -->
-    <div id="dash-monitor-bar" class="dash-mon-bar">
-        <div class="dash-mon-left">
+    <!-- v1.83 Unified Multi-Server Bar (Shared .bf-fleet-bar: Centered Servers + Right Time Range & Refresh Rate) -->
+    <div id="dash-monitor-bar" class="bf-fleet-bar">
+        <div class="bf-fleet-left">
             <span id="dash-single-lbl" class="text-xs font-bold inline-flex items-center gap-2" style="color: var(--bf-text-muted);">
                 <span class="w-2 h-2 rounded-full" style="background: var(--bf-success);"></span>
                 <span>Live Resource Monitor</span>
             </span>
         </div>
-        <div class="dash-mon-center">
+        <div class="bf-fleet-center dash-mon-center">
             <span id="dash-srv-label" class="hidden text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
             <div id="dash-srv-pills" class="hidden flex items-center justify-center gap-1.5 flex-wrap"></div>
             <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
         </div>
-        <div class="dash-mon-right">
+        <div class="bf-fleet-right">
             <select id="dash-range-sel" onchange="setDashRange(this.value)" class="bf-group-range-select" title="Chart time range" aria-label="Chart time range">
                 {% for rkey, rlbl in [('1m','1m'), ('5m','5m'), ('30m','30m'), ('1h','1h'), ('6h','6h'), ('12h','12h'), ('1d','1d'), ('1w','1w'), ('1mo','1mo'), ('all','All')] %}
                 <option value="{{ rkey }}" {% if rkey == '1m' %}selected{% endif %}>{{ rlbl }}</option>
@@ -1267,7 +1271,7 @@
             const sid = Number(s.id);
             const on = selSet.has(sid);
             const dotCol = DASH_SRV_COLORS[idx % DASH_SRV_COLORS.length];
-            return `<label class="dash-srv-chip ${on ? 'is-on' : ''}">
+            return `<label class="bf-srv-chip ${on ? 'is-on' : ''}">
                 <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleDashServer(${sid}, this.checked)">
                 <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
                 ${_dashFlagName(s, 16)}
@@ -1393,7 +1397,7 @@
 
             return `<tr>
                 <td>${_serverCellHtml(s)}</td>
-                <td>
+                <td data-label="CPU">
                     <div class="dash-net-spark-box">
                         ${cpuSvg}
                         <div class="dash-net-overlay">
@@ -1402,7 +1406,7 @@
                         </div>
                     </div>
                 </td>
-                <td>
+                <td data-label="Memory">
                     <div class="dash-net-spark-box">
                         ${ramSvg}
                         <div class="dash-net-overlay">
@@ -1411,7 +1415,7 @@
                         </div>
                     </div>
                 </td>
-                <td>
+                <td data-label="Swap">
                     <div class="dash-net-spark-box">
                         ${swapSvg}
                         <div class="dash-net-overlay">
@@ -1421,7 +1425,7 @@
                         </div>
                     </div>
                 </td>
-                <td>
+                <td data-label="Storage">
                     <div class="dash-net-spark-box">
                         ${diskSvg}
                         <div class="dash-net-overlay">
@@ -1430,7 +1434,7 @@
                         </div>
                     </div>
                 </td>
-                <td>
+                <td data-label="Network">
                     <div class="dash-net-spark-box" title="Total: ${fmtBytes((s.recv || 0) + (s.sent || 0))}">
                         ${_renderNetSparkSvg(hist)}
                         <div class="dash-net-overlay">

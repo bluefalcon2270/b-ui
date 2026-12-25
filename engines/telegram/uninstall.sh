@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Telegram Bot & VPN Store Engine Uninstaller
-# Version: v1.82
+# Version: v1.83
 # ==============================================================================
 
 set -uo pipefail

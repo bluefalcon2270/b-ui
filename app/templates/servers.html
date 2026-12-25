@@ -180,7 +180,7 @@
             </div>
 
             <div class="bf-table-shell overflow-x-auto">
-                <table class="srv-table">
+                <table class="srv-table bf-mobile-cards">
                     <thead>
                         <tr>
                             <th class="w-11 !pl-4 text-center"><input type="checkbox" id="srv-chk-all" onchange="toggleSelectAllServers(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
@@ -656,19 +656,19 @@ function renderServersTable() {
             : (!isMain ? `<button type="button" onclick="openServerPanelNewTab(${sid})" class="bf-row-btn">Open ↗</button>` : '');
         return `
             <tr>
-                <td class="!pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${sid}, this.checked)" class="bf-row-chk"></td>
-                <td>
+                <td class="bf-mc-chk !pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${sid}, this.checked)" class="bf-row-chk"></td>
+                <td class="bf-mc-title">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-bold text-sm inline-flex items-center gap-2" style="color:var(--bf-text);">${_renderFlagAndNameHtml(s, 20)}</span>
                         ${typeTag}
                     </div>
                     ${loc ? `<div class="text-[11px] mt-0.5" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
                 </td>
-                <td>${ipCell}</td>
-                <td>${_renderToolsIcons(s.installed_tools)}</td>
-                <td>${statusChip}</td>
-                <td>${_renderFilterChip(s.filter_status, s.filter_detail)}</td>
-                <td class="!text-right !pr-4">
+                <td class="bf-mc-full" data-label="IP Address">${ipCell}</td>
+                <td data-label="Installed Tools">${_renderToolsIcons(s.installed_tools)}</td>
+                <td class="bf-mc-status">${statusChip}</td>
+                <td data-label="Filter Status">${_renderFilterChip(s.filter_status, s.filter_detail)}</td>
+                <td class="bf-mc-actions !text-right !pr-4">
                     <div class="inline-flex items-center justify-end gap-1.5">
                         ${leftAction}
                         <button type="button" onclick="testSingleServerFilter(${sid}, this)" class="bf-row-btn">Test IP</button>

@@ -226,7 +226,7 @@
                 <button type="button" onclick="openPlanModal(null)" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">+ Add Plan</button>
             </div>
             <div class="bf-table-shell overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="bf-mobile-cards w-full text-left text-xs">
                     <thead>
                         <tr class="text-[11px] font-bold uppercase tracking-wider">
                             <th class="py-3 px-4">Plan</th>
@@ -240,16 +240,16 @@
                     <tbody>
                         {% for p in plans %}
                         <tr>
-                            <td class="py-3 px-4">
+                            <td class="bf-mc-title py-3 px-4">
                                 <div class="font-bold" style="color: var(--bf-text);">{{ p.display_en }}</div>
                                 {% if p.display_fa and p.display_fa != p.display_en %}
                                 <div class="text-[11px]" style="color: var(--bf-text-muted);">{{ p.display_fa }}</div>
                                 {% endif %}
                             </td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
+                            <td data-label="Quota / Time / Devices" class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
                                 {{ ('%g GB'|format(p.data_gb)) if p.data_gb > 0 else '∞' }} · {{ ('%d d'|format(p.days)) if p.days > 0 else '∞' }} · {{ ('%d dev'|format(p.max_devices)) if p.max_devices and p.max_devices > 0 else '∞' }}
                             </td>
-                            <td class="py-3 px-3">
+                            <td data-label="Xray Inbounds" class="bf-mc-full py-3 px-3">
                                 <div class="flex flex-wrap gap-1">
                                     {% if p.inbound_labels %}
                                         {% for lbl in p.inbound_labels[:3] %}
@@ -263,13 +263,13 @@
                                     {% endif %}
                                 </div>
                             </td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
+                            <td data-label="Price" class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
                                 {{ "{:,}".format(p.price_toman) }} T{% if p.price_usd_fmt %} · {{ p.price_usd_fmt }}{% endif %}
                             </td>
-                            <td class="py-3 px-3 text-center">
+                            <td class="bf-mc-status py-3 px-3 text-center">
                                 <span class="{{ 'bf-badge-ok' if p.enabled else 'bf-badge-muted' }} px-2.5 py-0.5 rounded-full text-[11px] font-bold">{{ 'Active' if p.enabled else 'Hidden' }}</span>
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="bf-mc-actions py-3 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1">
                                     {% if not loop.first %}
                                     <button type="button" onclick="moveTgPlan({{ p.id }}, 'up')" class="bf-btn-secondary !py-1 !px-2 !text-[11px]" title="Move up" aria-label="Move plan up">↑</button>
@@ -302,7 +302,7 @@
                 <button type="button" onclick="openAddonModal(null)" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">+ Add Pack</button>
             </div>
             <div class="bf-table-shell overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="bf-mobile-cards w-full text-left text-xs">
                     <thead>
                         <tr class="text-[11px] font-bold uppercase tracking-wider">
                             <th class="py-3 px-4">Pack</th>
@@ -315,11 +315,11 @@
                     <tbody>
                         {% for a in addons %}
                         <tr>
-                            <td class="py-3 px-4 font-bold" style="color: var(--bf-text);">{{ a.display_en }}{% if a.display_fa and a.display_fa != a.display_en %} <span class="font-normal" style="color: var(--bf-text-muted);">({{ a.display_fa }})</span>{% endif %}</td>
-                            <td class="py-3 px-3"><span class="bf-proto-tag">{{ 'Extra GB' if a.kind == 'traffic' else 'Extend Days' }}</span></td>
-                            <td class="py-3 px-3 font-mono" style="color: var(--bf-text);">{{ ('+%g GB'|format(a.amount)) if a.kind == 'traffic' else ('+%d Days'|format(a.amount|int)) }}</td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">{{ "{:,}".format(a.price_toman) }} T{% if a.price_usd_fmt %} · {{ a.price_usd_fmt }}{% endif %}</td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="bf-mc-title py-3 px-4 font-bold" style="color: var(--bf-text);">{{ a.display_en }}{% if a.display_fa and a.display_fa != a.display_en %} <span class="font-normal" style="color: var(--bf-text-muted);">({{ a.display_fa }})</span>{% endif %}</td>
+                            <td class="bf-mc-status py-3 px-3"><span class="bf-proto-tag">{{ 'Extra GB' if a.kind == 'traffic' else 'Extend Days' }}</span></td>
+                            <td data-label="Amount" class="py-3 px-3 font-mono" style="color: var(--bf-text);">{{ ('+%g GB'|format(a.amount)) if a.kind == 'traffic' else ('+%d Days'|format(a.amount|int)) }}</td>
+                            <td data-label="Price" class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">{{ "{:,}".format(a.price_toman) }} T{% if a.price_usd_fmt %} · {{ a.price_usd_fmt }}{% endif %}</td>
+                            <td class="bf-mc-actions py-3 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
                                     <button type="button" onclick="openAddonModal({{ a.id }})" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Edit</button>
                                     <button type="button" onclick="deleteTgAddon({{ a.id }})" class="bf-btn-danger !py-1 !px-2.5 !text-[11px]">Delete</button>
@@ -444,7 +444,7 @@
                 <span class="bf-count-pill {{ 'is-warn' if stats.pending_payments > 0 else '' }}">{{ stats.pending_payments }} Pending</span>
             </div>
             <div class="bf-table-shell overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="bf-mobile-cards w-full text-left text-xs">
                     <thead>
                         <tr class="text-[11px] font-bold uppercase tracking-wider">
                             <th class="py-3 px-4">#</th>
@@ -457,18 +457,18 @@
                     <tbody>
                         {% for pay in payments %}
                         <tr>
-                            <td class="py-3 px-4 font-mono" style="color: var(--bf-text-muted);">#{{ pay.id }}</td>
-                            <td class="py-3 px-3">
+                            <td class="bf-mc-chk py-3 px-4 font-mono" style="color: var(--bf-text-muted);">#{{ pay.id }}</td>
+                            <td class="bf-mc-title py-3 px-3">
                                 <div class="font-bold" style="color: var(--bf-text);">{{ pay.full_name or pay.tg_username or pay.tg_id }}</div>
                                 <div class="text-[11px] font-mono" style="color: var(--bf-text-muted);">{{ ('@' ~ pay.tg_username ~ ' · ') if pay.tg_username else '' }}{{ pay.tg_id }}</div>
                             </td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
+                            <td data-label="Amount" class="bf-mc-full py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
                                 {{ pay.display_amount or ("{:,} Toman".format(pay.amount_toman)) }}
                             </td>
-                            <td class="py-3 px-3 text-center">
+                            <td class="bf-mc-status py-3 px-3 text-center">
                                 <span class="{{ 'bf-badge-warn' if pay.status == 'pending' else ('bf-badge-ok' if pay.status == 'approved' else 'bf-badge-err') }} px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase">{{ pay.status }}</span>
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="bf-mc-actions py-3 px-4 text-right whitespace-nowrap">
                                 {% if pay.status == 'pending' %}
                                 <div class="inline-flex items-center gap-1.5">
                                     <button type="button" onclick="decideTgPayment({{ pay.id }}, true)" class="bf-btn-success !py-1 !px-2.5 !text-[11px]">Approve</button>
@@ -499,7 +499,7 @@
                 <button type="button" onclick="openPayMethodModal(null)" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">+ Add Method</button>
             </div>
             <div class="bf-table-shell overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="bf-mobile-cards w-full text-left text-xs">
                     <thead>
                         <tr class="text-[11px] font-bold uppercase tracking-wider">
                             <th class="py-3 px-4">Method</th>
@@ -512,16 +512,16 @@
                     <tbody>
                         {% for m in payment_methods %}
                         <tr>
-                            <td class="py-3 px-4">
+                            <td class="bf-mc-title py-3 px-4">
                                 <div class="font-bold" style="color: var(--bf-text);">{{ m.title }}</div>
                                 <div class="text-[11px]" style="color: var(--bf-text-muted);">{{ 'Card-to-Card · تومان' if m.method_type == 'card' else 'Crypto / USD · $' }}</div>
                             </td>
-                            <td class="py-3 px-3 font-mono" style="color: var(--bf-text);">{{ m.account_number }}</td>
-                            <td class="py-3 px-3" style="color: var(--bf-text);">{{ m.owner_name or '—' }}</td>
-                            <td class="py-3 px-3 text-center">
+                            <td data-label="Card / Address" class="bf-mc-full py-3 px-3 font-mono" style="color: var(--bf-text);">{{ m.account_number }}</td>
+                            <td data-label="Owner / Memo" class="bf-mc-full py-3 px-3" style="color: var(--bf-text);">{{ m.owner_name or '—' }}</td>
+                            <td class="bf-mc-status py-3 px-3 text-center">
                                 <span class="{{ 'bf-badge-ok' if m.enabled else 'bf-badge-muted' }} px-2.5 py-0.5 rounded-full text-[11px] font-bold">{{ 'Active' if m.enabled else 'Hidden' }}</span>
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="bf-mc-actions py-3 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
                                     <button type="button" onclick="openPayMethodModal({{ m.id }})" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Edit</button>
                                     <button type="button" onclick="deletePayMethod({{ m.id }})" class="bf-btn-danger !py-1 !px-2.5 !text-[11px]">Delete</button>
@@ -572,7 +572,7 @@
                 <button type="button" onclick="openBroadcastModal()" class="bf-btn-primary !py-1.5 !px-3.5 !text-xs">Broadcast Message</button>
             </div>
             <div class="bf-table-shell overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="bf-mobile-cards w-full text-left text-xs">
                     <thead>
                         <tr class="text-[11px] font-bold uppercase tracking-wider">
                             <th class="py-3 px-4">Customer</th>
@@ -585,14 +585,14 @@
                     <tbody>
                         {% for c in customers %}
                         <tr>
-                            <td class="py-3 px-4">
+                            <td class="bf-mc-title py-3 px-4">
                                 <div class="font-bold" style="color: var(--bf-text);">{{ c.full_name or 'Telegram User' }}</div>
                                 <div class="text-[11px] font-mono" style="color: var(--bf-text-muted);">{{ ('@' ~ c.tg_username ~ ' · ') if c.tg_username else '' }}{{ c.tg_id }}</div>
                             </td>
-                            <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <td class="bf-mc-status py-3 px-3 text-center whitespace-nowrap">
                                 <span class="bf-proto-tag">{{ (c.lang or 'en')|upper }} · {{ c.currency or 'IRT' }}</span>
                             </td>
-                            <td class="py-3 px-3">
+                            <td data-label="Linked VPNs" class="bf-mc-full py-3 px-3">
                                 <div class="flex flex-wrap gap-1">
                                     {% for nm in c.linked_names %}
                                     <span class="bf-proto-tag">{{ nm }}</span>
@@ -601,10 +601,10 @@
                                     {% endfor %}
                                 </div>
                             </td>
-                            <td class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
+                            <td data-label="Wallet Balance" class="py-3 px-3 font-mono whitespace-nowrap" style="color: var(--bf-text);">
                                 {{ "{:,}".format(c.balance_toman) }} T
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="bf-mc-actions py-3 px-4 text-right whitespace-nowrap">
                                 <button type="button" onclick="openBalModal({{ c.tg_id }}, '{{ (c.full_name or c.tg_username or c.tg_id)|e }}')" class="bf-btn-secondary !py-1 !px-2.5 !text-[11px]">Adjust Balance</button>
                             </td>
                         </tr>

@@ -246,7 +246,7 @@
         </div>
 
         <div class="bf-table-shell overflow-x-auto">
-            <table id="ovpn-fleet-table" class="ovpn-table">
+            <table id="ovpn-fleet-table" class="ovpn-table bf-mobile-cards">
                 <thead>
                     <tr>
                         <th class="w-11 !pl-4 text-center"><input type="checkbox" id="ovpn-chk-all" onchange="toggleSelectAllOvpn(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
@@ -642,18 +642,18 @@
 
             return `
                 <tr>
-                    <td class="!pl-4 text-center">
+                    <td class="bf-mc-chk !pl-4 text-center">
                         <input type="checkbox" class="bf-row-chk" ${checked ? 'checked' : ''} ${selectable ? '' : 'disabled'} onchange="toggleSelectOvpn(${sid}, this.checked)" aria-label="Select ${_esc(s.name)}">
                     </td>
-                    <td>
+                    <td class="bf-mc-title">
                         <div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 18) : ''}<span>${_esc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span> ${badge}</div>
                         ${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_esc(subLine)}</div>` : ''}
                     </td>
-                    <td>${statusHtml}</td>
-                    <td>${protoPort}</td>
-                    <td>${dnsCell}</td>
-                    <td>${limitCell}</td>
-                    <td class="!text-right !pr-4">${actionsHtml}</td>
+                    <td class="bf-mc-status">${statusHtml}</td>
+                    <td data-label="Port &amp; Proto">${protoPort}</td>
+                    <td data-label="DNS">${dnsCell}</td>
+                    <td data-label="User Limit">${limitCell}</td>
+                    <td class="bf-mc-actions !text-right !pr-4">${actionsHtml}</td>
                 </tr>
             `;
         }).join('');

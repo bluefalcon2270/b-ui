@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.83 (2026.12.25)
+
+- IMPROVE - Panel-Wide Unified Mobile Card Views (Zero Horizontal Scroll), Shared Centered Server Selector & Xray SVG Flags:
+Unified the multi-server selector bar across **Dashboard** and **Essentials** into one shared `.bf-fleet-bar` + `.bf-srv-chip` component in `common.css` (centered `SERVERS` selector with colored dots & SVG flags on both desktop and phone). Converted **Dashboard** Multi-Server `Live Server Graphs` on `< 768px` into vertical stacked server cards (2×2 `CPU` / `Memory` / `Swap` / `Storage` live sparklines + full-width `Network` sparkline). Built a shared `.bf-mobile-cards` responsive table-to-card system in `common.css` (with compact mobile `Select all` header bar, labeled 2-column info tiles, and bottom action bars) and applied it across **Servers**, **Cloudflare WARP**, **OpenVPN**, **WireGuard**, **AmneziaWG**, **Xray** (`Inbounds` & `Nodes`), and **Telegram Bot** (`Store`, `Payments`, `Customers` — all 5 tables). Upgraded **Xray** Inbounds & Nodes from raw grey `FR` emoji text to crisp local inline SVG country flags (`bfFlagImg`).
+
 ## v1.82 (2026.12.25)
 
 - IMPROVE - Sticky Floating Top Header, Restored Separate Sub-Tabs, Centered Dashboard Servers & Bottom System Info Strip:

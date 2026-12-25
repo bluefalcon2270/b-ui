@@ -47,38 +47,6 @@
     html[data-mode="light"] .ess-pkg-row.is-selected {
         background: rgba(0, 122, 255, 0.07);
     }
-    .ess-fleet-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        padding: 10px 14px;
-        border-radius: 16px;
-        background: var(--bf-surface);
-        border: 1px solid var(--bf-border);
-    }
-    .ess-srv-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px;
-        border-radius: 999px;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        user-select: none;
-        background: var(--bf-surface-2);
-        border: 1px solid var(--bf-border);
-        color: var(--bf-text-muted);
-        transition: all 0.14s ease;
-    }
-    .ess-srv-chip.is-on {
-        background: var(--bf-accent-soft);
-        border-color: var(--bf-accent);
-        color: var(--bf-text);
-    }
-
     /* Custom Swap Size Slider (1–8 GB — Pixel-Exact 7-Interval Tick Alignment) */
     .ess-swap-slider {
         -webkit-appearance: none;
@@ -243,15 +211,17 @@
 
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
-    <!-- v1.75 Multi-Server Target Bar (Shown automatically when Sub-Servers exist) -->
-    <div id="ess-fleet-bar" class="hidden ess-fleet-bar">
-        <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Target Servers</span>
-            <div id="ess-fleet-pills" class="flex items-center gap-1.5 flex-wrap"></div>
+    <!-- v1.83 Unified Multi-Server Bar (Shared .bf-fleet-bar: Centered Servers + Right Sync Status) -->
+    <div id="ess-fleet-bar" class="hidden bf-fleet-bar">
+        <div class="bf-fleet-left">
+            <span id="ess-fleet-mode-hint" class="text-[11px] font-medium" style="color: var(--bf-text-muted);"></span>
+        </div>
+        <div class="bf-fleet-center">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
+            <div id="ess-fleet-pills" class="flex items-center justify-center gap-1.5 flex-wrap"></div>
             <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-            <span id="ess-fleet-mode-hint" class="text-[11px]" style="color: var(--bf-text-muted);"></span>
+        <div class="bf-fleet-right">
             <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync Status</button>
         </div>
     </div>
@@ -1042,12 +1012,15 @@
         const show = essRoster.length > 1;
         bar.classList.toggle('hidden', !show);
         if (!show) return;
+        const ESS_SRV_COLORS = ['#38BDF8', '#34D399', '#A78BFA', '#F59E0B', '#F472B6', '#FB7185', '#2DD4BF', '#818CF8'];
         const selSet = new Set(essSelectedServerIds.map(Number));
-        pills.innerHTML = essRoster.map(s => {
+        pills.innerHTML = essRoster.map((s, idx) => {
             const sid = Number(s.id);
             const on = selSet.has(sid);
-            return `<label class="ess-srv-chip ${on ? 'is-on' : ''}">
+            const dotCol = ESS_SRV_COLORS[idx % ESS_SRV_COLORS.length];
+            return `<label class="bf-srv-chip ${on ? 'is-on' : ''}">
                 <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleEssServer(${sid}, this.checked)">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
                 ${_essFlagName(s, 16)}
             </label>`;
         }).join('');

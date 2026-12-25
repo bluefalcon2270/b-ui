@@ -2101,6 +2101,25 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         ):
             t_txt = (PANEL_REPO / tpl_rel).read_text(encoding="utf-8")
             assert "bf-subtabs-wrap" in t_txt, f"Missing bf-subtabs-wrap in {tpl_rel}"
+
+        # 20) v1.83 checks: Unified .bf-fleet-bar (Dashboard + Essentials), .bf-mobile-cards across all tables, & Xray SVG flags
+        assert ".bf-fleet-bar {" in common_css_txt and ".bf-mobile-cards" in common_css_txt
+        assert "bf-fleet-bar" in dash_tpl and "bf-srv-chip" in dash_tpl
+        assert 'data-label="CPU"' in dash_tpl and 'data-label="Network"' in dash_tpl
+        assert "bf-fleet-bar" in ess_tpl and "bf-srv-chip" in ess_tpl
+        for mc_rel in (
+            "app/templates/servers.html",
+            "engines/warp/panel_plugin/templates/warp.html",
+            "engines/openvpn/panel_plugin/templates/openvpn.html",
+            "engines/wireguard/panel_plugin/templates/wireguard.html",
+            "engines/amneziawg/panel_plugin/templates/amneziawg.html",
+            "engines/xray/panel_plugin/templates/xray.html",
+            "engines/telegram/panel_plugin/templates/telegram.html",
+        ):
+            mc_txt = (PANEL_REPO / mc_rel).read_text(encoding="utf-8")
+            assert "bf-mobile-cards" in mc_txt, f"Missing bf-mobile-cards in {mc_rel}"
+        xr_tpl = (PANEL_REPO / "engines" / "xray" / "panel_plugin" / "templates" / "xray.html").read_text(encoding="utf-8")
+        assert "bfFlagImg" in xr_tpl
     finally:
         http_srv.shutdown()
 
