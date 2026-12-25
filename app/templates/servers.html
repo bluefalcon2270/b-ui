@@ -185,14 +185,15 @@
                         <tr>
                             <th class="w-11 !pl-4 text-center"><input type="checkbox" id="srv-chk-all" onchange="toggleSelectAllServers(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
                             <th>Server</th>
-                            <th>Host / IP</th>
+                            <th>IP Address</th>
                             <th>Installed Tools</th>
                             <th>Status</th>
+                            <th>Filter Status</th>
                             <th class="!text-right !pr-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="srv-table-body">
-                        <tr><td colspan="6" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading servers…</td></tr>
+                        <tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading servers…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -200,33 +201,35 @@
     </div>
 
     <!-- ====================================================================== -->
-    <!-- ADVANCED TAB: Filter Check (Unified Preferences Card Stack)             -->
+    <!-- ADVANCED TAB: Filter Check (Clean Country Table + Schedule)             -->
     <!-- ====================================================================== -->
     <div id="srv-pane-advanced" class="{% if initial_tab != 'advanced' %}hidden{% endif %} max-w-[920px] mx-auto space-y-5">
         <div class="material-card p-5 sm:p-6 space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2 min-w-0">
                     <h2 class="bf-card-title truncate">Filter Check</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="Multi-Country Filter Check" data-tip="Tests your servers via check-host.net from selected countries and sends a Telegram alert if an IP gets blocked."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                    <button type="button" class="bf-info-tip" data-tip-title="Multi-Country Filter Check" data-tip="Tests your servers via check-host.net from selected countries. Enable Telegram alerts for filtered IPs under Telegram Bot → Notifications."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
                 </div>
-                <button type="button" id="sf-enabled-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('sf-enabled-sw'); syncFilterVis()" class="scroll-toggle"><span class="thumb"></span></button>
+                <button type="button" id="sf-enabled-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('sf-enabled-sw'); syncFilterVis()" class="scroll-toggle off"><span class="thumb"></span></button>
             </div>
 
             <div id="sf-body" class="space-y-4 pt-2" style="border-top: 1px solid var(--bf-border);">
-                <div class="space-y-2">
-                    <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Countries to Test</div>
-                    <div id="sf-countries" class="flex flex-wrap gap-1.5"></div>
-                </div>
-
-                <div class="srv-setting-row">
-                    <div>
-                        <div class="text-sm font-semibold" style="color: var(--bf-text);">Telegram Alert</div>
-                        <div class="text-xs" style="color: var(--bf-text-muted);">Notify you in Telegram when a server IP becomes filtered or recovers.</div>
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Countries to Test</span>
+                            <span id="sf-country-count" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">1 selected</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="selectAllFilterCountries()" class="text-[11px] font-semibold hover:underline" style="color: var(--bf-accent);">Select All</button>
+                            <span class="text-[11px]" style="color: var(--bf-text-muted);">·</span>
+                            <button type="button" onclick="resetFilterCountries()" class="text-[11px] font-semibold hover:underline" style="color: var(--bf-text-muted);">Reset (Iran)</button>
+                        </div>
                     </div>
-                    <button type="button" id="sf-tg-sw" role="switch" aria-checked="true" onclick="toggleSrvSw('sf-tg-sw')" class="scroll-toggle on"><span class="thumb"></span></button>
+                    <div id="sf-countries" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                     <div>
                         <label for="sf-interval" class="bf-field-lbl">Every (min)</label>
                         <input id="sf-interval" type="number" min="5" max="1440" value="20" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
@@ -241,7 +244,8 @@
                     </div>
                 </div>
 
-                <div class="flex justify-center pt-1">
+                <div class="flex items-center justify-between gap-3 flex-wrap pt-2" style="border-top: 1px solid var(--bf-border);">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Telegram alerts for filtered IPs are configured under <a href="/telegram/" class="font-semibold hover:underline" style="color: var(--bf-accent);">Telegram Bot → Notifications</a>.</span>
                     <button type="button" onclick="saveFilterSettings()" class="bf-btn-primary !h-[38px] !px-6 !text-xs">Save Filter Settings</button>
                 </div>
             </div>
@@ -249,6 +253,22 @@
     </div>
 
     <div id="srv-float-menu" class="srv-float-menu hidden"></div>
+</div>
+
+<!-- LIVE SERVER RESOURCES MODAL -->
+<div id="srv-res-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closeResourcesModal()">
+    <div class="material-card max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="srv-res-title" class="text-base font-extrabold truncate" style="color: var(--bf-text);">Server Resources</h3>
+                <div id="srv-res-sub" class="text-[11px] font-mono truncate mt-0.5" style="color: var(--bf-text-muted);">Loading…</div>
+            </div>
+            <button type="button" onclick="closeResourcesModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+        <div id="srv-res-body" class="space-y-3 text-xs">
+            <div class="py-8 text-center" style="color: var(--bf-text-muted);">Fetching live telemetry…</div>
+        </div>
+    </div>
 </div>
 
 <!-- ====================================================================== -->
@@ -429,10 +449,31 @@ function syncFilterVis() {
 function renderFilterCountries() {
     const box = document.getElementById('sf-countries');
     if (!box) return;
+    const cnt = document.getElementById('sf-country-count');
+    if (cnt) cnt.textContent = `${srvFilterCountries.length} selected`;
     box.innerHTML = FILTER_COUNTRY_LIST.map(c => {
         const on = srvFilterCountries.includes(c.code);
-        return `<button type="button" onclick="toggleFilterCountry('${c.code}')" class="srv-country-pill ${on ? 'is-on' : ''}">${c.flag} ${c.name}</button>`;
+        return `
+            <label class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition select-none"
+                style="background: ${on ? 'var(--bf-accent-soft, rgba(59,130,246,0.12))' : 'var(--bf-surface-2)'}; border: 1px solid ${on ? 'var(--bf-accent)' : 'var(--bf-border)'};">
+                <span class="flex items-center gap-2 min-w-0">
+                    <input type="checkbox" class="bf-row-chk shrink-0" ${on ? 'checked' : ''} onchange="toggleFilterCountry('${c.code}')">
+                    <span class="text-sm leading-none shrink-0">${c.flag}</span>
+                    <span class="text-xs font-semibold truncate" style="color: var(--bf-text);">${escH(c.name)}</span>
+                </span>
+                <span class="text-[10px] font-mono uppercase shrink-0" style="color: var(--bf-text-muted);">${escH(c.code)}</span>
+            </label>`;
     }).join('');
+}
+
+function selectAllFilterCountries() {
+    srvFilterCountries = FILTER_COUNTRY_LIST.map(c => c.code);
+    renderFilterCountries();
+}
+
+function resetFilterCountries() {
+    srvFilterCountries = ['ir'];
+    renderFilterCountries();
 }
 
 function toggleFilterCountry(code) {
@@ -493,9 +534,22 @@ function _renderToolsIcons(tools) {
 }
 
 function _renderFilterChip(st, detail) {
-    if (st === 'clean') return `<span title="${escH(detail)}" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Clean</span>`;
-    if (st === 'blocked') return `<span title="${escH(detail)}" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400">Blocked</span>`;
-    return '';
+    const tip = detail || (st === 'clean' ? 'All tested countries reachable' : (st === 'blocked' ? 'Blocked in one or more tested countries' : 'Not tested yet — click Test IP'));
+    const safeTip = escH(tip).replace(/'/g, '&#39;');
+    if (st === 'clean') return `<button type="button" onclick="showFilterDetail('${safeTip}', false)" title="${escH(tip)}" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition cursor-pointer">Clean</button>`;
+    if (st === 'blocked') return `<button type="button" onclick="showFilterDetail('${safeTip}', true)" title="${escH(tip)}" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition cursor-pointer">Blocked</button>`;
+    return `<span title="${escH(tip)}" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Untested</span>`;
+}
+
+function showFilterDetail(detail, isErr) {
+    if (window.bfToast) window.bfToast(detail, isErr ? 'error' : 'info', 4500);
+}
+
+function _formatFlagAndName(s) {
+    const name = String(s.name || s.host || 'Server').trim();
+    const flag = String(s.flag || '').trim();
+    if (flag && !name.startsWith(flag)) return `${flag} ${name}`;
+    return name;
 }
 
 function renderServersTable() {
@@ -510,35 +564,44 @@ function renderServersTable() {
     if (offP) { offP.classList.toggle('hidden', offline === 0); offP.innerHTML = `<span>Offline ${offline}</span>`; }
 
     tbody.innerHTML = rows.map(s => {
-        const isMain = Number(s.id) === 0;
+        const sid = Number(s.id);
+        const isMain = sid === 0;
         const isLegacy = s.server_type === 'legacy_agent';
-        const isSelectedNow = srvActiveIds.includes(Number(s.id));
-        const chk = srvSelected.has(Number(s.id));
+        const isCurrent = srvActiveIds.includes(sid);
+        const chk = srvSelected.has(sid);
         const loc = [s.city, s.country].filter(Boolean).join(', ');
         const statusChip = s.status === 'offline'
             ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400">Offline</span>'
             : '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>';
         const typeTag = isMain
-            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>'
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>${s.version ? `<span class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''}`
             : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : (s.version ? `<span class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''));
+        const ipCell = `
+            <div class="font-mono text-xs" style="color: var(--bf-text);">${escH(s.host)}</div>
+            ${s.ipv6 ? `<div class="font-mono text-[10.5px] mt-0.5 truncate max-w-[210px]" style="color: var(--bf-text-muted);" title="${escH(s.ipv6)}">${escH(s.ipv6)}</div>` : ''}
+        `;
+        const leftAction = isLegacy
+            ? `<button type="button" onclick="upgradeLegacyServer(${sid})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`
+            : (!isCurrent ? `<button type="button" onclick="bfSwitchActiveServer(${sid}, '/dashboard')" class="bf-row-btn">Switch</button>` : '');
         return `
             <tr>
-                <td class="!pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${s.id}, this.checked)" class="bf-row-chk"></td>
+                <td class="!pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${sid}, this.checked)" class="bf-row-chk"></td>
                 <td>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-bold text-sm" style="color:var(--bf-text);">${escH(s.name)}</span>
+                        <span class="font-bold text-sm" style="color:var(--bf-text);">${escH(_formatFlagAndName(s))}</span>
                         ${typeTag}
                     </div>
                     ${loc ? `<div class="text-[11px] mt-0.5" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
                 </td>
-                <td class="font-mono text-xs" style="color:var(--bf-text-muted);">${escH(s.host)}</td>
+                <td>${ipCell}</td>
                 <td>${_renderToolsIcons(s.installed_tools)}</td>
-                <td><div class="flex items-center gap-1.5 flex-wrap">${statusChip} ${_renderFilterChip(s.filter_status, s.filter_detail)}</div></td>
+                <td>${statusChip}</td>
+                <td>${_renderFilterChip(s.filter_status, s.filter_detail)}</td>
                 <td class="!text-right !pr-4">
                     <div class="inline-flex items-center justify-end gap-1.5">
-                        ${!isLegacy ? `<button type="button" onclick="bfSwitchActiveServer(${s.id}, '/dashboard')" class="bf-row-btn">${isSelectedNow ? 'Open' : 'Switch'}</button>` : `<button type="button" onclick="upgradeLegacyServer(${s.id})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`}
-                        <button type="button" onclick="testSingleServerFilter(${s.id}, this)" class="bf-row-btn">Test IP</button>
-                        ${!isMain ? `<button type="button" data-srv-menu-trigger onclick="openServerMenu(event, ${s.id})" class="bf-row-btn !px-2" aria-label="More actions">⋯</button>` : ''}
+                        ${leftAction}
+                        <button type="button" onclick="testSingleServerFilter(${sid}, this)" class="bf-row-btn">Test IP</button>
+                        <button type="button" data-srv-menu-trigger onclick="openServerMenu(event, ${sid})" class="bf-row-btn !px-2" aria-label="More actions">⋯</button>
                     </div>
                 </td>
             </tr>`;
@@ -550,23 +613,133 @@ function closeServerMenu() { document.getElementById('srv-float-menu')?.classLis
 
 function openServerMenu(e, id) {
     e.stopPropagation();
-    const s = srvList.find(x => Number(x.id) === Number(id));
+    const sid = Number(id);
+    const isMain = sid === 0;
+    const s = isMain ? srvMain : srvList.find(x => Number(x.id) === sid);
     const menu = document.getElementById('srv-float-menu');
     if (!s || !menu) return;
     const isLegacy = s.server_type === 'legacy_agent';
     menu.innerHTML = `
-        <button type="button" onclick="closeServerMenu(); bfSwitchActiveServer(${s.id}, '/dashboard')">Open Dashboard</button>
-        <button type="button" onclick="closeServerMenu(); syncSingleServer(${s.id})">Sync Status</button>
-        ${isLegacy ? `<button type="button" onclick="closeServerMenu(); upgradeLegacyServer(${s.id})">Upgrade to Sub-Server</button>` : ''}
-        <button type="button" onclick="closeServerMenu(); openEditServerModal(${s.id})">Edit Server</button>
-        <button type="button" class="is-danger" onclick="closeServerMenu(); deleteSingleServer(${s.id})">Remove Server</button>`;
+        ${!isLegacy ? `<button type="button" onclick="closeServerMenu(); openResourcesModal(${sid})">Resources</button>` : ''}
+        ${!isLegacy ? `<button type="button" onclick="closeServerMenu(); runSingleServerUpdate(${sid})">Update b-ui</button>` : ''}
+        <button type="button" onclick="closeServerMenu(); ${isMain ? 'loadServers(true)' : `syncSingleServer(${sid})`}">Refresh</button>
+        ${isLegacy ? `<button type="button" onclick="closeServerMenu(); upgradeLegacyServer(${sid})">Upgrade to Sub-Server</button>` : ''}
+        <button type="button" onclick="closeServerMenu(); openEditServerModal(${sid})">Edit Server</button>
+        ${!isMain ? `<button type="button" class="is-danger" onclick="closeServerMenu(); deleteSingleServer(${sid})">Remove Server</button>` : ''}`;
     menu.classList.remove('hidden');
     const r = e.currentTarget.getBoundingClientRect();
-    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 160;
+    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 190;
     const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
     const top = (r.bottom + mh + 12 > window.innerHeight) ? Math.max(8, r.top - mh - 6) : (r.bottom + 6);
     menu.style.left = left + 'px';
     menu.style.top = top + 'px';
+}
+
+async function runSingleServerUpdate(id) {
+    const sid = Number(id);
+    const res = await fetch('/api/servers/bulk-op', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server_ids: [sid], op: 'bui_update', params: {} }),
+    });
+    const d = await res.json();
+    if (!d.ok) { if (window.bfToast) window.bfToast(d.error || 'Update failed to start', 'error'); return; }
+    document.getElementById('srv-fleet-title').textContent = 'BlueFalcon UI Update Progress';
+    document.getElementById('srv-fleet-progress')?.classList.remove('hidden');
+    pollFleetJob(d.job_id);
+}
+
+let _resModalTimer = null;
+let _resModalSid = null;
+function _fmtBytes(b) {
+    const n = Number(b || 0);
+    if (n >= 1024 ** 3) return (n / (1024 ** 3)).toFixed(2) + ' GB';
+    if (n >= 1024 ** 2) return (n / (1024 ** 2)).toFixed(1) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+}
+function _fmtRate(bps) {
+    const n = Number(bps || 0);
+    if (n >= 1024 ** 2) return (n / (1024 ** 2)).toFixed(2) + ' MB/s';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB/s';
+    return Math.round(n) + ' B/s';
+}
+function _resBar(pct) {
+    const p = Math.max(0, Math.min(100, Number(pct || 0)));
+    const col = p >= 85 ? '#EF4444' : (p >= 65 ? '#F59E0B' : '#3B82F6');
+    return `<div class="w-full h-2 rounded-full overflow-hidden" style="background: var(--bf-surface-3);"><div style="width:${p.toFixed(1)}%;height:100%;background:${col};border-radius:999px;transition:width 240ms ease;"></div></div>`;
+}
+async function _pollResourcesModal() {
+    if (_resModalSid === null) return;
+    const body = document.getElementById('srv-res-body');
+    const sub = document.getElementById('srv-res-sub');
+    try {
+        const res = await fetch(`/api/servers/${_resModalSid}/resources`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok) {
+            if (body) body.innerHTML = `<div class="py-6 text-center text-red-400 font-semibold">${escH(d.error || 'Unable to fetch server resources.')}</div>`;
+            return;
+        }
+        if (sub) sub.textContent = [d.ipv4, d.ipv6, d.os_distro || d.os_info].filter(Boolean).join(' · ');
+        const cpu = Number(d.cpu_percent ?? 0);
+        const ram = Number(d.ram_percent ?? 0);
+        const disk = Number(d.disk_percent ?? 0);
+        const edge = d.network?.edge || {};
+        const rxRate = edge.speed_down ?? 0;
+        const txRate = edge.speed_up ?? 0;
+        const rxTot = edge.recv ?? 0;
+        const txTot = edge.sent ?? 0;
+        if (body) {
+            body.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div class="p-3 rounded-xl space-y-1.5" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+                        <div class="flex items-center justify-between"><span class="font-bold uppercase text-[10px]" style="color:var(--bf-text-muted);">CPU</span><span class="font-mono font-bold">${cpu.toFixed(1)}%</span></div>
+                        ${_resBar(cpu)}
+                        ${d.cpu_cores ? `<div class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${d.cpu_cores} core${d.cpu_cores === 1 ? '' : 's'}</div>` : ''}
+                    </div>
+                    <div class="p-3 rounded-xl space-y-1.5" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+                        <div class="flex items-center justify-between"><span class="font-bold uppercase text-[10px]" style="color:var(--bf-text-muted);">RAM</span><span class="font-mono font-bold">${ram.toFixed(1)}%</span></div>
+                        ${_resBar(ram)}
+                        ${d.ram_total ? `<div class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${_fmtBytes(d.ram_used)} / ${_fmtBytes(d.ram_total)}</div>` : ''}
+                    </div>
+                    <div class="p-3 rounded-xl space-y-1.5" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+                        <div class="flex items-center justify-between"><span class="font-bold uppercase text-[10px]" style="color:var(--bf-text-muted);">Disk</span><span class="font-mono font-bold">${disk.toFixed(1)}%</span></div>
+                        ${_resBar(disk)}
+                        ${d.disk_total ? `<div class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${_fmtBytes(d.disk_used)} / ${_fmtBytes(d.disk_total)}</div>` : ''}
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="p-3 rounded-xl" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+                        <div class="text-[10px] font-bold uppercase" style="color:var(--bf-text-muted);">Live Speed</div>
+                        <div class="font-mono font-bold mt-1">↓ ${_fmtRate(rxRate)} · ↑ ${_fmtRate(txRate)}</div>
+                    </div>
+                    <div class="p-3 rounded-xl" style="background:var(--bf-surface-2);border:1px solid var(--bf-border);">
+                        <div class="text-[10px] font-bold uppercase" style="color:var(--bf-text-muted);">Uptime · Traffic</div>
+                        <div class="font-mono font-bold mt-1">${escH(d.uptime || '—')} · ${_fmtBytes(rxTot + txTot)}</div>
+                    </div>
+                </div>`;
+        }
+    } catch (ex) {
+        if (body) body.innerHTML = `<div class="py-6 text-center text-red-400">${escH(ex.message || 'Error')}</div>`;
+    }
+}
+function openResourcesModal(sid) {
+    const s = Number(sid) === 0 ? srvMain : srvList.find(x => Number(x.id) === Number(sid));
+    _resModalSid = Number(sid);
+    document.getElementById('srv-res-title').textContent = s ? _formatFlagAndName(s) : 'Server Resources';
+    document.getElementById('srv-res-sub').textContent = 'Fetching live telemetry…';
+    document.getElementById('srv-res-body').innerHTML = '<div class="py-8 text-center" style="color:var(--bf-text-muted);">Fetching live telemetry…</div>';
+    const m = document.getElementById('srv-res-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+    _pollResourcesModal();
+    if (_resModalTimer) clearInterval(_resModalTimer);
+    _resModalTimer = setInterval(_pollResourcesModal, 3000);
+}
+function closeResourcesModal() {
+    _resModalSid = null;
+    if (_resModalTimer) { clearInterval(_resModalTimer); _resModalTimer = null; }
+    const m = document.getElementById('srv-res-modal');
+    m?.classList.add('hidden'); m?.classList.remove('flex');
 }
 
 async function loadServers(refresh = false) {
@@ -582,7 +755,6 @@ async function loadServers(refresh = false) {
         if (badge) { badge.textContent = String(srvIdentities.length); badge.classList.toggle('hidden', srvIdentities.length === 0); }
         const fs = d.filter_settings || {};
         setSrvSw('sf-enabled-sw', !!fs.enabled);
-        setSrvSw('sf-tg-sw', fs.notify_telegram !== false);
         syncFilterVis();
         document.getElementById('sf-interval').value = fs.interval_min ?? 20;
         document.getElementById('sf-minpass').value = fs.min_pass ?? 1;
@@ -668,30 +840,40 @@ async function deleteSingleServer(id) {
 }
 
 function openEditServerModal(id) {
-    const s = srvList.find(x => Number(x.id) === Number(id));
+    const sid = Number(id);
+    const isMain = sid === 0;
+    const s = isMain ? srvMain : srvList.find(x => Number(x.id) === sid);
     if (!s) return;
-    document.getElementById('edit-srv-id').value = s.id;
+    document.getElementById('edit-srv-id').value = sid;
     document.getElementById('edit-srv-name').value = s.name || '';
     document.getElementById('edit-srv-host').value = s.host || '';
     document.getElementById('edit-srv-port').value = s.panel_port || 2020;
+    document.getElementById('edit-srv-host').closest('div')?.classList.toggle('hidden', isMain);
+    document.getElementById('edit-srv-port').closest('div')?.classList.toggle('hidden', isMain);
     const m = document.getElementById('srv-edit-modal');
     m?.classList.remove('hidden'); m?.classList.add('flex');
 }
 function closeEditServerModal() { const m = document.getElementById('srv-edit-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
 async function submitEditServer() {
-    const id = document.getElementById('edit-srv-id').value;
+    const id = Number(document.getElementById('edit-srv-id').value);
+    const body = { name: document.getElementById('edit-srv-name').value.trim() };
+    if (id !== 0) {
+        body.host = document.getElementById('edit-srv-host').value.trim();
+        body.panel_port = parseInt(document.getElementById('edit-srv-port').value || '2020', 10);
+    }
     const res = await fetch(`/api/servers/${id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            name: document.getElementById('edit-srv-name').value.trim(),
-            host: document.getElementById('edit-srv-host').value.trim(),
-            panel_port: parseInt(document.getElementById('edit-srv-port').value || '2020', 10),
-        }),
+        body: JSON.stringify(body),
     });
     const d = await res.json();
-    if (d.ok) { srvList = d.servers || []; renderServersTable(); closeEditServerModal(); if (window.bfToast) window.bfToast('Server updated.', 'success'); }
-    else if (window.bfToast) window.bfToast(d.error || 'Update failed', 'error');
+    if (d.ok) {
+        if (d.main) srvMain = d.main;
+        if (d.servers) srvList = d.servers;
+        renderServersTable();
+        closeEditServerModal();
+        if (window.bfToast) window.bfToast('Server updated.', 'success');
+    } else if (window.bfToast) window.bfToast(d.error || 'Update failed', 'error');
 }
 
 async function upgradeLegacyServer(id) {
@@ -882,7 +1064,6 @@ async function saveFilterSettings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             enabled: isSrvSwOn('sf-enabled-sw') ? 1 : 0,
-            notify_telegram: isSrvSwOn('sf-tg-sw') ? 1 : 0,
             countries: srvFilterCountries,
             interval_min: parseInt(document.getElementById('sf-interval').value || '20', 10),
             min_pass: parseInt(document.getElementById('sf-minpass').value || '1', 10),

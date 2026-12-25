@@ -19,6 +19,7 @@
 {% set tg_sec = tg_cfg.alert_security %}
 {% set tg_svc = tg_cfg.alert_service %}
 {% set tg_res = tg_cfg.alert_resources %}
+{% set tg_flt = settings.get('filter_notify_telegram', '1') == '1' %}
 {% set tg_sched = tg_cfg.auto_backup %}
 {% set store_on = store.get('store_enabled', '0') == '1' %}
 {% set trial_on = store.get('trial_enabled', '0') == '1' %}
@@ -108,6 +109,13 @@
                             <div class="text-[11px]" style="color: var(--bf-text-muted);">Notify when server Disk or RAM usage reaches 90% or higher.</div>
                         </div>
                         <button type="button" id="tg-alert-resources" onclick="toggleTgSw('tg-alert-resources')" class="scroll-toggle {{ 'on' if tg_res else 'off' }} shrink-0"><span class="thumb"></span></button>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 py-1" style="border-top: 1px solid var(--bf-border); padding-top: 0.75rem;">
+                        <div>
+                            <div class="text-xs font-bold" style="color: var(--bf-text);">Server Filter Alerts</div>
+                            <div class="text-[11px]" style="color: var(--bf-text-muted);">Notify when a server IP becomes filtered or recovers in tested countries.</div>
+                        </div>
+                        <button type="button" id="tg-alert-filter" onclick="toggleTgSw('tg-alert-filter')" class="scroll-toggle {{ 'on' if tg_flt else 'off' }} shrink-0"><span class="thumb"></span></button>
                     </div>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1" style="border-top: 1px solid var(--bf-border); padding-top: 0.85rem;">
                         <div>
@@ -979,6 +987,7 @@
             tg_alert_security: _tgIsOn('tg-alert-security'),
             tg_alert_service: _tgIsOn('tg-alert-service'),
             tg_alert_resources: _tgIsOn('tg-alert-resources'),
+            tg_alert_filter: _tgIsOn('tg-alert-filter'),
             tg_auto_backup: document.getElementById('tg-auto-backup').value || 'off',
         };
         const res = await fetch('/telegram/api/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

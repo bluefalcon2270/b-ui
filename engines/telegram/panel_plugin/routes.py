@@ -276,6 +276,8 @@ def create_blueprint(app: Flask) -> Blueprint:
         set_setting(p_db, "tg_alert_security", "1" if payload.get("tg_alert_security") else "0")
         set_setting(p_db, "tg_alert_service", "1" if payload.get("tg_alert_service") else "0")
         set_setting(p_db, "tg_alert_resources", "1" if payload.get("tg_alert_resources") else "0")
+        if "tg_alert_filter" in payload:
+            set_setting(p_db, "filter_notify_telegram", "1" if payload.get("tg_alert_filter") else "0")
         auto_bkp = str(payload.get("tg_auto_backup") or "off").strip().lower()
         if auto_bkp not in {"off", "daily", "weekly"}:
             auto_bkp = "off"

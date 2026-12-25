@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.72 (2026.12.25)
+
+- IMPROVE - Servers Table, Country Flags, IPv6, Live Resources Popup & Header Spacing:
+Fixed cramped spacing below the floating top header bar (removed redundant `top: 14px` / `top: 10px` offset on `.bf-slim-header`). Redesigned the **Servers** table with auto-detected **Country Flags**, `<Flag> <City> 01/02` auto-naming, stacked **IPv4 + IPv6**, a dedicated clickable **Filter Status** column, consistent **Actions** on Primary and Sub-Servers (`Switch` only on non-active servers, `Test IP`, and `⋯` menu with **Resources** live popup, **Update b-ui**, **Refresh**, **Edit Server**, and **Remove Server**), upgraded **Servers → Advanced** countries into a clean checkbox grid, and moved **Server Filter Alerts** into **Telegram Bot → Notifications & Backups**.
+
 ## v1.71 (2026.12.25)
 
 - ADD - Unified Fleet Table + 3-Level `Sync to All` Checkboxes for WireGuard, AmneziaWG & WARP:

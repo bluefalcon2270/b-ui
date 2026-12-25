@@ -325,7 +325,7 @@ html[data-mode="light"] .bf-modal-box select option {
     padding: 8px 18px;
 }
 .bf-content {
-    padding: 16px 14px 20px 0;
+    padding: 18px 14px 20px 0;
     flex: 1;
     min-width: 0;
 }

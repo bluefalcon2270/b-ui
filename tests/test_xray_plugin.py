@@ -1842,6 +1842,37 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         w_un = c.post("/api/fleet/warp/uninstall", json={"server_ids": [srv["id"]]})
         assert w_un.status_code == 200
         assert {s["id"]: s for s in w_un.get_json()["servers"]}[srv["id"]]["installed"] is False
+
+        # 13) v1.72 checks: auto-naming (<Flag> <City> 01/02), live resources API (Main + Sub), Primary rename,
+        #     Filter Status column, Telegram Bot Filter Alerts, and header spacing fix
+        from app.cluster import country_code_to_flag, format_auto_server_name
+        assert country_code_to_flag("FR") == "🇫🇷"
+        seen_names: set[str] = set()
+        assert format_auto_server_name("Paris", "France", "FR", "1.2.3.4", seen_names) == "🇫🇷 Paris 01"
+        assert format_auto_server_name("Paris", "France", "FR", "1.2.3.5", seen_names) == "🇫🇷 Paris 02"
+
+        r_res0 = c.get("/api/servers/0/resources")
+        assert r_res0.status_code == 200 and r_res0.get_json()["ok"] is True
+        assert "cpu_percent" in r_res0.get_json()
+        r_res1 = c.get(f'/api/servers/{srv["id"]}/resources')
+        assert r_res1.status_code == 200 and r_res1.get_json()["ok"] is True
+        assert "ram_percent" in r_res1.get_json()
+
+        r_ren0 = c.post("/api/servers/0", json={"name": "🇫🇷 Paris 01"})
+        assert r_ren0.status_code == 200 and r_ren0.get_json()["main"]["name"] == "🇫🇷 Paris 01"
+
+        srv_pg2 = c.get("/servers").data.decode("utf-8")
+        assert "Filter Status" in srv_pg2
+        assert 'id="srv-res-modal"' in srv_pg2
+        assert "runSingleServerUpdate(" in srv_pg2
+        assert "Open Dashboard" not in srv_pg2
+        assert 'id="sf-tg-sw"' not in srv_pg2
+
+        tg_tpl = (PANEL_REPO / "engines" / "telegram" / "panel_plugin" / "templates" / "telegram.html").read_text(encoding="utf-8")
+        assert 'id="tg-alert-filter"' in tg_tpl
+        theme_css = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "theme.css").read_text(encoding="utf-8")
+        hdr_chunk = theme_css[theme_css.index(".bf-slim-header {"):theme_css.index("html[data-mode=\"light\"] .bf-slim-header")]
+        assert "top: 14px;" not in hdr_chunk
     finally:
         http_srv.shutdown()
 

@@ -409,6 +409,8 @@ def _row_to_server(row: Any, include_token: bool = False) -> dict[str, Any]:
         tools = []
     d["installed_tools"] = [str(x) for x in tools]
     d.pop("installed_tools_json", None)
+    d.setdefault("ipv6", "")
+    d["flag"] = country_code_to_flag(str(d.get("country_code") or ""))
     if not include_token:
         d.pop("cluster_token", None)
     return d
@@ -514,6 +516,7 @@ def update_server(db_path: Path, server_id: int, updates: dict[str, Any]) -> dic
         "filter_status",
         "filter_detail",
         "filter_last_checked",
+        "ipv6",
     }
     clean: dict[str, Any] = {}
     for k, v in updates.items():
@@ -800,6 +803,8 @@ def ping_and_refresh_server(
     for k in ("country", "country_code", "city", "region"):
         if res.get(k) and not srv.get(k):
             upd[k] = str(res[k])
+    if res.get("ipv6") is not None:
+        upd["ipv6"] = str(res.get("ipv6") or "").strip()
     updated = update_server(db_path, server_id, upd) or srv
     if isinstance(res.get("xray_inbounds"), list):
         sync_server_xray_link(db_path, updated, inbounds=res["xray_inbounds"], app_config=app_config)
@@ -1274,6 +1279,34 @@ def check_ssh_servers_batch(
     return results
 
 
+def country_code_to_flag(country_code: str) -> str:
+    cc = (country_code or "").strip().upper()
+    if len(cc) != 2 or not cc.isalpha():
+        return ""
+    return chr(0x1F1E6 + ord(cc[0]) - ord("A")) + chr(0x1F1E6 + ord(cc[1]) - ord("A"))
+
+
+def format_auto_server_name(
+    city: str,
+    country: str,
+    country_code: str,
+    fallback_host: str,
+    existing_names: set[str],
+) -> str:
+    """Format automatic server names as '<Flag> <City> 01', '02', ... (or '<City> 01' without flag)."""
+    base_place = (city or "").strip() or (country or "").strip() or (fallback_host or "Server").strip()
+    flag = country_code_to_flag(country_code)
+    prefix = f"{flag} {base_place}" if flag else base_place
+    for n in range(1, 100):
+        cand = f"{prefix} {n:02d}"
+        if cand not in existing_names:
+            existing_names.add(cand)
+            return cand
+    cand = f"{prefix} {secrets.token_hex(2)}"
+    existing_names.add(cand)
+    return cand
+
+
 def _make_unique_server_name(base: str, existing_names: set[str]) -> str:
     clean = (base or "Server").strip()
     if clean not in existing_names:
@@ -1328,8 +1361,19 @@ def deploy_subserver_single(
             return {"ok": False, "host": host, "error": err}
 
     existing_names = reserved_names if reserved_names is not None else {s["name"] for s in list_servers(db_path, app_config=app_config)}
-    raw_name = str(entry.get("name") or "").strip() or str(chk.get("suggested_name") or host)
-    srv_name = raw_name if existing_server_id else _make_unique_server_name(raw_name, existing_names)
+    custom_name = str(entry.get("name") or "").strip()
+    if existing_server_id:
+        srv_name = custom_name or str(chk.get("suggested_name") or host)
+    elif custom_name:
+        srv_name = _make_unique_server_name(custom_name, existing_names)
+    else:
+        srv_name = format_auto_server_name(
+            city=str(chk.get("city") or ""),
+            country=str(chk.get("country") or ""),
+            country_code=str(chk.get("country_code") or ""),
+            fallback_host=host,
+            existing_names=existing_names,
+        )
 
     token = secrets.token_urlsafe(32)
     safe_name = srv_name.replace("'", "").replace('"', "").replace("\n", " ")[:48]
@@ -1823,6 +1867,66 @@ def _detect_local_public_ip(app_config: dict[str, Any] | None = None) -> str:
         except Exception:
             pass
     return ""
+
+
+_IPV6_CACHE: dict[str, Any] = {"val": "", "ts": 0.0}
+
+
+def _detect_local_public_ipv6(app_config: dict[str, Any] | None = None) -> str:
+    cfg = app_config or {}
+    if cfg.get("TESTING") or os.environ.get("BF_SKIP_GEOIP") == "1":
+        return str(cfg.get("BF_TEST_IPV6") or "")
+    now = time.time()
+    if _IPV6_CACHE["ts"] and (now - _IPV6_CACHE["ts"]) < 300:
+        return str(_IPV6_CACHE["val"])
+    found = ""
+    if os.name == "posix" and shutil.which("ip"):
+        try:
+            r = subprocess.run(
+                ["ip", "-6", "-o", "addr", "show", "scope", "global"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            for ln in (r.stdout or "").splitlines():
+                parts = ln.split()
+                for idx, tok in enumerate(parts):
+                    if tok == "inet6" and idx + 1 < len(parts):
+                        cand = parts[idx + 1].split("/")[0].strip()
+                        if cand and not cand.startswith(("fe80", "fd", "fc", "::1")):
+                            found = cand
+                            break
+                if found:
+                    break
+        except Exception:
+            pass
+    _IPV6_CACHE["val"] = found
+    _IPV6_CACHE["ts"] = now
+    return found
+
+
+def detect_local_geo(db_path: Path, app_config: dict[str, Any] | None = None) -> dict[str, str]:
+    """Return cached local VPS country, country_code, city & flag (offline-safe in TESTING)."""
+    cc = get_raw_setting(db_path, "local_country_code", "").strip().upper()
+    country = get_raw_setting(db_path, "local_country", "").strip()
+    city = get_raw_setting(db_path, "local_city", "").strip()
+    if cc or (app_config and app_config.get("TESTING")) or os.environ.get("BF_SKIP_GEOIP") == "1":
+        return {"country": country, "country_code": cc, "city": city, "flag": country_code_to_flag(cc)}
+    xm = _load_xray_modules(app_config)
+    if xm:
+        try:
+            loc = xm["sni"].detect_vps_location()
+            cc = str(loc.get("country_code") or "").strip().upper()
+            country = str(loc.get("country") or "").strip()
+            city = str(loc.get("city") or "").strip()
+            if cc:
+                set_setting(db_path, "local_country_code", cc)
+                set_setting(db_path, "local_country", country)
+                set_setting(db_path, "local_city", city)
+        except Exception:
+            pass
+    return {"country": country, "country_code": cc, "city": city, "flag": country_code_to_flag(cc)}
 
 
 def check_server_filter(

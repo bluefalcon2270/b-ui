@@ -9,12 +9,15 @@ from flask import Blueprint, current_app, jsonify, render_template, request, ses
 
 from ..cluster import (
     _detect_local_public_ip,
+    _detect_local_public_ipv6,
     _load_xray_modules,
     check_server_filter,
     check_ssh_servers_batch,
+    cluster_json_request,
     create_ssh_identity,
     delete_server,
     delete_ssh_identity,
+    detect_local_geo,
     get_bulk_op_job,
     get_deploy_job,
     get_server,
@@ -27,6 +30,7 @@ from ..cluster import (
     update_server,
 )
 from ..db import get_raw_setting, get_settings, set_setting
+from ..telemetry import collect_sysinfo
 from .auth import login_required
 
 servers_bp = Blueprint("servers", __name__)
@@ -44,10 +48,17 @@ def _local_installed_tools(modules_root: Path) -> list[str]:
 def _build_main_vps_summary(db_path: Path, modules_root: Path, app_config: dict[str, Any]) -> dict[str, Any]:
     st = get_settings(db_path)
     pub_ip = _detect_local_public_ip(app_config) or "This VPS"
+    pub_ip6 = _detect_local_public_ipv6(app_config)
+    geo = detect_local_geo(db_path, app_config)
     return {
         "id": 0,
         "name": st.get("server_name") or "Main VPS",
         "host": pub_ip,
+        "ipv6": pub_ip6,
+        "country": geo.get("country") or "",
+        "country_code": geo.get("country_code") or "",
+        "city": geo.get("city") or "",
+        "flag": geo.get("flag") or "",
         "panel_port": int(st.get("panel_port") or app_config.get("BF_DEFAULT_PORT", 2020)),
         "server_type": "main",
         "enabled": 1,
@@ -256,6 +267,17 @@ def api_server_upgrade(server_id: int):
 @login_required
 def api_server_item(server_id: int):
     db_path = Path(current_app.config["BF_DB_PATH"])
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    if server_id == 0:
+        if request.method == "DELETE":
+            return jsonify({"ok": False, "error": "Cannot delete Primary server."}), 400
+        payload = request.get_json(silent=True) or {}
+        new_name = str(payload.get("name") or "").strip()[:64]
+        if not new_name:
+            return jsonify({"ok": False, "error": "Server name is required."}), 400
+        set_setting(db_path, "server_name", new_name)
+        return jsonify({"ok": True, "main": _build_main_vps_summary(db_path, mroot, current_app.config)})
+
     srv = get_server(db_path, server_id, include_token=False, app_config=current_app.config)
     if not srv:
         return jsonify({"ok": False, "error": "Server not found."}), 404
@@ -411,3 +433,45 @@ def api_servers_filter_settings():
             pass
 
     return jsonify({"ok": True, "filter_settings": _get_filter_settings(db_path), "message": "Filter Check settings saved."})
+
+
+@servers_bp.route("/api/servers/<int:server_id>/resources", methods=["GET"])
+@login_required
+def api_server_resources(server_id: int):
+    """Fetch live CPU, RAM, Disk, Bandwidth, OS & Uptime for Main VPS (0) or any Sub-Server."""
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    if server_id == 0:
+        tel = collect_sysinfo()
+        m = _build_main_vps_summary(db_path, mroot, current_app.config)
+        return jsonify(
+            {
+                "ok": True,
+                "server_id": 0,
+                "name": m["name"],
+                "ipv4": m["host"],
+                "ipv6": m["ipv6"],
+                "flag": m["flag"],
+                **tel,
+            }
+        )
+    srv = get_server(db_path, server_id, include_token=True, app_config=current_app.config)
+    if not srv:
+        return jsonify({"ok": False, "error": "Server not found."}), 404
+    if srv.get("server_type") == "legacy_agent":
+        return jsonify({"ok": False, "error": "Upgrade this server to Sub-Server Mode to view live resources."}), 409
+    ok, res = cluster_json_request(srv, "GET", "/api/cluster/resources", timeout=8.0)
+    if not ok:
+        return jsonify({"ok": False, "error": str(res.get("error") or "Server unreachable.")}), 502
+    return jsonify(
+        {
+            "ok": True,
+            "server_id": int(srv["id"]),
+            "name": str(srv["name"]),
+            "ipv4": str(res.get("ipv4") or srv["host"]),
+            "ipv6": str(res.get("ipv6") or srv.get("ipv6") or ""),
+            "flag": str(srv.get("flag") or ""),
+            **{k: v for k, v in res.items() if k not in {"ok", "ipv4", "ipv6"}},
+        }
+    )
+

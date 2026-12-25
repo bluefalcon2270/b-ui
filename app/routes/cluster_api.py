@@ -12,8 +12,9 @@ from typing import Any
 
 from flask import Blueprint, current_app, g, jsonify, request, session
 
-from ..cluster import _load_xray_modules, execute_local_bulk_op
+from ..cluster import _detect_local_public_ip, _detect_local_public_ipv6, _load_xray_modules, execute_local_bulk_op
 from ..db import get_raw_setting
+from ..telemetry import collect_sysinfo
 
 cluster_api_bp = Blueprint("cluster_api", __name__)
 
@@ -63,6 +64,22 @@ def cluster_ping():
             "country_code": str(loc.get("country_code") or ""),
             "city": str(loc.get("city") or ""),
             "region": str(loc.get("region") or "Global"),
+            "ipv6": _detect_local_public_ipv6(current_app.config),
+        }
+    )
+
+
+@cluster_api_bp.route("/api/cluster/resources", methods=["GET"])
+def cluster_resources():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    tel = collect_sysinfo()
+    return jsonify(
+        {
+            "ok": True,
+            "ipv4": _detect_local_public_ip(current_app.config),
+            "ipv6": _detect_local_public_ipv6(current_app.config),
+            **tel,
         }
     )
 

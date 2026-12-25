@@ -159,10 +159,15 @@ def init_db(
                 filter_status TEXT NOT NULL DEFAULT 'unknown',
                 filter_detail TEXT NOT NULL DEFAULT '',
                 filter_last_checked INTEGER NOT NULL DEFAULT 0,
+                ipv6 TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL DEFAULT 0
             )
             """
         )
+        # Safe schema migration for existing panel.db installs missing servers.ipv6
+        srv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(servers)").fetchall()}
+        if "ipv6" not in srv_cols:
+            conn.execute("ALTER TABLE servers ADD COLUMN ipv6 TEXT NOT NULL DEFAULT ''")
         defaults = {
             "server_name": socket.gethostname() or "BlueFalcon VPS",
             "panel_port": str(default_port),
