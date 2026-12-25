@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.85 (2026.12.25)
+
+- ADD - Multi-Server Live Deployment Terminal with Per-Server Streaming Tabs:
+Upgraded `DeploymentRunner` (`app/catalog.py`), `cluster_api.py` (new `/api/cluster/jobs/<job_id>` async offset-polled streaming jobs + live `subprocess.Popen` line streaming), `fleet.py`, and the global bottom **Deployment Terminal** (`base.html`) with live multi-server tabs (`All (N)` + clickable per-server tabs with SVG flags and live `⏳` / `✔` / `✖` status indicators). Wired **WARP**, **OpenVPN**, **WireGuard**, **AmneziaWG**, and **Essentials** fleet installs/edits/uninstalls to close the modal, open the live terminal immediately, stream real-time output from both Main VPS and Sub-Servers in parallel, and auto-refresh tables on completion.
+
+- FIX - Dynamic Fleet Install `register_blueprint` Crash, Mobile Card Row-1 Grid & Servers-Inspired WARP Tab:
+Guarded `app/plugins.py` and `app/__init__.py` against calling Flask's `register_blueprint()` after the first request (eliminating the `ISOLATED / AssertionError` crash when installing WARP/OpenVPN/WireGuard/AmneziaWG mid-session). Switched `.bf-mobile-cards` in `common.css` to a locked `grid-row: 1` CSS Grid so labeled info boxes never squeeze beside the Server Name on phones across any page. Redesigned **WARP** (`warp.html`) inspired by the **Servers** tab with clean City/Country subtitles and stacked **IPv4 + IPv6** for both **Server IP** and **WARP IP**.
+
 ## v1.84 (2026.12.25)
 
 - FIX - WARP Fleet Install/Toggle/Uninstall Script Path & Engine Directory Resolver:

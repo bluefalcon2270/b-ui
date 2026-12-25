@@ -1260,9 +1260,15 @@
             const res = await fetch('/api/fleet/openvpn/apply', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ targets }),
+                body: JSON.stringify({ targets, stream: true }),
             });
             const d = await res.json();
+            if (res.ok && d.streamed) {
+                closeOvpnModal();
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || 'Applying OpenVPN…', 'info', 2600);
+                return;
+            }
             if (Array.isArray(d.servers)) {
                 _ovpnServers = d.servers;
                 renderOvpnFleet();
@@ -1332,9 +1338,15 @@
             const res = await fetch('/api/fleet/openvpn/uninstall', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ server_ids: serverIds }),
+                body: JSON.stringify({ server_ids: serverIds, stream: true }),
             });
             const d = await res.json();
+            if (res.ok && d.streamed) {
+                closeOvpnModal();
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || 'Uninstalling OpenVPN…', 'info', 2600);
+                return;
+            }
             if (Array.isArray(d.servers)) {
                 _ovpnServers = d.servers;
                 renderOvpnFleet();
@@ -1352,6 +1364,7 @@
         uninstallOvpnServers(ids);
     }
 
+    window.addEventListener('bf:fleet-task-done', () => loadOvpnFleet(true));
     loadOvpnFleet(false);
 </script>
 {% endblock %}

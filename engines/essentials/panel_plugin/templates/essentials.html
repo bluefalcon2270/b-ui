@@ -1055,12 +1055,19 @@
         if (listEl) listEl.innerHTML = `<div class="text-xs px-3 py-2 rounded-lg" style="background:var(--bf-surface);color:var(--bf-text-muted);">Running in parallel across selected servers…</div>`;
         box?.classList.remove('hidden');
         try {
+            const reqBody = (url === '/api/fleet/essentials/action') ? { ...payload, stream: true } : payload;
             const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(reqBody),
             });
             const d = await res.json();
+            if (res.ok && d.streamed) {
+                box?.classList.add('hidden');
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || title, 'info', 2600);
+                return true;
+            }
             if (titleEl) titleEl.textContent = d.message || title;
             if (listEl && Array.isArray(d.results)) {
                 listEl.innerHTML = d.results.map(r => `
@@ -1264,6 +1271,7 @@
     if (initSwapSlider) {
         onSwapSliderChange(initSwapSlider.value);
     }
+    window.addEventListener('bf:fleet-task-done', () => refreshEssFleetStatus());
     initEssFleet();
 </script>
 {% endblock %}

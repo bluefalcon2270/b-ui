@@ -2141,6 +2141,37 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
             ("engines/amneziawg/panel_plugin/templates/amneziawg.html", "_awgFlagName("),
         ):
             assert fn in (PANEL_REPO / mod_rel).read_text(encoding="utf-8")
+
+        # 22) v1.85 checks: Dynamic Fleet install never triggers Flask register_blueprint AssertionError,
+        #     locked Row-1 mobile card CSS Grid, WARP IPv4+IPv6 table, and Multi-Server Live Deployment Terminal streaming
+        warp_apply_stream = c.post(
+            "/api/fleet/warp/apply",
+            json={"stream": True, "targets": [{"server_id": 0, "target": "3"}, {"server_id": srv["id"], "target": "3"}]},
+        )
+        assert warp_apply_stream.status_code == 200 and warp_apply_stream.get_json()["streamed"] is True
+        term_data = {}
+        for _ in range(40):
+            tr = c.get("/api/terminal")
+            assert tr.status_code == 200
+            term_data = tr.get_json()
+            if not term_data.get("running") and term_data.get("fleet_servers"):
+                break
+            time.sleep(0.1)
+        assert len(term_data.get("fleet_servers") or []) == 2
+        assert all(s["status"] == "ok" for s in term_data["fleet_servers"])
+        assert all(len(s.get("log") or "") > 10 for s in term_data["fleet_servers"])
+
+        # Visiting /warp right after mid-session Fleet install (without restart) must render 200 cleanly (no ISOLATED / AssertionError)
+        wp_after = c.get("/warp")
+        assert wp_after.status_code == 200
+        assert b"Plugin Isolation Warning" not in wp_after.data
+        assert b"register_blueprint" not in wp_after.data
+        assert b"WARP IP" in wp_after.data and b"Server IP" in wp_after.data
+
+        # Locked Row-1 mobile card grid + Multi-Server Terminal Tabs in base.html
+        assert "grid-row: 1;" in common_css_txt
+        base_tpl = (PANEL_REPO / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+        assert 'id="global-term-srv-tabs"' in base_tpl and "bfSelectTermServerTab" in base_tpl
     finally:
         http_srv.shutdown()
 

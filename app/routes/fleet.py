@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -188,6 +189,60 @@ def _handle_fleet_list(tool: str):
     return jsonify({"ok": True, "servers": _fetch_tool_fleet(tool, db_path, mroot, current_app.config)})
 
 
+def _run_remote_cluster_streamed(
+    srv: dict[str, Any],
+    endpoint: str,
+    payload: dict[str, Any],
+    on_chunk: Callable[[str], None],
+    cancel_event: threading.Event | None = None,
+    timeout: float = 240.0,
+) -> tuple[bool, dict[str, Any]]:
+    """Run a Sub-Server cluster action with live async log polling (graceful fallback for older agents)."""
+    async_body = dict(payload)
+    async_body["async"] = True
+    ok, res = cluster_json_request(srv, "POST", endpoint, async_body, timeout=30.0)
+    if not ok:
+        err_msg = str(res.get("error") or res.get("message") or "Remote request failed")
+        on_chunk(f"[✖] {err_msg}\n")
+        return False, res
+    job_id = str(res.get("job_id") or "").strip()
+    if not job_id:
+        out_txt = str(res.get("output") or "").strip()
+        if out_txt:
+            on_chunk(out_txt + "\n")
+        else:
+            msg = str(res.get("message") or res.get("error") or ("Done" if res.get("ok") else "Failed"))
+            on_chunk(f"{'[✔]' if res.get('ok') else '[✖]'} {msg}\n")
+        return bool(res.get("ok", True)), res
+
+    offset = 0
+    started = time.time()
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            on_chunk("[!] Cancelled by user.\n")
+            return False, {"ok": False, "error": "Cancelled"}
+        if (time.time() - started) > timeout:
+            on_chunk("[!] Remote job timed out.\n")
+            return False, {"ok": False, "error": "Timed out"}
+        p_ok, p_res = cluster_json_request(srv, "GET", f"/api/cluster/jobs/{job_id}?offset={offset}", timeout=12.0)
+        if p_ok:
+            chunk = str(p_res.get("chunk") or "")
+            if chunk:
+                on_chunk(chunk)
+            try:
+                offset = int(p_res.get("next_offset") or offset)
+            except (TypeError, ValueError):
+                pass
+            if p_res.get("done"):
+                final = p_res.get("result") if isinstance(p_res.get("result"), dict) else {"ok": True}
+                if not final.get("ok"):
+                    on_chunk(f"[✖] {final.get('error') or final.get('message') or 'Failed'}\n")
+                elif not chunk:
+                    on_chunk(f"[✔] {final.get('message') or 'Completed'}\n")
+                return bool(final.get("ok")), final
+        time.sleep(0.75)
+
+
 def _handle_fleet_apply(tool: str):
     spec = _TOOL_SPEC[tool]
     db_path = Path(current_app.config["BF_DB_PATH"])
@@ -200,7 +255,69 @@ def _handle_fleet_apply(tool: str):
 
     shared = {k: payload[k] for k in spec["apply_keys"] if k in payload and payload[k] is not None}
     main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_geo = detect_local_geo(db_path, app_cfg)
     srv_map = {int(s["id"]): s for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)}
+
+    if payload.get("stream"):
+        runner = current_app.extensions["bluefalcon"]["runner"]
+        servers_meta: list[dict[str, Any]] = []
+        for t in targets:
+            sid = int(t.get("server_id") or 0)
+            if sid == 0:
+                servers_meta.append({"id": 0, "name": main_name, "country_code": str(main_geo.get("country_code") or "")})
+            else:
+                sv = srv_map.get(sid) or {}
+                servers_meta.append({"id": sid, "name": str(sv.get("name") or f"Server #{sid}"), "country_code": str(sv.get("country_code") or "")})
+
+        def _worker(log_fn, status_fn, cancel_event) -> int:
+            def _run_t(t: dict[str, Any]) -> bool:
+                sid = int(t.get("server_id") or 0)
+                per_payload = dict(shared)
+                for key in spec["apply_keys"]:
+                    if key in t and t.get(key) is not None:
+                        per_payload[key] = t.get(key)
+                if sid == 0:
+                    log_fn(0, f"[*] Starting {spec['label']} configuration on {main_name}...\n")
+                    res = spec["apply"](per_payload, mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
+                    ok_one = bool(res.get("ok"))
+                    log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {res.get('message') or res.get('error') or ('Done' if ok_one else 'Failed')}\n")
+                    status_fn(0, "ok" if ok_one else "error")
+                    return ok_one
+                sv = srv_map.get(sid)
+                if not sv:
+                    log_fn(sid, "[✖] Server not found.\n")
+                    status_fn(sid, "error")
+                    return False
+                if sv.get("server_type") == "legacy_agent":
+                    log_fn(sid, "[✖] Upgrade to full Sub-Server first.\n")
+                    status_fn(sid, "error")
+                    return False
+                log_fn(sid, f"[*] Starting {spec['label']} configuration on {sv['name']}...\n")
+                ok_one, res = _run_remote_cluster_streamed(
+                    sv, f"/api/cluster/{tool}/apply", per_payload,
+                    on_chunk=lambda ch: log_fn(sid, ch),
+                    cancel_event=cancel_event,
+                    timeout=240.0,
+                )
+                if ok_one:
+                    try:
+                        ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+                    except Exception:
+                        pass
+                status_fn(sid, "ok" if ok_one else "error")
+                return ok_one
+
+            oks: list[bool] = []
+            with ThreadPoolExecutor(max_workers=min(6, len(targets))) as ex:
+                for ok_r in ex.map(_run_t, targets):
+                    oks.append(bool(ok_r))
+            return 0 if all(oks) else 1
+
+        title = f"Apply {spec['label']}"
+        started, msg = runner.start_fleet_task(title, servers_meta, _worker, module_id=tool, action="apply")
+        if not started:
+            return jsonify({"ok": False, "error": msg}), 409
+        return jsonify({"ok": True, "streamed": True, "message": f"Applying {spec['label']} across {len(targets)} server(s)…"})
 
     def _apply_one(t: dict[str, Any]) -> dict[str, Any]:
         sid = int(t.get("server_id") or 0)
@@ -322,7 +439,56 @@ def _handle_fleet_uninstall(tool: str):
         return jsonify({"ok": False, "error": "Select at least one server."}), 400
 
     main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_geo = detect_local_geo(db_path, app_cfg)
     srv_map = {int(s["id"]): s for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)}
+
+    if payload.get("stream"):
+        runner = current_app.extensions["bluefalcon"]["runner"]
+        servers_meta = [
+            ({"id": 0, "name": main_name, "country_code": str(main_geo.get("country_code") or "")}
+             if int(s) == 0 else
+             {"id": int(s), "name": str((srv_map.get(int(s)) or {}).get("name") or f"Server #{s}"), "country_code": str((srv_map.get(int(s)) or {}).get("country_code") or "")})
+            for s in server_ids
+        ]
+
+        def _un_worker(log_fn, status_fn, cancel_event) -> int:
+            def _run_u(sid_raw: Any) -> bool:
+                sid = int(sid_raw)
+                if sid == 0:
+                    log_fn(0, f"[*] Uninstalling {spec['label']} on {main_name}...\n")
+                    r = spec["uninstall"](mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
+                    ok_one = bool(r.get("ok"))
+                    log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {r.get('message') or r.get('error') or ''}\n")
+                    status_fn(0, "ok" if ok_one else "error")
+                    return ok_one
+                sv = srv_map.get(sid)
+                if not sv:
+                    log_fn(sid, "[✖] Server not found.\n")
+                    status_fn(sid, "error")
+                    return False
+                log_fn(sid, f"[*] Uninstalling {spec['label']} on {sv['name']}...\n")
+                ok_one, _ = _run_remote_cluster_streamed(
+                    sv, f"/api/cluster/{tool}/uninstall", {},
+                    on_chunk=lambda ch: log_fn(sid, ch),
+                    cancel_event=cancel_event,
+                    timeout=120.0,
+                )
+                if ok_one:
+                    try:
+                        ping_and_refresh_server(db_path, sid, app_config=app_cfg)
+                    except Exception:
+                        pass
+                status_fn(sid, "ok" if ok_one else "error")
+                return ok_one
+
+            with ThreadPoolExecutor(max_workers=min(6, len(server_ids))) as ex:
+                oks = list(ex.map(_run_u, server_ids))
+            return 0 if all(oks) else 1
+
+        started, msg = runner.start_fleet_task(f"Uninstall {spec['label']}", servers_meta, _un_worker, module_id=tool, action="uninstall")
+        if not started:
+            return jsonify({"ok": False, "error": msg}), 409
+        return jsonify({"ok": True, "streamed": True, "message": f"Uninstalling {spec['label']} on {len(server_ids)} server(s)…"})
 
     def _one(sid_raw: Any) -> dict[str, Any]:
         sid = int(sid_raw)
@@ -627,13 +793,58 @@ def _fleet_essentials_fanout(
     server_ids = payload.get("server_ids") or [0]
     if not isinstance(server_ids, list) or not server_ids:
         return jsonify({"ok": False, "error": "Select at least one server."}), 400
-    body = {k: v for k, v in payload.items() if k != "server_ids"}
+    body = {k: v for k, v in payload.items() if k not in {"server_ids", "stream"}}
     main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_geo = detect_local_geo(db_path, app_cfg)
     sub_map = {
         int(s["id"]): s
         for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
         if str(s.get("server_type") or "subserver") == "subserver"
     }
+
+    if payload.get("stream") and endpoint == "/api/cluster/essentials/action":
+        runner = current_app.extensions["bluefalcon"]["runner"]
+        act_lbl = str(body.get("action") or "action").replace("_", " ").title()
+        servers_meta = [
+            ({"id": 0, "name": main_name, "country_code": str(main_geo.get("country_code") or "")}
+             if int(s) == 0 else
+             {"id": int(s), "name": str((sub_map.get(int(s)) or {}).get("name") or f"Server #{s}"), "country_code": str((sub_map.get(int(s)) or {}).get("country_code") or "")})
+            for s in server_ids
+        ]
+
+        def _ess_worker(log_fn, status_fn, cancel_event) -> int:
+            def _run_e(sid_raw: Any) -> bool:
+                sid = int(sid_raw)
+                if sid == 0:
+                    log_fn(0, f"[*] Running Essentials · {act_lbl} on {main_name}...\n")
+                    r = run_local_essentials_action(body, mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
+                    ok_one = bool(r.get("ok"))
+                    log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {r.get('message') or r.get('error') or ''}\n")
+                    status_fn(0, "ok" if ok_one else "error")
+                    return ok_one
+                sv = sub_map.get(sid)
+                if not sv:
+                    log_fn(sid, "[✖] Server not found.\n")
+                    status_fn(sid, "error")
+                    return False
+                log_fn(sid, f"[*] Running Essentials · {act_lbl} on {sv['name']}...\n")
+                ok_one, _ = _run_remote_cluster_streamed(
+                    sv, endpoint, body,
+                    on_chunk=lambda ch: log_fn(sid, ch),
+                    cancel_event=cancel_event,
+                    timeout=timeout,
+                )
+                status_fn(sid, "ok" if ok_one else "error")
+                return ok_one
+
+            with ThreadPoolExecutor(max_workers=min(6, len(server_ids))) as pool:
+                oks = list(pool.map(_run_e, server_ids))
+            return 0 if all(oks) else 1
+
+        started, msg = runner.start_fleet_task(f"Essentials · {act_lbl}", servers_meta, _ess_worker, module_id="essentials", action="action")
+        if not started:
+            return jsonify({"ok": False, "error": msg}), 409
+        return jsonify({"ok": True, "streamed": True, "message": f"Running Essentials {act_lbl} on {len(server_ids)} server(s)…"})
 
     def _one(sid_raw: Any) -> dict[str, Any]:
         sid = int(sid_raw)

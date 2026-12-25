@@ -191,6 +191,9 @@
             </div>
         </div>
 
+        <!-- v1.85 Multi-Server Live Terminal Tabs (auto-shown for fleet tasks) -->
+        <div id="global-term-srv-tabs" class="hidden flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto shrink-0" style="background: var(--bf-surface-2); border-bottom: 1px solid var(--bf-border);"></div>
+
         <div class="p-3 sm:p-4 flex-1 overflow-hidden flex flex-col" style="background: var(--bf-term-bg, #0A0A0C);">
             <pre id="global-term-output" class="term-scroll font-mono text-[12px] text-gray-300 leading-relaxed whitespace-pre-wrap h-full"></pre>
         </div>
@@ -789,8 +792,60 @@
                     termCollapsedTaskId = null;
                 }
 
-                if (data.log !== lastTermText) {
-                    lastTermText = data.log || '';
+                let termActiveServerKey = window.__bfTermActiveSrv || 'all';
+                const fleetList = Array.isArray(data.fleet_servers) ? data.fleet_servers : [];
+                const srvTabsEl = document.getElementById('global-term-srv-tabs');
+                if (data.task_id && window.__bfTermLastTabTaskId !== data.task_id) {
+                    window.__bfTermLastTabTaskId = data.task_id;
+                    termActiveServerKey = 'all';
+                    window.__bfTermActiveSrv = 'all';
+                }
+                if (fleetList.length > 0 && termActiveServerKey !== 'all' && !fleetList.some(s => String(s.id) === String(termActiveServerKey))) {
+                    termActiveServerKey = 'all';
+                    window.__bfTermActiveSrv = 'all';
+                }
+
+                window.bfSelectTermServerTab = function(key) {
+                    window.__bfTermActiveSrv = String(key || 'all');
+                    lastTermText = null;
+                    pollDeploymentTerminal();
+                };
+
+                if (srvTabsEl) {
+                    if (fleetList.length > 0) {
+                        const escT = (v) => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+                        const allAct = (termActiveServerKey === 'all');
+                        let tabsHtml = `<button type="button" onclick="bfSelectTermServerTab('all')" class="px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition" style="${allAct ? 'background: var(--bf-accent); color: #FFFFFF;' : 'background: var(--bf-surface); border: 1px solid var(--bf-border); color: var(--bf-text-muted);'}">All (${fleetList.length})</button>`;
+                        fleetList.forEach(s => {
+                            const sk = String(s.id);
+                            const isAct = (termActiveServerKey === sk);
+                            const stIco = s.status === 'ok'
+                                ? '<span style="color:#4ADE80;">✔</span>'
+                                : (s.status === 'error'
+                                    ? '<span style="color:#F87171;">✖</span>'
+                                    : '<span class="inline-block w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>');
+                            const rawN = String(s.name || sk).trim();
+                            const cc = s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(rawN) : '') || '';
+                            const cleanN = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(rawN) || rawN) : rawN;
+                            const fl = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, 14) : '';
+                            tabsHtml += `<button type="button" onclick="bfSelectTermServerTab('${escT(sk)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition" style="${isAct ? 'background: var(--bf-accent); color: #FFFFFF;' : 'background: var(--bf-surface); border: 1px solid var(--bf-border); color: var(--bf-text);'}">${stIco}${fl}<span>${escT(cleanN)}</span></button>`;
+                        });
+                        srvTabsEl.innerHTML = tabsHtml;
+                        srvTabsEl.classList.remove('hidden');
+                    } else {
+                        srvTabsEl.classList.add('hidden');
+                        srvTabsEl.innerHTML = '';
+                    }
+                }
+
+                let activeLog = data.log || '';
+                if (fleetList.length > 0 && termActiveServerKey !== 'all') {
+                    const pickedSrv = fleetList.find(s => String(s.id) === String(termActiveServerKey));
+                    if (pickedSrv) activeLog = pickedSrv.log || '';
+                }
+
+                if (activeLog !== lastTermText) {
+                    lastTermText = activeLog;
                     out.innerHTML = lastTermText
                         ? ansiToHtml(lastTermText)
                         : '<span class="text-gray-500">Idle — open any tool tab to install, update, or configure it.</span>';
@@ -811,11 +866,17 @@
                 termInitialized = true;
 
                 if (!data.running && (termWasRunning || finishedFastTask)) {
+                    const isFleetTask = fleetList.length > 0;
+                    if (isFleetTask) {
+                        window.dispatchEvent(new CustomEvent('bf:fleet-task-done', { detail: data }));
+                    }
                     if (data.exit_code === 0) {
                         if (typeof window.bfToast === 'function') {
                             window.bfToast((data.title || 'Task') + ' finished', 'success', 2800);
                         }
-                        waitForPanelAndReload(Boolean(data.needs_reload));
+                        if (!isFleetTask || data.needs_reload) {
+                            waitForPanelAndReload(Boolean(data.needs_reload));
+                        }
                     } else if (data.exit_code === 130) {
                         if (typeof window.bfToast === 'function') {
                             window.bfToast('Task cancelled', 'info', 3000);

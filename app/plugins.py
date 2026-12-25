@@ -83,8 +83,24 @@ def _load_single_plugin(app: Flask, module_dir: Path, plugin_dir: Path) -> Plugi
             "(or 'blueprint' / 'create_blueprint(app)')."
         )
 
-    # Avoid double-registration if blueprint already mounted
+    # Avoid double-registration if blueprint already mounted, and NEVER call
+    # register_blueprint after Flask has handled its first request (raises AssertionError).
     if bp.name not in app.blueprints:
+        if getattr(app, "_got_first_request", False):
+            return PluginRecord(
+                id=plugin_id,
+                name=name,
+                icon=icon,
+                order=order,
+                url_prefix=url_prefix,
+                version=version,
+                shortcut=shortcut,
+                plugin_dir=str(plugin_dir),
+                status="loaded",
+                extra={k: v for k, v in raw.items() if k not in {
+                    "id", "name", "icon", "order", "url_prefix", "version", "shortcut"
+                }},
+            )
         app.register_blueprint(bp, url_prefix=url_prefix)
 
     return PluginRecord(

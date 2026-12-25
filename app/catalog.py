@@ -263,6 +263,7 @@ class DeploymentRunner:
         self._current_started_at = 0.0
         self._last_exit_code: int | None = None
         self._needs_reload = False
+        self._fleet_servers: list[dict[str, Any]] = []
 
     def _load_index(self) -> list[dict[str, Any]]:
         if not self.index_path.is_file():
@@ -424,6 +425,7 @@ class DeploymentRunner:
                 "exit_code": self._last_exit_code,
                 "needs_reload": self._needs_reload,
                 "log": log_text,
+                "fleet_servers": [dict(s) for s in self._fleet_servers],
             }
 
     def cancel(self) -> tuple[bool, str]:
@@ -495,6 +497,7 @@ class DeploymentRunner:
             self._cancel_event.clear()
             self._last_exit_code = None
             self._needs_reload = False
+            self._fleet_servers = []
 
         header = f"\033[1;34m==> {title}\033[0m\n"
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -529,6 +532,7 @@ class DeploymentRunner:
             self._cancel_event.clear()
             self._last_exit_code = None
             self._needs_reload = False
+            self._fleet_servers = []
 
         header = (
             f"\033[1;34m==> {title}\033[0m\n"
@@ -545,6 +549,122 @@ class DeploymentRunner:
         )
         thread.start()
         return True, "Task started."
+
+    def start_fleet_task(
+        self,
+        title: str,
+        servers_meta: list[dict[str, Any]],
+        worker_fn: Callable[
+            [Callable[[Any, str], None], Callable[[Any, str], None], threading.Event],
+            int,
+        ],
+        module_id: str | None = None,
+        action: str | None = None,
+        reload_panel_on_success: bool = False,
+    ) -> tuple[bool, str]:
+        """Run a parallel multi-server deployment job with per-server live log tabs."""
+        ansi_palette = ["\033[1;36m", "\033[1;35m", "\033[1;33m", "\033[1;32m", "\033[1;34m", "\033[1;31m"]
+        srv_entries: list[dict[str, Any]] = []
+        color_by_id: dict[str, str] = {}
+        name_by_id: dict[str, str] = {}
+        for idx, sm in enumerate(servers_meta or []):
+            sid = str(sm.get("id", idx))
+            nm = str(sm.get("name") or f"Server {sid}").strip()
+            cc = str(sm.get("country_code") or "").strip().lower()
+            srv_entries.append({
+                "id": sid,
+                "name": nm,
+                "country_code": cc,
+                "status": "running",
+                "log": f"\033[1;34m==> {title} · {nm}\033[0m\n",
+            })
+            color_by_id[sid] = ansi_palette[idx % len(ansi_palette)]
+            name_by_id[sid] = nm
+
+        with self._lock:
+            if self._running:
+                return False, f"Another task is already running: {self._current_title}"
+            self._running = True
+            self._current_title = title
+            self._current_module_id = module_id
+            self._current_action = action
+            self._active_proc = None
+            self._cancel_event.clear()
+            self._last_exit_code = None
+            self._needs_reload = False
+            self._fleet_servers = srv_entries
+
+        header = f"\033[1;34m==> {title} ({len(srv_entries)} server{'s' if len(srv_entries) != 1 else ''})\033[0m\n"
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.log_path.write_text(header, encoding="utf-8")
+        self._begin_history_task(title, header)
+
+        def log_server(server_id: Any, text: str) -> None:
+            if not text:
+                return
+            key = str(server_id)
+            if not text.endswith("\n"):
+                text = text + "\n"
+            with self._lock:
+                for entry in self._fleet_servers:
+                    if entry["id"] == key:
+                        if len(entry["log"]) < MAX_LOG_BYTES:
+                            entry["log"] += text
+                        break
+            col = color_by_id.get(key, "\033[1;36m")
+            nm = name_by_id.get(key, key)
+            prefixed = "".join(
+                f"{col}[{nm}]\033[0m {ln}\n"
+                for ln in text.splitlines()
+            )
+            if prefixed:
+                self._append_log(prefixed)
+
+        def set_server_status(server_id: Any, state: str) -> None:
+            key = str(server_id)
+            st = state if state in {"running", "ok", "error"} else "running"
+            with self._lock:
+                for entry in self._fleet_servers:
+                    if entry["id"] == key:
+                        entry["status"] = st
+                        break
+
+        def _runner() -> None:
+            rc = 1
+            cancelled = False
+            try:
+                rc = int(worker_fn(log_server, set_server_status, self._cancel_event))
+                if self._cancel_event.is_set():
+                    cancelled = True
+                    rc = 130
+                    self._append_log("\n\033[1;33m[!] Fleet task cancelled by user.\033[0m\n")
+                elif rc == 0:
+                    self._append_log("\n\033[0;32m[✔] Completed successfully across all servers.\033[0m\n")
+                else:
+                    self._append_log("\n\033[1;33m[!] Finished with errors on one or more servers. Click a red server tab to inspect details.\033[0m\n")
+            except TaskCancelledError:
+                cancelled = True
+                rc = 130
+                self._append_log("\n\033[1;33m[!] Fleet task cancelled by user.\033[0m\n")
+            except Exception as exc:  # noqa: BLE001
+                rc = 1
+                self._append_log(f"\n\033[0;31m[✖] Fleet task failed: {exc}\033[0m\n")
+            finally:
+                with self._lock:
+                    for entry in self._fleet_servers:
+                        if entry["status"] == "running":
+                            entry["status"] = "ok" if rc == 0 else "error"
+                    self._last_exit_code = rc
+                    self._running = False
+                    self._current_module_id = None
+                    self._current_action = None
+                    self._active_proc = None
+                    if rc == 0 and reload_panel_on_success:
+                        self._needs_reload = True
+                self._finish_history_task(rc, cancelled=cancelled)
+
+        threading.Thread(target=_runner, daemon=True).start()
+        return True, "Fleet task started."
 
     def _run_remote_worker(
         self,

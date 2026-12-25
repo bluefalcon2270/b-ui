@@ -13,7 +13,7 @@ import sqlite3
 import subprocess
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from flask import Blueprint, current_app, g, jsonify, redirect, request, session
 
@@ -25,6 +25,134 @@ cluster_api_bp = Blueprint("cluster_api", __name__)
 
 _SSO_LOCK = threading.Lock()
 _SSO_TICKETS: dict[str, dict[str, Any]] = {}
+
+_JOBS_LOCK = threading.Lock()
+_CLUSTER_JOBS: dict[str, dict[str, Any]] = {}
+_CLUSTER_JOB_TTL = 600.0
+
+
+def _run_streamed(
+    cmd: list[str],
+    env: dict[str, str],
+    timeout: float = 240.0,
+    on_line: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> tuple[int, str]:
+    """Run a command via Popen, streaming each output line live to on_line while capturing full output."""
+    popen_kw: dict[str, Any] = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+        "stdin": subprocess.DEVNULL,
+        "text": True,
+        "bufsize": 1,
+        "env": env,
+    }
+    if os.name == "posix":
+        popen_kw["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kw)
+    lines: list[str] = []
+    started = time.time()
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            lines.append(line)
+            if on_line is not None:
+                try:
+                    on_line(line)
+                except Exception:
+                    pass
+            if cancel_event is not None and cancel_event.is_set():
+                proc.terminate()
+                break
+            if (time.time() - started) > timeout:
+                proc.terminate()
+                if on_line is not None:
+                    on_line("\n[!] Operation timed out.\n")
+                break
+        rc = proc.wait(timeout=10)
+    except Exception:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        rc = 1
+    return rc, "".join(lines)
+
+
+def _prune_cluster_jobs() -> None:
+    now = time.time()
+    with _JOBS_LOCK:
+        stale = [jid for jid, j in _CLUSTER_JOBS.items() if j.get("done") and (now - float(j.get("updated_at") or 0)) > _CLUSTER_JOB_TTL]
+        for jid in stale:
+            _CLUSTER_JOBS.pop(jid, None)
+
+
+def _start_cluster_job(fn: Callable[[Callable[[str], None]], dict[str, Any]]) -> str:
+    """Launch a background Sub-Server job that streams lines into an offset-pollable buffer."""
+    _prune_cluster_jobs()
+    jid = secrets.token_hex(8)
+    job: dict[str, Any] = {
+        "id": jid,
+        "log": "",
+        "done": False,
+        "result": None,
+        "updated_at": time.time(),
+    }
+    with _JOBS_LOCK:
+        _CLUSTER_JOBS[jid] = job
+
+    def _on_line(text: str) -> None:
+        if not text:
+            return
+        with _JOBS_LOCK:
+            j = _CLUSTER_JOBS.get(jid)
+            if j is not None and len(j["log"]) < 512 * 1024:
+                j["log"] += text
+                j["updated_at"] = time.time()
+
+    def _worker() -> None:
+        try:
+            res = fn(_on_line)
+        except Exception as exc:  # noqa: BLE001
+            _on_line(f"[✖] {exc}\n")
+            res = {"ok": False, "error": str(exc)}
+        with _JOBS_LOCK:
+            j = _CLUSTER_JOBS.get(jid)
+            if j is not None:
+                j["result"] = res
+                j["done"] = True
+                j["updated_at"] = time.time()
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return jid
+
+
+@cluster_api_bp.route("/api/cluster/jobs/<job_id>", methods=["GET"])
+def cluster_job_poll(job_id: str):
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    try:
+        offset = max(0, int(request.args.get("offset") or 0))
+    except ValueError:
+        offset = 0
+    with _JOBS_LOCK:
+        j = _CLUSTER_JOBS.get(job_id)
+        if j is None:
+            return jsonify({"ok": False, "error": "Job not found."}), 404
+        log_txt = j["log"]
+        chunk = log_txt[offset:]
+        next_off = len(log_txt)
+        done = bool(j["done"])
+        res = dict(j["result"]) if isinstance(j["result"], dict) else None
+    return jsonify({
+        "ok": True,
+        "job_id": job_id,
+        "done": done,
+        "running": not done,
+        "chunk": chunk,
+        "next_offset": next_off,
+        "result": res,
+    })
 
 
 def _get_primary_admin_username(db_path: Path) -> str:
@@ -357,6 +485,7 @@ def apply_local_openvpn_config(
     payload: dict[str, Any],
     modules_root: Path,
     app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Validate and install/reconfigure OpenVPN locally on this server."""
     protocol = str(payload.get("protocol") or "udp").strip().lower()
@@ -432,6 +561,8 @@ def apply_local_openvpn_config(
             )
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+        if on_line:
+            on_line(f"[*] Configuring OpenVPN ({protocol.upper()} :{port})...\n[✔] OpenVPN configured.\n")
         return {
             "ok": True,
             "message": f"Configured OpenVPN ({protocol.upper()} :{port})",
@@ -450,17 +581,15 @@ def apply_local_openvpn_config(
     env["BF_NONINTERACTIVE"] = "1"
     env["BF_FROM_PANEL"] = "1"
     try:
-        r = subprocess.run(
+        rc, out = _run_streamed(
             [bash, str(setup_sh), protocol, str(port), dns1, dns2, conn_limit, cipher, ipv6, c2c, str(mssfix)],
-            capture_output=True,
-            text=True,
             env=env,
             timeout=240.0,
-            check=False,
+            on_line=on_line,
         )
-        if r.returncode != 0:
-            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
-            return {"ok": False, "error": lines[-1][:220] if lines else f"OpenVPN setup failed (exit {r.returncode})"}
+        if rc != 0:
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"OpenVPN setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
@@ -483,7 +612,11 @@ def run_local_openvpn_service(action: str) -> dict[str, Any]:
     return {"ok": True, "running": _is_ovpn_service_running(), "message": f"OpenVPN {act}ed"}
 
 
-def uninstall_local_openvpn(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+def uninstall_local_openvpn(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     cfg = app_config or {}
     tdir = modules_root / "openvpn"
     if cfg.get("TESTING") or os.name != "posix":
@@ -491,6 +624,8 @@ def uninstall_local_openvpn(modules_root: Path, app_config: dict[str, Any] | Non
             (tdir / "data" / ".installed").unlink(missing_ok=True)
         except OSError:
             pass
+        if on_line:
+            on_line("[✔] OpenVPN uninstalled.\n")
         return {"ok": True, "message": "OpenVPN uninstalled"}
     ovpn_dir = _resolve_ovpn_dir(modules_root)
     un_sh = ovpn_dir / "uninstall.sh"
@@ -499,9 +634,9 @@ def uninstall_local_openvpn(modules_root: Path, app_config: dict[str, Any] | Non
         env = dict(os.environ)
         env["BF_NONINTERACTIVE"] = "1"
         env["BF_FROM_PANEL"] = "1"
-        r = subprocess.run([bash, str(un_sh)], capture_output=True, text=True, env=env, timeout=120, check=False)
-        if r.returncode != 0:
-            return {"ok": False, "error": (r.stderr or r.stdout or "Uninstall failed").strip()[-200:]}
+        rc, out = _run_streamed([bash, str(un_sh)], env=env, timeout=120.0, on_line=on_line)
+        if rc != 0:
+            return {"ok": False, "error": (out or "Uninstall failed").strip()[-200:], "output": out}
     try:
         (tdir / "data" / ".installed").unlink(missing_ok=True)
     except OSError:
@@ -523,7 +658,11 @@ def cluster_openvpn_apply():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
     payload = request.get_json(silent=True) or {}
     mroot = Path(current_app.config["BF_MODULES_ROOT"])
-    res = apply_local_openvpn_config(payload, mroot, current_app.config)
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: apply_local_openvpn_config(payload, mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = apply_local_openvpn_config(payload, mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -540,8 +679,13 @@ def cluster_openvpn_service():
 def cluster_openvpn_uninstall():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    payload = request.get_json(silent=True) or {}
     mroot = Path(current_app.config["BF_MODULES_ROOT"])
-    res = uninstall_local_openvpn(mroot, current_app.config)
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: uninstall_local_openvpn(mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = uninstall_local_openvpn(mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -611,6 +755,7 @@ def apply_local_wireguard_config(
     payload: dict[str, Any],
     modules_root: Path,
     app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     try:
         port = int(str(payload.get("port") or "51820").strip())
@@ -638,6 +783,8 @@ def apply_local_wireguard_config(
             wg_upd(db_path, is_installed=1, port=port, dns=dns1, dns2="" if dns2 == "None" else dns2)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+        if on_line:
+            on_line(f"[*] Configuring WireGuard (UDP :{port})...\n[✔] WireGuard configured.\n")
         return {"ok": True, "message": f"Configured WireGuard (UDP :{port})", "status": collect_local_wireguard_status(modules_root, app_config)}
 
     wg_dir = _resolve_engine_dir(modules_root, "wireguard")
@@ -649,10 +796,10 @@ def apply_local_wireguard_config(
     (modules_root / "wireguard" / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
-        r = subprocess.run([bash, str(setup_sh), str(port), dns1, dns2], capture_output=True, text=True, env=env, timeout=240.0, check=False)
-        if r.returncode != 0:
-            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
-            return {"ok": False, "error": lines[-1][:220] if lines else f"WireGuard setup failed (exit {r.returncode})"}
+        rc, out = _run_streamed([bash, str(setup_sh), str(port), dns1, dns2], env=env, timeout=240.0, on_line=on_line)
+        if rc != 0:
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"WireGuard setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "message": f"WireGuard active on UDP :{port}", "status": collect_local_wireguard_status(modules_root, app_config)}
@@ -670,18 +817,24 @@ def run_local_wireguard_service(action: str) -> dict[str, Any]:
     return {"ok": True, "running": _is_systemd_unit_active("wg-quick@wg0"), "message": f"WireGuard {act}ed"}
 
 
-def uninstall_local_wireguard(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+def uninstall_local_wireguard(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     cfg = app_config or {}
     tdir = modules_root / "wireguard"
     if cfg.get("TESTING") or os.name != "posix":
         (tdir / "data" / ".installed").unlink(missing_ok=True)
+        if on_line:
+            on_line("[✔] WireGuard uninstalled.\n")
         return {"ok": True, "message": "WireGuard uninstalled"}
     un_sh = _resolve_engine_dir(modules_root, "wireguard") / "uninstall.sh"
     bash = shutil.which("bash")
     if un_sh.is_file() and bash:
-        r = subprocess.run([bash, str(un_sh)], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
-        if r.returncode != 0:
-            return {"ok": False, "error": (r.stderr or r.stdout or "Uninstall failed").strip()[-200:]}
+        rc, out = _run_streamed([bash, str(un_sh)], env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120.0, on_line=on_line)
+        if rc != 0:
+            return {"ok": False, "error": (out or "Uninstall failed").strip()[-200:], "output": out}
     (tdir / "data" / ".installed").unlink(missing_ok=True)
     return {"ok": True, "message": "WireGuard uninstalled"}
 
@@ -697,7 +850,13 @@ def cluster_wireguard_status():
 def cluster_wireguard_apply():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = apply_local_wireguard_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: apply_local_wireguard_config(payload, mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = apply_local_wireguard_config(payload, mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -713,7 +872,13 @@ def cluster_wireguard_service():
 def cluster_wireguard_uninstall():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = uninstall_local_wireguard(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: uninstall_local_wireguard(mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = uninstall_local_wireguard(mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -792,6 +957,7 @@ def apply_local_amneziawg_config(
     payload: dict[str, Any],
     modules_root: Path,
     app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     try:
         port = int(str(payload.get("port") or "51821").strip())
@@ -869,10 +1035,10 @@ def apply_local_amneziawg_config(
     (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
-        r = subprocess.run([bash, str(setup_sh), str(port), dns1, dns2, stealth_mode, i1_mode, i1_sni, regen], capture_output=True, text=True, env=env, timeout=240.0, check=False)
-        if r.returncode != 0:
-            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
-            return {"ok": False, "error": lines[-1][:220] if lines else f"AmneziaWG setup failed (exit {r.returncode})"}
+        rc, out = _run_streamed([bash, str(setup_sh), str(port), dns1, dns2, stealth_mode, i1_mode, i1_sni, regen], env=env, timeout=240.0, on_line=on_line)
+        if rc != 0:
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"AmneziaWG setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "message": f"AmneziaWG active ({stealth_mode.upper()} :{port})", "status": collect_local_amneziawg_status(modules_root, app_config)}
@@ -890,18 +1056,24 @@ def run_local_amneziawg_service(action: str) -> dict[str, Any]:
     return {"ok": True, "running": _is_systemd_unit_active("bluefalcon-amneziawg"), "message": f"AmneziaWG {act}ed"}
 
 
-def uninstall_local_amneziawg(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+def uninstall_local_amneziawg(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     cfg = app_config or {}
     tdir = modules_root / "amneziawg"
     if cfg.get("TESTING") or os.name != "posix":
         (tdir / "data" / ".installed").unlink(missing_ok=True)
+        if on_line:
+            on_line("[✔] AmneziaWG uninstalled.\n")
         return {"ok": True, "message": "AmneziaWG uninstalled"}
     un_sh = _resolve_engine_dir(modules_root, "amneziawg") / "uninstall.sh"
     bash = shutil.which("bash")
     if un_sh.is_file() and bash:
-        r = subprocess.run([bash, str(un_sh)], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
-        if r.returncode != 0:
-            return {"ok": False, "error": (r.stderr or r.stdout or "Uninstall failed").strip()[-200:]}
+        rc, out = _run_streamed([bash, str(un_sh)], env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120.0, on_line=on_line)
+        if rc != 0:
+            return {"ok": False, "error": (out or "Uninstall failed").strip()[-200:], "output": out}
     (tdir / "data" / ".installed").unlink(missing_ok=True)
     return {"ok": True, "message": "AmneziaWG uninstalled"}
 
@@ -917,7 +1089,13 @@ def cluster_amneziawg_status():
 def cluster_amneziawg_apply():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = apply_local_amneziawg_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: apply_local_amneziawg_config(payload, mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = apply_local_amneziawg_config(payload, mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -933,7 +1111,13 @@ def cluster_amneziawg_service():
 def cluster_amneziawg_uninstall():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = uninstall_local_amneziawg(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: uninstall_local_amneziawg(mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = uninstall_local_amneziawg(mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -1011,6 +1195,7 @@ def apply_local_warp_config(
     payload: dict[str, Any],
     modules_root: Path,
     app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     import json
     target = str(payload.get("target") or "3").strip()
@@ -1034,6 +1219,8 @@ def apply_local_warp_config(
             "v6_warp": "2a09:bac5::1" if target in {"2", "3"} else "",
         }
         _warp_mock_state_path(modules_root).write_text(json.dumps(st), encoding="utf-8")
+        if on_line:
+            on_line(f"[*] Installing Cloudflare WARP (mode={target})...\n[✔] WARP tunnel is UP and routing traffic!\n")
         return {"ok": True, "message": "Cloudflare WARP configured", "status": collect_local_warp_status(modules_root, app_config)}
 
     warp_dir = _resolve_engine_dir(modules_root, "warp")
@@ -1046,10 +1233,10 @@ def apply_local_warp_config(
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
         cmd = [bash, str(act_sh), "install", target, license_key or "free"]
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180.0, check=False)
-        if r.returncode != 0:
-            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
-            return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {r.returncode})"}
+        rc, out = _run_streamed(cmd, env=env, timeout=180.0, on_line=on_line)
+        if rc != 0:
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "message": "Cloudflare WARP applied", "status": collect_local_warp_status(modules_root, app_config)}
@@ -1098,19 +1285,25 @@ def run_local_warp_service(
     return {"ok": True, "running": after["running"], "message": f"WARP {'started' if after['running'] else 'stopped'}"}
 
 
-def uninstall_local_warp(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+def uninstall_local_warp(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     cfg = app_config or {}
     tdir = modules_root / "warp"
     if cfg.get("TESTING") or os.name != "posix":
         (tdir / "data" / ".installed").unlink(missing_ok=True)
         _warp_mock_state_path(modules_root).unlink(missing_ok=True)
+        if on_line:
+            on_line("[✔] Cloudflare WARP uninstalled.\n")
         return {"ok": True, "message": "Cloudflare WARP uninstalled"}
     act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "actions.sh"
     bash = shutil.which("bash")
     if act_sh.is_file() and bash:
-        r = subprocess.run([bash, str(act_sh), "uninstall"], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
-        if r.returncode != 0:
-            return {"ok": False, "error": (r.stderr or r.stdout or "WARP uninstall failed").strip()[-200:]}
+        rc, out = _run_streamed([bash, str(act_sh), "uninstall"], env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120.0, on_line=on_line)
+        if rc != 0:
+            return {"ok": False, "error": (out or "WARP uninstall failed").strip()[-200:], "output": out}
     (tdir / "data" / ".installed").unlink(missing_ok=True)
     return {"ok": True, "message": "Cloudflare WARP uninstalled"}
 
@@ -1126,7 +1319,13 @@ def cluster_warp_status():
 def cluster_warp_apply():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = apply_local_warp_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: apply_local_warp_config(payload, mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = apply_local_warp_config(payload, mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -1142,7 +1341,13 @@ def cluster_warp_service():
 def cluster_warp_uninstall():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = uninstall_local_warp(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: uninstall_local_warp(mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = uninstall_local_warp(mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
@@ -1448,6 +1653,7 @@ def run_local_essentials_action(
     payload: dict[str, Any],
     modules_root: Path,
     app_config: dict[str, Any] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     cfg = app_config or {}
     action = str(payload.get("action") or "").strip().lower()
@@ -1562,10 +1768,10 @@ def run_local_essentials_action(
     else:
         return {"ok": False, "error": f"Unknown action: {action}"}
 
-    r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=300, check=False)
-    if r.returncode != 0:
-        tail = (r.stderr or r.stdout or "Action failed").strip().splitlines()
-        return {"ok": False, "error": (tail[-1][:200] if tail else "Action failed")}
+    rc, out = _run_streamed(cmd, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=300.0, on_line=on_line)
+    if rc != 0:
+        tail = (out or "Action failed").strip().splitlines()
+        return {"ok": False, "error": (tail[-1][:200] if tail else "Action failed"), "output": out}
     return {"ok": True, "message": f"Completed {action}"}
 
 
@@ -1637,7 +1843,13 @@ def cluster_essentials_status():
 def cluster_essentials_action():
     if not _cluster_or_admin_allowed():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
-    res = run_local_essentials_action(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    payload = request.get_json(silent=True) or {}
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    if payload.get("async"):
+        jid = _start_cluster_job(lambda cb: run_local_essentials_action(payload, mroot, app_cfg, on_line=cb))
+        return jsonify({"ok": True, "job_id": jid})
+    res = run_local_essentials_action(payload, mroot, app_cfg)
     return jsonify(res), (200 if res.get("ok") else 400)
 
 

@@ -107,10 +107,10 @@
                     <tr>
                         <th class="w-11 !pl-4 text-center"><input type="checkbox" id="warp-chk-all" onchange="toggleSelectAllWarp(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
                         <th>Server</th>
-                        <th>Status</th>
                         <th>Server IP</th>
                         <th>WARP IP</th>
                         <th>Mode &amp; Plan</th>
+                        <th>Status</th>
                         <th class="!text-right !pr-4">Actions</th>
                     </tr>
                 </thead>
@@ -276,7 +276,7 @@
 
         tb.innerHTML = _warpServers.map(s => {
             const sid = Number(s.id), isMain = sid === 0, isLegacy = s.server_type === 'legacy_agent', sel = Boolean(s.online && !isLegacy), chk = _warpSelected.has(sid);
-            const subLine = [[s.city, s.country].filter(Boolean).join(', '), s.host].filter(Boolean).join(' · ');
+            const locLine = [s.city, s.country].filter(Boolean).join(', ');
             const badge = isMain ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-400">Primary</span>' : (isLegacy ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
             let stHtml = '';
             if (isLegacy) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400">Upgrade Required</span>';
@@ -285,12 +285,21 @@
             else if (s.running) stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400"><span class="bf-pulse-dot is-live"></span>Active</span>';
             else stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400"><span class="bf-pulse-dot is-off"></span>Stopped</span>';
 
-            const vpsIp = `<span class="font-mono text-xs">${_wEsc(s.v4_vps || s.host || '—')}</span>`;
-            const warpIp = (s.online && !isLegacy && s.installed && s.running && (s.v4_warp || s.v6_warp))
-                ? `<span class="font-mono text-xs px-2 py-0.5 rounded-lg" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">${_wEsc(s.v4_warp || s.v6_warp)}</span>`
+            const v4Vps = (s.v4_vps && s.v4_vps !== 'N/A') ? s.v4_vps : (s.host || '—');
+            const v6Vps = (s.v6_vps && s.v6_vps !== 'N/A') ? s.v6_vps : (s.ipv6 || '');
+            const vpsIp = `<div class="font-mono text-xs" style="color: var(--bf-text);">${_wEsc(v4Vps)}</div>${v6Vps ? `<div class="font-mono text-[10.5px] mt-0.5 truncate max-w-[220px]" style="color: var(--bf-text-muted);" title="${_wEsc(v6Vps)}">${_wEsc(v6Vps)}</div>` : ''}`;
+
+            const v4W = (s.online && !isLegacy && s.installed && s.running && s.v4_warp && s.v4_warp !== 'N/A') ? s.v4_warp : '';
+            const v6W = (s.online && !isLegacy && s.installed && s.running && s.v6_warp && s.v6_warp !== 'N/A') ? s.v6_warp : '';
+            const warpIp = (v4W || v6W)
+                ? `${v4W ? `<div class="font-mono text-xs" style="color: #38BDF8;">${_wEsc(v4W)}</div>` : ''}${v6W ? `<div class="font-mono text-[10.5px] mt-0.5 truncate max-w-[220px]" style="color: var(--bf-text-muted);" title="${_wEsc(v6W)}">${_wEsc(v6W)}</div>` : ''}`
                 : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            const planBadge = s.is_plus
+                ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">WARP+</span>'
+                : '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background: var(--bf-surface-2); color: var(--bf-text-muted); border: 1px solid var(--bf-border);">Free</span>';
             const modePlan = (s.online && !isLegacy && s.installed)
-                ? `<span class="text-xs">${_wEsc(_WARP_MODE_LBL[String(s.current_target || '3')] || 'IPv4 + IPv6')} · <strong>${s.is_plus ? 'WARP+' : 'Free'}</strong></span>`
+                ? `<div class="inline-flex items-center gap-1.5 flex-wrap text-xs"><span style="color: var(--bf-text);">${_wEsc(_WARP_MODE_LBL[String(s.current_target || '3')] || 'IPv4 + IPv6')}</span>${planBadge}</div>`
                 : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
 
             let actHtml = '';
@@ -299,7 +308,7 @@
             else if (!s.installed) actHtml = `<button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
             else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWarpService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openWarpRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
 
-            return `<tr><td class="bf-mc-chk !pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td class="bf-mc-title"><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 18) : ''}<span>${_wEsc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span> ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_wEsc(subLine)}</div>` : ''}</td><td class="bf-mc-status">${stHtml}</td><td data-label="Server IP">${vpsIp}</td><td data-label="WARP IP">${warpIp}</td><td class="bf-mc-full" data-label="Mode &amp; Plan">${modePlan}</td><td class="bf-mc-actions !text-right !pr-4">${actHtml}</td></tr>`;
+            return `<tr><td class="bf-mc-chk !pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td class="bf-mc-title"><div class="flex items-center gap-2 flex-wrap"><span class="font-bold text-sm inline-flex items-center gap-2" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 20) : ''}<span>${_wEsc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span></span>${badge}</div>${locLine ? `<div class="text-[11px] mt-0.5" style="color: var(--bf-text-muted);">${_wEsc(locLine)}</div>` : ''}</td><td data-label="Server IP">${vpsIp}</td><td data-label="WARP IP">${warpIp}</td><td data-label="Mode &amp; Plan">${modePlan}</td><td class="bf-mc-status">${stHtml}</td><td class="bf-mc-actions !text-right !pr-4">${actHtml}</td></tr>`;
         }).join('');
         updateWarpSelBar();
     }
@@ -446,8 +455,14 @@
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = `Applying to ${targets.length}…`; }
         if (prog) { prog.classList.remove('hidden'); prog.innerHTML = _warpTargets.map((s, idx) => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold inline-flex items-center gap-1.5 min-w-0" style="color: var(--bf-text);">${_wFlagName(s, 15)} <span class="font-mono shrink-0" style="color: var(--bf-text-muted);">${_WARP_MODE_LBL[targets[idx].target] || 'Both'}</span></span><span style="color: var(--bf-text-muted);">Applying…</span></div>`).join(''); }
         try {
-            const res = await fetch('/api/fleet/warp/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets }) });
+            const res = await fetch('/api/fleet/warp/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets, stream: true }) });
             const d = await res.json();
+            if (res.ok && d.streamed) {
+                closeWarpModal();
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || 'Applying WARP…', 'info', 2600);
+                return;
+            }
             if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
             if (prog && Array.isArray(d.results)) prog.innerHTML = d.results.map(r => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold inline-flex items-center gap-1.5 min-w-0" style="color: var(--bf-text);">${_wFlagName(r, 15)}</span><span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _wEsc(r.detail || 'Failed')}</span></div>`).join('');
             if (!res.ok || !d.ok) { err.textContent = d.error || d.message || 'Could not apply.'; err.classList.remove('hidden'); if (window.bfToast) window.bfToast(d.error || 'Failed', 'error'); }
@@ -473,8 +488,14 @@
         const names = serverIds.map(id => (_warpServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
         const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall WARP from ${names}?`, 'Uninstall WARP') : window.confirm(`Uninstall WARP from ${names}?`);
         if (!ok) return;
-        const res = await fetch('/api/fleet/warp/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds }) });
+        const res = await fetch('/api/fleet/warp/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, stream: true }) });
         const d = await res.json();
+        if (res.ok && d.streamed) {
+            closeWarpModal();
+            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+            if (window.bfToast) window.bfToast(d.message || 'Uninstalling WARP…', 'info', 2600);
+            return;
+        }
         if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
         if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
         if (d.ok) closeWarpModal();
@@ -484,6 +505,7 @@
         if (ids.length) uninstallWarpServers(ids);
     }
 
+    window.addEventListener('bf:fleet-task-done', () => loadWarpFleet(true));
     loadWarpFleet(false);
 </script>
 {% endif %}

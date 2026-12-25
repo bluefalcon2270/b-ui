@@ -3082,8 +3082,8 @@ html[data-mode="light"] .bf-srv-dd-menu {
         gap: 10px;
     }
     .bf-content table.bf-mobile-cards tbody tr {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
         align-items: center;
         gap: 8px 10px;
         padding: 12px !important;
@@ -3104,26 +3104,35 @@ html[data-mode="light"] .bf-srv-dd-menu {
         white-space: normal !important;
         text-align: left !important;
     }
+    /* Row 1 locked cleanly to grid-row: 1 so data tiles NEVER squeeze beside Server Name */
     .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-chk {
-        order: 1;
-        flex: 0 0 auto;
+        grid-row: 1;
+        grid-column: 1;
         display: inline-flex;
         align-items: center;
     }
     .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-title {
-        order: 2;
-        flex: 1 1 0%;
+        grid-row: 1;
+        grid-column: 2 / 4;
         min-width: 0;
     }
-    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-status {
-        order: 3;
-        flex: 0 0 auto;
-        margin-left: auto;
+    .bf-content table.bf-mobile-cards tbody tr:not(:has(> td.bf-mc-chk)) > td.bf-mc-title {
+        grid-column: 1 / 4;
     }
+    .bf-content table.bf-mobile-cards tbody tr:not(:has(> td.bf-mc-status)) > td.bf-mc-title {
+        grid-column: 2 / 5;
+    }
+    .bf-content table.bf-mobile-cards tbody tr:not(:has(> td.bf-mc-chk)):not(:has(> td.bf-mc-status)) > td.bf-mc-title {
+        grid-column: 1 / 5;
+    }
+    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-status {
+        grid-row: 1;
+        grid-column: 4;
+        justify-self: end;
+    }
+    /* Row 2+: Clean full-width stacked info boxes (zero narrow crushing) */
     .bf-content table.bf-mobile-cards tbody tr > td[data-label] {
-        order: 10;
-        flex: 1 1 calc(50% - 6px);
-        min-width: 118px;
+        grid-column: 1 / -1;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -3146,12 +3155,8 @@ html[data-mode="light"] .bf-srv-dd-menu {
         color: var(--bf-text-dim);
         line-height: 1;
     }
-    .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-full[data-label] {
-        flex: 1 0 100%;
-    }
     .bf-content table.bf-mobile-cards tbody tr > td.bf-mc-actions {
-        order: 20;
-        flex: 1 0 100%;
+        grid-column: 1 / -1;
         width: 100%;
         display: flex;
         align-items: center;

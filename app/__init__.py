@@ -337,9 +337,15 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
         if request.method == "GET" and (session.get("logged_in") or g.cluster_authed):
             clean = (request.path or "").strip("/")
             if clean in BUILTIN_TOOL_IDS:
-                if clean in ("openvpn", "wireguard", "amneziawg", "warp") and not is_builtin_tool_installed(clean):
-                    # If Sub-Servers exist, open the unified Fleet Table directly even when Main VPS doesn't have this tool yet
-                    if list_servers(db_path, app_config=app.config, include_tokens=False):
+                if clean in ("openvpn", "wireguard", "amneziawg", "warp"):
+                    installed_now = is_builtin_tool_installed(clean)
+                    loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
+                    # Serve the unified Fleet Table directly when:
+                    # (a) tool isn't installed on Main yet but Sub-Servers exist, OR
+                    # (b) tool was just installed mid-session via Fleet before a panel restart
+                    #     (avoiding Flask's forbidden register_blueprint after first request).
+                    has_blueprint = (f"bf_{clean}" in app.blueprints) or (clean in loaded_ids and f"bf_{clean}" in app.blueprints)
+                    if (not installed_now and list_servers(db_path, app_config=app.config, include_tokens=False)) or (installed_now and not has_blueprint):
                         fleet_tpl = Path(__file__).resolve().parents[1] / "engines" / clean / "panel_plugin" / "templates" / f"{clean}.html"
                         if fleet_tpl.is_file():
                             from flask import render_template_string
@@ -351,14 +357,15 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
                             elif clean == "amneziawg":
                                 extra_ctx = {"awg_settings": {}, "running": False, "user_count": 0}
                             elif clean == "warp":
-                                extra_ctx = {"trace": {"is_installed": False, "interface_up": False, "current_target": "3", "v4_vps": "N/A", "v6_vps": "N/A", "v4_status": "off", "v4_warp": "", "v6_status": "off", "v6_warp": ""}, "is_installed": False, "selected_node": None, "needs_agent_upgrade": False, "node_error": "", "ssh_identities": []}
+                                extra_ctx = {"trace": {"is_installed": installed_now, "interface_up": False, "current_target": "3", "v4_vps": "N/A", "v6_vps": "N/A", "v4_status": "off", "v4_warp": "", "v6_status": "off", "v6_warp": ""}, "is_installed": installed_now, "selected_node": None, "needs_agent_upgrade": False, "node_error": "", "ssh_identities": []}
                             return render_template_string(fleet_tpl.read_text(encoding="utf-8"), **extra_ctx)
-                    return render_tool_install_page(clean)
+                    if not installed_now:
+                        return render_tool_install_page(clean)
                 if not is_builtin_tool_installed(clean):
                     return render_tool_install_page(clean)
                 loaded_ids = {p.id for p in bf_ext["loaded_plugins"]}
                 failed_ids = {p.id for p in bf_ext["failed_plugins"]}
-                if clean not in loaded_ids and clean not in failed_ids:
+                if clean not in loaded_ids and clean not in failed_ids and not getattr(app, "_got_first_request", False):
                     rescan_plugins()
 
     @app.after_request
