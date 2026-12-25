@@ -14,7 +14,7 @@
 - **VPS Install Path:** `/opt/b-ui`
 - **Systemd Service:** `b-ui`
 - **CLI Command:** `b-ui` *(legacy `bf` / `bf-panel` symlinks permanently removed)*
-- **Current Version:** `v1.68`
+- **Current Version:** `v1.69`
 
 ### Directory Layout
 ```text

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.69 (2026.12.25)
+
+- FIX - Panel-Wide Toggle Switches Stuck Red When Switching OFF → ON:
+Reordered `.scroll-toggle.off` above `.scroll-toggle.on` (both track and `.thumb` rules) in `app/ui/common.css` so active `.on` states always override `.off`, and updated toggle handlers in `preferences.html` (**SSL**, **Panel URLs**, **Authenticator**) and `servers.html` to toggle both `.on` and `.off` classes cleanly.
+
 ## v1.68 (2026.12.25)
 
 - ADD - 3-Level Hierarchical `Sync to All` Checkboxes Across ALL OpenVPN Settings:

@@ -402,11 +402,13 @@ function toggleSrvSw(id) {
     const el = document.getElementById(id); if (!el) return;
     const on = !el.classList.contains('on');
     el.classList.toggle('on', on);
+    el.classList.toggle('off', !on);
     el.setAttribute('aria-checked', on ? 'true' : 'false');
 }
 function setSrvSw(id, on) {
     const el = document.getElementById(id); if (!el) return;
     el.classList.toggle('on', !!on);
+    el.classList.toggle('off', !on);
     el.setAttribute('aria-checked', on ? 'true' : 'false');
 }
 function isSrvSwOn(id) { return document.getElementById(id)?.classList.contains('on') || false; }

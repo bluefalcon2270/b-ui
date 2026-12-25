@@ -99,14 +99,6 @@ html[data-mode="light"] .scroll-toggle {
     transform: translateX(0);
     transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.scroll-toggle.on {
-    background: #22C55E;
-    border-color: #22C55E;
-}
-html[data-mode="light"] .scroll-toggle.on {
-    background: #16A34A;
-    border-color: #16A34A;
-}
 .scroll-toggle.off {
     background: rgba(239, 68, 68, 0.30);
     border-color: rgba(248, 113, 113, 0.56);
@@ -115,8 +107,16 @@ html[data-mode="light"] .scroll-toggle.off {
     background: rgba(220, 38, 38, 0.22);
     border-color: rgba(220, 38, 38, 0.48);
 }
-.scroll-toggle.on .thumb { transform: translateX(17px); }
+.scroll-toggle.on {
+    background: #22C55E;
+    border-color: #22C55E;
+}
+html[data-mode="light"] .scroll-toggle.on {
+    background: #16A34A;
+    border-color: #16A34A;
+}
 .scroll-toggle.off .thumb { transform: translateX(0); }
+.scroll-toggle.on .thumb { transform: translateX(17px); }
 
 /* --- Animated Sun <-> Moon Day/Night Toggle Button --- */
 .bf-mode-btn {

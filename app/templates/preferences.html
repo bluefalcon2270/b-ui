@@ -1168,6 +1168,7 @@
             return;
         }
         btn.classList.toggle('on', nextOn);
+        btn.classList.toggle('off', !nextOn);
         btn.setAttribute('aria-checked', nextOn ? 'true' : 'false');
         form.classList.toggle('hidden', !nextOn);
         if (nextOn) document.getElementById('panel-ssl-domain')?.focus();
@@ -1222,6 +1223,7 @@
         const pInp = document.getElementById('pref-portal-path');
         if (btn) {
             btn.classList.toggle('on', panelUrlsEnabled);
+            btn.classList.toggle('off', !panelUrlsEnabled);
             btn.setAttribute('aria-checked', panelUrlsEnabled ? 'true' : 'false');
         }
         if (body) body.classList.toggle('hidden', !panelUrlsEnabled);
@@ -1291,6 +1293,7 @@
         const sw = document.getElementById('totp-toggle');
         if (sw) {
             sw.classList.toggle('on', !!on);
+            sw.classList.toggle('off', !on);
             sw.setAttribute('aria-checked', on ? 'true' : 'false');
         }
     }

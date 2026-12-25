@@ -1766,6 +1766,13 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         s_after_un = {s["id"]: s for s in un_r.get_json()["servers"]}
         assert s_after_un[0]["installed"] is True
         assert s_after_un[srv["id"]]["installed"] is False
+
+        # 11) v1.69 regression check: .scroll-toggle.on overrides .scroll-toggle.off in common.css
+        assert css_txt.index(".scroll-toggle.off {") < css_txt.index(".scroll-toggle.on {")
+        assert css_txt.index(".scroll-toggle.off .thumb") < css_txt.index(".scroll-toggle.on .thumb")
+        pref_txt = (PANEL_REPO / "app" / "templates" / "preferences.html").read_text(encoding="utf-8")
+        assert "sw.classList.toggle('off', !on);" in pref_txt
+        assert "btn.classList.toggle('off', !nextOn);" in pref_txt
     finally:
         http_srv.shutdown()
 
