@@ -1603,10 +1603,19 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
             assert (b'id="ovpn-field-chk-' + fld + b'"') in ovpn_fleet_pg.data
         assert b'id="bf-multi-banner"' not in ovpn_fleet_pg.data
 
-        # WireGuard installed on 0/2 -> opens Install page
+        # v1.71: WireGuard, AmneziaWG & WARP all open Unified Fleet Tables directly when Sub-Servers exist
         wg_multi = c.get("/wireguard/")
         assert wg_multi.status_code == 200
-        assert b"Install WireGuard" in wg_multi.data
+        assert b'id="wg-fleet-table"' in wg_multi.data
+        assert b'id="wg-sync-all-chk"' in wg_multi.data
+        awg_pg = c.get("/amneziawg/")
+        assert awg_pg.status_code == 200
+        assert b'id="awg-fleet-table"' in awg_pg.data
+        assert b'id="awg-sync-all-chk"' in awg_pg.data
+        warp_pg = c.get("/warp/")
+        assert warp_pg.status_code == 200
+        assert b'id="warp-fleet-table"' in warp_pg.data
+        assert b'id="warp-sync-all-chk"' in warp_pg.data
 
         # Universal Parallel Fan-Out on mutating Per-Server tool request (POST /xray/api/settings across BOTH servers!)
         fan = c.post("/xray/api/settings", json={"block_ads": 1, "warp_outbound": 1})
@@ -1773,6 +1782,66 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         pref_txt = (PANEL_REPO / "app" / "templates" / "preferences.html").read_text(encoding="utf-8")
         assert "sw.classList.toggle('off', !on);" in pref_txt
         assert "btn.classList.toggle('off', !nextOn);" in pref_txt
+
+        # 12) v1.71 End-to-End Unified Fleet API for WireGuard, AmneziaWG, and WARP across Main + Sub-Server
+        # 12a) WireGuard: independent per-server port & DNS + service + Sub-Server uninstall
+        wg_ap = c.post(
+            "/api/fleet/wireguard/apply",
+            json={
+                "targets": [
+                    {"server_id": 0, "port": 51820, "dns": "1.1.1.1", "dns2": "1.0.0.1"},
+                    {"server_id": srv["id"], "port": 51999, "dns": "9.9.9.9", "dns2": ""},
+                ]
+            },
+        )
+        assert wg_ap.status_code == 200
+        wg_map = {s["id"]: s for s in wg_ap.get_json()["servers"]}
+        assert wg_map[0]["installed"] is True and wg_map[0]["port"] == 51820 and wg_map[0]["dns"] == "1.1.1.1"
+        assert wg_map[srv["id"]]["installed"] is True and wg_map[srv["id"]]["port"] == 51999 and wg_map[srv["id"]]["dns"] == "9.9.9.9"
+        assert c.post("/api/fleet/wireguard/service", json={"server_ids": [0, srv["id"]], "action": "restart"}).status_code == 200
+        wg_un = c.post("/api/fleet/wireguard/uninstall", json={"server_ids": [srv["id"]]})
+        assert wg_un.status_code == 200
+        assert {s["id"]: s for s in wg_un.get_json()["servers"]}[srv["id"]]["installed"] is False
+
+        # 12b) AmneziaWG: independent per-server stealth_mode, port, DNS & i1_mode + service + Sub-Server uninstall
+        awg_ap = c.post(
+            "/api/fleet/amneziawg/apply",
+            json={
+                "targets": [
+                    {"server_id": 0, "stealth_mode": "awg31", "port": 51821, "dns": "1.1.1.1", "dns2": "1.0.0.1", "i1_mode": "quic", "i1_sni": "www.apple.com"},
+                    {"server_id": srv["id"], "stealth_mode": "awg20", "port": 52111, "dns": "8.8.8.8", "dns2": "8.8.4.4", "i1_mode": "stun", "i1_sni": "www.microsoft.com"},
+                ]
+            },
+        )
+        assert awg_ap.status_code == 200
+        awg_map = {s["id"]: s for s in awg_ap.get_json()["servers"]}
+        assert awg_map[0]["stealth_mode"] == "awg31" and awg_map[0]["port"] == 51821 and awg_map[0]["i1_mode"] == "quic"
+        assert awg_map[srv["id"]]["stealth_mode"] == "awg20" and awg_map[srv["id"]]["port"] == 52111 and awg_map[srv["id"]]["i1_mode"] == "stun"
+        assert c.post("/api/fleet/amneziawg/service", json={"server_ids": [0, srv["id"]], "action": "restart"}).status_code == 200
+        awg_un = c.post("/api/fleet/amneziawg/uninstall", json={"server_ids": [srv["id"]]})
+        assert awg_un.status_code == 200
+        assert {s["id"]: s for s in awg_un.get_json()["servers"]}[srv["id"]]["installed"] is False
+
+        # 12c) Cloudflare WARP: independent per-server Routing Mode & WARP+ key + stop/start + Sub-Server uninstall
+        warp_ap = c.post(
+            "/api/fleet/warp/apply",
+            json={
+                "targets": [
+                    {"server_id": 0, "target": "3", "license": ""},
+                    {"server_id": srv["id"], "target": "1", "license": "PRO-KEY-123"},
+                ]
+            },
+        )
+        assert warp_ap.status_code == 200
+        w_map = {s["id"]: s for s in warp_ap.get_json()["servers"]}
+        assert w_map[0]["installed"] is True and w_map[0]["current_target"] == "3" and w_map[0]["is_plus"] is False
+        assert w_map[srv["id"]]["installed"] is True and w_map[srv["id"]]["current_target"] == "1" and w_map[srv["id"]]["is_plus"] is True
+        w_stop = c.post("/api/fleet/warp/service", json={"server_ids": [srv["id"]], "action": "stop"})
+        assert w_stop.status_code == 200
+        assert {s["id"]: s for s in w_stop.get_json()["servers"]}[srv["id"]]["running"] is False
+        w_un = c.post("/api/fleet/warp/uninstall", json={"server_ids": [srv["id"]]})
+        assert w_un.status_code == 200
+        assert {s["id"]: s for s in w_un.get_json()["servers"]}[srv["id"]]["installed"] is False
     finally:
         http_srv.shutdown()
 

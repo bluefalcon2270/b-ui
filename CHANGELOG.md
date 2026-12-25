@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.71 (2026.12.25)
+
+- ADD - Unified Fleet Table + 3-Level `Sync to All` Checkboxes for WireGuard, AmneziaWG & WARP:
+Rolled the unified Fleet Table and 3-level hierarchical `Sync to All` checkbox modal (`Master` → `Per-Setting` → `Per-Server`) out to **WireGuard**, **AmneziaWG**, and **Cloudflare WARP**, backed by parallel `/api/fleet/<tool>/{apply,service,uninstall}` and Sub-Server `/api/cluster/<tool>/*` endpoints — allowing single-server or mixed per-server bulk install, configuration, start/stop/restart, and uninstall across Main VPS + all Sub-Servers from one table per tool.
+
 ## v1.70 (2026.12.25)
 
 - FIX - Automatic Web Panel Reload After Updates & Tool Actions:

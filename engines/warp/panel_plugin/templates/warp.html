@@ -4,393 +4,479 @@
 {% block header_title %}WARP{% endblock %}
 
 {% block content %}
-<div class="w-full space-y-5">
-    <div id="warp-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
-
+{% set sel_node = selected_node or None %}
+{% set sel_node_id = sel_node.id if sel_node else None %}
+{% if sel_node %}
+    {# Legacy ?node=<id> view preserved for pre-Sub-Server Xray node agents #}
     {% set warp_active = (trace.v4_status in ['on', 'plus'] or trace.v6_status in ['on', 'plus'] or trace.interface_up) %}
-    {% set is_plus = (trace.v4_status == 'plus' or trace.v6_status == 'plus') %}
-    {% set sel_node = selected_node or None %}
-    {% set sel_node_id = sel_node.id if sel_node else None %}
-    {% set server_label = sel_node.name if sel_node else (active_server.name if active_server else 'Main VPS') %}
-
-    {% if needs_agent_upgrade and sel_node %}
-    <!-- Pre-v1.59 Remote Node: 1-Click Agent Upgrade for WARP Support -->
-    <div id="warp-node-upgrade-card" class="material-card max-w-xl mx-auto p-5 sm:p-6 space-y-4">
-        <div class="flex items-center gap-2.5">
-            <span class="bf-tool-icon-chip is-warp w-8 h-8 rounded-xl">{{ module_icon('warp', 'cloud', 'w-4 h-4 shrink-0') }}</span>
-            <div>
-                <h3 class="bf-card-title">Update Agent on {{ sel_node.name }}</h3>
-                <p class="text-xs mt-0.5" style="color: var(--bf-text-muted);">This remote node is running an older agent. Update it once to install and control Cloudflare WARP directly from here.</p>
-            </div>
+    <div class="w-full space-y-5">
+        <div id="warp-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+        {% if needs_agent_upgrade %}
+        <div id="warp-node-upgrade-card" class="material-card max-w-xl mx-auto p-5 sm:p-6 space-y-4">
+            <h3 class="bf-card-title">Update Agent on {{ sel_node.name }}</h3>
+            <p class="text-xs" style="color: var(--bf-text-muted);">Upgrade this node to full Sub-Server Mode from the <a href="/servers" class="underline text-sky-400">Servers</a> tab.</p>
         </div>
-        <form onsubmit="submitWarpNodeUpgrade(event)" class="space-y-3">
-            {% if not sel_node.identity_id %}
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {% if ssh_identities %}
-                <div>
-                    <label for="warp-upg-ident" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Saved SSH Key / Login</label>
-                    <select id="warp-upg-ident" class="w-full px-3.5 py-2 rounded-xl text-sm">
-                        <option value="">Use root password below</option>
-                        {% for ident in ssh_identities %}
-                        <option value="{{ ident.id }}">{{ ident.label }} ({{ ident.username }})</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                {% endif %}
-                <div>
-                    <label for="warp-upg-pass" class="block text-[11px] uppercase font-semibold mb-1" style="color: var(--bf-text-muted);">Root SSH Password (If Needed)</label>
-                    <input id="warp-upg-pass" type="password" placeholder="Optional if saved key selected" class="w-full px-3.5 py-2 rounded-xl text-sm font-mono">
-                </div>
-            </div>
-            {% endif %}
-            <div class="flex justify-center pt-1">
-                <button type="submit" id="warp-upg-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[190px] h-[40px]">Update Node Agent</button>
-            </div>
-        </form>
-    </div>
-    {% elif node_error and sel_node %}
-    <div class="material-card max-w-xl mx-auto p-5 sm:p-6 space-y-3 text-center">
-        <h3 class="bf-card-title">{{ sel_node.name }} is Unreachable</h3>
-        <p class="text-xs font-mono" style="color: #F87171;">{{ node_error }}</p>
-        <div class="flex justify-center pt-1">
-            <button type="button" onclick="window.location.reload()" class="bf-btn-secondary h-[36px] px-5 text-xs">Retry</button>
+        {% elif node_error %}
+        <div class="material-card max-w-xl mx-auto p-5 sm:p-6 space-y-3 text-center">
+            <h3 class="bf-card-title">{{ sel_node.name }} is Unreachable</h3>
+            <p class="text-xs font-mono text-red-400">{{ node_error }}</p>
         </div>
-    </div>
-    {% else %}
-    {% if is_installed %}
-    <!-- Floating Capsule Sub-Navigation Tabs (Overview | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="warp-tab-overview" onclick="switchWarpTab('overview')" class="bf-subtab-btn is-active">{{ action_icon('globe', 'w-3.5 h-3.5 shrink-0') }}<span>Overview</span></button>
-            <button type="button" id="warp-tab-advanced" onclick="switchWarpTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-    {% endif %}
-
-    <div id="warp-pane-overview" class="space-y-5">
-    <!-- Top Card: IP Overview + Plan Chip -->
-    <div class="material-card p-5 sm:p-6 space-y-4">
-        <div class="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <div class="flex items-center gap-2 min-w-0 order-1">
-                {{ action_icon('globe', 'w-4 h-4 shrink-0 text-sky-400') }}
-                <h3 class="bf-card-title">IP Overview</h3>
-                <button type="button" class="bf-info-tip" data-tip-title="Server IP vs WARP IP" data-tip="Outgoing traffic uses WARP IP; incoming SSH and VPN still use your real Server IP." aria-label="Info about IP Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+        {% else %}
+        <div class="material-card p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <h3 class="bf-card-title">{{ sel_node.name }} — {{ trace.v4_vps }}</h3>
+                <a href="/warp/" class="bf-btn-secondary !h-[32px] !px-3 !text-xs">Back to WARP Fleet</a>
             </div>
             {% if is_installed %}
-            <div class="bf-meta-strip col-span-2 md:col-span-1 order-3 md:order-2 justify-center justify-self-center w-full md:w-auto">
-                <span class="bf-meta-chip">
-                    <span class="bf-meta-k">Plan</span>
-                    <span class="bf-meta-v">{{ 'WARP+' if is_plus else 'Free' }}</span>
-                </span>
+            <div class="flex items-center justify-between gap-3 flex-wrap pt-2" style="border-top: 1px solid var(--bf-border);">
+                <span class="text-xs" style="color: var(--bf-text-muted);">WARP {{ 'Active' if warp_active else 'Stopped' }} · WARP IPv4: {{ trace.v4_warp or '—' }}</span>
+                <button type="button" onclick="fetch('/warp/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({node_id:{{ sel_node_id | tojson }},action:'uninstall'})}).then(()=>location.reload())" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WARP on {{ sel_node.name }}</button>
+            </div>
+            {% else %}
+            <div class="space-y-3">
+                <h4 class="text-sm font-bold">Setup Cloudflare WARP</h4>
+                <button type="button" onclick="fetch('/warp/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({node_id:{{ sel_node_id | tojson }},action:'install',target:'3',license:''})}).then(()=>location.reload())" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Install WARP</button>
             </div>
             {% endif %}
-            <button type="button" id="warp-refresh-btn" onclick="refreshWarpTrace()" class="order-2 md:order-3 md:col-start-3 justify-self-end bf-btn-secondary !h-[34px] !px-3.5 !text-xs shrink-0">
-                <svg id="warp-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-                <span>Refresh</span>
+        </div>
+        {% endif %}
+    </div>
+{% else %}
+<style>
+    .warp-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    .warp-table thead th { padding: 11px 14px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); background: var(--bf-surface-2); border-bottom: 1px solid var(--bf-border); white-space: nowrap; text-align: left; }
+    .warp-table tbody tr { border-bottom: 1px solid var(--bf-border); transition: background 120ms ease; }
+    .warp-table tbody tr:last-child { border-bottom: none; }
+    .warp-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .warp-table tbody tr:hover { background: rgba(15, 23, 42, 0.03); }
+    .warp-table tbody td { padding: 12px 14px; vertical-align: middle; white-space: nowrap; }
+
+    .warp-float-menu { position: fixed; min-width: 170px; padding: 5px; border-radius: 12px; background: #121319; border: 1px solid var(--bf-border-strong); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68); z-index: 140; display: flex; flex-direction: column; gap: 2px; }
+    html[data-mode="light"] .warp-float-menu { background: #FFFFFF; box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18); }
+    .warp-float-menu.hidden { display: none !important; }
+    .warp-float-menu button { width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--bf-text); background: transparent; border: none; cursor: pointer; }
+    .warp-float-menu button:hover { background: var(--bf-surface-3); }
+    .warp-float-menu button.is-danger { color: #F87171; }
+    .warp-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+
+    .bf-field-lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); margin-bottom: 6px; }
+    .warp-locked { opacity: 0.5 !important; cursor: not-allowed !important; }
+    .warp-master-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 13px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); cursor: pointer; user-select: none; }
+    .warp-master-bar:hover { border-color: var(--bf-border-strong); }
+    .warp-sync-card { padding: 13px 14px; border-radius: 15px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); }
+    .warp-sync-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .warp-sync-chk-lbl { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; color: var(--bf-text-muted); cursor: pointer; user-select: none; }
+    .warp-sync-chk-lbl:hover { color: var(--bf-text); }
+    .warp-srv-list { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--bf-border); display: flex; flex-direction: column; gap: 7px; }
+    .warp-srv-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 10px; background: var(--bf-surface); border: 1px solid var(--bf-border); }
+    .warp-srv-row.is-locked .warp-srv-ctrl { opacity: 0.52; }
+    .warp-srv-ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .warp-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 7, 13, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .warp-modal-backdrop.hidden { display: none !important; }
+    .warp-modal-card { width: 100%; max-width: 610px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 20px; background: #101219; border: 1px solid var(--bf-border-strong); box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72); padding: 20px 22px; }
+    html[data-mode="light"] .warp-modal-card { background: #FFFFFF; box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22); }
+</style>
+
+<div class="w-full space-y-5 pb-6">
+    <div class="material-card p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-tool-icon-chip is-warp w-8 h-8 rounded-xl shrink-0">{{ module_icon('warp', 'cloud', 'w-4 h-4 shrink-0') }}</span>
+                <h2 class="bf-card-title truncate">Cloudflare WARP</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="Cloudflare WARP Fleet" data-tip="Route outgoing traffic through Cloudflare WARP across your Main VPS and Sub-Servers without disrupting incoming SSH or VPN ports."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+
+            <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0 flex-wrap">
+                <span id="warp-pill-running" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Active 0</span></span>
+                <span id="warp-pill-stopped" class="bf-count-pill hidden"><span>Stopped 0</span></span>
+                <span id="warp-pill-uninst" class="bf-count-pill hidden"><span>Not Installed 0</span></span>
+            </div>
+
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="warp-bulk-install-btn" onclick="openSelectedWarpModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
+                <button type="button" id="warp-bulk-edit-btn" onclick="openSelectedWarpModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
+                <button type="button" id="warp-bulk-start-btn" onclick="runSelectedWarpService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
+                <button type="button" id="warp-bulk-stop-btn" onclick="runSelectedWarpService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
+                <button type="button" id="warp-refresh-btn" onclick="loadWarpFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+            </div>
+        </div>
+
+        <div class="bf-table-shell overflow-x-auto">
+            <table id="warp-fleet-table" class="warp-table">
+                <thead>
+                    <tr>
+                        <th class="w-11 !pl-4 text-center"><input type="checkbox" id="warp-chk-all" onchange="toggleSelectAllWarp(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                        <th>Server</th>
+                        <th>Status</th>
+                        <th>Server IP</th>
+                        <th>WARP IP</th>
+                        <th>Mode &amp; Plan</th>
+                        <th class="!text-right !pr-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="warp-fleet-body">
+                    <tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading WARP servers…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="warp-float-menu" class="warp-float-menu hidden" role="menu"></div>
+
+<!-- UNIFIED INSTALL / EDIT / BULK EDIT MODAL (3-Level Sync to All Checkboxes) -->
+<div id="warp-fleet-modal" class="warp-modal-backdrop hidden" onclick="if (event.target === this) closeWarpModal()">
+    <div class="warp-modal-card space-y-4">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="warp-modal-title" class="text-base font-bold truncate" style="color: var(--bf-text);">Configure Cloudflare WARP</h3>
+                <div id="warp-modal-targets" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+            </div>
+            <button type="button" onclick="closeWarpModal()" class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <!-- Server IP -->
-            <div class="bf-warp-subpanel space-y-3">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Server IP</div>
-                <div class="space-y-2.5">
-                    <div class="bf-warp-kv">
-                        <span class="text-[11px] font-bold uppercase shrink-0" style="color: var(--bf-text-dim);">IPv4</span>
-                        <span id="v4-vps" class="font-mono text-sm truncate" style="color: var(--bf-text);">{{ trace.v4_vps }}</span>
-                        {% if trace.v4_status not in ['on', 'plus'] %}
-                        <span class="bf-badge-ok shrink-0">Active</span>
-                        {% else %}
-                        <span class="bf-badge-muted shrink-0">Direct</span>
-                        {% endif %}
-                    </div>
-                    <div class="bf-warp-kv">
-                        <span class="text-[11px] font-bold uppercase shrink-0" style="color: var(--bf-text-dim);">IPv6</span>
-                        <span id="v6-vps" class="font-mono text-xs sm:text-sm truncate" style="color: var(--bf-text);">{{ trace.v6_vps }}</span>
-                        {% if trace.v6_status not in ['on', 'plus'] and trace.v6_vps != 'N/A' %}
-                        <span class="bf-badge-ok shrink-0">Active</span>
-                        {% else %}
-                        <span class="bf-badge-muted shrink-0">{{ 'N/A' if trace.v6_vps == 'N/A' else 'Direct' }}</span>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
+        <label id="warp-master-sync-bar" class="hidden warp-master-bar">
+            <span class="flex items-center gap-2.5">
+                <input type="checkbox" id="warp-sync-all-chk" class="bf-row-chk" checked onchange="toggleWarpMasterSync(this.checked)">
+                <span class="text-xs font-bold" style="color: var(--bf-text);">Sync to All</span>
+            </span>
+            <span id="warp-sync-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);">All synced</span>
+        </label>
 
-            <!-- WARP IP -->
-            <div class="bf-warp-subpanel space-y-3">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">WARP IP</div>
-                {% if is_installed %}
-                <div class="space-y-2.5">
-                    <div class="bf-warp-kv">
-                        <span class="text-[11px] font-bold uppercase shrink-0" style="color: var(--bf-text-dim);">IPv4</span>
-                        {% if trace.v4_status in ['on', 'plus'] %}
-                        <span id="v4-warp" class="font-mono text-sm truncate" style="color: var(--bf-text);">{{ trace.v4_warp }}</span>
-                        <span class="bf-badge-ok shrink-0">Active</span>
-                        {% else %}
-                        <span id="v4-warp" class="font-mono text-sm" style="color: var(--bf-text-dim);">—</span>
-                        <span class="bf-badge-muted shrink-0">Offline</span>
-                        {% endif %}
-                    </div>
-                    <div class="bf-warp-kv">
-                        <span class="text-[11px] font-bold uppercase shrink-0" style="color: var(--bf-text-dim);">IPv6</span>
-                        {% if trace.v6_status in ['on', 'plus'] %}
-                        <span id="v6-warp" class="font-mono text-xs sm:text-sm truncate" style="color: var(--bf-text);">{{ trace.v6_warp }}</span>
-                        <span class="bf-badge-ok shrink-0">Active</span>
-                        {% else %}
-                        <span id="v6-warp" class="font-mono text-sm" style="color: var(--bf-text-dim);">—</span>
-                        <span class="bf-badge-muted shrink-0">Offline</span>
-                        {% endif %}
-                    </div>
-                </div>
-                {% else %}
-                <div class="h-[96px] flex items-center justify-center rounded-xl text-xs font-medium" style="border: 1px dashed var(--bf-border-strong); color: var(--bf-text-muted);">
-                    WARP is not installed yet
-                </div>
-                {% endif %}
+        <div class="bf-subtabs-wrap !mb-0">
+            <div class="bf-subtabs">
+                <button type="button" id="warp-tab-overview" onclick="switchWarpTab('overview')" class="bf-subtab-btn is-active">{{ action_icon('globe', 'w-3.5 h-3.5 shrink-0') }}<span>Overview</span></button>
+                <button type="button" id="warp-tab-advanced" onclick="switchWarpTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
             </div>
         </div>
-    </div>
 
-    <!-- Bottom Card: Cloudflare WARP Toggle + Inline Settings -->
-    <div class="material-card p-5 sm:p-6">
-        {% if is_installed %}
-            <form onsubmit="submitWarpUnifiedSettings(event)" class="space-y-5">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-2.5">
-                        <span class="bf-tool-icon-chip is-warp w-8 h-8 rounded-xl">{{ module_icon('warp', 'cloud', 'w-4 h-4 shrink-0') }}</span>
-                        <span class="bf-card-title">Cloudflare WARP</span>
-                        <button type="button" class="bf-info-tip" data-tip-title="Cloudflare WARP" data-tip="Routes outgoing traffic through Cloudflare WARP without blocking SSH or VPNs." aria-label="Info about Cloudflare WARP"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+        <div id="warp-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+        <form id="warp-settings-form" onsubmit="submitWarpFleet(event)" class="space-y-3.5">
+            <!-- TAB 1: OVERVIEW -->
+            <div id="warp-pane-overview" class="space-y-3.5">
+                <!-- Single-Server Live IP Summary -->
+                <div id="warp-single-ips" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <div class="space-y-1">
+                        <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Server IP</div>
+                        <div id="warp-s-vps-ip" class="font-mono text-xs truncate" style="color: var(--bf-text);">—</div>
                     </div>
-                    <div class="bf-tool-actions">
-                        <button type="button" onclick="triggerWarpAction({ action: 'toggle' }, '{{ 'Stopping WARP' if warp_active else 'Starting WARP' }}')" class="bf-status-toggle-btn {{ 'is-on' if warp_active else 'is-off' }}" title="{{ 'Click to stop WARP' if warp_active else 'Click to start WARP' }}">
-                            <span class="bf-st-idle">
-                                <span class="bf-pulse-dot {{ 'is-live' if warp_active else 'is-off' }}"></span>
-                                <span>{{ 'Active' if warp_active else 'Stopped' }}</span>
-                                <span class="bf-st-touch-hint">· {{ 'Stop' if warp_active else 'Start' }}</span>
-                            </span>
-                            <span class="bf-st-hover">
-                                {% if warp_active %}
-                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-                                <span>Stop</span>
-                                {% else %}
-                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                <span>Start</span>
-                                {% endif %}
-                            </span>
-                        </button>
+                    <div class="space-y-1">
+                        <div class="text-[10.5px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">WARP IP</div>
+                        <div id="warp-s-warp-ip" class="font-mono text-xs truncate" style="color: var(--bf-text);">—</div>
                     </div>
                 </div>
 
-                <div class="pt-4 space-y-4" style="border-top: 1px solid var(--bf-border);">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label for="warp-reconfig-target" class="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">Routing Mode</label>
-                            <select id="warp-reconfig-target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                                <option value="3" {% if trace.current_target == '3' %}selected{% endif %}>IPv4 + IPv6 (Both)</option>
-                                <option value="1" {% if trace.current_target == '1' %}selected{% endif %}>IPv4 Only</option>
-                                <option value="2" {% if trace.current_target == '2' %}selected{% endif %}>IPv6 Only</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="warp-plus-key" class="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">WARP+ Key (Optional)</label>
-                            <input id="warp-plus-key" type="text" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                        </div>
+                <!-- ROUTING MODE -->
+                <div class="warp-sync-card">
+                    <div class="warp-sync-hdr">
+                        <label for="warp-reconfig-target" class="bf-field-lbl !mb-0">Routing Mode</label>
+                        <label class="warp-multi-only hidden warp-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="warp-field-chk-target" class="bf-row-chk" checked onchange="toggleWarpFieldSync('target', this.checked)">
+                        </label>
                     </div>
-                    <div class="flex justify-center pt-1">
-                        <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-                    </div>
+                    <select id="warp-reconfig-target" onchange="refreshWarpFieldSync('target')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="3">IPv4 + IPv6 (Both)</option>
+                        <option value="1">IPv4 Only</option>
+                        <option value="2">IPv6 Only</option>
+                    </select>
+                    <div id="warp-rows-target" class="warp-multi-only hidden warp-srv-list"></div>
                 </div>
-            </form>
-        {% else %}
-            <form id="warp-install-form" onsubmit="submitWarpInstall(event)" class="space-y-4">
-                <div class="flex items-center gap-2">
-                    <h3 class="text-base font-bold text-white">Setup Cloudflare WARP</h3>
-                    <button type="button" class="bf-info-tip" data-tip-title="Cloudflare WARP" data-tip="Hides your server's outgoing IP while keeping SSH and VPNs working." aria-label="Info about WARP setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-end">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5">Routing Mode</label>
-                        <select id="warp-target" name="target" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="3" selected>IPv4 + IPv6 (Both)</option>
-                            <option value="1">IPv4 Only</option>
-                            <option value="2">IPv6 Only</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5">WARP+ Key (Optional)</label>
-                        <input id="warp-license" type="text" name="license" placeholder="Leave blank for Free WARP" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
-                    </div>
-                    <button type="submit" class="bf-btn-primary w-full md:w-auto px-7 h-[42px]">Install WARP</button>
-                </div>
-                {% if not sel_node %}
-                <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove the WARP module from BlueFalcon UI.</span>
-                    <button type="button" onclick="bfUninstallTool('warp', 'WARP')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WARP</button>
-                </div>
-                {% endif %}
-            </form>
-        {% endif %}
-    </div>
-    </div>
 
-    {% if is_installed %}
-    <!-- TAB 2: ADVANCED (Uninstall WARP) -->
-    <div id="warp-pane-advanced" class="hidden space-y-5">
-        <div class="material-card p-5 sm:p-6 space-y-5">
-            <div class="flex items-center gap-2.5">
-                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-                <h2 class="bf-card-title">Advanced Settings</h2>
+                <!-- WARP+ LICENSE KEY -->
+                <div class="warp-sync-card">
+                    <div class="warp-sync-hdr">
+                        <label for="warp-plus-key" class="bf-field-lbl !mb-0">WARP+ Key (Optional)</label>
+                        <label class="warp-multi-only hidden warp-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="warp-field-chk-license" class="bf-row-chk" checked onchange="toggleWarpFieldSync('license', this.checked)">
+                        </label>
+                    </div>
+                    <input id="warp-plus-key" type="text" placeholder="Leave blank for Free WARP" oninput="refreshWarpFieldSync('license')" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono">
+                    <div id="warp-rows-license" class="warp-multi-only hidden warp-srv-list"></div>
+                </div>
             </div>
-            <div class="flex items-center justify-between gap-3 flex-wrap">
-                {% if sel_node %}
-                <span class="text-xs" style="color: var(--bf-text-muted);">Remove Cloudflare WARP and routing rules from <strong>{{ sel_node.name }}</strong> only.</span>
-                <button type="button" onclick="uninstallRemoteWarp()" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WARP on {{ sel_node.name }}</button>
-                {% else %}
-                <span class="text-xs" style="color: var(--bf-text-muted);">Remove Cloudflare WARP and routing rules.</span>
-                <button type="button" onclick="bfUninstallTool('warp', 'WARP')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WARP</button>
-                {% endif %}
+
+            <!-- TAB 2: ADVANCED -->
+            <div id="warp-pane-advanced" class="hidden space-y-4">
+                <div id="warp-modal-uninstall-row" class="flex items-center justify-between gap-3 flex-wrap p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove Cloudflare WARP and routing rules.</span>
+                    <button type="button" onclick="uninstallWarpModalTargets()" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WARP</button>
+                </div>
+                <div id="warp-adv-empty" class="hidden text-xs text-center py-4" style="color: var(--bf-text-muted);">No additional advanced actions for uninstalled servers.</div>
             </div>
-        </div>
+
+            <div id="warp-modal-progress" class="hidden space-y-1.5 p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <button type="button" onclick="closeWarpModal()" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Cancel</button>
+                <button type="submit" id="warp-save-btn" class="bf-btn-primary !h-[38px] !px-5 !text-xs">Save &amp; Apply</button>
+            </div>
+        </form>
     </div>
-    {% endif %}
-    {% endif %}
 </div>
 
 <script>
-    const WARP_NODE_ID = {{ sel_node_id | tojson }};
-    const WARP_SERVER_NAME = {{ server_label | tojson }};
+    let _warpServers = [];
+    const _warpSelected = new Set();
+    let _warpTargets = [];
+    const _WARP_FIELDS = ['target', 'license'];
+    let _warpSync = {};
+    let _warpCustom = {};
 
-    function switchWarpTab(tab, updateUrl = true) {
+    const _WARP_MODE_LBL = { '1': 'IPv4 Only', '2': 'IPv6 Only', '3': 'IPv4 + IPv6' };
+    function _wEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    function switchWarpTab(tab) {
         const t = (tab === 'advanced') ? 'advanced' : 'overview';
         ['overview', 'advanced'].forEach(k => {
-            const btn = document.getElementById('warp-tab-' + k);
-            const pane = document.getElementById('warp-pane-' + k);
-            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
-            if (pane) pane.classList.toggle('hidden', t !== k);
+            document.getElementById('warp-tab-' + k)?.classList.toggle('is-active', t === k);
+            document.getElementById('warp-pane-' + k)?.classList.toggle('hidden', t !== k);
         });
-        if (updateUrl && history.replaceState) {
-            const qs = new URLSearchParams();
-            if (WARP_NODE_ID) qs.set('node', String(WARP_NODE_ID));
-            qs.set('tab', t);
-            history.replaceState(null, '', '?' + qs.toString());
-        }
     }
 
-    (function initWarpTab() {
-        const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'advanced' && document.getElementById('warp-pane-advanced')) switchWarpTab('advanced', false);
-    })();
-
-    function showWarpAlert(msg, isError) {
-        if (typeof window.bfToast === 'function') {
-            window.bfToast(msg, isError ? 'error' : 'success');
-            return;
-        }
-        const el = document.getElementById('warp-alert');
-        if (!el) return;
-        el.textContent = msg;
-        el.className = isError
-            ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
-            : 'px-4 py-3 rounded-xl text-sm font-medium bg-[#14331C] border border-[#81C995]/40 text-[#81C995]';
-        el.classList.remove('hidden');
-    }
-
-    async function triggerWarpAction(body, okMsg) {
-        const payload = Object.assign({}, body || {});
-        if (WARP_NODE_ID) {
-            payload.node_id = WARP_NODE_ID;
-            showWarpAlert(okMsg + ' on ' + WARP_SERVER_NAME + '…', false);
-        }
+    async function loadWarpFleet(showSpin = false) {
+        const btn = document.getElementById('warp-refresh-btn');
+        if (showSpin && btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
         try {
-            const res = await fetch('/warp/api/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showWarpAlert(data.error || data.message || 'Action failed.', true);
-                return;
-            }
-            if (data.remote) {
-                showWarpAlert(data.message || (okMsg + ' complete.'), false);
-                setTimeout(() => window.location.reload(), 600);
-                return;
-            }
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            showWarpAlert(okMsg + '…', false);
+            const res = await fetch('/api/fleet/warp');
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || 'Could not load WARP servers');
+            _warpServers = d.servers || [];
+            const validIds = new Set(_warpServers.filter(s => s.online && s.server_type !== 'legacy_agent').map(s => Number(s.id)));
+            for (const sid of Array.from(_warpSelected)) { if (!validIds.has(sid)) _warpSelected.delete(sid); }
+            renderWarpFleet();
         } catch (err) {
-            showWarpAlert('Request failed: ' + err, true);
-        }
+            const tb = document.getElementById('warp-fleet-body');
+            if (tb) tb.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs text-red-400">${_wEsc(err.message || err)}</td></tr>`;
+        } finally { if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; } }
     }
 
-    function uninstallRemoteWarp() {
-        if (!confirm(`Uninstall Cloudflare WARP from ${WARP_SERVER_NAME}?`)) return;
-        triggerWarpAction({ action: 'uninstall' }, 'Removing Cloudflare WARP');
+    function renderWarpFleet() {
+        const tb = document.getElementById('warp-fleet-body');
+        if (!tb) return;
+        let nRun = 0, nStop = 0, nUn = 0;
+        _warpServers.forEach(s => { if (!s.online || s.server_type === 'legacy_agent') return; if (!s.installed) nUn++; else if (s.running) nRun++; else nStop++; });
+        const pRun = document.getElementById('warp-pill-running'), pStop = document.getElementById('warp-pill-stopped'), pUn = document.getElementById('warp-pill-uninst');
+        if (pRun) { pRun.innerHTML = `<span class="bf-pulse-dot ${nRun > 0 ? 'is-live' : 'is-off'}"></span><span>Active ${nRun}</span>`; pRun.className = nRun > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill'; }
+        if (pStop) { pStop.classList.toggle('hidden', nStop === 0); pStop.innerHTML = `<span>Stopped ${nStop}</span>`; }
+        if (pUn) { pUn.classList.toggle('hidden', nUn === 0); pUn.innerHTML = `<span>Not Installed ${nUn}</span>`; }
+        if (!_warpServers.length) { tb.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">No servers found.</td></tr>'; updateWarpSelBar(); return; }
+
+        tb.innerHTML = _warpServers.map(s => {
+            const sid = Number(s.id), isMain = sid === 0, isLegacy = s.server_type === 'legacy_agent', sel = Boolean(s.online && !isLegacy), chk = _warpSelected.has(sid);
+            const subLine = [[s.city, s.country].filter(Boolean).join(', '), s.host].filter(Boolean).join(' · ');
+            const badge = isMain ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-400">Primary</span>' : (isLegacy ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
+            let stHtml = '';
+            if (isLegacy) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400">Upgrade Required</span>';
+            else if (!s.online) stHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400" title="${_wEsc(s.error || 'Offline')}">Offline</span>`;
+            else if (!s.installed) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Not Installed</span>';
+            else if (s.running) stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400"><span class="bf-pulse-dot is-live"></span>Active</span>';
+            else stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400"><span class="bf-pulse-dot is-off"></span>Stopped</span>';
+
+            const vpsIp = `<span class="font-mono text-xs">${_wEsc(s.v4_vps || s.host || '—')}</span>`;
+            const warpIp = (s.online && !isLegacy && s.installed && s.running && (s.v4_warp || s.v6_warp))
+                ? `<span class="font-mono text-xs px-2 py-0.5 rounded-lg" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">${_wEsc(s.v4_warp || s.v6_warp)}</span>`
+                : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+            const modePlan = (s.online && !isLegacy && s.installed)
+                ? `<span class="text-xs">${_wEsc(_WARP_MODE_LBL[String(s.current_target || '3')] || 'IPv4 + IPv6')} · <strong>${s.is_plus ? 'WARP+' : 'Free'}</strong></span>`
+                : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            let actHtml = '';
+            if (isLegacy) actHtml = '<a href="/servers" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Upgrade</a>';
+            else if (!s.online) actHtml = '<button type="button" onclick="loadWarpFleet(true)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Retry</button>';
+            else if (!s.installed) actHtml = `<button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
+            else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWarpModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWarpService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openWarpRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
+
+            return `<tr><td class="!pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWarp(${sid}, this.checked)"></td><td><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${_wEsc(s.name)} ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_wEsc(subLine)}</div>` : ''}</td><td>${stHtml}</td><td>${vpsIp}</td><td>${warpIp}</td><td>${modePlan}</td><td class="!text-right !pr-4">${actHtml}</td></tr>`;
+        }).join('');
+        updateWarpSelBar();
     }
 
-    async function submitWarpNodeUpgrade(event) {
-        event.preventDefault();
-        const btn = document.getElementById('warp-upg-btn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Updating Agent…'; }
-        try {
-            const body = { node_id: WARP_NODE_ID };
-            const ident = document.getElementById('warp-upg-ident')?.value;
-            const pass = document.getElementById('warp-upg-pass')?.value;
-            if (ident) body.identity_id = parseInt(ident, 10);
-            if (pass) body.password = pass;
-            const res = await fetch('/warp/api/node-upgrade', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                showWarpAlert(data.error || 'Could not update node agent.', true);
-                return;
+    function toggleSelectWarp(sid, c) { if (c) _warpSelected.add(Number(sid)); else _warpSelected.delete(Number(sid)); updateWarpSelBar(); }
+    function toggleSelectAllWarp(c) { _warpSelected.clear(); if (c) _warpServers.forEach(s => { if (s.online && s.server_type !== 'legacy_agent') _warpSelected.add(Number(s.id)); }); renderWarpFleet(); }
+    function updateWarpSelBar() {
+        const selectable = _warpServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const chkAll = document.getElementById('warp-chk-all');
+        if (chkAll) { chkAll.checked = selectable.length > 0 && _warpSelected.size === selectable.length; chkAll.indeterminate = _warpSelected.size > 0 && _warpSelected.size < selectable.length; }
+        const sel = selectable.filter(s => _warpSelected.has(Number(s.id))), miss = sel.filter(s => !s.installed), inst = sel.filter(s => s.installed);
+        const bi = document.getElementById('warp-bulk-install-btn'), be = document.getElementById('warp-bulk-edit-btn'), bs = document.getElementById('warp-bulk-start-btn'), bp = document.getElementById('warp-bulk-stop-btn');
+        if (bi) { bi.classList.toggle('hidden', miss.length === 0); bi.textContent = miss.length === 1 ? 'Install (1)' : `Install Selected (${miss.length})`; }
+        if (be) { be.classList.toggle('hidden', sel.length === 0 || (sel.length === miss.length && miss.length > 0)); be.textContent = sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit (1)'; }
+        if (bs) bs.classList.toggle('hidden', !inst.some(s => !s.running));
+        if (bp) bp.classList.toggle('hidden', !inst.some(s => s.running));
+    }
+    function openSelectedWarpModal(mode) {
+        const sel = _warpServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _warpSelected.has(Number(s.id)));
+        const ids = (mode === 'missing' ? sel.filter(s => !s.installed) : sel).map(s => Number(s.id));
+        if (ids.length) openWarpModal(ids);
+    }
+
+    function closeWarpRowMenu() { document.getElementById('warp-float-menu')?.classList.add('hidden'); }
+    function openWarpRowMenu(ev, sid) {
+        ev.stopPropagation();
+        const menu = document.getElementById('warp-float-menu');
+        if (!menu) return;
+        menu.innerHTML = `<button type="button" class="is-danger" onclick="closeWarpRowMenu(); uninstallWarpServers([${sid}])">Uninstall WARP</button>`;
+        menu.classList.remove('hidden');
+        const r = ev.currentTarget.getBoundingClientRect(), mw = menu.offsetWidth || 165, mh = menu.offsetHeight || 48;
+        menu.style.left = `${Math.min(window.innerWidth - mw - 12, Math.max(12, r.right - mw))}px`;
+        menu.style.top = `${(r.bottom + 6 + mh > window.innerHeight - 12) ? Math.max(12, r.top - mh - 6) : r.bottom + 6}px`;
+    }
+    document.addEventListener('click', () => closeWarpRowMenu());
+
+    function _warpReadTopper(f) { return f === 'target' ? document.getElementById('warp-reconfig-target').value : (document.getElementById('warp-plus-key').value || '').trim(); }
+    function _warpSetTopperLocked(f, locked) {
+        const el = document.getElementById(f === 'target' ? 'warp-reconfig-target' : 'warp-plus-key');
+        if (el) { el.disabled = locked; el.classList.toggle('warp-locked', locked); }
+    }
+
+    function openWarpModal(serverIds) {
+        const targets = serverIds.map(id => _warpServers.find(s => Number(s.id) === Number(id))).filter(s => s && s.online && s.server_type !== 'legacy_agent');
+        if (!targets.length) return;
+        _warpTargets = targets;
+        const isMulti = targets.length > 1, anyInst = targets.some(s => s.installed), allMiss = targets.every(s => !s.installed);
+        const seed = targets.find(s => s.installed) || targets[0];
+
+        document.getElementById('warp-err')?.classList.add('hidden');
+        document.getElementById('warp-modal-progress')?.classList.add('hidden');
+        switchWarpTab('overview');
+
+        document.getElementById('warp-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} WARP · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} WARP · ${targets[0].name}`;
+        document.getElementById('warp-modal-targets').innerHTML = targets.map(s => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">${_wEsc(s.name)} <span style="color: var(--bf-text-muted);">(${s.installed ? (s.running ? 'Active' : 'Stopped') : 'New'})</span></span>`).join('');
+
+        const singleIps = document.getElementById('warp-single-ips');
+        if (singleIps) {
+            singleIps.classList.toggle('hidden', isMulti);
+            if (!isMulti) {
+                document.getElementById('warp-s-vps-ip').textContent = targets[0].v4_vps || targets[0].host || '—';
+                document.getElementById('warp-s-warp-ip').textContent = (targets[0].installed && targets[0].running && targets[0].v4_warp) ? targets[0].v4_warp : (targets[0].installed ? 'Offline' : 'Not installed');
             }
-            showWarpAlert(data.message || 'Node Agent updated!', false);
-            setTimeout(() => window.location.reload(), 700);
-        } catch (err) {
-            showWarpAlert('Upgrade failed: ' + err, true);
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Update Node Agent'; }
         }
+
+        document.getElementById('warp-reconfig-target').value = String(seed.current_target || '3');
+        document.getElementById('warp-plus-key').value = '';
+        document.getElementById('warp-modal-uninstall-row')?.classList.toggle('hidden', !anyInst);
+        document.getElementById('warp-adv-empty')?.classList.toggle('hidden', anyInst);
+
+        _warpSync = {};
+        _WARP_FIELDS.forEach(f => { _warpSync[f] = {}; targets.forEach(s => { _warpSync[f][s.id] = true; }); });
+        _warpCustom = {};
+        targets.forEach(s => { _warpCustom[s.id] = { target: String((s.installed ? s.current_target : seed.current_target) || '3'), license: '' }; });
+
+        document.getElementById('warp-master-sync-bar')?.classList.toggle('hidden', !isMulti);
+        document.querySelectorAll('.warp-multi-only').forEach(el => el.classList.toggle('hidden', !isMulti));
+        if (isMulti) { renderWarpRows(); refreshAllWarpSync(); }
+        else _WARP_FIELDS.forEach(f => _warpSetTopperLocked(f, false));
+
+        const saveBtn = document.getElementById('warp-save-btn');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? (allMiss ? `Install on ${targets.length} Servers` : `Apply to ${targets.length} Servers`) : (targets[0].installed ? 'Save & Apply' : 'Install WARP'); }
+        document.getElementById('warp-fleet-modal')?.classList.remove('hidden');
+    }
+    function closeWarpModal() { document.getElementById('warp-fleet-modal')?.classList.add('hidden'); }
+
+    function renderWarpRows() {
+        document.getElementById('warp-rows-target').innerHTML = _warpTargets.map(s => `
+            <div class="warp-srv-row is-locked" data-warp-row="target-${s.id}">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_wEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="warp-srv-ctrl"><select id="warp-sv-target-${s.id}" onchange="_warpCustom[${s.id}].target = this.value" class="px-2.5 py-1.5 rounded-lg text-xs"><option value="3">IPv4 + IPv6</option><option value="1">IPv4 Only</option><option value="2">IPv6 Only</option></select></div>
+                    <input type="checkbox" id="warp-sv-chk-target-${s.id}" class="bf-row-chk" checked onchange="toggleWarpSrvSync('target', ${s.id}, this.checked)">
+                </div>
+            </div>`).join('');
+        document.getElementById('warp-rows-license').innerHTML = _warpTargets.map(s => `
+            <div class="warp-srv-row is-locked" data-warp-row="license-${s.id}">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_wEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="warp-srv-ctrl"><input id="warp-sv-license-${s.id}" type="text" placeholder="Free WARP" oninput="_warpCustom[${s.id}].license = this.value.trim()" class="w-[155px] px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                    <input type="checkbox" id="warp-sv-chk-license-${s.id}" class="bf-row-chk" checked onchange="toggleWarpSrvSync('license', ${s.id}, this.checked)">
+                </div>
+            </div>`).join('');
     }
 
-    function submitWarpInstall(event) {
-        event.preventDefault();
-        const target = document.getElementById('warp-target').value;
-        const license = document.getElementById('warp-license').value.trim();
-        triggerWarpAction({ action: 'install', target, license }, 'Installing Cloudflare WARP');
+    function refreshWarpFieldSync(f) {
+        if (_warpTargets.length <= 1) return;
+        const top = _warpReadTopper(f);
+        let syncedCnt = 0;
+        _warpTargets.forEach(s => {
+            const sid = Number(s.id), synced = Boolean(_warpSync[f]?.[sid]), c = _warpCustom[sid];
+            if (synced) syncedCnt++;
+            document.querySelector(`[data-warp-row="${f}-${sid}"]`)?.classList.toggle('is-locked', synced);
+            const chk = document.getElementById(`warp-sv-chk-${f}-${sid}`); if (chk) chk.checked = synced;
+            const el = document.getElementById(`warp-sv-${f}-${sid}`);
+            if (el) { el.value = synced ? top : c[f]; el.disabled = synced; el.classList.toggle('warp-locked', synced); }
+        });
+        const total = _warpTargets.length, fc = document.getElementById(`warp-field-chk-${f}`);
+        if (fc) { fc.checked = syncedCnt === total; fc.indeterminate = syncedCnt > 0 && syncedCnt < total; }
+        _warpSetTopperLocked(f, syncedCnt === 0);
     }
-
-    function submitWarpUnifiedSettings(event) {
-        event.preventDefault();
-        const target = document.getElementById('warp-reconfig-target').value;
-        const license = (document.getElementById('warp-plus-key')?.value || '').trim();
-        triggerWarpAction({ action: 'install', target, license }, 'Updating Cloudflare WARP settings');
+    function refreshWarpMasterSync() {
+        if (_warpTargets.length <= 1) return;
+        let tot = 0, syn = 0;
+        _WARP_FIELDS.forEach(f => _warpTargets.forEach(s => { tot++; if (_warpSync[f]?.[s.id]) syn++; }));
+        const m = document.getElementById('warp-sync-all-chk'), sum = document.getElementById('warp-sync-summary');
+        if (m) { m.checked = tot > 0 && syn === tot; m.indeterminate = syn > 0 && syn < tot; }
+        if (sum) sum.textContent = (syn === tot) ? 'All synced' : (syn === 0 ? 'All independent' : `${tot - syn} custom`);
     }
+    function refreshAllWarpSync() { _WARP_FIELDS.forEach(f => refreshWarpFieldSync(f)); refreshWarpMasterSync(); }
+    function toggleWarpMasterSync(c) { _WARP_FIELDS.forEach(f => _warpTargets.forEach(s => { _warpSync[f][s.id] = Boolean(c); })); refreshAllWarpSync(); }
+    function toggleWarpFieldSync(f, c) { _warpTargets.forEach(s => { _warpSync[f][s.id] = Boolean(c); }); refreshWarpFieldSync(f); refreshWarpMasterSync(); }
+    function toggleWarpSrvSync(f, sid, c) { _warpSync[f][sid] = Boolean(c); refreshWarpFieldSync(f); refreshWarpMasterSync(); }
 
-    function submitWarpPlus(event) {
-        event.preventDefault();
-        const license = document.getElementById('warp-plus-key').value.trim();
-        if (!license) {
-            showWarpAlert('Please enter a WARP+ license key.', true);
-            return;
-        }
-        triggerWarpAction({ action: 'upgrade_plus', license }, 'Applying WARP+ license key');
-    }
-
-    async function refreshWarpTrace() {
-        const ic = document.getElementById('warp-refresh-icon');
-        if (ic) ic.classList.add('animate-spin');
+    async function submitWarpFleet(e) {
+        e.preventDefault();
+        const err = document.getElementById('warp-err'), prog = document.getElementById('warp-modal-progress'), saveBtn = document.getElementById('warp-save-btn');
+        err?.classList.add('hidden');
+        const isMulti = _warpTargets.length > 1, topT = _warpReadTopper('target'), topL = _warpReadTopper('license');
+        const targets = _warpTargets.map(s => {
+            const sid = Number(s.id), c = _warpCustom[sid] || {}, useS = f => (!isMulti || Boolean(_warpSync[f]?.[sid]));
+            return { server_id: sid, target: useS('target') ? topT : c.target, license: useS('license') ? topL : c.license };
+        });
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = `Applying to ${targets.length}…`; }
+        if (prog) { prog.classList.remove('hidden'); prog.innerHTML = _warpTargets.map((s, idx) => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_wEsc(s.name)} <span class="font-mono" style="color: var(--bf-text-muted);">${_WARP_MODE_LBL[targets[idx].target] || 'Both'}</span></span><span style="color: var(--bf-text-muted);">Applying…</span></div>`).join(''); }
         try {
-            const url = WARP_NODE_ID ? (`/warp/api/trace?node=${encodeURIComponent(WARP_NODE_ID)}`) : '/warp/api/trace';
-            await fetch(url, { cache: 'no-store' });
-        } finally {
-            window.location.reload();
-        }
+            const res = await fetch('/api/fleet/warp/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets }) });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
+            if (prog && Array.isArray(d.results)) prog.innerHTML = d.results.map(r => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_wEsc(r.name)}</span><span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _wEsc(r.detail || 'Failed')}</span></div>`).join('');
+            if (!res.ok || !d.ok) { err.textContent = d.error || d.message || 'Could not apply.'; err.classList.remove('hidden'); if (window.bfToast) window.bfToast(d.error || 'Failed', 'error'); }
+            else { if (window.bfToast) window.bfToast(d.message || 'WARP applied.', d.failed ? 'warning' : 'success'); if (!d.failed) setTimeout(() => closeWarpModal(), 900); }
+        } catch (ex) { err.textContent = ex.message || 'Network error'; err.classList.remove('hidden'); }
+        finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? `Apply to ${targets.length} Servers` : 'Save & Apply'; } }
     }
+
+    async function runWarpService(serverIds, action) {
+        if (!serverIds.length) return;
+        const res = await fetch('/api/fleet/warp/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
+        const d = await res.json();
+        if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+    }
+    function runSelectedWarpService(act) {
+        const ids = _warpServers.filter(s => s.online && s.installed && _warpSelected.has(Number(s.id))).map(s => Number(s.id));
+        if (ids.length) runWarpService(ids, act);
+    }
+    async function uninstallWarpServers(serverIds) {
+        if (!serverIds.length) return;
+        if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') { closeWarpModal(); bfUninstallTool('warp', 'WARP'); return; }
+        const names = serverIds.map(id => (_warpServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall WARP from ${names}?`, 'Uninstall WARP') : window.confirm(`Uninstall WARP from ${names}?`);
+        if (!ok) return;
+        const res = await fetch('/api/fleet/warp/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds }) });
+        const d = await res.json();
+        if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        if (d.ok) closeWarpModal();
+    }
+    function uninstallWarpModalTargets() {
+        const ids = _warpTargets.filter(s => s.installed).map(s => Number(s.id));
+        if (ids.length) uninstallWarpServers(ids);
+    }
+
+    loadWarpFleet(false);
 </script>
+{% endif %}
 {% endblock %}

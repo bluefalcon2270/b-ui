@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI — Isolated Domain & HTTPS (SSL) Helper
-# Version: v1.70
+# Version: v1.71
 # Issues Let's Encrypt certificate via acme.sh and binds it directly to Gunicorn
 # (--certfile / --keyfile) without requiring Nginx or touching other modules.
 # ==============================================================================

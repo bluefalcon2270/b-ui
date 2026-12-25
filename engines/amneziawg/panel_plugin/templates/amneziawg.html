@@ -4,225 +4,658 @@
 {% block header_title %}AmneziaWG{% endblock %}
 
 {% block content %}
-{% set s = awg_settings or {} %}
-{% set smode = s.stealth_mode or 'awg31' %}
-{% set port = s.port or 51821 %}
-{% set dns1 = s.dns or '1.1.1.1' %}
-{% set dns2 = '' if (s.dns2 in [None, '', 'None', 'none']) else s.dns2 %}
-{% set i1_mode = s.i1_mode or 'off' %}
-{% set i1_sni = s.i1_sni or 'www.microsoft.com' %}
 <style>
+    .awg-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    .awg-table thead th { padding: 11px 14px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); background: var(--bf-surface-2); border-bottom: 1px solid var(--bf-border); white-space: nowrap; text-align: left; }
+    .awg-table tbody tr { border-bottom: 1px solid var(--bf-border); transition: background 120ms ease; }
+    .awg-table tbody tr:last-child { border-bottom: none; }
+    .awg-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .awg-table tbody tr:hover { background: rgba(15, 23, 42, 0.03); }
+    .awg-table tbody td { padding: 12px 14px; vertical-align: middle; white-space: nowrap; }
+
+    .awg-float-menu { position: fixed; min-width: 175px; padding: 5px; border-radius: 12px; background: #121319; border: 1px solid var(--bf-border-strong); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68); z-index: 140; display: flex; flex-direction: column; gap: 2px; }
+    html[data-mode="light"] .awg-float-menu { background: #FFFFFF; box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18); }
+    .awg-float-menu.hidden { display: none !important; }
+    .awg-float-menu button { width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--bf-text); background: transparent; border: none; cursor: pointer; transition: background 120ms ease; }
+    .awg-float-menu button:hover { background: var(--bf-surface-3); }
+    .awg-float-menu button.is-danger { color: #F87171; }
+    .awg-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+
     .bf-field-lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); margin-bottom: 6px; }
     .bf-port-wrap { position: relative; display: flex; align-items: center; }
     .bf-port-wrap input { padding-right: 36px !important; }
     .bf-port-roll { position: absolute; right: 4px; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer; }
-    .bf-port-roll:hover { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .bf-port-roll:hover:not(:disabled) { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .bf-port-roll:disabled { opacity: 0.35; cursor: not-allowed; }
+    .awg-locked { opacity: 0.5 !important; cursor: not-allowed !important; }
+    .awg-master-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 13px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); cursor: pointer; user-select: none; }
+    .awg-master-bar:hover { border-color: var(--bf-border-strong); }
+    .awg-sync-card { padding: 13px 14px; border-radius: 15px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); }
+    .awg-sync-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .awg-sync-chk-lbl { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; color: var(--bf-text-muted); cursor: pointer; user-select: none; }
+    .awg-sync-chk-lbl:hover { color: var(--bf-text); }
+    .awg-srv-list { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--bf-border); display: flex; flex-direction: column; gap: 7px; }
+    .awg-srv-row { display: flex; flex-direction: column; gap: 7px; padding: 7px 10px; border-radius: 10px; background: var(--bf-surface); border: 1px solid var(--bf-border); }
+    .awg-srv-row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .awg-srv-row.is-locked .awg-srv-ctrl { opacity: 0.52; }
+    .awg-srv-ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .awg-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 7, 13, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .awg-modal-backdrop.hidden { display: none !important; }
+    .awg-modal-card { width: 100%; max-width: 650px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 20px; background: #101219; border: 1px solid var(--bf-border-strong); box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72); padding: 20px 22px; }
+    html[data-mode="light"] .awg-modal-card { background: #FFFFFF; box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22); }
 </style>
 
-<div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="awg-tab-general" onclick="switchAwgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
-            <button type="button" id="awg-tab-advanced" onclick="switchAwgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+<div class="w-full space-y-5 pb-6">
+    <div class="material-card p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="bf-tool-icon-chip is-amneziawg w-8 h-8 rounded-xl shrink-0">{{ module_icon('amneziawg', 'shield', 'w-4 h-4 shrink-0') }}</span>
+                <h2 class="bf-card-title truncate">AmneziaWG</h2>
+                <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG Fleet" data-tip="Manage stealth AmneziaWG (awg0) across your Main VPS and Sub-Servers. Configure Stealth Mode, UDP Port, DNS, I1 Decoy, and stealth parameters per server or synced across all."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            </div>
+
+            <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0 flex-wrap">
+                <span id="awg-pill-running" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Running 0</span></span>
+                <span id="awg-pill-stopped" class="bf-count-pill hidden"><span>Stopped 0</span></span>
+                <span id="awg-pill-uninst" class="bf-count-pill hidden"><span>Not Installed 0</span></span>
+            </div>
+
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="awg-bulk-install-btn" onclick="openSelectedAwgModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
+                <button type="button" id="awg-bulk-edit-btn" onclick="openSelectedAwgModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
+                <button type="button" id="awg-bulk-start-btn" onclick="runSelectedAwgService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
+                <button type="button" id="awg-bulk-stop-btn" onclick="runSelectedAwgService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
+                <button type="button" id="awg-refresh-btn" onclick="loadAwgFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+            </div>
+        </div>
+
+        <div class="bf-table-shell overflow-x-auto">
+            <table id="awg-fleet-table" class="awg-table">
+                <thead>
+                    <tr>
+                        <th class="w-11 !pl-4 text-center"><input type="checkbox" id="awg-chk-all" onchange="toggleSelectAllAwg(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                        <th>Server</th>
+                        <th>Status</th>
+                        <th>Stealth &amp; Port</th>
+                        <th>DNS</th>
+                        <th>Decoy</th>
+                        <th class="!text-right !pr-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="awg-fleet-body">
+                    <tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading AmneziaWG servers…</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
+</div>
 
-    <div id="awg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+<div id="awg-float-menu" class="awg-float-menu hidden" role="menu"></div>
 
-    <form onsubmit="submitAwgSettings(event)" class="space-y-5">
-        <!-- TAB 1: GENERAL -->
-        <div id="awg-pane-general" class="material-card p-5 sm:p-6 space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="bf-tool-icon-chip is-amneziawg w-8 h-8 rounded-xl">{{ module_icon('amneziawg', 'shield', 'w-4 h-4 shrink-0') }}</span>
-                    <h2 class="bf-card-title truncate">AmneziaWG</h2>
-                    <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG" data-tip="Stealth upgrade to WireGuard that disguises VPN packets to bypass DPI firewalls. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                    <button type="button" onclick="toggleAwgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
-                        <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
-                        <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
-                    </button>
-                </div>
-                <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
+<!-- UNIFIED INSTALL / EDIT / BULK EDIT MODAL (3-Level Sync to All Checkboxes) -->
+<div id="awg-fleet-modal" class="awg-modal-backdrop hidden" onclick="if (event.target === this) closeAwgModal()">
+    <div class="awg-modal-card space-y-4">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="awg-modal-title" class="text-base font-bold truncate" style="color: var(--bf-text);">Configure AmneziaWG</h3>
+                <div id="awg-modal-targets" class="flex flex-wrap gap-1.5 mt-1.5"></div>
             </div>
+            <button type="button" onclick="closeAwgModal()" class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                    <label for="awg-mode" class="bf-field-lbl">Stealth Mode</label>
-                    <select id="awg-mode" onchange="syncAwgPageMode(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="awg31" {{ 'selected' if smode == 'awg31' else '' }}>AWG 3.1 (Max Stealth)</option>
-                        <option value="awg20" {{ 'selected' if smode == 'awg20' else '' }}>AWG 2.0 (Strong Stealth)</option>
-                        <option value="awg15" {{ 'selected' if smode == 'awg15' else '' }}>AWG 1.5 (Universal)</option>
+        <label id="awg-master-sync-bar" class="hidden awg-master-bar">
+            <span class="flex items-center gap-2.5">
+                <input type="checkbox" id="awg-sync-all-chk" class="bf-row-chk" checked onchange="toggleAwgMasterSync(this.checked)">
+                <span class="text-xs font-bold" style="color: var(--bf-text);">Sync to All</span>
+            </span>
+            <span id="awg-sync-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);">All synced</span>
+        </label>
+
+        <div class="bf-subtabs-wrap !mb-0">
+            <div class="bf-subtabs">
+                <button type="button" id="awg-tab-general" onclick="switchAwgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+                <button type="button" id="awg-tab-advanced" onclick="switchAwgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+            </div>
+        </div>
+
+        <div id="awg-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+        <form id="awg-settings-form" onsubmit="submitAwgFleet(event)" class="space-y-3.5">
+            <!-- TAB 1: GENERAL -->
+            <div id="awg-pane-general" class="space-y-3.5">
+                <!-- STEALTH MODE -->
+                <div class="awg-sync-card">
+                    <div class="awg-sync-hdr">
+                        <label for="awg-mode" class="bf-field-lbl !mb-0">Stealth Mode</label>
+                        <label class="awg-multi-only hidden awg-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="awg-field-chk-stealth_mode" class="bf-row-chk" checked onchange="toggleAwgFieldSync('stealth_mode', this.checked)">
+                        </label>
+                    </div>
+                    <select id="awg-mode" onchange="onAwgTopperMode()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <option value="awg31">AWG 3.1 (Max Stealth)</option>
+                        <option value="awg20">AWG 2.0 (Strong Stealth)</option>
+                        <option value="awg15">AWG 1.5 (Universal)</option>
                     </select>
+                    <div id="awg-rows-stealth_mode" class="awg-multi-only hidden awg-srv-list"></div>
                 </div>
-                <div>
-                    <label for="awg-port" class="bf-field-lbl">UDP Port</label>
+
+                <!-- UDP PORT -->
+                <div class="awg-sync-card">
+                    <div class="awg-sync-hdr">
+                        <label for="awg-port" class="bf-field-lbl !mb-0">UDP Port</label>
+                        <div class="awg-multi-only hidden flex items-center gap-3">
+                            <button type="button" id="awg-rand-all-btn" onclick="randomizeAwgUnlockedPorts()" class="hidden text-[11px] font-semibold hover:underline" style="color: var(--bf-accent);">Randomize All</button>
+                            <label class="awg-sync-chk-lbl">
+                                <span>Sync</span>
+                                <input type="checkbox" id="awg-field-chk-port" class="bf-row-chk" checked onchange="toggleAwgFieldSync('port', this.checked)">
+                            </label>
+                        </div>
+                    </div>
                     <div class="bf-port-wrap">
-                        <input id="awg-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                        <button type="button" onclick="document.getElementById('awg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
+                        <input id="awg-port" type="number" min="1" max="65535" required value="51821" oninput="refreshAwgFieldSync('port')" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" id="awg-port-roll-btn" onclick="rollAwgMainPort()" class="bf-port-roll" title="Random port">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                        </button>
                     </div>
+                    <div id="awg-rows-port" class="awg-multi-only hidden awg-srv-list"></div>
                 </div>
-            </div>
 
-            <div class="space-y-3">
-                <div>
-                    <label for="awg-dns-preset" class="bf-field-lbl">DNS</label>
-                    <select id="awg-dns-preset" onchange="document.getElementById('awg-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                        <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                        <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                        <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                        <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
-                        <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                        <option value="manual">Manual</option>
-                    </select>
-                </div>
-                <div id="awg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div><label class="bf-field-lbl">Primary DNS IP</label><input id="awg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                    <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="awg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-                </div>
-            </div>
-
-            <div class="flex justify-center pt-1">
-                <button type="submit" id="awg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-            </div>
-        </div>
-
-        <!-- TAB 2: ADVANCED -->
-        <div id="awg-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
-            <div class="flex items-center gap-2.5">
-                {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-                <h2 class="bf-card-title">Advanced Settings</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="AmneziaWG Advanced Settings" data-tip="Configure I1 decoy handshake, stealth padding parameters, and uninstall."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-            </div>
-
-            <div class="bf-warp-subpanel space-y-3">
-                <div class="flex items-center gap-2">
-                    <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">I1 Decoy Packet</div>
-                    <button type="button" class="bf-info-tip" data-tip-title="I1 Decoy" data-tip="Optional decoy handshake sent before connecting to mimic QUIC or STUN traffic."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                        <label for="awg-i1" class="bf-field-lbl">Decoy Mode</label>
-                        <select id="awg-i1" onchange="document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', this.value !== 'quic')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                            <option value="off" {{ 'selected' if i1_mode == 'off' else '' }}>Off</option>
-                            <option value="quic" {{ 'selected' if i1_mode == 'quic' else '' }}>QUIC Initial + SNI</option>
-                            <option value="stun" {{ 'selected' if i1_mode == 'stun' else '' }}>STUN Decoy</option>
+                <!-- DNS -->
+                <div class="awg-sync-card">
+                    <div class="awg-sync-hdr">
+                        <label for="awg-dns-preset" class="bf-field-lbl !mb-0">DNS</label>
+                        <label class="awg-multi-only hidden awg-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="awg-field-chk-dns" class="bf-row-chk" checked onchange="toggleAwgFieldSync('dns', this.checked)">
+                        </label>
+                    </div>
+                    <div class="space-y-2.5">
+                        <select id="awg-dns-preset" onchange="onAwgTopperDnsPreset()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                            <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                            <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                            <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
+                            <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                            <option value="manual">Manual</option>
                         </select>
+                        <div id="awg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input id="awg-dns1" type="text" value="1.1.1.1" placeholder="Primary DNS IP" oninput="refreshAwgFieldSync('dns')" class="w-full px-3.5 py-2 rounded-xl font-mono text-xs">
+                            <input id="awg-dns2" type="text" value="1.0.0.1" placeholder="Secondary DNS IP (optional)" oninput="refreshAwgFieldSync('dns')" class="w-full px-3.5 py-2 rounded-xl font-mono text-xs">
+                        </div>
                     </div>
-                    <div id="awg-i1-sni-wrap" class="{{ '' if i1_mode == 'quic' else 'hidden' }}">
-                        <label for="awg-i1-sni" class="bf-field-lbl">QUIC Decoy SNI</label>
-                        <input id="awg-i1-sni" type="text" value="{{ i1_sni }}" placeholder="www.microsoft.com" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    </div>
+                    <div id="awg-rows-dns" class="awg-multi-only hidden awg-srv-list"></div>
                 </div>
             </div>
 
-            <div class="bf-warp-subpanel space-y-3.5">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Stealth Parameters</div>
-                        <button type="button" class="bf-info-tip" data-tip-title="Stealth Parameters" data-tip="Packet padding and header obfuscation. Changing these requires users to re-download configs."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+            <!-- TAB 2: ADVANCED -->
+            <div id="awg-pane-advanced" class="hidden space-y-3.5">
+                <!-- I1 DECOY -->
+                <div class="awg-sync-card">
+                    <div class="awg-sync-hdr">
+                        <label for="awg-i1" class="bf-field-lbl !mb-0">I1 Decoy Packet</label>
+                        <label class="awg-multi-only hidden awg-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="awg-field-chk-i1_mode" class="bf-row-chk" checked onchange="toggleAwgFieldSync('i1_mode', this.checked)">
+                        </label>
                     </div>
-                    <button type="button" onclick="rollAwgStealth('all')" class="bf-row-btn">Randomize All</button>
-                </div>
-
-                <div class="grid grid-cols-3 gap-2.5">
-                    {% for k, lbl, mn, mx, dv in [('jc','Jc',0,128,5), ('jmin','Jmin',8,1280,50), ('jmax','Jmax',8,1280,900)] %}
-                    <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="{{ s.get(k, dv) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                    {% endfor %}
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {% for k, lbl, mn, cls in [('s1','S1',12,''), ('s2','S2',12,''), ('s3','S3',0,'awg-s34'), ('s4','S4',0,'awg-s34')] %}
-                    <div class="{{ cls }} {{ 'hidden' if (cls and smode == 'awg15') else '' }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><div class="bf-port-wrap"><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="{{ s.get(k, 24) }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ k }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                    {% endfor %}
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {% for hk in ['h1','h2','h3','h4'] %}
-                    <div><label class="bf-field-lbl !mb-1">{{ hk | upper }}</label><div class="bf-port-wrap"><input id="awg-{{ hk }}" type="text" value="{{ s.get(hk, '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('{{ hk }}')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                    {% endfor %}
-                </div>
-
-                <div class="awg-31 space-y-2.5 {{ '' if smode == 'awg31' else 'hidden' }}">
-                    <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><div class="bf-port-wrap"><input id="awg-hpk" type="text" value="{{ s.get('header_protection_key', '') }}" class="w-full px-2.5 py-2 rounded-xl font-mono text-xs"><button type="button" onclick="rollAwgStealth('header_protection_key')" class="bf-port-roll"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="awg-rt" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('random_trailers') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('random_trailers') == 'off' else '' }}>Off</option></select></div>
-                        <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="awg-dc" class="w-full px-2.5 py-2 rounded-xl text-xs"><option value="on" {{ 'selected' if (s.get('disable_cookies') or 'on') == 'on' else '' }}>On</option><option value="off" {{ 'selected' if s.get('disable_cookies') == 'off' else '' }}>Off</option></select></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <select id="awg-i1" onchange="onAwgTopperI1()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="off">Off</option>
+                            <option value="quic">QUIC Initial + SNI</option>
+                            <option value="stun">STUN Decoy</option>
+                        </select>
+                        <div id="awg-i1-sni-wrap" class="hidden">
+                            <input id="awg-i1-sni" type="text" value="www.microsoft.com" placeholder="QUIC Decoy SNI" oninput="refreshAwgFieldSync('i1_mode')" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        </div>
                     </div>
+                    <div id="awg-rows-i1_mode" class="awg-multi-only hidden awg-srv-list"></div>
+                </div>
+
+                <!-- STEALTH PARAMETERS (Topper / Shared or Keep Per-Server) -->
+                <div class="awg-sync-card space-y-3">
+                    <div class="awg-sync-hdr !mb-0">
+                        <span class="bf-field-lbl !mb-0">Stealth Parameters</span>
+                        <div class="flex items-center gap-2.5">
+                            <button type="button" id="awg-stealth-rand-btn" onclick="rollAwgStealth('all')" class="text-[11px] font-semibold hover:underline" style="color: var(--bf-accent);">Randomize All</button>
+                            <label class="awg-multi-only hidden awg-sync-chk-lbl">
+                                <span>Sync</span>
+                                <input type="checkbox" id="awg-field-chk-stealth" class="bf-row-chk" checked onchange="toggleAwgFieldSync('stealth', this.checked)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="awg-stealth-fields" class="space-y-2.5">
+                        <div class="grid grid-cols-3 gap-2">
+                            {% for k, lbl, mn, mx, dv in [('jc','Jc',0,128,5), ('jmin','Jmin',8,1280,48), ('jmax','Jmax',8,1280,900)] %}
+                            <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="{{ dv }}" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            {% endfor %}
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {% for k, lbl, mn, cls in [('s1','S1',12,''), ('s2','S2',12,''), ('s3','S3',0,'awg-s34'), ('s4','S4',0,'awg-s34')] %}
+                            <div class="{{ cls }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="24" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            {% endfor %}
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            {% for hk in ['h1','h2','h3','h4'] %}
+                            <div><label class="bf-field-lbl !mb-1">{{ hk | upper }}</label><input id="awg-{{ hk }}" type="text" value="" placeholder="Auto" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            {% endfor %}
+                        </div>
+                        <div class="awg-31 space-y-2">
+                            <div><label class="bf-field-lbl !mb-1">HeaderProtectionKey</label><input id="awg-hpk" type="text" value="" placeholder="Auto" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div><label class="bf-field-lbl !mb-1">RandomTrailers</label><select id="awg-rt" class="w-full px-2.5 py-1.5 rounded-lg text-xs"><option value="on">On</option><option value="off">Off</option></select></div>
+                                <div><label class="bf-field-lbl !mb-1">DisableCookies</label><select id="awg-dc" class="w-full px-2.5 py-1.5 rounded-lg text-xs"><option value="on">On</option><option value="off">Off</option></select></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="awg-rows-stealth" class="awg-multi-only hidden awg-srv-list"></div>
+                </div>
+
+                <div id="awg-modal-uninstall-row" class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove AmneziaWG service and stealth configuration.</span>
+                    <button type="button" onclick="uninstallAwgModalTargets()" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall AmneziaWG</button>
                 </div>
             </div>
 
-            <div class="flex justify-center pt-1">
-                <button type="submit" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-            </div>
+            <div id="awg-modal-progress" class="hidden space-y-1.5 p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
 
-            <div class="pt-3 flex items-center justify-between gap-3 flex-wrap" style="border-top: 1px solid var(--bf-border);">
-                <span class="text-xs" style="color: var(--bf-text-muted);">Remove AmneziaWG service and stealth configuration.</span>
-                <button type="button" onclick="bfUninstallTool('amneziawg', 'AmneziaWG')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall AmneziaWG</button>
+            <div class="flex items-center justify-end gap-2.5 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <button type="button" onclick="closeAwgModal()" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Cancel</button>
+                <button type="submit" id="awg-save-btn" class="bf-btn-primary !h-[38px] !px-5 !text-xs">Save &amp; Apply</button>
             </div>
-        </div>
-    </form>
+        </form>
+    </div>
 </div>
 
 <script>
-    function switchAwgTab(tab, updateUrl = true) {
+    let _awgServers = [];
+    const _awgSelected = new Set();
+    let _awgTargets = [];
+    const _AWG_FIELDS = ['stealth_mode', 'port', 'dns', 'i1_mode', 'stealth'];
+    let _awgSync = {};
+    let _awgCustom = {};
+
+    const _AWG_DNS_OPTIONS = [
+        ['1.1.1.1|1.0.0.1', 'Cloudflare'],
+        ['8.8.8.8|8.8.4.4', 'Google'],
+        ['9.9.9.9|149.112.112.112', 'Quad9'],
+        ['208.67.222.222|208.67.220.220', 'OpenDNS'],
+        ['94.140.14.14|94.140.15.15', 'AdGuard'],
+        ['manual', 'Manual'],
+    ];
+    const _AWG_DNS_LABELS = { '1.1.1.1': 'Cloudflare', '8.8.8.8': 'Google', '9.9.9.9': 'Quad9', '208.67.222.222': 'OpenDNS', '94.140.14.14': 'AdGuard' };
+
+    function _awgEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function _awgRandPort() { return 10000 + Math.floor(Math.random() * 45000); }
+    function _awgDnsPresetFor(d1, d2) {
+        const key = `${String(d1 || '').trim()}|${String(d2 || '').trim()}`;
+        return _AWG_DNS_OPTIONS.some(o => o[0] === key) ? key : 'manual';
+    }
+    function _awgFmtDns(d1) { const v = String(d1 || '').trim(); if (!v) return '—'; return _AWG_DNS_LABELS[v] ? `${_AWG_DNS_LABELS[v]} (${v})` : v; }
+
+    function switchAwgTab(tab) {
         const t = (tab === 'advanced') ? 'advanced' : 'general';
         ['general', 'advanced'].forEach(k => {
-            const btn = document.getElementById('awg-tab-' + k);
-            const pane = document.getElementById('awg-pane-' + k);
-            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
-            if (pane) pane.classList.toggle('hidden', t !== k);
+            document.getElementById('awg-tab-' + k)?.classList.toggle('is-active', t === k);
+            document.getElementById('awg-pane-' + k)?.classList.toggle('hidden', t !== k);
         });
-        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
     }
 
-    (function initAwg() {
-        const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
-        const sel = document.getElementById('awg-dns-preset');
-        if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
-        else { sel.value = 'manual'; document.getElementById('awg-dns-manual')?.classList.remove('hidden'); }
-        const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'advanced') switchAwgTab('advanced', false);
-    })();
+    async function loadAwgFleet(showSpin = false) {
+        const btn = document.getElementById('awg-refresh-btn');
+        if (showSpin && btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+        try {
+            const res = await fetch('/api/fleet/amneziawg');
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || 'Could not load AmneziaWG servers');
+            _awgServers = d.servers || [];
+            const validIds = new Set(_awgServers.filter(s => s.online && s.server_type !== 'legacy_agent').map(s => Number(s.id)));
+            for (const sid of Array.from(_awgSelected)) { if (!validIds.has(sid)) _awgSelected.delete(sid); }
+            renderAwgFleet();
+        } catch (err) {
+            const tb = document.getElementById('awg-fleet-body');
+            if (tb) tb.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs text-red-400">${_awgEsc(err.message || err)}</td></tr>`;
+        } finally { if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; } }
+    }
 
-    function syncAwgPageMode(mode, reroll) {
+    function renderAwgFleet() {
+        const tb = document.getElementById('awg-fleet-body');
+        if (!tb) return;
+        let nRun = 0, nStop = 0, nUn = 0;
+        _awgServers.forEach(s => { if (!s.online || s.server_type === 'legacy_agent') return; if (!s.installed) nUn++; else if (s.running) nRun++; else nStop++; });
+        const pRun = document.getElementById('awg-pill-running'), pStop = document.getElementById('awg-pill-stopped'), pUn = document.getElementById('awg-pill-uninst');
+        if (pRun) { pRun.innerHTML = `<span class="bf-pulse-dot ${nRun > 0 ? 'is-live' : 'is-off'}"></span><span>Running ${nRun}</span>`; pRun.className = nRun > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill'; }
+        if (pStop) { pStop.classList.toggle('hidden', nStop === 0); pStop.innerHTML = `<span>Stopped ${nStop}</span>`; }
+        if (pUn) { pUn.classList.toggle('hidden', nUn === 0); pUn.innerHTML = `<span>Not Installed ${nUn}</span>`; }
+        if (!_awgServers.length) { tb.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">No servers found.</td></tr>'; updateAwgSelBar(); return; }
+
+        tb.innerHTML = _awgServers.map(s => {
+            const sid = Number(s.id), isMain = sid === 0, isLegacy = s.server_type === 'legacy_agent', sel = Boolean(s.online && !isLegacy), chk = _awgSelected.has(sid);
+            const subLine = [[s.city, s.country].filter(Boolean).join(', '), s.host].filter(Boolean).join(' · ');
+            const badge = isMain ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-400">Primary</span>' : (isLegacy ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
+            let stHtml = '';
+            if (isLegacy) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400">Upgrade Required</span>';
+            else if (!s.online) stHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400" title="${_awgEsc(s.error || 'Offline')}">Offline</span>`;
+            else if (!s.installed) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Not Installed</span>';
+            else if (s.running) stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400"><span class="bf-pulse-dot is-live"></span>Running</span>';
+            else stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400"><span class="bf-pulse-dot is-off"></span>Stopped</span>';
+
+            const modePort = (s.online && !isLegacy && s.installed) ? `<span class="font-mono text-xs px-2 py-0.5 rounded-lg" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">${_awgEsc(String(s.stealth_mode || 'awg31').toUpperCase())} :${Number(s.port || 51821)}</span>` : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+            const dnsCell = (s.online && !isLegacy && s.installed) ? `<span class="text-xs">${_awgEsc(_awgFmtDns(s.dns))}</span>` : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+            const decoyLbl = { off: 'Off', quic: 'QUIC', stun: 'STUN' }[String(s.i1_mode || 'off').toLowerCase()] || 'Off';
+            const decoyCell = (s.online && !isLegacy && s.installed) ? `<span class="text-xs">${decoyLbl}</span>` : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            let actHtml = '';
+            if (isLegacy) actHtml = '<a href="/servers" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Upgrade</a>';
+            else if (!s.online) actHtml = '<button type="button" onclick="loadAwgFleet(true)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Retry</button>';
+            else if (!s.installed) actHtml = `<button type="button" onclick="openAwgModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
+            else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openAwgModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runAwgService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openAwgRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
+
+            return `<tr><td class="!pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectAwg(${sid}, this.checked)"></td><td><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${_awgEsc(s.name)} ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_awgEsc(subLine)}</div>` : ''}</td><td>${stHtml}</td><td>${modePort}</td><td>${dnsCell}</td><td>${decoyCell}</td><td class="!text-right !pr-4">${actHtml}</td></tr>`;
+        }).join('');
+        updateAwgSelBar();
+    }
+
+    function toggleSelectAwg(sid, c) { if (c) _awgSelected.add(Number(sid)); else _awgSelected.delete(Number(sid)); updateAwgSelBar(); }
+    function toggleSelectAllAwg(c) { _awgSelected.clear(); if (c) _awgServers.forEach(s => { if (s.online && s.server_type !== 'legacy_agent') _awgSelected.add(Number(s.id)); }); renderAwgFleet(); }
+    function updateAwgSelBar() {
+        const selectable = _awgServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const chkAll = document.getElementById('awg-chk-all');
+        if (chkAll) { chkAll.checked = selectable.length > 0 && _awgSelected.size === selectable.length; chkAll.indeterminate = _awgSelected.size > 0 && _awgSelected.size < selectable.length; }
+        const sel = selectable.filter(s => _awgSelected.has(Number(s.id))), miss = sel.filter(s => !s.installed), inst = sel.filter(s => s.installed);
+        const bi = document.getElementById('awg-bulk-install-btn'), be = document.getElementById('awg-bulk-edit-btn'), bs = document.getElementById('awg-bulk-start-btn'), bp = document.getElementById('awg-bulk-stop-btn');
+        if (bi) { bi.classList.toggle('hidden', miss.length === 0); bi.textContent = miss.length === 1 ? 'Install (1)' : `Install Selected (${miss.length})`; }
+        if (be) { be.classList.toggle('hidden', sel.length === 0 || (sel.length === miss.length && miss.length > 0)); be.textContent = sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit (1)'; }
+        if (bs) bs.classList.toggle('hidden', !inst.some(s => !s.running));
+        if (bp) bp.classList.toggle('hidden', !inst.some(s => s.running));
+    }
+    function openSelectedAwgModal(mode) {
+        const sel = _awgServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _awgSelected.has(Number(s.id)));
+        const ids = (mode === 'missing' ? sel.filter(s => !s.installed) : sel).map(s => Number(s.id));
+        if (ids.length) openAwgModal(ids);
+    }
+
+    function closeAwgRowMenu() { document.getElementById('awg-float-menu')?.classList.add('hidden'); }
+    function openAwgRowMenu(ev, sid) {
+        ev.stopPropagation();
+        const menu = document.getElementById('awg-float-menu');
+        if (!menu) return;
+        menu.innerHTML = `<button type="button" onclick="closeAwgRowMenu(); runAwgService([${sid}], 'restart')">Restart AmneziaWG</button><button type="button" class="is-danger" onclick="closeAwgRowMenu(); uninstallAwgServers([${sid}])">Uninstall AmneziaWG</button>`;
+        menu.classList.remove('hidden');
+        const r = ev.currentTarget.getBoundingClientRect(), mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 80;
+        menu.style.left = `${Math.min(window.innerWidth - mw - 12, Math.max(12, r.right - mw))}px`;
+        menu.style.top = `${(r.bottom + 6 + mh > window.innerHeight - 12) ? Math.max(12, r.top - mh - 6) : r.bottom + 6}px`;
+    }
+    document.addEventListener('click', () => closeAwgRowMenu());
+
+    function _awgReadTopper(f) {
+        if (f === 'stealth_mode') return document.getElementById('awg-mode').value;
+        if (f === 'port') return String(document.getElementById('awg-port').value || '51821');
+        if (f === 'dns') {
+            const preset = document.getElementById('awg-dns-preset').value;
+            let d1 = '1.1.1.1', d2 = '1.0.0.1';
+            if (preset === 'manual') { d1 = (document.getElementById('awg-dns1').value || '').trim(); d2 = (document.getElementById('awg-dns2').value || '').trim(); }
+            else [d1, d2] = preset.split('|');
+            return { preset, d1, d2 };
+        }
+        if (f === 'i1_mode') return { mode: document.getElementById('awg-i1').value, sni: (document.getElementById('awg-i1-sni').value || 'www.microsoft.com').trim() };
+        return {
+            jc: document.getElementById('awg-jc')?.value, jmin: document.getElementById('awg-jmin')?.value, jmax: document.getElementById('awg-jmax')?.value,
+            s1: document.getElementById('awg-s1')?.value, s2: document.getElementById('awg-s2')?.value, s3: document.getElementById('awg-s3')?.value, s4: document.getElementById('awg-s4')?.value,
+            h1: document.getElementById('awg-h1')?.value, h2: document.getElementById('awg-h2')?.value, h3: document.getElementById('awg-h3')?.value, h4: document.getElementById('awg-h4')?.value,
+            header_protection_key: document.getElementById('awg-hpk')?.value, random_trailers: document.getElementById('awg-rt')?.value, disable_cookies: document.getElementById('awg-dc')?.value,
+        };
+    }
+    function _awgSetTopperLocked(f, locked) {
+        const map = {
+            stealth_mode: ['awg-mode'],
+            port: ['awg-port', 'awg-port-roll-btn'],
+            dns: ['awg-dns-preset', 'awg-dns1', 'awg-dns2'],
+            i1_mode: ['awg-i1', 'awg-i1-sni'],
+            stealth: ['awg-stealth-rand-btn', 'awg-jc', 'awg-jmin', 'awg-jmax', 'awg-s1', 'awg-s2', 'awg-s3', 'awg-s4', 'awg-h1', 'awg-h2', 'awg-h3', 'awg-h4', 'awg-hpk', 'awg-rt', 'awg-dc'],
+        };
+        (map[f] || []).forEach(id => { const el = document.getElementById(id); if (el) { el.disabled = locked; el.classList.toggle('awg-locked', locked); } });
+    }
+    function syncAwgModeVis(mode) {
         document.querySelectorAll('.awg-s34').forEach(el => el.classList.toggle('hidden', mode === 'awg15'));
         document.querySelectorAll('.awg-31').forEach(el => el.classList.toggle('hidden', mode !== 'awg31'));
-        if (reroll) rollAwgStealth('all');
     }
 
+    function openAwgModal(serverIds) {
+        const targets = serverIds.map(id => _awgServers.find(s => Number(s.id) === Number(id))).filter(s => s && s.online && s.server_type !== 'legacy_agent');
+        if (!targets.length) return;
+        _awgTargets = targets;
+        const isMulti = targets.length > 1, anyInst = targets.some(s => s.installed), allMiss = targets.every(s => !s.installed);
+        const seed = targets.find(s => s.installed) || targets[0];
+
+        document.getElementById('awg-err')?.classList.add('hidden');
+        document.getElementById('awg-modal-progress')?.classList.add('hidden');
+        switchAwgTab('general');
+
+        document.getElementById('awg-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} AmneziaWG · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} AmneziaWG · ${targets[0].name}`;
+        document.getElementById('awg-modal-targets').innerHTML = targets.map(s => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">${_awgEsc(s.name)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 51821) : 'New'})</span></span>`).join('');
+
+        const sm = seed.stealth_mode || 'awg31';
+        const d1 = String(seed.dns || '1.1.1.1').trim() || '1.1.1.1', d2 = String(seed.dns2 || '').trim(), dp = _awgDnsPresetFor(d1, d2);
+        const i1m = seed.i1_mode || 'off';
+        document.getElementById('awg-mode').value = sm;
+        syncAwgModeVis(sm);
+        document.getElementById('awg-port').value = Number(seed.port || 51821);
+        document.getElementById('awg-dns-preset').value = dp;
+        document.getElementById('awg-dns1').value = d1;
+        document.getElementById('awg-dns2').value = d2;
+        document.getElementById('awg-dns-manual')?.classList.toggle('hidden', dp !== 'manual');
+        document.getElementById('awg-i1').value = i1m;
+        document.getElementById('awg-i1-sni').value = seed.i1_sni || 'www.microsoft.com';
+        document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', i1m !== 'quic');
+
+        ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => { const el = document.getElementById('awg-' + k); if (el) el.value = seed[k] ?? ''; });
+        if (document.getElementById('awg-hpk')) document.getElementById('awg-hpk').value = seed.header_protection_key || '';
+        if (document.getElementById('awg-rt')) document.getElementById('awg-rt').value = seed.random_trailers || 'on';
+        if (document.getElementById('awg-dc')) document.getElementById('awg-dc').value = seed.disable_cookies || 'on';
+        document.getElementById('awg-modal-uninstall-row')?.classList.toggle('hidden', !anyInst);
+
+        _awgSync = {};
+        _AWG_FIELDS.forEach(f => { _awgSync[f] = {}; targets.forEach(s => { _awgSync[f][s.id] = true; }); });
+        _awgCustom = {};
+        targets.forEach(s => {
+            const src = s.installed ? s : seed;
+            const sd1 = String(src.dns || '1.1.1.1').trim() || '1.1.1.1', sd2 = String(src.dns2 || '').trim();
+            _awgCustom[s.id] = {
+                stealth_mode: src.stealth_mode || 'awg31', port: Number(src.port || 51821),
+                dns_preset: _awgDnsPresetFor(sd1, sd2), dns1: sd1, dns2: sd2,
+                i1_mode: src.i1_mode || 'off', i1_sni: src.i1_sni || 'www.microsoft.com',
+                stealth_policy: 'keep',
+            };
+        });
+
+        document.getElementById('awg-master-sync-bar')?.classList.toggle('hidden', !isMulti);
+        document.querySelectorAll('.awg-multi-only').forEach(el => el.classList.toggle('hidden', !isMulti));
+        if (isMulti) { renderAwgRows(); refreshAllAwgSync(); }
+        else _AWG_FIELDS.forEach(f => _awgSetTopperLocked(f, false));
+
+        const saveBtn = document.getElementById('awg-save-btn');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? (allMiss ? `Install on ${targets.length} Servers` : `Apply to ${targets.length} Servers`) : (targets[0].installed ? 'Save & Apply' : 'Install AmneziaWG'); }
+        document.getElementById('awg-fleet-modal')?.classList.remove('hidden');
+    }
+    function closeAwgModal() { document.getElementById('awg-fleet-modal')?.classList.add('hidden'); }
+
+    function renderAwgRows() {
+        const dnsOpts = _AWG_DNS_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+        document.getElementById('awg-rows-stealth_mode').innerHTML = _awgTargets.map(s => `
+            <div class="awg-srv-row is-locked" data-awg-row="stealth_mode-${s.id}"><div class="awg-srv-row-top">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_awgEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0"><div class="awg-srv-ctrl"><select id="awg-sv-stealth_mode-${s.id}" onchange="_awgCustom[${s.id}].stealth_mode = this.value" class="px-2.5 py-1.5 rounded-lg text-xs"><option value="awg31">AWG 3.1</option><option value="awg20">AWG 2.0</option><option value="awg15">AWG 1.5</option></select></div><input type="checkbox" id="awg-sv-chk-stealth_mode-${s.id}" class="bf-row-chk" checked onchange="toggleAwgSrvSync('stealth_mode', ${s.id}, this.checked)"></div>
+            </div></div>`).join('');
+        document.getElementById('awg-rows-port').innerHTML = _awgTargets.map(s => `
+            <div class="awg-srv-row is-locked" data-awg-row="port-${s.id}"><div class="awg-srv-row-top">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_awgEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0"><div class="awg-srv-ctrl"><div class="bf-port-wrap" style="width: 122px;"><input id="awg-sv-port-${s.id}" type="number" min="1" max="65535" oninput="_awgCustom[${s.id}].port = Number(this.value) || 51821" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"><button type="button" id="awg-sv-roll-${s.id}" onclick="rollAwgSinglePort(${s.id})" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div><input type="checkbox" id="awg-sv-chk-port-${s.id}" class="bf-row-chk" checked onchange="toggleAwgSrvSync('port', ${s.id}, this.checked)"></div>
+            </div></div>`).join('');
+        document.getElementById('awg-rows-dns').innerHTML = _awgTargets.map(s => `
+            <div class="awg-srv-row is-locked" data-awg-row="dns-${s.id}"><div class="awg-srv-row-top">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_awgEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0"><div class="awg-srv-ctrl"><select id="awg-sv-dns-preset-${s.id}" onchange="onAwgSrvDnsPreset(${s.id}, this.value)" class="px-2.5 py-1.5 rounded-lg text-xs">${dnsOpts}</select></div><input type="checkbox" id="awg-sv-chk-dns-${s.id}" class="bf-row-chk" checked onchange="toggleAwgSrvSync('dns', ${s.id}, this.checked)"></div>
+            </div><div id="awg-sv-dns-man-${s.id}" class="hidden grid grid-cols-2 gap-2"><input id="awg-sv-dns1-${s.id}" type="text" placeholder="Primary DNS" oninput="_awgCustom[${s.id}].dns1 = this.value.trim()" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"><input id="awg-sv-dns2-${s.id}" type="text" placeholder="Secondary DNS" oninput="_awgCustom[${s.id}].dns2 = this.value.trim()" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div></div>`).join('');
+        document.getElementById('awg-rows-i1_mode').innerHTML = _awgTargets.map(s => `
+            <div class="awg-srv-row is-locked" data-awg-row="i1_mode-${s.id}"><div class="awg-srv-row-top">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_awgEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0"><div class="awg-srv-ctrl"><select id="awg-sv-i1-${s.id}" onchange="onAwgSrvI1(${s.id}, this.value)" class="px-2.5 py-1.5 rounded-lg text-xs"><option value="off">Off</option><option value="quic">QUIC</option><option value="stun">STUN</option></select><input id="awg-sv-i1sni-${s.id}" type="text" placeholder="SNI" oninput="_awgCustom[${s.id}].i1_sni = this.value.trim()" class="hidden w-[135px] px-2 py-1.5 rounded-lg font-mono text-xs"></div><input type="checkbox" id="awg-sv-chk-i1_mode-${s.id}" class="bf-row-chk" checked onchange="toggleAwgSrvSync('i1_mode', ${s.id}, this.checked)"></div>
+            </div></div>`).join('');
+        document.getElementById('awg-rows-stealth').innerHTML = _awgTargets.map(s => `
+            <div class="awg-srv-row is-locked" data-awg-row="stealth-${s.id}"><div class="awg-srv-row-top">
+                <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_awgEsc(s.name)}</div>
+                <div class="flex items-center gap-2.5 shrink-0"><div class="awg-srv-ctrl"><span id="awg-sv-st-lbl-${s.id}" class="text-[11px] font-mono" style="color: var(--bf-text-muted);">Synced with topper</span></div><input type="checkbox" id="awg-sv-chk-stealth-${s.id}" class="bf-row-chk" checked onchange="toggleAwgSrvSync('stealth', ${s.id}, this.checked)"></div>
+            </div></div>`).join('');
+    }
+
+    function refreshAwgFieldSync(f) {
+        if (_awgTargets.length <= 1) return;
+        const top = _awgReadTopper(f);
+        let syncedCnt = 0;
+        _awgTargets.forEach(s => {
+            const sid = Number(s.id), synced = Boolean(_awgSync[f]?.[sid]), c = _awgCustom[sid];
+            if (synced) syncedCnt++;
+            document.querySelector(`[data-awg-row="${f}-${sid}"]`)?.classList.toggle('is-locked', synced);
+            const chk = document.getElementById(`awg-sv-chk-${f}-${sid}`); if (chk) chk.checked = synced;
+            if (f === 'stealth_mode') {
+                const el = document.getElementById(`awg-sv-stealth_mode-${sid}`);
+                if (el) { el.value = synced ? top : c.stealth_mode; el.disabled = synced; el.classList.toggle('awg-locked', synced); }
+            } else if (f === 'port') {
+                const inp = document.getElementById(`awg-sv-port-${sid}`), btn = document.getElementById(`awg-sv-roll-${sid}`);
+                if (inp) { inp.value = synced ? top : String(c.port); inp.disabled = synced; inp.classList.toggle('awg-locked', synced); }
+                if (btn) btn.disabled = synced;
+            } else if (f === 'dns') {
+                const pEl = document.getElementById(`awg-sv-dns-preset-${sid}`), man = document.getElementById(`awg-sv-dns-man-${sid}`), d1El = document.getElementById(`awg-sv-dns1-${sid}`), d2El = document.getElementById(`awg-sv-dns2-${sid}`);
+                const pr = synced ? top.preset : c.dns_preset;
+                if (pEl) { pEl.value = pr; pEl.disabled = synced; pEl.classList.toggle('awg-locked', synced); }
+                if (man) man.classList.toggle('hidden', pr !== 'manual');
+                if (d1El) { d1El.value = synced ? top.d1 : c.dns1; d1El.disabled = synced; d1El.classList.toggle('awg-locked', synced); }
+                if (d2El) { d2El.value = synced ? top.d2 : c.dns2; d2El.disabled = synced; d2El.classList.toggle('awg-locked', synced); }
+            } else if (f === 'i1_mode') {
+                const mEl = document.getElementById(`awg-sv-i1-${sid}`), sEl = document.getElementById(`awg-sv-i1sni-${sid}`);
+                const m = synced ? top.mode : c.i1_mode, sn = synced ? top.sni : c.i1_sni;
+                if (mEl) { mEl.value = m; mEl.disabled = synced; mEl.classList.toggle('awg-locked', synced); }
+                if (sEl) { sEl.value = sn; sEl.disabled = synced; sEl.classList.toggle('awg-locked', synced); sEl.classList.toggle('hidden', m !== 'quic'); }
+            } else if (f === 'stealth') {
+                const lbl = document.getElementById(`awg-sv-st-lbl-${sid}`);
+                if (lbl) lbl.textContent = synced ? 'Synced with topper' : 'Keep / Auto per server';
+            }
+        });
+        const total = _awgTargets.length, fc = document.getElementById(`awg-field-chk-${f}`);
+        if (fc) { fc.checked = syncedCnt === total; fc.indeterminate = syncedCnt > 0 && syncedCnt < total; }
+        _awgSetTopperLocked(f, syncedCnt === 0);
+        if (f === 'port') document.getElementById('awg-rand-all-btn')?.classList.toggle('hidden', syncedCnt === total);
+    }
+    function refreshAwgMasterSync() {
+        if (_awgTargets.length <= 1) return;
+        let tot = 0, syn = 0;
+        _AWG_FIELDS.forEach(f => _awgTargets.forEach(s => { tot++; if (_awgSync[f]?.[s.id]) syn++; }));
+        const m = document.getElementById('awg-sync-all-chk'), sum = document.getElementById('awg-sync-summary');
+        if (m) { m.checked = tot > 0 && syn === tot; m.indeterminate = syn > 0 && syn < tot; }
+        if (sum) sum.textContent = (syn === tot) ? 'All synced' : (syn === 0 ? 'All independent' : `${tot - syn} custom`);
+    }
+    function refreshAllAwgSync() { _AWG_FIELDS.forEach(f => refreshAwgFieldSync(f)); refreshAwgMasterSync(); }
+    function toggleAwgMasterSync(c) { _AWG_FIELDS.forEach(f => _awgTargets.forEach(s => { _awgSync[f][s.id] = Boolean(c); })); refreshAllAwgSync(); }
+    function toggleAwgFieldSync(f, c) { _awgTargets.forEach(s => { _awgSync[f][s.id] = Boolean(c); }); refreshAwgFieldSync(f); refreshAwgMasterSync(); }
+    function toggleAwgSrvSync(f, sid, c) { _awgSync[f][sid] = Boolean(c); refreshAwgFieldSync(f); refreshAwgMasterSync(); }
+    function onAwgTopperMode() { const m = document.getElementById('awg-mode').value; syncAwgModeVis(m); refreshAwgFieldSync('stealth_mode'); }
+    function onAwgTopperDnsPreset() { document.getElementById('awg-dns-manual')?.classList.toggle('hidden', document.getElementById('awg-dns-preset').value !== 'manual'); refreshAwgFieldSync('dns'); }
+    function onAwgTopperI1() { document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', document.getElementById('awg-i1').value !== 'quic'); refreshAwgFieldSync('i1_mode'); }
+    function onAwgSrvDnsPreset(sid, v) { _awgCustom[sid].dns_preset = v; document.getElementById(`awg-sv-dns-man-${sid}`)?.classList.toggle('hidden', v !== 'manual'); }
+    function onAwgSrvI1(sid, v) { _awgCustom[sid].i1_mode = v; document.getElementById(`awg-sv-i1sni-${sid}`)?.classList.toggle('hidden', v !== 'quic'); }
+    function rollAwgMainPort() { const mp = document.getElementById('awg-port'); if (!mp || mp.disabled) return; mp.value = String(_awgRandPort()); refreshAwgFieldSync('port'); }
+    function rollAwgSinglePort(sid) { if (_awgSync.port?.[sid]) return; const p = _awgRandPort(); _awgCustom[sid].port = p; const i = document.getElementById(`awg-sv-port-${sid}`); if (i) i.value = String(p); }
+    function randomizeAwgUnlockedPorts() {
+        const used = new Set();
+        _awgTargets.forEach(s => { if (_awgSync.port?.[s.id]) used.add(Number(document.getElementById('awg-port')?.value || 51821)); });
+        _awgTargets.forEach(s => {
+            if (_awgSync.port?.[s.id]) return;
+            let p = _awgRandPort(); while (used.has(p)) p = _awgRandPort(); used.add(p);
+            _awgCustom[s.id].port = p;
+            const i = document.getElementById(`awg-sv-port-${s.id}`); if (i) i.value = String(p);
+        });
+    }
     async function rollAwgStealth(field) {
         const mode = document.getElementById('awg-mode')?.value || 'awg31';
         try {
             const res = await fetch(`/api/tools/amneziawg/stealth-random?mode=${encodeURIComponent(mode)}`, { cache: 'no-store' });
             const d = await res.json();
-            if (!d.ok || !d.params) return;
-            const p = d.params;
-            const map = { jc:'awg-jc', jmin:'awg-jmin', jmax:'awg-jmax', s1:'awg-s1', s2:'awg-s2', s3:'awg-s3', s4:'awg-s4', h1:'awg-h1', h2:'awg-h2', h3:'awg-h3', h4:'awg-h4', header_protection_key:'awg-hpk' };
-            Object.entries(map).forEach(([k, id]) => { if (field === 'all' || field === k) { const el = document.getElementById(id); if (el && p[k] !== undefined) el.value = String(p[k]); } });
+            const p = d.values || d.params;
+            if (!d.ok || !p) return;
+            ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => { if (p[k] !== undefined && document.getElementById('awg-' + k)) document.getElementById('awg-' + k).value = p[k]; });
+            if (p.header_protection_key !== undefined && document.getElementById('awg-hpk')) document.getElementById('awg-hpk').value = p.header_protection_key;
         } catch (_) {}
     }
 
-    async function toggleAwgService(running) {
-        const res = await fetch('/amneziawg/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' }) });
-        const d = await res.json();
-        if (window.bfToast) window.bfToast(d.message || (d.ok ? 'Done' : d.error), d.ok ? 'success' : 'error');
-        if (d.ok) setTimeout(() => window.location.reload(), 500);
+    async function submitAwgFleet(e) {
+        e.preventDefault();
+        const err = document.getElementById('awg-err'), prog = document.getElementById('awg-modal-progress'), saveBtn = document.getElementById('awg-save-btn');
+        err?.classList.add('hidden');
+        const isMulti = _awgTargets.length > 1;
+        const top = {}; _AWG_FIELDS.forEach(f => { top[f] = _awgReadTopper(f); });
+        const targets = [];
+        for (const s of _awgTargets) {
+            const sid = Number(s.id), c = _awgCustom[sid] || {}, useS = f => (!isMulti || Boolean(_awgSync[f]?.[sid]));
+            const stealth_mode = useS('stealth_mode') ? top.stealth_mode : c.stealth_mode;
+            const port = Number(useS('port') ? top.port : c.port);
+            if (!Number.isInteger(port) || port < 1 || port > 65535) { err.textContent = `${s.name}: Port must be 1–65535.`; err.classList.remove('hidden'); return; }
+            let dns = '1.1.1.1', dns2 = '1.0.0.1';
+            if (useS('dns')) { dns = top.dns.d1; dns2 = top.dns.d2; }
+            else if (c.dns_preset === 'manual') { dns = (c.dns1 || '').trim(); dns2 = (c.dns2 || '').trim(); }
+            else [dns, dns2] = String(c.dns_preset || '1.1.1.1|1.0.0.1').split('|');
+            const i1_mode = useS('i1_mode') ? top.i1_mode.mode : c.i1_mode;
+            const i1_sni = useS('i1_mode') ? top.i1_mode.sni : c.i1_sni;
+            const item = { server_id: sid, stealth_mode, port, dns, dns2: dns2 || '', i1_mode, i1_sni };
+            if (useS('stealth') && top.stealth && (top.stealth.h1 || top.stealth.jc)) {
+                Object.entries(top.stealth).forEach(([k, v]) => { if (v !== '' && v !== undefined && v !== null) item[k] = v; });
+            }
+            targets.push(item);
+        }
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = `Applying to ${targets.length}…`; }
+        if (prog) { prog.classList.remove('hidden'); prog.innerHTML = _awgTargets.map((s, idx) => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_awgEsc(s.name)} <span class="font-mono" style="color: var(--bf-text-muted);">${String(targets[idx].stealth_mode).toUpperCase()} :${targets[idx].port}</span></span><span style="color: var(--bf-text-muted);">Applying…</span></div>`).join(''); }
+        try {
+            const res = await fetch('/api/fleet/amneziawg/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets }) });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
+            if (prog && Array.isArray(d.results)) prog.innerHTML = d.results.map(r => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_awgEsc(r.name)} <span class="font-mono" style="color: var(--bf-text-muted);">${String(r.stealth_mode || 'awg31').toUpperCase()} :${Number(r.port || 0)}</span></span><span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _awgEsc(r.detail || 'Failed')}</span></div>`).join('');
+            if (!res.ok || !d.ok) { err.textContent = d.error || d.message || 'Could not apply.'; err.classList.remove('hidden'); if (window.bfToast) window.bfToast(d.error || 'Failed', 'error'); }
+            else { if (window.bfToast) window.bfToast(d.message || 'AmneziaWG applied.', d.failed ? 'warning' : 'success'); if (!d.failed) setTimeout(() => closeAwgModal(), 900); }
+        } catch (ex) { err.textContent = ex.message || 'Network error'; err.classList.remove('hidden'); }
+        finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? `Apply to ${targets.length} Servers` : 'Save & Apply'; } }
     }
 
-    async function submitAwgSettings(e) {
-        e.preventDefault();
-        const err = document.getElementById('awg-err'); err?.classList.add('hidden');
-        const preset = document.getElementById('awg-dns-preset').value;
-        let dns = '1.1.1.1', dns2 = '1.0.0.1';
-        if (preset === 'manual') { dns = (document.getElementById('awg-dns1').value || '').trim(); dns2 = (document.getElementById('awg-dns2').value || '').trim(); }
-        else { [dns, dns2] = preset.split('|'); }
-        const body = { stealth_mode: document.getElementById('awg-mode').value, port: document.getElementById('awg-port').value, dns, dns2: dns2 || 'None', i1_mode: document.getElementById('awg-i1').value, i1_sni: document.getElementById('awg-i1-sni').value.trim(), jc: document.getElementById('awg-jc').value, jmin: document.getElementById('awg-jmin').value, jmax: document.getElementById('awg-jmax').value, s1: document.getElementById('awg-s1').value, s2: document.getElementById('awg-s2').value, s3: document.getElementById('awg-s3').value, s4: document.getElementById('awg-s4').value, h1: document.getElementById('awg-h1').value.trim(), h2: document.getElementById('awg-h2').value.trim(), h3: document.getElementById('awg-h3').value.trim(), h4: document.getElementById('awg-h4').value.trim(), header_protection_key: document.getElementById('awg-hpk').value.trim(), random_trailers: document.getElementById('awg-rt').value, disable_cookies: document.getElementById('awg-dc').value };
-        const res = await fetch('/amneziawg/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    async function runAwgService(serverIds, action) {
+        if (!serverIds.length) return;
+        const res = await fetch('/api/fleet/amneziawg/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
         const d = await res.json();
-        if (!res.ok || !d.ok) { err.textContent = d.error || 'Failed to apply.'; err.classList.remove('hidden'); return; }
-        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-        if (window.bfToast) window.bfToast('Applying AmneziaWG settings…', 'success');
+        if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
     }
+    function runSelectedAwgService(act) {
+        const ids = _awgServers.filter(s => s.online && s.installed && _awgSelected.has(Number(s.id))).map(s => Number(s.id));
+        if (ids.length) runAwgService(ids, act);
+    }
+    async function uninstallAwgServers(serverIds) {
+        if (!serverIds.length) return;
+        if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') { closeAwgModal(); bfUninstallTool('amneziawg', 'AmneziaWG'); return; }
+        const names = serverIds.map(id => (_awgServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall AmneziaWG from ${names}?`, 'Uninstall AmneziaWG') : window.confirm(`Uninstall AmneziaWG from ${names}?`);
+        if (!ok) return;
+        const res = await fetch('/api/fleet/amneziawg/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds }) });
+        const d = await res.json();
+        if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        if (d.ok) closeAwgModal();
+    }
+    function uninstallAwgModalTargets() {
+        const ids = _awgTargets.filter(s => s.installed).map(s => Number(s.id));
+        if (ids.length) uninstallAwgServers(ids);
+    }
+
+    loadAwgFleet(false);
 </script>
 {% endblock %}

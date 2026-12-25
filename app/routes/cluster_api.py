@@ -446,3 +446,618 @@ def cluster_openvpn_uninstall():
     mroot = Path(current_app.config["BF_MODULES_ROOT"])
     res = uninstall_local_openvpn(mroot, current_app.config)
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+# ---------------------------------------------------------------------------
+# WireGuard Local Fleet Node Helpers & Cluster Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _resolve_engine_dir(modules_root: Path, engine_id: str) -> Path:
+    cand = modules_root / engine_id
+    if (cand / "core").is_dir() or (cand / "data").is_dir():
+        return cand
+    repo_cand = Path(__file__).resolve().parents[2] / "engines" / engine_id
+    return repo_cand if repo_cand.is_dir() else cand
+
+
+def _is_systemd_unit_active(unit: str) -> bool:
+    if not shutil.which("systemctl"):
+        return False
+    try:
+        return subprocess.run(
+            ["systemctl", "is-active", "--quiet", unit],
+            timeout=3,
+            check=False,
+        ).returncode == 0
+    except Exception:
+        return False
+
+
+def collect_local_wireguard_status(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cfg = app_config or {}
+    tdir = modules_root / "wireguard"
+    installed = (tdir / "data" / ".installed").is_file() or (tdir / "VERSION").is_file()
+    db_path = Path(cfg.get("BF_WG_DB_PATH") or (tdir / "data" / "wireguard.db"))
+    st: dict[str, Any] = {"port": 51820, "dns": "1.1.1.1", "dns2": "1.0.0.1"}
+    user_count = 0
+    if db_path.is_file():
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=3.0)
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+            if row:
+                st.update(dict(row))
+            cnt = conn.execute("SELECT COUNT(*) FROM peers").fetchone()
+            if cnt:
+                user_count = int(cnt[0] or 0)
+            conn.close()
+        except Exception:
+            pass
+    dns2_raw = str(st.get("dns2") or "").strip()
+    dns2_clean = "" if dns2_raw.lower() in {"", "none"} else dns2_raw
+    return {
+        "ok": True,
+        "installed": bool(installed),
+        "running": _is_systemd_unit_active("wg-quick@wg0") if installed else False,
+        "port": int(st.get("port") or 51820),
+        "dns": str(st.get("dns") or "1.1.1.1"),
+        "dns2": dns2_clean,
+        "user_count": user_count,
+    }
+
+
+def apply_local_wireguard_config(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    try:
+        port = int(str(payload.get("port") or "51820").strip())
+        if not (1 <= port <= 65535):
+            raise ValueError
+    except ValueError:
+        return {"ok": False, "error": "UDP port must be between 1 and 65535."}
+    dns1 = str(payload.get("dns") or "1.1.1.1").strip()
+    dns2_raw = str(payload.get("dns2") if payload.get("dns2") is not None else "1.0.0.1").strip()
+    dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+    if not _is_valid_ipv4(dns1):
+        return {"ok": False, "error": "Primary DNS must be a valid IPv4 address."}
+    if dns2 != "None" and not _is_valid_ipv4(dns2):
+        return {"ok": False, "error": "Secondary DNS must be a valid IPv4 address or blank."}
+
+    cfg = app_config or {}
+    if cfg.get("TESTING") or os.name != "posix":
+        tdir = modules_root / "wireguard"
+        (tdir / "data").mkdir(parents=True, exist_ok=True)
+        (tdir / "data" / ".installed").write_text("", encoding="utf-8")
+        db_path = Path(cfg.get("BF_WG_DB_PATH") or (tdir / "data" / "wireguard.db"))
+        try:
+            from engines.wireguard.core.db import init_db as wg_init, update_settings as wg_upd
+            wg_init(db_path)
+            wg_upd(db_path, is_installed=1, port=port, dns=dns1, dns2="" if dns2 == "None" else dns2)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "message": f"Configured WireGuard (UDP :{port})", "status": collect_local_wireguard_status(modules_root, app_config)}
+
+    wg_dir = _resolve_engine_dir(modules_root, "wireguard")
+    setup_sh = wg_dir / "core" / "setup_server.sh"
+    bash = shutil.which("bash")
+    if not setup_sh.is_file() or not bash:
+        return {"ok": False, "error": "WireGuard setup script or bash unavailable."}
+    (modules_root / "wireguard" / "data").mkdir(parents=True, exist_ok=True)
+    (modules_root / "wireguard" / "data" / ".installed").write_text("", encoding="utf-8")
+    env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
+    try:
+        r = subprocess.run([bash, str(setup_sh), str(port), dns1, dns2], capture_output=True, text=True, env=env, timeout=240.0, check=False)
+        if r.returncode != 0:
+            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"WireGuard setup failed (exit {r.returncode})"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "message": f"WireGuard active on UDP :{port}", "status": collect_local_wireguard_status(modules_root, app_config)}
+
+
+def run_local_wireguard_service(action: str) -> dict[str, Any]:
+    act = (action or "").strip().lower()
+    if act not in {"start", "stop", "restart"}:
+        return {"ok": False, "error": "Invalid action."}
+    if os.name != "posix" or not shutil.which("systemctl"):
+        return {"ok": True, "running": act != "stop", "message": f"WireGuard {act}ed"}
+    r = subprocess.run(["systemctl", act, "wg-quick@wg0"], capture_output=True, text=True, timeout=30, check=False)
+    if r.returncode != 0:
+        return {"ok": False, "error": (r.stderr or r.stdout or f"systemctl {act} failed").strip()[:200]}
+    return {"ok": True, "running": _is_systemd_unit_active("wg-quick@wg0"), "message": f"WireGuard {act}ed"}
+
+
+def uninstall_local_wireguard(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = app_config or {}
+    tdir = modules_root / "wireguard"
+    if cfg.get("TESTING") or os.name != "posix":
+        (tdir / "data" / ".installed").unlink(missing_ok=True)
+        return {"ok": True, "message": "WireGuard uninstalled"}
+    un_sh = _resolve_engine_dir(modules_root, "wireguard") / "uninstall.sh"
+    bash = shutil.which("bash")
+    if un_sh.is_file() and bash:
+        r = subprocess.run([bash, str(un_sh)], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
+        if r.returncode != 0:
+            return {"ok": False, "error": (r.stderr or r.stdout or "Uninstall failed").strip()[-200:]}
+    (tdir / "data" / ".installed").unlink(missing_ok=True)
+    return {"ok": True, "message": "WireGuard uninstalled"}
+
+
+@cluster_api_bp.route("/api/cluster/wireguard/status", methods=["GET"])
+def cluster_wireguard_status():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    return jsonify(collect_local_wireguard_status(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config))
+
+
+@cluster_api_bp.route("/api/cluster/wireguard/apply", methods=["POST"])
+def cluster_wireguard_apply():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = apply_local_wireguard_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/wireguard/service", methods=["POST"])
+def cluster_wireguard_service():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_wireguard_service(str((request.get_json(silent=True) or {}).get("action") or ""))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/wireguard/uninstall", methods=["POST"])
+def cluster_wireguard_uninstall():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = uninstall_local_wireguard(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+# ---------------------------------------------------------------------------
+# AmneziaWG Local Fleet Node Helpers & Cluster Endpoints
+# ---------------------------------------------------------------------------
+
+
+def collect_local_amneziawg_status(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cfg = app_config or {}
+    tdir = modules_root / "amneziawg"
+    installed = (tdir / "data" / ".installed").is_file() or (tdir / "VERSION").is_file()
+    db_path = Path(cfg.get("BF_AWG_DB_PATH") or (tdir / "data" / "amneziawg.db"))
+    st: dict[str, Any] = {
+        "port": 51821,
+        "dns": "1.1.1.1",
+        "dns2": "1.0.0.1",
+        "stealth_mode": "awg31",
+        "i1_mode": "off",
+        "i1_sni": "www.microsoft.com",
+        "jc": 5, "jmin": 48, "jmax": 900,
+        "s1": 24, "s2": 24, "s3": 24, "s4": 24,
+        "h1": "", "h2": "", "h3": "", "h4": "",
+        "header_protection_key": "",
+        "random_trailers": "on",
+        "disable_cookies": "on",
+    }
+    user_count = 0
+    if db_path.is_file():
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=3.0)
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+            if row:
+                st.update(dict(row))
+            cnt = conn.execute("SELECT COUNT(*) FROM peers").fetchone()
+            if cnt:
+                user_count = int(cnt[0] or 0)
+            conn.close()
+        except Exception:
+            pass
+    dns2_raw = str(st.get("dns2") or "").strip()
+    dns2_clean = "" if dns2_raw.lower() in {"", "none"} else dns2_raw
+    return {
+        "ok": True,
+        "installed": bool(installed),
+        "running": _is_systemd_unit_active("bluefalcon-amneziawg") if installed else False,
+        "port": int(st.get("port") or 51821),
+        "dns": str(st.get("dns") or "1.1.1.1"),
+        "dns2": dns2_clean,
+        "stealth_mode": str(st.get("stealth_mode") or "awg31"),
+        "i1_mode": str(st.get("i1_mode") or "off"),
+        "i1_sni": str(st.get("i1_sni") or "www.microsoft.com"),
+        "jc": int(st.get("jc") or 5),
+        "jmin": int(st.get("jmin") or 48),
+        "jmax": int(st.get("jmax") or 900),
+        "s1": int(st.get("s1") or 24),
+        "s2": int(st.get("s2") or 24),
+        "s3": int(st.get("s3") or 24),
+        "s4": int(st.get("s4") or 24),
+        "h1": str(st.get("h1") or ""),
+        "h2": str(st.get("h2") or ""),
+        "h3": str(st.get("h3") or ""),
+        "h4": str(st.get("h4") or ""),
+        "header_protection_key": str(st.get("header_protection_key") or ""),
+        "random_trailers": str(st.get("random_trailers") or "on"),
+        "disable_cookies": str(st.get("disable_cookies") or "on"),
+        "user_count": user_count,
+    }
+
+
+def apply_local_amneziawg_config(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    try:
+        port = int(str(payload.get("port") or "51821").strip())
+        if not (1 <= port <= 65535):
+            raise ValueError
+    except ValueError:
+        return {"ok": False, "error": "UDP port must be between 1 and 65535."}
+    dns1 = str(payload.get("dns") or "1.1.1.1").strip()
+    dns2_raw = str(payload.get("dns2") if payload.get("dns2") is not None else "1.0.0.1").strip()
+    dns2 = "None" if (not dns2_raw or dns2_raw.lower() == "none") else dns2_raw
+    if not _is_valid_ipv4(dns1):
+        return {"ok": False, "error": "Primary DNS must be a valid IPv4 address."}
+    if dns2 != "None" and not _is_valid_ipv4(dns2):
+        return {"ok": False, "error": "Secondary DNS must be a valid IPv4 address or blank."}
+
+    stealth_mode = str(payload.get("stealth_mode") or "awg31").strip().lower()
+    if stealth_mode not in {"awg31", "awg20", "awg15"}:
+        return {"ok": False, "error": "Stealth mode must be awg31, awg20, or awg15."}
+    i1_mode = str(payload.get("i1_mode") or "off").strip().lower()
+    if i1_mode not in {"off", "quic", "stun"}:
+        i1_mode = "off"
+    i1_sni = str(payload.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
+
+    stealth_keys = ("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "header_protection_key", "random_trailers", "disable_cookies")
+    cleaned_stealth: dict[str, Any] = {}
+    regen = "0"
+    if any(payload.get(k) not in (None, "") for k in stealth_keys):
+        try:
+            from engines.amneziawg.core import stealth as stealth_mod
+            cleaned_st, st_err = stealth_mod.validate_stealth_params(payload, stealth_mode)
+            if st_err or cleaned_st is None:
+                return {"ok": False, "error": st_err or "Invalid stealth parameters."}
+            cleaned_stealth = cleaned_st
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    cfg = app_config or {}
+    tdir = modules_root / "amneziawg"
+    db_path = Path(cfg.get("BF_AWG_DB_PATH") or (tdir / "data" / "amneziawg.db"))
+
+    if cfg.get("TESTING") or os.name != "posix":
+        (tdir / "data").mkdir(parents=True, exist_ok=True)
+        (tdir / "data" / ".installed").write_text("", encoding="utf-8")
+        try:
+            from engines.amneziawg.core.db import init_db as awg_init, update_settings as awg_upd
+            awg_init(db_path)
+            awg_upd(
+                db_path,
+                is_installed=1,
+                port=port,
+                dns=dns1,
+                dns2="" if dns2 == "None" else dns2,
+                stealth_mode=stealth_mode,
+                i1_mode=i1_mode,
+                i1_sni=i1_sni,
+                **cleaned_stealth,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "message": f"Configured AmneziaWG ({stealth_mode.upper()} :{port})", "status": collect_local_amneziawg_status(modules_root, app_config)}
+
+    if cleaned_stealth:
+        try:
+            from engines.amneziawg.core.db import init_db as awg_init, update_settings as awg_upd
+            awg_init(db_path)
+            awg_upd(db_path, **cleaned_stealth)
+        except Exception:
+            pass
+    awg_dir = _resolve_engine_dir(modules_root, "amneziawg")
+    setup_sh = awg_dir / "core" / "setup_server.sh"
+    bash = shutil.which("bash")
+    if not setup_sh.is_file() or not bash:
+        return {"ok": False, "error": "AmneziaWG setup script or bash unavailable."}
+    (tdir / "data").mkdir(parents=True, exist_ok=True)
+    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
+    env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
+    try:
+        r = subprocess.run([bash, str(setup_sh), str(port), dns1, dns2, stealth_mode, i1_mode, i1_sni, regen], capture_output=True, text=True, env=env, timeout=240.0, check=False)
+        if r.returncode != 0:
+            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"AmneziaWG setup failed (exit {r.returncode})"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "message": f"AmneziaWG active ({stealth_mode.upper()} :{port})", "status": collect_local_amneziawg_status(modules_root, app_config)}
+
+
+def run_local_amneziawg_service(action: str) -> dict[str, Any]:
+    act = (action or "").strip().lower()
+    if act not in {"start", "stop", "restart"}:
+        return {"ok": False, "error": "Invalid action."}
+    if os.name != "posix" or not shutil.which("systemctl"):
+        return {"ok": True, "running": act != "stop", "message": f"AmneziaWG {act}ed"}
+    r = subprocess.run(["systemctl", act, "bluefalcon-amneziawg"], capture_output=True, text=True, timeout=30, check=False)
+    if r.returncode != 0:
+        return {"ok": False, "error": (r.stderr or r.stdout or f"systemctl {act} failed").strip()[:200]}
+    return {"ok": True, "running": _is_systemd_unit_active("bluefalcon-amneziawg"), "message": f"AmneziaWG {act}ed"}
+
+
+def uninstall_local_amneziawg(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = app_config or {}
+    tdir = modules_root / "amneziawg"
+    if cfg.get("TESTING") or os.name != "posix":
+        (tdir / "data" / ".installed").unlink(missing_ok=True)
+        return {"ok": True, "message": "AmneziaWG uninstalled"}
+    un_sh = _resolve_engine_dir(modules_root, "amneziawg") / "uninstall.sh"
+    bash = shutil.which("bash")
+    if un_sh.is_file() and bash:
+        r = subprocess.run([bash, str(un_sh)], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
+        if r.returncode != 0:
+            return {"ok": False, "error": (r.stderr or r.stdout or "Uninstall failed").strip()[-200:]}
+    (tdir / "data" / ".installed").unlink(missing_ok=True)
+    return {"ok": True, "message": "AmneziaWG uninstalled"}
+
+
+@cluster_api_bp.route("/api/cluster/amneziawg/status", methods=["GET"])
+def cluster_amneziawg_status():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    return jsonify(collect_local_amneziawg_status(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config))
+
+
+@cluster_api_bp.route("/api/cluster/amneziawg/apply", methods=["POST"])
+def cluster_amneziawg_apply():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = apply_local_amneziawg_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/amneziawg/service", methods=["POST"])
+def cluster_amneziawg_service():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_amneziawg_service(str((request.get_json(silent=True) or {}).get("action") or ""))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/amneziawg/uninstall", methods=["POST"])
+def cluster_amneziawg_uninstall():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = uninstall_local_amneziawg(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+# ---------------------------------------------------------------------------
+# Cloudflare WARP Local Fleet Node Helpers & Cluster Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _warp_mock_state_path(modules_root: Path) -> Path:
+    return modules_root / "warp" / "data" / "fleet_state.json"
+
+
+def collect_local_warp_status(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    import json
+    cfg = app_config or {}
+    tdir = modules_root / "warp"
+    if cfg.get("TESTING") or os.name != "posix":
+        sp = _warp_mock_state_path(modules_root)
+        installed = (tdir / "data" / ".installed").is_file() or sp.is_file()
+        st: dict[str, Any] = {
+            "running": False,
+            "current_target": "3",
+            "is_plus": False,
+            "v4_vps": "127.0.0.1",
+            "v6_vps": "N/A",
+            "v4_warp": "",
+            "v6_warp": "",
+        }
+        if sp.is_file():
+            try:
+                st.update(json.loads(sp.read_text(encoding="utf-8")))
+            except Exception:
+                pass
+        return {
+            "ok": True,
+            "installed": bool(installed),
+            "running": bool(st.get("running")) if installed else False,
+            "current_target": str(st.get("current_target") or "3"),
+            "is_plus": bool(st.get("is_plus")),
+            "v4_vps": str(st.get("v4_vps") or "127.0.0.1"),
+            "v6_vps": str(st.get("v6_vps") or "N/A"),
+            "v4_status": ("plus" if st.get("is_plus") else "on") if (installed and st.get("running") and str(st.get("current_target")) in {"1", "3"}) else "off",
+            "v4_warp": str(st.get("v4_warp") or ("104.28.0.1" if (installed and st.get("running")) else "")),
+            "v6_status": ("plus" if st.get("is_plus") else "on") if (installed and st.get("running") and str(st.get("current_target")) in {"2", "3"}) else "off",
+            "v6_warp": str(st.get("v6_warp") or ""),
+        }
+
+    try:
+        from engines.warp.panel_plugin.routes import collect_warp_state
+        tr = collect_warp_state()
+    except Exception:
+        tr = {"is_installed": False, "interface_up": False, "current_target": "3", "v4_vps": "N/A", "v6_vps": "N/A", "v4_status": "off", "v4_warp": "", "v6_status": "off", "v6_warp": ""}
+
+    inst = bool(tr.get("is_installed"))
+    running = bool(tr.get("v4_status") in {"on", "plus"} or tr.get("v6_status") in {"on", "plus"} or tr.get("interface_up"))
+    return {
+        "ok": True,
+        "installed": inst,
+        "running": running if inst else False,
+        "current_target": str(tr.get("current_target") or "3"),
+        "is_plus": bool(tr.get("v4_status") == "plus" or tr.get("v6_status") == "plus"),
+        "v4_vps": str(tr.get("v4_vps") or "N/A"),
+        "v6_vps": str(tr.get("v6_vps") or "N/A"),
+        "v4_status": str(tr.get("v4_status") or "off"),
+        "v4_warp": str(tr.get("v4_warp") or ""),
+        "v6_status": str(tr.get("v6_status") or "off"),
+        "v6_warp": str(tr.get("v6_warp") or ""),
+    }
+
+
+def apply_local_warp_config(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    import json
+    target = str(payload.get("target") or "3").strip()
+    if target not in {"1", "2", "3"}:
+        return {"ok": False, "error": "Routing mode must be 1 (IPv4), 2 (IPv6), or 3 (Both)."}
+    license_key = str(payload.get("license") or "").strip()
+    cfg = app_config or {}
+    tdir = modules_root / "warp"
+
+    if cfg.get("TESTING") or os.name != "posix":
+        (tdir / "data").mkdir(parents=True, exist_ok=True)
+        (tdir / "data" / ".installed").write_text("", encoding="utf-8")
+        cur = collect_local_warp_status(modules_root, app_config)
+        st = {
+            "running": True,
+            "current_target": target,
+            "is_plus": bool(license_key) or bool(cur.get("is_plus")),
+            "v4_vps": cur.get("v4_vps") or "127.0.0.1",
+            "v6_vps": cur.get("v6_vps") or "N/A",
+            "v4_warp": "104.28.0.1" if target in {"1", "3"} else "",
+            "v6_warp": "2a09:bac5::1" if target in {"2", "3"} else "",
+        }
+        _warp_mock_state_path(modules_root).write_text(json.dumps(st), encoding="utf-8")
+        return {"ok": True, "message": "Cloudflare WARP configured", "status": collect_local_warp_status(modules_root, app_config)}
+
+    warp_dir = _resolve_engine_dir(modules_root, "warp")
+    act_sh = warp_dir / "core" / "warp_actions.sh"
+    bash = shutil.which("bash")
+    if not act_sh.is_file() or not bash:
+        return {"ok": False, "error": "WARP action script or bash unavailable."}
+    (tdir / "data").mkdir(parents=True, exist_ok=True)
+    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
+    env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
+    already_inst = Path("/etc/wireguard/wgcf.conf").is_file()
+    try:
+        if not already_inst:
+            cmd = [bash, str(act_sh), "install", target]
+            if license_key:
+                cmd.append(license_key)
+            r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180.0, check=False)
+            if r.returncode != 0:
+                lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+                return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {r.returncode})"}
+        else:
+            r1 = subprocess.run([bash, str(act_sh), "reconfigure", target], capture_output=True, text=True, env=env, timeout=120.0, check=False)
+            if r1.returncode != 0:
+                lines = [ln.strip() for ln in ((r1.stderr or "") + "\n" + (r1.stdout or "")).splitlines() if ln.strip()]
+                return {"ok": False, "error": lines[-1][:220] if lines else "WARP reconfigure failed"}
+            if license_key:
+                r2 = subprocess.run([bash, str(act_sh), "upgrade_plus", license_key], capture_output=True, text=True, env=env, timeout=120.0, check=False)
+                if r2.returncode != 0:
+                    lines = [ln.strip() for ln in ((r2.stderr or "") + "\n" + (r2.stdout or "")).splitlines() if ln.strip()]
+                    return {"ok": False, "error": lines[-1][:220] if lines else "WARP+ upgrade failed"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "message": "Cloudflare WARP applied", "status": collect_local_warp_status(modules_root, app_config)}
+
+
+def run_local_warp_service(
+    action: str,
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    import json
+    act = (action or "").strip().lower()
+    if act not in {"start", "stop", "toggle"}:
+        return {"ok": False, "error": "Invalid WARP action."}
+    cfg = app_config or {}
+    if cfg.get("TESTING") or os.name != "posix":
+        cur = collect_local_warp_status(modules_root, app_config)
+        nxt = (not cur["running"]) if act == "toggle" else (act == "start")
+        sp = _warp_mock_state_path(modules_root)
+        sp.parent.mkdir(parents=True, exist_ok=True)
+        st = {
+            "running": nxt,
+            "current_target": cur["current_target"],
+            "is_plus": cur["is_plus"],
+            "v4_vps": cur["v4_vps"],
+            "v6_vps": cur["v6_vps"],
+            "v4_warp": "104.28.0.1" if (nxt and cur["current_target"] in {"1", "3"}) else "",
+            "v6_warp": "2a09:bac5::1" if (nxt and cur["current_target"] in {"2", "3"}) else "",
+        }
+        sp.write_text(json.dumps(st), encoding="utf-8")
+        return {"ok": True, "running": nxt, "message": f"WARP {'started' if nxt else 'stopped'}"}
+
+    cur = collect_local_warp_status(modules_root, app_config)
+    if act == "start" and cur["running"]:
+        return {"ok": True, "running": True, "message": "WARP already active"}
+    if act == "stop" and not cur["running"]:
+        return {"ok": True, "running": False, "message": "WARP already stopped"}
+    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "warp_actions.sh"
+    bash = shutil.which("bash")
+    if not act_sh.is_file() or not bash:
+        return {"ok": False, "error": "WARP action script unavailable."}
+    r = subprocess.run([bash, str(act_sh), "toggle"], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=60, check=False)
+    if r.returncode != 0:
+        return {"ok": False, "error": (r.stderr or r.stdout or "WARP toggle failed").strip()[-200:]}
+    after = collect_local_warp_status(modules_root, app_config)
+    return {"ok": True, "running": after["running"], "message": f"WARP {'started' if after['running'] else 'stopped'}"}
+
+
+def uninstall_local_warp(modules_root: Path, app_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = app_config or {}
+    tdir = modules_root / "warp"
+    if cfg.get("TESTING") or os.name != "posix":
+        (tdir / "data" / ".installed").unlink(missing_ok=True)
+        _warp_mock_state_path(modules_root).unlink(missing_ok=True)
+        return {"ok": True, "message": "Cloudflare WARP uninstalled"}
+    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "warp_actions.sh"
+    bash = shutil.which("bash")
+    if act_sh.is_file() and bash:
+        r = subprocess.run([bash, str(act_sh), "uninstall"], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)
+        if r.returncode != 0:
+            return {"ok": False, "error": (r.stderr or r.stdout or "WARP uninstall failed").strip()[-200:]}
+    (tdir / "data" / ".installed").unlink(missing_ok=True)
+    return {"ok": True, "message": "Cloudflare WARP uninstalled"}
+
+
+@cluster_api_bp.route("/api/cluster/warp/status", methods=["GET"])
+def cluster_warp_status():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    return jsonify(collect_local_warp_status(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config))
+
+
+@cluster_api_bp.route("/api/cluster/warp/apply", methods=["POST"])
+def cluster_warp_apply():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = apply_local_warp_config(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/warp/service", methods=["POST"])
+def cluster_warp_service():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_warp_service(str((request.get_json(silent=True) or {}).get("action") or ""), Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/warp/uninstall", methods=["POST"])
+def cluster_warp_uninstall():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = uninstall_local_warp(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)

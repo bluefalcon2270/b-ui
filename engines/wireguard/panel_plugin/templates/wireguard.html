@@ -4,126 +4,521 @@
 {% block header_title %}WireGuard{% endblock %}
 
 {% block content %}
-{% set s = wg_settings or {} %}
-{% set port = s.port or 51820 %}
-{% set dns1 = s.dns or '1.1.1.1' %}
-{% set dns2 = '' if (s.dns2 in [None, '', 'None', 'none']) else s.dns2 %}
 <style>
+    .wg-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    .wg-table thead th { padding: 11px 14px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); background: var(--bf-surface-2); border-bottom: 1px solid var(--bf-border); white-space: nowrap; text-align: left; }
+    .wg-table tbody tr { border-bottom: 1px solid var(--bf-border); transition: background 120ms ease; }
+    .wg-table tbody tr:last-child { border-bottom: none; }
+    .wg-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    html[data-mode="light"] .wg-table tbody tr:hover { background: rgba(15, 23, 42, 0.03); }
+    .wg-table tbody td { padding: 12px 14px; vertical-align: middle; white-space: nowrap; }
+
+    .wg-float-menu { position: fixed; min-width: 170px; padding: 5px; border-radius: 12px; background: #121319; border: 1px solid var(--bf-border-strong); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.68); z-index: 140; display: flex; flex-direction: column; gap: 2px; }
+    html[data-mode="light"] .wg-float-menu { background: #FFFFFF; box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18); }
+    .wg-float-menu.hidden { display: none !important; }
+    .wg-float-menu button { width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--bf-text); background: transparent; border: none; cursor: pointer; transition: background 120ms ease; }
+    .wg-float-menu button:hover { background: var(--bf-surface-3); }
+    .wg-float-menu button.is-danger { color: #F87171; }
+    .wg-float-menu button.is-danger:hover { background: rgba(239, 68, 68, 0.14); }
+
     .bf-field-lbl { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bf-text-muted); margin-bottom: 6px; }
     .bf-port-wrap { position: relative; display: flex; align-items: center; }
-    .bf-port-wrap input { padding-right: 40px !important; }
-    .bf-port-roll { position: absolute; right: 6px; width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer; }
-    .bf-port-roll:hover { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .bf-port-wrap input { padding-right: 38px !important; }
+    .bf-port-roll { position: absolute; right: 5px; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--bf-text-muted); cursor: pointer; transition: color 120ms ease, background 120ms ease; }
+    .bf-port-roll:hover:not(:disabled) { color: var(--bf-accent); background: var(--bf-accent-soft); }
+    .bf-port-roll:disabled { opacity: 0.35; cursor: not-allowed; }
+    .wg-locked { opacity: 0.5 !important; cursor: not-allowed !important; }
+    .wg-master-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 13px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); cursor: pointer; user-select: none; }
+    .wg-master-bar:hover { border-color: var(--bf-border-strong); }
+    .wg-sync-card { padding: 13px 14px; border-radius: 15px; background: var(--bf-surface-2); border: 1px solid var(--bf-border); }
+    .wg-sync-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .wg-sync-chk-lbl { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; color: var(--bf-text-muted); cursor: pointer; user-select: none; }
+    .wg-sync-chk-lbl:hover { color: var(--bf-text); }
+    .wg-srv-list { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--bf-border); display: flex; flex-direction: column; gap: 7px; }
+    .wg-srv-row { display: flex; flex-direction: column; gap: 7px; padding: 7px 10px; border-radius: 10px; background: var(--bf-surface); border: 1px solid var(--bf-border); }
+    .wg-srv-row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .wg-srv-row.is-locked .wg-srv-ctrl { opacity: 0.52; }
+    .wg-srv-ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .wg-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 7, 13, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .wg-modal-backdrop.hidden { display: none !important; }
+    .wg-modal-card { width: 100%; max-width: 600px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 20px; background: #101219; border: 1px solid var(--bf-border-strong); box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72); padding: 20px 22px; }
+    html[data-mode="light"] .wg-modal-card { background: #FFFFFF; box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22); }
 </style>
 
-<div class="w-full space-y-5">
-    <!-- Floating Capsule Sub-Navigation Tabs (General | Advanced) -->
-    <div class="bf-subtabs-wrap">
-        <div class="bf-subtabs">
-            <button type="button" id="wg-tab-general" onclick="switchWgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
-            <button type="button" id="wg-tab-advanced" onclick="switchWgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
-        </div>
-    </div>
-
-    <div id="wg-err" class="hidden px-4 py-3 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
-
-    <!-- TAB 1: GENERAL -->
-    <form id="wg-pane-general" onsubmit="submitWgSettings(event)" class="material-card p-5 sm:p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+<div class="w-full space-y-5 pb-6">
+    <div class="material-card p-5 sm:p-6 space-y-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
             <div class="flex items-center gap-2.5 min-w-0">
-                <span class="bf-tool-icon-chip is-wireguard w-8 h-8 rounded-xl">{{ module_icon('wireguard', 'zap', 'w-4 h-4 shrink-0') }}</span>
+                <span class="bf-tool-icon-chip is-wireguard w-8 h-8 rounded-xl shrink-0">{{ module_icon('wireguard', 'zap', 'w-4 h-4 shrink-0') }}</span>
                 <h2 class="bf-card-title truncate">WireGuard</h2>
-                <button type="button" class="bf-info-tip" data-tip-title="WireGuard" data-tip="Kernel-level UDP VPN tunnel (wg0) with IPv4/IPv6 support. Manage users under the Users tab."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
-                <button type="button" onclick="toggleWgService({{ 'true' if running else 'false' }})" class="bf-status-toggle-btn {{ 'is-on' if running else 'is-off' }}">
-                    <span class="bf-st-idle"><span class="bf-pulse-dot {{ 'is-live' if running else 'is-off' }}"></span><span>{{ 'Running' if running else 'Stopped' }}</span></span>
-                    <span class="bf-st-hover"><span>{{ 'Stop' if running else 'Start' }}</span></span>
-                </button>
+                <button type="button" class="bf-info-tip" data-tip-title="WireGuard Fleet" data-tip="Manage kernel-level WireGuard (wg0) across your Main VPS and Sub-Servers. Install or edit 1 server, or select multiple servers and sync or customize any setting per server."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
             </div>
-            <span class="bf-count-pill {{ 'is-ok' if user_count > 0 else '' }}">{{ user_count }} User{{ '' if user_count == 1 else 's' }}</span>
+
+            <div class="flex items-center gap-2 justify-self-end md:justify-self-center shrink-0 flex-wrap">
+                <span id="wg-pill-running" class="bf-count-pill is-ok"><span class="bf-pulse-dot is-live"></span><span>Running 0</span></span>
+                <span id="wg-pill-stopped" class="bf-count-pill hidden"><span>Stopped 0</span></span>
+                <span id="wg-pill-uninst" class="bf-count-pill hidden"><span>Not Installed 0</span></span>
+            </div>
+
+            <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
+                <button type="button" id="wg-bulk-install-btn" onclick="openSelectedWgModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
+                <button type="button" id="wg-bulk-edit-btn" onclick="openSelectedWgModal('all')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
+                <button type="button" id="wg-bulk-start-btn" onclick="runSelectedWgService('start')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Start</button>
+                <button type="button" id="wg-bulk-stop-btn" onclick="runSelectedWgService('stop')" class="hidden bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Stop</button>
+                <button type="button" id="wg-refresh-btn" onclick="loadWgFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
+            </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-                <label for="wg-port" class="bf-field-lbl">UDP Port</label>
-                <div class="bf-port-wrap">
-                    <input id="wg-port" type="number" min="1" max="65535" required value="{{ port }}" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
-                    <button type="button" onclick="document.getElementById('wg-port').value = String(10000 + Math.floor(Math.random() * 45000))" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button>
-                </div>
-            </div>
-            <div>
-                <label for="wg-dns-preset" class="bf-field-lbl">DNS</label>
-                <select id="wg-dns-preset" onchange="document.getElementById('wg-dns-manual')?.classList.toggle('hidden', this.value !== 'manual')" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
-                    <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
-                    <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
-                    <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
-                    <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
-                    <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
-                    <option value="manual">Manual</option>
-                </select>
-            </div>
-        </div>
-        <div id="wg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div><label class="bf-field-lbl">Primary DNS IP</label><input id="wg-dns1" type="text" value="{{ dns1 }}" placeholder="1.1.1.1" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-            <div><label class="bf-field-lbl">Secondary DNS IP (Optional)</label><input id="wg-dns2" type="text" value="{{ dns2 }}" placeholder="Leave blank to skip" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm"></div>
-        </div>
-        <div class="flex justify-center pt-1">
-            <button type="submit" id="wg-save-btn" class="bf-btn-primary w-full sm:w-auto sm:min-w-[180px] h-[40px]">Save &amp; Apply</button>
-        </div>
-    </form>
-
-    <!-- TAB 2: ADVANCED -->
-    <div id="wg-pane-advanced" class="hidden material-card p-5 sm:p-6 space-y-5">
-        <div class="flex items-center gap-2.5">
-            {{ action_icon('settings', 'w-4 h-4 shrink-0 text-sky-400') }}
-            <h2 class="bf-card-title">Advanced Settings</h2>
-        </div>
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-            <span class="text-xs" style="color: var(--bf-text-muted);">Remove WireGuard service and tunnel configuration.</span>
-            <button type="button" onclick="bfUninstallTool('wireguard', 'WireGuard')" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WireGuard</button>
+        <div class="bf-table-shell overflow-x-auto">
+            <table id="wg-fleet-table" class="wg-table">
+                <thead>
+                    <tr>
+                        <th class="w-11 !pl-4 text-center"><input type="checkbox" id="wg-chk-all" onchange="toggleSelectAllWg(this.checked)" class="bf-row-chk" aria-label="Select all servers"></th>
+                        <th>Server</th>
+                        <th>Status</th>
+                        <th>UDP Port</th>
+                        <th>DNS</th>
+                        <th class="!text-right !pr-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="wg-fleet-body">
+                    <tr><td colspan="6" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading WireGuard servers…</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
+<div id="wg-float-menu" class="wg-float-menu hidden" role="menu"></div>
+
+<!-- UNIFIED INSTALL / EDIT / BULK EDIT MODAL (3-Level Sync to All Checkboxes) -->
+<div id="wg-fleet-modal" class="wg-modal-backdrop hidden" onclick="if (event.target === this) closeWgModal()">
+    <div class="wg-modal-card space-y-4">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="wg-modal-title" class="text-base font-bold truncate" style="color: var(--bf-text);">Configure WireGuard</h3>
+                <div id="wg-modal-targets" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+            </div>
+            <button type="button" onclick="closeWgModal()" class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);" aria-label="Close">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <label id="wg-master-sync-bar" class="hidden wg-master-bar">
+            <span class="flex items-center gap-2.5">
+                <input type="checkbox" id="wg-sync-all-chk" class="bf-row-chk" checked onchange="toggleWgMasterSync(this.checked)">
+                <span class="text-xs font-bold" style="color: var(--bf-text);">Sync to All</span>
+            </span>
+            <span id="wg-sync-summary" class="text-[11px] font-semibold" style="color: var(--bf-text-muted);">All synced</span>
+        </label>
+
+        <div class="bf-subtabs-wrap !mb-0">
+            <div class="bf-subtabs">
+                <button type="button" id="wg-tab-general" onclick="switchWgTab('general')" class="bf-subtab-btn is-active">{{ action_icon('sliders', 'w-3.5 h-3.5 shrink-0') }}<span>General</span></button>
+                <button type="button" id="wg-tab-advanced" onclick="switchWgTab('advanced')" class="bf-subtab-btn">{{ action_icon('settings', 'w-3.5 h-3.5 shrink-0') }}<span>Advanced</span></button>
+            </div>
+        </div>
+
+        <div id="wg-err" class="hidden px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-red-500/15 border border-red-500/40 text-red-300"></div>
+
+        <form id="wg-settings-form" onsubmit="submitWgFleet(event)" class="space-y-3.5">
+            <!-- TAB 1: GENERAL -->
+            <div id="wg-pane-general" class="space-y-3.5">
+                <!-- UDP PORT -->
+                <div class="wg-sync-card">
+                    <div class="wg-sync-hdr">
+                        <label for="wg-port" class="bf-field-lbl !mb-0">UDP Port</label>
+                        <div class="wg-multi-only hidden flex items-center gap-3">
+                            <button type="button" id="wg-rand-all-btn" onclick="randomizeWgUnlockedPorts()" class="hidden text-[11px] font-semibold hover:underline" style="color: var(--bf-accent);">Randomize All</button>
+                            <label class="wg-sync-chk-lbl">
+                                <span>Sync</span>
+                                <input type="checkbox" id="wg-field-chk-port" class="bf-row-chk" checked onchange="toggleWgFieldSync('port', this.checked)">
+                            </label>
+                        </div>
+                    </div>
+                    <div class="bf-port-wrap">
+                        <input id="wg-port" type="number" min="1" max="65535" required value="51820" oninput="refreshWgFieldSync('port')" class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                        <button type="button" id="wg-port-roll-btn" onclick="rollWgMainPort()" class="bf-port-roll" title="Random port">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+                        </button>
+                    </div>
+                    <div id="wg-rows-port" class="wg-multi-only hidden wg-srv-list"></div>
+                </div>
+
+                <!-- DNS -->
+                <div class="wg-sync-card">
+                    <div class="wg-sync-hdr">
+                        <label for="wg-dns-preset" class="bf-field-lbl !mb-0">DNS</label>
+                        <label class="wg-multi-only hidden wg-sync-chk-lbl">
+                            <span>Sync</span>
+                            <input type="checkbox" id="wg-field-chk-dns" class="bf-row-chk" checked onchange="toggleWgFieldSync('dns', this.checked)">
+                        </label>
+                    </div>
+                    <div class="space-y-2.5">
+                        <select id="wg-dns-preset" onchange="onWgTopperDnsPreset()" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                            <option value="1.1.1.1|1.0.0.1">Cloudflare (1.1.1.1)</option>
+                            <option value="8.8.8.8|8.8.4.4">Google (8.8.8.8)</option>
+                            <option value="9.9.9.9|149.112.112.112">Quad9 (9.9.9.9)</option>
+                            <option value="208.67.222.222|208.67.220.220">OpenDNS (208.67.222.222)</option>
+                            <option value="94.140.14.14|94.140.15.15">AdGuard (94.140.14.14 · Ad-Block)</option>
+                            <option value="manual">Manual</option>
+                        </select>
+                        <div id="wg-dns-manual" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input id="wg-dns1" type="text" value="1.1.1.1" placeholder="Primary DNS IP" oninput="refreshWgFieldSync('dns')" class="w-full px-3.5 py-2 rounded-xl font-mono text-xs">
+                            <input id="wg-dns2" type="text" value="1.0.0.1" placeholder="Secondary DNS IP (optional)" oninput="refreshWgFieldSync('dns')" class="w-full px-3.5 py-2 rounded-xl font-mono text-xs">
+                        </div>
+                    </div>
+                    <div id="wg-rows-dns" class="wg-multi-only hidden wg-srv-list"></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: ADVANCED -->
+            <div id="wg-pane-advanced" class="hidden space-y-4">
+                <div id="wg-modal-uninstall-row" class="flex items-center justify-between gap-3 flex-wrap p-3.5 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+                    <span class="text-xs" style="color: var(--bf-text-muted);">Remove WireGuard service and tunnel configuration.</span>
+                    <button type="button" onclick="uninstallWgModalTargets()" class="bf-btn-danger !py-1.5 !px-3.5 !text-xs">Uninstall WireGuard</button>
+                </div>
+                <div id="wg-adv-empty" class="hidden text-xs text-center py-4" style="color: var(--bf-text-muted);">No additional advanced actions for uninstalled servers.</div>
+            </div>
+
+            <div id="wg-modal-progress" class="hidden space-y-1.5 p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);"></div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <button type="button" onclick="closeWgModal()" class="bf-btn-secondary !h-[38px] !px-4 !text-xs">Cancel</button>
+                <button type="submit" id="wg-save-btn" class="bf-btn-primary !h-[38px] !px-5 !text-xs">Save &amp; Apply</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
-    function switchWgTab(tab, updateUrl = true) {
+    let _wgServers = [];
+    const _wgSelected = new Set();
+    let _wgTargets = [];
+    const _WG_FIELDS = ['port', 'dns'];
+    let _wgSync = {};
+    let _wgCustom = {};
+
+    const _WG_DNS_OPTIONS = [
+        ['1.1.1.1|1.0.0.1', 'Cloudflare'],
+        ['8.8.8.8|8.8.4.4', 'Google'],
+        ['9.9.9.9|149.112.112.112', 'Quad9'],
+        ['208.67.222.222|208.67.220.220', 'OpenDNS'],
+        ['94.140.14.14|94.140.15.15', 'AdGuard'],
+        ['manual', 'Manual'],
+    ];
+    const _WG_DNS_LABELS = { '1.1.1.1': 'Cloudflare', '8.8.8.8': 'Google', '9.9.9.9': 'Quad9', '208.67.222.222': 'OpenDNS', '94.140.14.14': 'AdGuard' };
+
+    function _wgEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function _wgRandPort() { return 10000 + Math.floor(Math.random() * 45000); }
+    function _wgDnsPresetFor(d1, d2) {
+        const key = `${String(d1 || '').trim()}|${String(d2 || '').trim()}`;
+        return _WG_DNS_OPTIONS.some(o => o[0] === key) ? key : 'manual';
+    }
+    function _wgFmtDns(d1) {
+        const v = String(d1 || '').trim();
+        if (!v) return '—';
+        return _WG_DNS_LABELS[v] ? `${_WG_DNS_LABELS[v]} (${v})` : v;
+    }
+
+    function switchWgTab(tab) {
         const t = (tab === 'advanced') ? 'advanced' : 'general';
         ['general', 'advanced'].forEach(k => {
-            const btn = document.getElementById('wg-tab-' + k);
-            const pane = document.getElementById('wg-pane-' + k);
-            if (btn) btn.className = (t === k) ? 'bf-subtab-btn is-active' : 'bf-subtab-btn';
-            if (pane) pane.classList.toggle('hidden', t !== k);
+            document.getElementById('wg-tab-' + k)?.classList.toggle('is-active', t === k);
+            document.getElementById('wg-pane-' + k)?.classList.toggle('hidden', t !== k);
         });
-        if (updateUrl && history.replaceState) history.replaceState(null, '', `?tab=${t}`);
     }
 
-    (function initWgDns() {
-        const key = `${ {{ dns1 | tojson }} }|${ {{ dns2 | tojson }} }`;
-        const sel = document.getElementById('wg-dns-preset');
-        if (Array.from(sel.options).some(o => o.value === key)) sel.value = key;
-        else { sel.value = 'manual'; document.getElementById('wg-dns-manual')?.classList.remove('hidden'); }
-        const qTab = new URLSearchParams(window.location.search).get('tab');
-        if (qTab === 'advanced') switchWgTab('advanced', false);
-    })();
-
-    async function toggleWgService(running) {
-        const res = await fetch('/wireguard/api/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: running ? 'stop' : 'start' }) });
-        const d = await res.json();
-        if (window.bfToast) window.bfToast(d.message || (d.ok ? 'Done' : d.error), d.ok ? 'success' : 'error');
-        if (d.ok) setTimeout(() => window.location.reload(), 500);
+    async function loadWgFleet(showSpin = false) {
+        const btn = document.getElementById('wg-refresh-btn');
+        if (showSpin && btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+        try {
+            const res = await fetch('/api/fleet/wireguard');
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || 'Could not load WireGuard servers');
+            _wgServers = d.servers || [];
+            const validIds = new Set(_wgServers.filter(s => s.online && s.server_type !== 'legacy_agent').map(s => Number(s.id)));
+            for (const sid of Array.from(_wgSelected)) { if (!validIds.has(sid)) _wgSelected.delete(sid); }
+            renderWgFleet();
+        } catch (err) {
+            const tb = document.getElementById('wg-fleet-body');
+            if (tb) tb.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-red-400">${_wgEsc(err.message || err)}</td></tr>`;
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; }
+        }
     }
 
-    async function submitWgSettings(e) {
-        e.preventDefault();
-        const err = document.getElementById('wg-err'); err?.classList.add('hidden');
+    function renderWgFleet() {
+        const tb = document.getElementById('wg-fleet-body');
+        if (!tb) return;
+        let nRun = 0, nStop = 0, nUn = 0;
+        _wgServers.forEach(s => {
+            if (!s.online || s.server_type === 'legacy_agent') return;
+            if (!s.installed) nUn++; else if (s.running) nRun++; else nStop++;
+        });
+        const pRun = document.getElementById('wg-pill-running');
+        const pStop = document.getElementById('wg-pill-stopped');
+        const pUn = document.getElementById('wg-pill-uninst');
+        if (pRun) { pRun.innerHTML = `<span class="bf-pulse-dot ${nRun > 0 ? 'is-live' : 'is-off'}"></span><span>Running ${nRun}</span>`; pRun.className = nRun > 0 ? 'bf-count-pill is-ok' : 'bf-count-pill'; }
+        if (pStop) { pStop.classList.toggle('hidden', nStop === 0); pStop.innerHTML = `<span>Stopped ${nStop}</span>`; }
+        if (pUn) { pUn.classList.toggle('hidden', nUn === 0); pUn.innerHTML = `<span>Not Installed ${nUn}</span>`; }
+
+        if (!_wgServers.length) { tb.innerHTML = '<tr><td colspan="6" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">No servers found.</td></tr>'; updateWgSelBar(); return; }
+
+        tb.innerHTML = _wgServers.map(s => {
+            const sid = Number(s.id), isMain = sid === 0, isLegacy = s.server_type === 'legacy_agent', sel = Boolean(s.online && !isLegacy), chk = _wgSelected.has(sid);
+            const subLine = [[s.city, s.country].filter(Boolean).join(', '), s.host].filter(Boolean).join(' · ');
+            const badge = isMain ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-400">Primary</span>' : (isLegacy ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
+            let stHtml = '';
+            if (isLegacy) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400">Upgrade Required</span>';
+            else if (!s.online) stHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400" title="${_wgEsc(s.error || 'Offline')}">Offline</span>`;
+            else if (!s.installed) stHtml = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Not Installed</span>';
+            else if (s.running) stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400"><span class="bf-pulse-dot is-live"></span>Running</span>';
+            else stHtml = '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400"><span class="bf-pulse-dot is-off"></span>Stopped</span>';
+
+            const portCell = (s.online && !isLegacy && s.installed) ? `<span class="font-mono text-xs px-2 py-0.5 rounded-lg" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">UDP :${Number(s.port || 51820)}</span>` : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+            const dnsCell = (s.online && !isLegacy && s.installed) ? `<span class="text-xs">${_wgEsc(_wgFmtDns(s.dns))}</span>` : '<span class="text-xs" style="color: var(--bf-text-muted);">—</span>';
+
+            let actHtml = '';
+            if (isLegacy) actHtml = '<a href="/servers" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Upgrade</a>';
+            else if (!s.online) actHtml = '<button type="button" onclick="loadWgFleet(true)" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Retry</button>';
+            else if (!s.installed) actHtml = `<button type="button" onclick="openWgModal([${sid}])" class="bf-btn-primary !h-[28px] !px-3 !text-xs">Install</button>`;
+            else actHtml = `<div class="inline-flex items-center justify-end gap-1.5"><button type="button" onclick="openWgModal([${sid}])" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">Edit</button><button type="button" onclick="runWgService([${sid}], '${s.running ? 'stop' : 'start'}')" class="bf-btn-secondary !h-[28px] !px-2.5 !text-xs">${s.running ? 'Stop' : 'Start'}</button><button type="button" onclick="openWgRowMenu(event, ${sid})" class="bf-btn-secondary !h-[28px] !w-[28px] !p-0 inline-flex items-center justify-center" aria-label="More">⋯</button></div>`;
+
+            return `<tr><td class="!pl-4 text-center"><input type="checkbox" class="bf-row-chk" ${chk ? 'checked' : ''} ${sel ? '' : 'disabled'} onchange="toggleSelectWg(${sid}, this.checked)"></td><td><div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${_wgEsc(s.name)} ${badge}</div>${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_wgEsc(subLine)}</div>` : ''}</td><td>${stHtml}</td><td>${portCell}</td><td>${dnsCell}</td><td class="!text-right !pr-4">${actHtml}</td></tr>`;
+        }).join('');
+        updateWgSelBar();
+    }
+
+    function toggleSelectWg(sid, c) { if (c) _wgSelected.add(Number(sid)); else _wgSelected.delete(Number(sid)); updateWgSelBar(); }
+    function toggleSelectAllWg(c) { _wgSelected.clear(); if (c) _wgServers.forEach(s => { if (s.online && s.server_type !== 'legacy_agent') _wgSelected.add(Number(s.id)); }); renderWgFleet(); }
+    function updateWgSelBar() {
+        const selectable = _wgServers.filter(s => s.online && s.server_type !== 'legacy_agent');
+        const chkAll = document.getElementById('wg-chk-all');
+        if (chkAll) { chkAll.checked = selectable.length > 0 && _wgSelected.size === selectable.length; chkAll.indeterminate = _wgSelected.size > 0 && _wgSelected.size < selectable.length; }
+        const sel = selectable.filter(s => _wgSelected.has(Number(s.id)));
+        const miss = sel.filter(s => !s.installed), inst = sel.filter(s => s.installed);
+        const bi = document.getElementById('wg-bulk-install-btn'), be = document.getElementById('wg-bulk-edit-btn'), bs = document.getElementById('wg-bulk-start-btn'), bp = document.getElementById('wg-bulk-stop-btn');
+        if (bi) { bi.classList.toggle('hidden', miss.length === 0); bi.textContent = miss.length === 1 ? 'Install (1)' : `Install Selected (${miss.length})`; }
+        if (be) { be.classList.toggle('hidden', sel.length === 0 || (sel.length === miss.length && miss.length > 0)); be.textContent = sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit (1)'; }
+        if (bs) bs.classList.toggle('hidden', !inst.some(s => !s.running));
+        if (bp) bp.classList.toggle('hidden', !inst.some(s => s.running));
+    }
+    function openSelectedWgModal(mode) {
+        const sel = _wgServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _wgSelected.has(Number(s.id)));
+        const ids = (mode === 'missing' ? sel.filter(s => !s.installed) : sel).map(s => Number(s.id));
+        if (ids.length) openWgModal(ids);
+    }
+
+    function closeWgRowMenu() { document.getElementById('wg-float-menu')?.classList.add('hidden'); }
+    function openWgRowMenu(ev, sid) {
+        ev.stopPropagation();
+        const menu = document.getElementById('wg-float-menu');
+        if (!menu) return;
+        menu.innerHTML = `<button type="button" onclick="closeWgRowMenu(); runWgService([${sid}], 'restart')">Restart WireGuard</button><button type="button" class="is-danger" onclick="closeWgRowMenu(); uninstallWgServers([${sid}])">Uninstall WireGuard</button>`;
+        menu.classList.remove('hidden');
+        const r = ev.currentTarget.getBoundingClientRect(), mw = menu.offsetWidth || 175, mh = menu.offsetHeight || 80;
+        menu.style.left = `${Math.min(window.innerWidth - mw - 12, Math.max(12, r.right - mw))}px`;
+        menu.style.top = `${(r.bottom + 6 + mh > window.innerHeight - 12) ? Math.max(12, r.top - mh - 6) : r.bottom + 6}px`;
+    }
+    document.addEventListener('click', () => closeWgRowMenu());
+
+    function _wgReadTopper(f) {
+        if (f === 'port') return String(document.getElementById('wg-port').value || '51820');
         const preset = document.getElementById('wg-dns-preset').value;
-        let dns = '1.1.1.1', dns2 = '1.0.0.1';
-        if (preset === 'manual') { dns = (document.getElementById('wg-dns1').value || '').trim(); dns2 = (document.getElementById('wg-dns2').value || '').trim(); }
-        else { [dns, dns2] = preset.split('|'); }
-        const res = await fetch('/wireguard/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port: document.getElementById('wg-port').value, dns, dns2: dns2 || 'None' }) });
-        const d = await res.json();
-        if (!res.ok || !d.ok) { err.textContent = d.error || 'Failed to apply.'; err.classList.remove('hidden'); return; }
-        if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-        if (window.bfToast) window.bfToast('Applying WireGuard settings…', 'success');
+        let d1 = '1.1.1.1', d2 = '1.0.0.1';
+        if (preset === 'manual') { d1 = (document.getElementById('wg-dns1').value || '').trim(); d2 = (document.getElementById('wg-dns2').value || '').trim(); }
+        else [d1, d2] = preset.split('|');
+        return { preset, d1, d2 };
     }
+    function _wgSetTopperLocked(f, locked) {
+        const ids = f === 'port' ? ['wg-port', 'wg-port-roll-btn'] : ['wg-dns-preset', 'wg-dns1', 'wg-dns2'];
+        ids.forEach(id => { const el = document.getElementById(id); if (el) { el.disabled = locked; el.classList.toggle('wg-locked', locked); } });
+    }
+
+    function openWgModal(serverIds) {
+        const targets = serverIds.map(id => _wgServers.find(s => Number(s.id) === Number(id))).filter(s => s && s.online && s.server_type !== 'legacy_agent');
+        if (!targets.length) return;
+        _wgTargets = targets;
+        const isMulti = targets.length > 1, anyInst = targets.some(s => s.installed), allMiss = targets.every(s => !s.installed);
+        const seed = targets.find(s => s.installed) || targets[0];
+
+        document.getElementById('wg-err')?.classList.add('hidden');
+        document.getElementById('wg-modal-progress')?.classList.add('hidden');
+        switchWgTab('general');
+
+        document.getElementById('wg-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} WireGuard · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} WireGuard · ${targets[0].name}`;
+        document.getElementById('wg-modal-targets').innerHTML = targets.map(s => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">${_wgEsc(s.name)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 51820) : 'New'})</span></span>`).join('');
+
+        const d1 = String(seed.dns || '1.1.1.1').trim() || '1.1.1.1', d2 = String(seed.dns2 || '').trim(), dp = _wgDnsPresetFor(d1, d2);
+        document.getElementById('wg-port').value = Number(seed.port || 51820);
+        document.getElementById('wg-dns-preset').value = dp;
+        document.getElementById('wg-dns1').value = d1;
+        document.getElementById('wg-dns2').value = d2;
+        document.getElementById('wg-dns-manual')?.classList.toggle('hidden', dp !== 'manual');
+        document.getElementById('wg-modal-uninstall-row')?.classList.toggle('hidden', !anyInst);
+        document.getElementById('wg-adv-empty')?.classList.toggle('hidden', anyInst);
+
+        _wgSync = {};
+        _WG_FIELDS.forEach(f => { _wgSync[f] = {}; targets.forEach(s => { _wgSync[f][s.id] = true; }); });
+        _wgCustom = {};
+        targets.forEach(s => {
+            const src = s.installed ? s : seed;
+            const sd1 = String(src.dns || '1.1.1.1').trim() || '1.1.1.1', sd2 = String(src.dns2 || '').trim();
+            _wgCustom[s.id] = { port: Number(src.port || 51820), dns_preset: _wgDnsPresetFor(sd1, sd2), dns1: sd1, dns2: sd2 };
+        });
+
+        document.getElementById('wg-master-sync-bar')?.classList.toggle('hidden', !isMulti);
+        document.querySelectorAll('.wg-multi-only').forEach(el => el.classList.toggle('hidden', !isMulti));
+        if (isMulti) { renderWgRows(); refreshAllWgSync(); }
+        else _WG_FIELDS.forEach(f => _wgSetTopperLocked(f, false));
+
+        const saveBtn = document.getElementById('wg-save-btn');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? (allMiss ? `Install on ${targets.length} Servers` : `Apply to ${targets.length} Servers`) : (targets[0].installed ? 'Save & Apply' : 'Install WireGuard'); }
+        document.getElementById('wg-fleet-modal')?.classList.remove('hidden');
+    }
+    function closeWgModal() { document.getElementById('wg-fleet-modal')?.classList.add('hidden'); }
+
+    function renderWgRows() {
+        const opts = _WG_DNS_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+        document.getElementById('wg-rows-port').innerHTML = _wgTargets.map(s => `
+            <div class="wg-srv-row is-locked" data-wg-row="port-${s.id}">
+                <div class="wg-srv-row-top">
+                    <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_wgEsc(s.name)}</div>
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <div class="wg-srv-ctrl"><div class="bf-port-wrap" style="width: 122px;"><input id="wg-sv-port-${s.id}" type="number" min="1" max="65535" oninput="_wgCustom[${s.id}].port = Number(this.value) || 51820" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"><button type="button" id="wg-sv-roll-${s.id}" onclick="rollWgSinglePort(${s.id})" class="bf-port-roll" title="Random port"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg></button></div></div>
+                        <input type="checkbox" id="wg-sv-chk-port-${s.id}" class="bf-row-chk" checked onchange="toggleWgSrvSync('port', ${s.id}, this.checked)">
+                    </div>
+                </div>
+            </div>`).join('');
+        document.getElementById('wg-rows-dns').innerHTML = _wgTargets.map(s => `
+            <div class="wg-srv-row is-locked" data-wg-row="dns-${s.id}">
+                <div class="wg-srv-row-top">
+                    <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_wgEsc(s.name)}</div>
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <div class="wg-srv-ctrl"><select id="wg-sv-dns-preset-${s.id}" onchange="onWgSrvDnsPreset(${s.id}, this.value)" class="px-2.5 py-1.5 rounded-lg text-xs">${opts}</select></div>
+                        <input type="checkbox" id="wg-sv-chk-dns-${s.id}" class="bf-row-chk" checked onchange="toggleWgSrvSync('dns', ${s.id}, this.checked)">
+                    </div>
+                </div>
+                <div id="wg-sv-dns-man-${s.id}" class="hidden grid grid-cols-2 gap-2">
+                    <input id="wg-sv-dns1-${s.id}" type="text" placeholder="Primary DNS" oninput="_wgCustom[${s.id}].dns1 = this.value.trim()" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs">
+                    <input id="wg-sv-dns2-${s.id}" type="text" placeholder="Secondary DNS" oninput="_wgCustom[${s.id}].dns2 = this.value.trim()" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs">
+                </div>
+            </div>`).join('');
+    }
+
+    function refreshWgFieldSync(f) {
+        if (_wgTargets.length <= 1) return;
+        const top = _wgReadTopper(f);
+        let syncedCnt = 0;
+        _wgTargets.forEach(s => {
+            const sid = Number(s.id), synced = Boolean(_wgSync[f]?.[sid]), c = _wgCustom[sid];
+            if (synced) syncedCnt++;
+            document.querySelector(`[data-wg-row="${f}-${sid}"]`)?.classList.toggle('is-locked', synced);
+            const chk = document.getElementById(`wg-sv-chk-${f}-${sid}`); if (chk) chk.checked = synced;
+            if (f === 'port') {
+                const inp = document.getElementById(`wg-sv-port-${sid}`), btn = document.getElementById(`wg-sv-roll-${sid}`);
+                if (inp) { inp.value = synced ? top : String(c.port); inp.disabled = synced; inp.classList.toggle('wg-locked', synced); }
+                if (btn) btn.disabled = synced;
+            } else {
+                const pEl = document.getElementById(`wg-sv-dns-preset-${sid}`), man = document.getElementById(`wg-sv-dns-man-${sid}`), d1El = document.getElementById(`wg-sv-dns1-${sid}`), d2El = document.getElementById(`wg-sv-dns2-${sid}`);
+                const pr = synced ? top.preset : c.dns_preset;
+                if (pEl) { pEl.value = pr; pEl.disabled = synced; pEl.classList.toggle('wg-locked', synced); }
+                if (man) man.classList.toggle('hidden', pr !== 'manual');
+                if (d1El) { d1El.value = synced ? top.d1 : c.dns1; d1El.disabled = synced; d1El.classList.toggle('wg-locked', synced); }
+                if (d2El) { d2El.value = synced ? top.d2 : c.dns2; d2El.disabled = synced; d2El.classList.toggle('wg-locked', synced); }
+            }
+        });
+        const total = _wgTargets.length, fc = document.getElementById(`wg-field-chk-${f}`);
+        if (fc) { fc.checked = syncedCnt === total; fc.indeterminate = syncedCnt > 0 && syncedCnt < total; }
+        _wgSetTopperLocked(f, syncedCnt === 0);
+        if (f === 'port') document.getElementById('wg-rand-all-btn')?.classList.toggle('hidden', syncedCnt === total);
+    }
+    function refreshWgMasterSync() {
+        if (_wgTargets.length <= 1) return;
+        let tot = 0, syn = 0;
+        _WG_FIELDS.forEach(f => _wgTargets.forEach(s => { tot++; if (_wgSync[f]?.[s.id]) syn++; }));
+        const m = document.getElementById('wg-sync-all-chk'), sum = document.getElementById('wg-sync-summary');
+        if (m) { m.checked = tot > 0 && syn === tot; m.indeterminate = syn > 0 && syn < tot; }
+        if (sum) sum.textContent = (syn === tot) ? 'All synced' : (syn === 0 ? 'All independent' : `${tot - syn} custom`);
+    }
+    function refreshAllWgSync() { _WG_FIELDS.forEach(f => refreshWgFieldSync(f)); refreshWgMasterSync(); }
+    function toggleWgMasterSync(c) { _WG_FIELDS.forEach(f => _wgTargets.forEach(s => { _wgSync[f][s.id] = Boolean(c); })); refreshAllWgSync(); }
+    function toggleWgFieldSync(f, c) { _wgTargets.forEach(s => { _wgSync[f][s.id] = Boolean(c); }); refreshWgFieldSync(f); refreshWgMasterSync(); }
+    function toggleWgSrvSync(f, sid, c) { _wgSync[f][sid] = Boolean(c); refreshWgFieldSync(f); refreshWgMasterSync(); }
+    function onWgTopperDnsPreset() { document.getElementById('wg-dns-manual')?.classList.toggle('hidden', document.getElementById('wg-dns-preset').value !== 'manual'); refreshWgFieldSync('dns'); }
+    function onWgSrvDnsPreset(sid, v) { _wgCustom[sid].dns_preset = v; document.getElementById(`wg-sv-dns-man-${sid}`)?.classList.toggle('hidden', v !== 'manual'); }
+    function rollWgMainPort() { const mp = document.getElementById('wg-port'); if (!mp || mp.disabled) return; mp.value = String(_wgRandPort()); refreshWgFieldSync('port'); }
+    function rollWgSinglePort(sid) { if (_wgSync.port?.[sid]) return; const p = _wgRandPort(); _wgCustom[sid].port = p; const i = document.getElementById(`wg-sv-port-${sid}`); if (i) i.value = String(p); }
+    function randomizeWgUnlockedPorts() {
+        const used = new Set();
+        _wgTargets.forEach(s => { if (_wgSync.port?.[s.id]) used.add(Number(document.getElementById('wg-port')?.value || 51820)); });
+        _wgTargets.forEach(s => {
+            if (_wgSync.port?.[s.id]) return;
+            let p = _wgRandPort(); while (used.has(p)) p = _wgRandPort(); used.add(p);
+            _wgCustom[s.id].port = p;
+            const i = document.getElementById(`wg-sv-port-${s.id}`); if (i) i.value = String(p);
+        });
+    }
+
+    async function submitWgFleet(e) {
+        e.preventDefault();
+        const err = document.getElementById('wg-err'), prog = document.getElementById('wg-modal-progress'), saveBtn = document.getElementById('wg-save-btn');
+        err?.classList.add('hidden');
+        const isMulti = _wgTargets.length > 1, topPort = _wgReadTopper('port'), topDns = _wgReadTopper('dns');
+        const targets = [];
+        for (const s of _wgTargets) {
+            const sid = Number(s.id), c = _wgCustom[sid] || {};
+            const useS = f => (!isMulti || Boolean(_wgSync[f]?.[sid]));
+            const port = Number(useS('port') ? topPort : c.port);
+            if (!Number.isInteger(port) || port < 1 || port > 65535) { err.textContent = `${s.name}: Port must be 1–65535.`; err.classList.remove('hidden'); return; }
+            let dns = '1.1.1.1', dns2 = '1.0.0.1';
+            if (useS('dns')) { dns = topDns.d1; dns2 = topDns.d2; }
+            else if (c.dns_preset === 'manual') { dns = (c.dns1 || '').trim(); dns2 = (c.dns2 || '').trim(); }
+            else [dns, dns2] = String(c.dns_preset || '1.1.1.1|1.0.0.1').split('|');
+            targets.push({ server_id: sid, port, dns, dns2: dns2 || '' });
+        }
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = `Applying to ${targets.length}…`; }
+        if (prog) { prog.classList.remove('hidden'); prog.innerHTML = _wgTargets.map((s, idx) => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_wgEsc(s.name)} <span class="font-mono" style="color: var(--bf-text-muted);">UDP :${targets[idx].port}</span></span><span style="color: var(--bf-text-muted);">Applying…</span></div>`).join(''); }
+        try {
+            const res = await fetch('/api/fleet/wireguard/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets }) });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) { _wgServers = d.servers; renderWgFleet(); }
+            if (prog && Array.isArray(d.results)) prog.innerHTML = d.results.map(r => `<div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold" style="color: var(--bf-text);">${_wgEsc(r.name)} <span class="font-mono" style="color: var(--bf-text-muted);">UDP :${Number(r.port || 0)}</span></span><span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _wgEsc(r.detail || 'Failed')}</span></div>`).join('');
+            if (!res.ok || !d.ok) { err.textContent = d.error || d.message || 'Could not apply.'; err.classList.remove('hidden'); if (window.bfToast) window.bfToast(d.error || 'Failed', 'error'); }
+            else { if (window.bfToast) window.bfToast(d.message || 'WireGuard applied.', d.failed ? 'warning' : 'success'); if (!d.failed) setTimeout(() => closeWgModal(), 900); }
+        } catch (ex) { err.textContent = ex.message || 'Network error'; err.classList.remove('hidden'); }
+        finally { if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = isMulti ? `Apply to ${targets.length} Servers` : 'Save & Apply'; } }
+    }
+
+    async function runWgService(serverIds, action) {
+        if (!serverIds.length) return;
+        const res = await fetch('/api/fleet/wireguard/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
+        const d = await res.json();
+        if (Array.isArray(d.servers)) { _wgServers = d.servers; renderWgFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+    }
+    function runSelectedWgService(act) {
+        const ids = _wgServers.filter(s => s.online && s.installed && _wgSelected.has(Number(s.id))).map(s => Number(s.id));
+        if (ids.length) runWgService(ids, act);
+    }
+    async function uninstallWgServers(serverIds) {
+        if (!serverIds.length) return;
+        if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') { closeWgModal(); bfUninstallTool('wireguard', 'WireGuard'); return; }
+        const names = serverIds.map(id => (_wgServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall WireGuard from ${names}?`, 'Uninstall WireGuard') : window.confirm(`Uninstall WireGuard from ${names}?`);
+        if (!ok) return;
+        const res = await fetch('/api/fleet/wireguard/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds }) });
+        const d = await res.json();
+        if (Array.isArray(d.servers)) { _wgServers = d.servers; renderWgFleet(); }
+        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        if (d.ok) closeWgModal();
+    }
+    function uninstallWgModalTargets() {
+        const ids = _wgTargets.filter(s => s.installed).map(s => Number(s.id));
+        if (ids.length) uninstallWgServers(ids);
+    }
+
+    loadWgFleet(false);
 </script>
 {% endblock %}
