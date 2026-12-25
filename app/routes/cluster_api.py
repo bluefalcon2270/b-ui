@@ -1669,3 +1669,15 @@ def cluster_essentials_ssh_password():
         return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
     res = run_local_essentials_ssh_password(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/sysinfo/history", methods=["GET"])
+def cluster_sysinfo_history():
+    """Return full Dashboard telemetry history for this Sub-Server (used when selected alone on Main)."""
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    rng = (request.args.get("range") or "1m").strip().lower()
+    recorder = current_app.extensions["bluefalcon"].get("metrics")
+    if recorder is None:
+        return jsonify({"ok": True, "range": rng, "current": collect_sysinfo(), "points": []})
+    return jsonify(recorder.query_history(range_key=rng))

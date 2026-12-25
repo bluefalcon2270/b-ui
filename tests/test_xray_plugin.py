@@ -2058,6 +2058,17 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="ess-fleet-bar"' in ess_tpl
         assert 'id="ess-fleet-result"' in ess_tpl
         assert "syncEssFleetKeyToMissing(" in ess_tpl
+
+        # 17) v1.76 checks: Single-Server normal Dashboard proxy for Sub-Servers + fixed-column striped in-bar meters, Swap & Network sparkline
+        fh0 = c.get("/api/fleet/sysinfo/history?server_id=0&range=1m")
+        assert fh0.status_code == 200 and fh0.get_json().get("current") is not None
+        fh1 = c.get(f'/api/fleet/sysinfo/history?server_id={srv["id"]}&range=1m')
+        assert fh1.status_code == 200 and fh1.get_json().get("current") is not None
+        assert "table-layout: fixed;" in dash_tpl
+        assert "dash-meter-fill" in dash_tpl
+        assert "Memory / Swap" in dash_tpl
+        assert "dash-net-spark-box" in dash_tpl
+        assert "_renderNetSparkSvg(" in dash_tpl
     finally:
         http_srv.shutdown()
 

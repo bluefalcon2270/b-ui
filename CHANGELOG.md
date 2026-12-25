@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.76 (2026.12.25)
+
+- IMPROVE - Dashboard Auto-Switch (1 Server Full Charts · 2+ Compact Bars), Zero-Jitter Fixed Columns, Striped In-Bar Meters, Swap & Network Sparkline:
+Selecting any single server (Primary or Sub-Server via new `/api/cluster/sysinfo/history` & `/api/fleet/sysinfo/history`) now automatically shows the full normal Dashboard, while selecting 2+ servers automatically switches to **Compact Bars**. Locked column widths (`table-layout: fixed` + `tabular-nums`) to eliminate horizontal jitter during live `1s` updates, upgraded **CPU** and **Storage** to tall striped in-bar progress meters with text inside, stacked **RAM** and **Swap** bars together inside **Memory / Swap**, and added a live mini dual-line **Network** sparkline box above the tabular `↓`/`↑` speed readout.
+
 ## v1.75 (2026.12.25)
 
 - ADD - Multi-Server Dashboard Resource Monitor (`Compact Bars` + `Charts` + `1s`/`2s`/`5s` Refresh):

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon AmneziaWG Server — Dual-Stack Server Engine Installer
-# Version: v1.75
+# Version: v1.76
 # Usage: setup_server.sh [port|random] [dns1] [dns2] [stealth_mode] [i1_mode] [i1_sni] [regen_stealth]
 # ==============================================================================
 

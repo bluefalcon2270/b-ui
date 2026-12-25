@@ -678,3 +678,41 @@ def api_fleet_essentials_ssh_key():
 @login_required
 def api_fleet_essentials_ssh_password():
     return _fleet_essentials_fanout("/api/cluster/essentials/ssh-password", run_local_essentials_ssh_password, timeout=20.0)
+
+
+@fleet_bp.route("/api/fleet/sysinfo/history", methods=["GET"])
+@login_required
+def api_fleet_sysinfo_history():
+    """Return full Dashboard telemetry history for Main (server_id=0) or any single Sub-Server."""
+    rng = (request.args.get("range") or "1m").strip().lower()
+    raw_sid = request.args.get("server_id") or "0"
+    sid = int(raw_sid) if str(raw_sid).lstrip("-").isdigit() else 0
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    app_cfg = dict(current_app.config)
+
+    if sid == 0:
+        recorder = current_app.extensions["bluefalcon"].get("metrics")
+        if recorder is None:
+            return jsonify({"ok": True, "range": rng, "current": collect_sysinfo(), "points": []})
+        return jsonify(recorder.query_history(range_key=rng))
+
+    srv = next(
+        (
+            s
+            for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+            if int(s["id"]) == sid and str(s.get("server_type") or "subserver") == "subserver"
+        ),
+        None,
+    )
+    if not srv:
+        return jsonify({"ok": False, "error": "Server not found."}), 404
+
+    ok, res = cluster_json_request(srv, "GET", f"/api/cluster/sysinfo/history?range={rng}", timeout=4.0)
+    if ok and isinstance(res, dict) and res.get("current"):
+        return jsonify(res)
+
+    # Graceful fallback for Sub-Servers on v1.75 or older
+    ok2, res2 = cluster_json_request(srv, "GET", "/api/cluster/resources", timeout=4.0)
+    if ok2 and isinstance(res2, dict):
+        return jsonify({"ok": True, "range": rng, "current": res2, "points": []})
+    return jsonify({"ok": False, "error": str(res.get("error") or "Server unreachable.")}), 502
