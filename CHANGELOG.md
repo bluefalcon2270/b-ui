@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.87 (2026.12.25)
+
+- ADD - BlueFalcon SVG Favicon (`/favicon.ico`), Real-Chrome Desktop + Mobile Smoke Audit (`scripts/browser_smoke.py`), GitHub Actions Ubuntu CI (`.github/workflows/ci.yml`) & Live VPS QA Script (`scripts/live_qa.py`):
+Added a crisp BlueFalcon SVG `/favicon.ico` route (`app/routes/core.py` + `SecretPathMiddleware` allowlist + `<link rel="icon">` across Admin & User Portal templates) eliminating browser 404 console noise. Added zero-dependency Real-Chrome CDP UI smoke testing (`scripts/browser_smoke.py`) verifying Desktop (`1440×900`) and Mobile (`390×844`) across every page (Fresh + Installed + User Portal) with zero JS errors, zero HTTP 4xx/5xx errors, and zero horizontal overflow. Added GitHub Actions Ubuntu Linux CI (`.github/workflows/ci.yml`) running LF/no-BOM checks, `bash -n`, full `pytest`, and Desktop + Mobile Chrome UI smoke testing automatically on every push. Added `scripts/live_qa.py` for one-command end-to-end QA verification against a live staging VPS.
+
 ## v1.86 (2026.12.25)
 
 - FIX - Whole-Panel Contract Audit & Reliability Fixes (AmneziaWG Stealth, Randomizer, `.installed` Timing, Node Agent & Fleet JS):

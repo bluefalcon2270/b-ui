@@ -1,0 +1,61 @@
+name: BlueFalcon UI CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check pure LF line endings and no UTF-8 BOM
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          bad = []
+          skip = {".git", ".venv", "__pycache__"}
+          bin_ext = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".db", ".sqlite", ".woff", ".woff2"}
+          for p in pathlib.Path(".").rglob("*"):
+              if not p.is_file() or any(x in p.parts for x in skip) or p.suffix.lower() in bin_ext:
+                  continue
+              raw = p.read_bytes()
+              if raw.startswith(b"\xef\xbb\xbf"):
+                  bad.append(f"BOM: {p}")
+              if b"\r\n" in raw:
+                  bad.append(f"CRLF: {p}")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          print("Pure LF / no-BOM OK")
+          PY
+
+      - name: Verify bash syntax on all shell scripts
+        run: |
+          set -e
+          count=0
+          while IFS= read -r -d '' f; do
+            bash -n "$f"
+            count=$((count + 1))
+          done < <(find . -name '*.sh' -not -path './.venv/*' -print0)
+          echo "bash -n passed on $count scripts"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Run full pytest + whole-panel contract suite on Linux
+        run: pytest -q
+
+      - name: Run Desktop + Mobile Chrome UI smoke audit
+        run: python3 scripts/browser_smoke.py

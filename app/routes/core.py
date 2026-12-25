@@ -6,7 +6,7 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request
+from flask import Blueprint, Response, abort, current_app, redirect, render_template, request
 
 from ..catalog import fetch_catalog
 from ..db import get_settings
@@ -14,6 +14,22 @@ from ..ports import check_module_port_conflict, pick_random_free_port
 from .auth import login_required
 
 core_bp = Blueprint("core", __name__)
+
+_FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<rect width="32" height="32" rx="8" fill="#0B1220"/>'
+    '<path d="M26.5 6.8C21.8 7.5 17.5 10 14.7 13.3L10 11.4L4.5 15.2L10.8 17.1L8.6 23.1L14.1 19.8L17.2 25.2C18.9 20.4 22.2 15 26.5 6.8Z" fill="#60A5FA"/>'
+    '</svg>'
+)
+
+
+@core_bp.route("/favicon.ico")
+def favicon():
+    return Response(
+        _FAVICON_SVG,
+        mimetype="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 BUILTIN_TOOL_IDS = {
     "essentials",

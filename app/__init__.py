@@ -94,8 +94,8 @@ class SecretPathMiddleware:
             environ["PATH_INFO"] = path[len(prefix) :] or "/"
             return self.wsgi_app(environ, start_response)
 
-        # Keep public VPN QR downloads, live subscriptions (/sub/), 1-click Cluster SSO, read-only status links, and Portal CSS assets reachable
-        if path == "/cluster-sso" or "/qr-dl/" in path or "/status/" in path or path.startswith("/sub/") or (portal_on and path.startswith("/ui/")):
+        # Keep public VPN QR downloads, live subscriptions (/sub/), 1-click Cluster SSO, favicon, read-only status links, and Portal CSS assets reachable
+        if path in ("/cluster-sso", "/favicon.ico") or "/qr-dl/" in path or "/status/" in path or path.startswith("/sub/") or (portal_on and path.startswith("/ui/")):
             return self.wsgi_app(environ, start_response)
 
         return self._not_found(start_response)

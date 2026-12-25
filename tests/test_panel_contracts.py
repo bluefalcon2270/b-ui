@@ -292,3 +292,12 @@ def test_fleet_log_prefixes_strip_emoji_flags(tmp_path):
     assert term["fleet_servers"][0]["name"] == "Riga 01"
     assert "[Riga 01]" in term["log"]
     assert "\U0001f1f1\U0001f1fb" not in term["log"]
+
+
+def test_favicon_returns_svg_without_404(tmp_path):
+    """GET /favicon.ico must return the BlueFalcon SVG emblem (HTTP 200)."""
+    _, client, _ = _make_authed_client(tmp_path)
+    res = client.get("/favicon.ico")
+    assert res.status_code == 200
+    assert "image/svg+xml" in res.content_type
+    assert b"<svg" in res.data
