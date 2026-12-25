@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Unified Installer
-# Version: v1.72
+# Version: v1.73
 # Install Path: /opt/b-ui
 # CLI Command: b-ui
 # ==============================================================================
@@ -16,7 +16,7 @@ readonly BIN_BUI="/usr/local/bin/b-ui"
 readonly SERVICE_NAME="b-ui"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 readonly DEFAULT_PORT=2020
-readonly FALLBACK_VERSION="v1.72"
+readonly FALLBACK_VERSION="v1.73"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -363,23 +363,41 @@ configure_subserver() {
     [[ "${BF_SUBSERVER_MODE:-0}" == "1" ]] || return 0
     local py="${INSTALL_DIR}/.venv/bin/python"
     [[ -x "${py}" ]] || py="python3"
-    echo -e "${CYAN}[*]${NC} Configuring BlueFalcon UI Sub-Server Mode..."
+    echo -e "${CYAN}[*]${NC} Linking BlueFalcon UI Sub-Server (full panel mode)..."
     "${py}" - <<'PY_SUB'
 import os, sqlite3, sys
 from pathlib import Path
 sys.path.insert(0, "/opt/b-ui")
-from app.db import init_db, set_setting
+from app.db import create_or_update_admin, get_raw_setting, has_any_user, init_db, set_setting
 
 db_path = Path("/opt/b-ui/data/panel.db")
-port = int(os.environ.get("BF_PANEL_PORT") or 2020)
-init_db(db_path, default_port=port, default_panel_urls=False)
-set_setting(db_path, "subserver_mode", "1")
+req_port = int(os.environ.get("BF_PANEL_PORT") or 2020)
+already_had_db = db_path.is_file()
+init_db(db_path, default_port=req_port, default_panel_urls=True)
+
+already_setup = already_had_db and has_any_user(db_path)
+if already_setup:
+    # Existing b-ui panel: preserve admin credentials, port, secret URL, users, inbounds & configs!
+    actual_port = get_raw_setting(db_path, "panel_port", str(req_port)).strip() or str(req_port)
+    print(f"BF_EXISTING_PANEL=1")
+    print(f"BF_ACTUAL_PORT={actual_port}")
+else:
+    # Fresh VPS: initialize full normal b-ui admin account & settings
+    set_setting(db_path, "subserver_mode", "1")
+    set_setting(db_path, "panel_port", str(req_port))
+    adm_user = (os.environ.get("BF_PANEL_ADMIN_USER") or "admin").strip() or "admin"
+    adm_pass = (os.environ.get("BF_PANEL_ADMIN_PASS") or "").strip()
+    if adm_pass:
+        create_or_update_admin(db_path, adm_user, adm_pass)
+    sname = (os.environ.get("BF_SERVER_NAME") or "").strip()
+    if sname:
+        set_setting(db_path, "server_name", sname)
+    print(f"BF_EXISTING_PANEL=0")
+    print(f"BF_ACTUAL_PORT={req_port}")
+
 tok = (os.environ.get("BF_CLUSTER_TOKEN") or "").strip()
 if tok:
     set_setting(db_path, "cluster_token", tok)
-sname = (os.environ.get("BF_SERVER_NAME") or "").strip()
-if sname:
-    set_setting(db_path, "server_name", sname)
 
 # Seamlessly migrate existing legacy b-ui-xray-agent inbounds into full b-ui Xray engine if present
 legacy_db = Path("/opt/b-ui-xray-agent/agent.db")

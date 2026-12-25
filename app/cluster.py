@@ -410,6 +410,10 @@ def _row_to_server(row: Any, include_token: bool = False) -> dict[str, Any]:
     d["installed_tools"] = [str(x) for x in tools]
     d.pop("installed_tools_json", None)
     d.setdefault("ipv6", "")
+    d.setdefault("panel_username", "")
+    d.setdefault("panel_secret_path", "admin")
+    d["has_panel_password"] = bool(d.get("panel_password_enc"))
+    d.pop("panel_password_enc", None)
     d["flag"] = country_code_to_flag(str(d.get("country_code") or ""))
     if not include_token:
         d.pop("cluster_token", None)
@@ -517,6 +521,9 @@ def update_server(db_path: Path, server_id: int, updates: dict[str, Any]) -> dic
         "filter_detail",
         "filter_last_checked",
         "ipv6",
+        "panel_username",
+        "panel_password_enc",
+        "panel_secret_path",
     }
     clean: dict[str, Any] = {}
     for k, v in updates.items():
@@ -805,6 +812,10 @@ def ping_and_refresh_server(
             upd[k] = str(res[k])
     if res.get("ipv6") is not None:
         upd["ipv6"] = str(res.get("ipv6") or "").strip()
+    if res.get("panel_secret_path") is not None:
+        upd["panel_secret_path"] = str(res.get("panel_secret_path") or "").strip().strip("/")
+    if res.get("admin_username") and not srv.get("panel_username"):
+        upd["panel_username"] = str(res.get("admin_username") or "").strip()
     updated = update_server(db_path, server_id, upd) or srv
     if isinstance(res.get("xray_inbounds"), list):
         sync_server_xray_link(db_path, updated, inbounds=res["xray_inbounds"], app_config=app_config)
@@ -1186,10 +1197,47 @@ $SUDO env \
     BF_PANEL_PORT=__PANEL_PORT__ \
     BF_CLUSTER_TOKEN='__CLUSTER_TOKEN__' \
     BF_SERVER_NAME='__SERVER_NAME__' \
+    BF_PANEL_ADMIN_USER='__PANEL_USER__' \
+    BF_PANEL_ADMIN_PASS='__PANEL_PASS__' \
     bash /opt/b-ui/install.sh || exit 1
 
 echo BF_SUBSERVER_READY=1
 """
+
+
+def get_server_panel_login(db_path: Path, server_id: int) -> dict[str, Any] | None:
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT id, name, host, panel_port, panel_username, panel_password_enc, panel_secret_path FROM servers WHERE id = ?",
+            (int(server_id),),
+        ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        pw_enc = str(d.pop("panel_password_enc", "") or "")
+        d["panel_password"] = decrypt_secret(pw_enc, db_path) if pw_enc else ""
+        return d
+    finally:
+        conn.close()
+
+
+def save_server_panel_login(
+    db_path: Path,
+    server_id: int,
+    username: str | None = None,
+    password: str | None = None,
+    secret_path: str | None = None,
+) -> None:
+    upd: dict[str, Any] = {}
+    if username is not None:
+        upd["panel_username"] = username.strip()
+    if password is not None:
+        upd["panel_password_enc"] = encrypt_secret(password, db_path) if password else ""
+    if secret_path is not None:
+        upd["panel_secret_path"] = secret_path.strip().strip("/")
+    if upd:
+        update_server(db_path, server_id, upd)
 
 
 def _resolve_ssh_auth(entry: dict[str, Any], db_path: Path) -> tuple[str, str, str, str]:
@@ -1377,14 +1425,22 @@ def deploy_subserver_single(
 
     token = secrets.token_urlsafe(32)
     safe_name = srv_name.replace("'", "").replace('"', "").replace("\n", " ")[:48]
+    req_panel_user = str(entry.get("panel_username") or options.get("panel_username") or "admin").strip() or "admin"
+    req_panel_pass = str(entry.get("panel_password") or options.get("panel_password") or "").strip()
+    gen_panel_pass = req_panel_pass or secrets.token_urlsafe(12)
+    safe_puser = req_panel_user.replace("'", "").replace('"', "").replace("\n", "")[:32]
+    safe_ppass = gen_panel_pass.replace("'", "").replace('"', "").replace("\n", "")[:64]
+
     script = (
         _SUBSERVER_INSTALL_TMPL
         .replace("__BUI_REPO__", BUI_REPO_URL)
         .replace("__PANEL_PORT__", str(panel_port))
         .replace("__CLUSTER_TOKEN__", token)
         .replace("__SERVER_NAME__", safe_name)
+        .replace("__PANEL_USER__", safe_puser)
+        .replace("__PANEL_PASS__", safe_ppass)
     )
-    _step("installing", "Installing BlueFalcon UI (Sub-Server Mode)…")
+    _step("installing", "Installing / linking BlueFalcon UI…")
     rc, out, err_out = _run_ssh_command(
         host=host,
         ssh_port=ssh_port,
@@ -1402,6 +1458,17 @@ def deploy_subserver_single(
         msg = tail[-1][:220] if tail else f"Installer failed (exit {rc})"
         _step("failed", msg)
         return {"ok": False, "host": host, "error": msg}
+
+    # If the VPS already had BlueFalcon UI installed, respect its existing panel port & existing admin credentials!
+    was_existing_panel = "BF_EXISTING_PANEL=1" in (out or "")
+    for ln in (out or "").splitlines():
+        if ln.startswith("BF_ACTUAL_PORT="):
+            try:
+                actual_p = int(ln.split("=", 1)[1].strip())
+                if 1 <= actual_p <= 65535:
+                    panel_port = actual_p
+            except ValueError:
+                pass
 
     _step("connecting", "Connecting to Sub-Server API…")
     probe_srv = {"host": host, "panel_port": panel_port, "cluster_token": token}
@@ -1465,11 +1532,24 @@ def deploy_subserver_single(
         "installed_tools": installed_tools,
         "last_error": "",
         "last_seen": int(time.time()),
+        "ipv6": str(ping_res.get("ipv6") or ""),
+        "panel_username": str(ping_res.get("admin_username") or safe_puser),
+        "panel_secret_path": str(ping_res.get("panel_secret_path") or "admin"),
     }
     if existing_server_id:
         saved = update_server(db_path, existing_server_id, srv_payload) or {}
     else:
         saved = create_server(db_path, srv_payload)
+    if saved.get("id"):
+        stored_pw = "" if was_existing_panel else safe_ppass
+        if stored_pw or not was_existing_panel:
+            save_server_panel_login(
+                db_path,
+                int(saved["id"]),
+                username=str(srv_payload["panel_username"]),
+                password=stored_pw if stored_pw else None,
+                secret_path=str(srv_payload["panel_secret_path"]),
+            )
 
     if xray_inbounds or "xray" in installed_tools:
         saved = sync_server_xray_link(db_path, saved, inbounds=xray_inbounds, app_config=app_config)

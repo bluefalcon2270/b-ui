@@ -5,18 +5,36 @@ from __future__ import annotations
 from pathlib import Path
 import ipaddress
 import os
+import secrets
 import shutil
 import sqlite3
 import subprocess
+import threading
+import time
 from typing import Any
 
-from flask import Blueprint, current_app, g, jsonify, request, session
+from flask import Blueprint, current_app, g, jsonify, redirect, request, session
 
 from ..cluster import _detect_local_public_ip, _detect_local_public_ipv6, _load_xray_modules, execute_local_bulk_op
-from ..db import get_raw_setting
+from ..db import create_or_update_admin, get_connection, get_raw_setting, update_admin_username
 from ..telemetry import collect_sysinfo
 
 cluster_api_bp = Blueprint("cluster_api", __name__)
+
+_SSO_LOCK = threading.Lock()
+_SSO_TICKETS: dict[str, dict[str, Any]] = {}
+
+
+def _get_primary_admin_username(db_path: Path) -> str:
+    try:
+        conn = get_connection(db_path)
+        row = conn.execute("SELECT username FROM users ORDER BY id LIMIT 1").fetchone()
+        conn.close()
+        if row and row["username"]:
+            return str(row["username"])
+    except Exception:
+        pass
+    return "admin"
 
 
 def _cluster_or_admin_allowed() -> bool:
@@ -65,8 +83,68 @@ def cluster_ping():
             "city": str(loc.get("city") or ""),
             "region": str(loc.get("region") or "Global"),
             "ipv6": _detect_local_public_ipv6(current_app.config),
+            "panel_secret_path": get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/"),
+            "admin_username": _get_primary_admin_username(db_path),
         }
     )
+
+
+@cluster_api_bp.route("/api/cluster/sso-ticket", methods=["POST"])
+def cluster_sso_ticket():
+    """Mint a single-use 30-second SSO ticket so Main VPS can open this Sub-VPS panel in a new tab."""
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    ticket = secrets.token_urlsafe(32)
+    now = time.time()
+    with _SSO_LOCK:
+        # Prune expired tickets
+        for k in [tk for tk, v in _SSO_TICKETS.items() if now > float(v.get("exp") or 0)]:
+            _SSO_TICKETS.pop(k, None)
+        _SSO_TICKETS[ticket] = {"exp": now + 35.0, "username": _get_primary_admin_username(db_path)}
+    secret = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+    return jsonify({"ok": True, "ticket": ticket, "panel_secret_path": secret})
+
+
+@cluster_api_bp.route("/cluster-sso", methods=["GET"])
+def cluster_sso_consume():
+    """Consume a single-use 30s SSO ticket, sign in cleanly, and redirect to Dashboard."""
+    ticket = str(request.args.get("t") or "").strip()
+    if not ticket:
+        return "Invalid or missing SSO ticket.\n", 403
+    now = time.time()
+    with _SSO_LOCK:
+        entry = _SSO_TICKETS.pop(ticket, None)
+    if not entry or now > float(entry.get("exp") or 0):
+        return "SSO link expired or already used. Please click Open again from your Main Server.\n", 403
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    session["logged_in"] = True
+    session["username"] = str(entry.get("username") or _get_primary_admin_username(db_path))
+    secret = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+    target = f"/{secret}/dashboard" if secret else "/dashboard"
+    return redirect(target)
+
+
+@cluster_api_bp.route("/api/cluster/panel-login", methods=["POST"])
+def cluster_panel_login_update():
+    """Allow Main Server (cluster-authed) to update this Sub-VPS's Admin username/password."""
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    payload = request.get_json(silent=True) or {}
+    username = str(payload.get("username") or "").strip()
+    password = str(payload.get("password") or "")
+    if not username and not password:
+        return jsonify({"ok": False, "error": "Provide username or password to update."}), 400
+    try:
+        if password:
+            eff_user = username or _get_primary_admin_username(db_path)
+            create_or_update_admin(db_path, eff_user, password)
+        elif username:
+            update_admin_username(db_path, username)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify({"ok": True, "username": _get_primary_admin_username(db_path), "message": "Panel login updated."})
 
 
 @cluster_api_bp.route("/api/cluster/resources", methods=["GET"])

@@ -1578,11 +1578,11 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert sw.status_code == 200
         assert sw.get_json()["active_server_id"] == srv["id"]
 
-        # Dashboard proxies to Sub-Server while rendering inline #bf-inline-server-pills showing Riga 01
+        # Dashboard proxies to Sub-Server transparently (v1.73: no inline pills — Sub-VPS panels open in new tab)
         dash = c.get("/dashboard")
         assert dash.status_code == 200
-        assert "🇱🇻 Riga 01".encode("utf-8") in dash.data
-        assert b'id="bf-inline-server-pills"' in dash.data
+        assert b'id="bf-inline-server-pills"' not in dash.data
+        assert b"bfFlagImg" in dash.data
 
         # Global tabs (Users, Servers, Preferences) ALWAYS stay on Main Server
         assert c.get("/users").status_code == 200
@@ -1873,6 +1873,45 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         theme_css = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "theme.css").read_text(encoding="utf-8")
         hdr_chunk = theme_css[theme_css.index(".bf-slim-header {"):theme_css.index("html[data-mode=\"light\"] .bf-slim-header")]
         assert "top: 14px;" not in hdr_chunk
+
+        # 14) v1.73 checks: local inline SVG country flags, clean Add Server modal, 1-click SSO new-tab open,
+        #     and Panel Login viewer/updater on Primary + Sub-Server
+        assert "bfFlagImg" in srv_pg2
+        assert 'id="srv-login-modal"' in srv_pg2
+        assert "openServerPanelNewTab(" in srv_pg2
+        assert "Open ↗" in srv_pg2
+        assert 'id="srv-add-puser"' in srv_pg2
+        assert 'id="srv-add-ppass"' in srv_pg2
+        assert 'id="srv-add-warp-sw"' not in srv_pg2
+        assert 'id="srv-add-xray-sw"' not in srv_pg2
+
+        # 14a) Primary panel-login viewer returns URL, port, username
+        pl0 = c.get("/api/servers/0/panel-login")
+        assert pl0.status_code == 200
+        pl0_j = pl0.get_json()
+        assert pl0_j["ok"] is True and pl0_j["is_main"] is True and pl0_j["username"] == "admin"
+
+        # 14b) Sub-Server panel-login update creates/updates real admin credentials & stores encrypted password in Main
+        pl1_set = c.post(f'/api/servers/{srv["id"]}/panel-login', json={"username": "subadmin", "password": "SubPass!2026"})
+        assert pl1_set.status_code == 200 and pl1_set.get_json()["ok"] is True
+        pl1_get = c.get(f'/api/servers/{srv["id"]}/panel-login')
+        assert pl1_get.status_code == 200
+        pl1_j = pl1_get.get_json()
+        assert pl1_j["username"] == "subadmin" and pl1_j["password"] == "SubPass!2026"
+
+        # 14c) 1-click SSO open-url mints a single-use ticket that signs into Sub-Server and redirects to dashboard
+        ou = c.get(f'/api/servers/{srv["id"]}/open-url')
+        assert ou.status_code == 200
+        ou_j = ou.get_json()
+        assert ou_j["ok"] is True and ou_j["sso"] is True and "/cluster-sso?t=" in ou_j["url"]
+        ticket = ou_j["url"].split("/cluster-sso?t=", 1)[1]
+
+        sub_browser = sub_app.test_client()
+        sso_r = sub_browser.get(f"/cluster-sso?t={ticket}", follow_redirects=False)
+        assert sso_r.status_code == 302 and "/dashboard" in sso_r.headers["Location"]
+        assert sub_browser.get("/dashboard").status_code == 200
+        # Reusing the same single-use ticket must be rejected
+        assert sub_app.test_client().get(f"/cluster-sso?t={ticket}").status_code == 403
     finally:
         http_srv.shutdown()
 

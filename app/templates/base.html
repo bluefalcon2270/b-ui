@@ -129,6 +129,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
     <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
+    {% include 'partials/country_flags.html' %}
 </head>
 <body class="bf-theme-{{ active_theme.id }}">
     {% set page_header %}{% block header_title %}Overview{% endblock %}{% endset %}

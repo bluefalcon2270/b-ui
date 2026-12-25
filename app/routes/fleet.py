@@ -11,6 +11,7 @@ from flask import Blueprint, current_app, jsonify, request
 from ..cluster import (
     _detect_local_public_ip,
     cluster_json_request,
+    detect_local_geo,
     list_servers,
     ping_and_refresh_server,
 )
@@ -103,6 +104,7 @@ def _fetch_tool_fleet(tool: str, db_path: Path, modules_root: Path, app_config: 
     spec = _TOOL_SPEC[tool]
     main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
     main_ip = _detect_local_public_ip(app_config) or "This VPS"
+    main_geo = detect_local_geo(db_path, app_config)
     local_st = spec["collect"](modules_root, app_config)
 
     rows: list[dict[str, Any]] = [
@@ -110,8 +112,9 @@ def _fetch_tool_fleet(tool: str, db_path: Path, modules_root: Path, app_config: 
             "id": 0,
             "name": main_name,
             "host": main_ip,
-            "city": "",
-            "country": "",
+            "city": str(main_geo.get("city") or ""),
+            "country": str(main_geo.get("country") or ""),
+            "country_code": str(main_geo.get("country_code") or ""),
             "server_type": "main",
             "online": True,
             **{k: v for k, v in local_st.items() if k != "ok"},
@@ -132,6 +135,7 @@ def _fetch_tool_fleet(tool: str, db_path: Path, modules_root: Path, app_config: 
             "host": str(srv["host"]),
             "city": str(srv.get("city") or ""),
             "country": str(srv.get("country") or ""),
+            "country_code": str(srv.get("country_code") or ""),
             "server_type": str(srv.get("server_type") or "subserver"),
             "online": False,
             **dict(spec["defaults"]),

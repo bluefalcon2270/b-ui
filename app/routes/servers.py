@@ -21,15 +21,17 @@ from ..cluster import (
     get_bulk_op_job,
     get_deploy_job,
     get_server,
+    get_server_panel_login,
     list_servers,
     list_ssh_identities,
     ping_and_refresh_server,
     refresh_all_servers,
+    save_server_panel_login,
     start_bulk_op_job,
     start_deploy_servers_job,
     update_server,
 )
-from ..db import get_raw_setting, get_settings, set_setting
+from ..db import get_connection, get_raw_setting, get_settings, set_setting
 from ..telemetry import collect_sysinfo
 from .auth import login_required
 
@@ -474,4 +476,104 @@ def api_server_resources(server_id: int):
             **{k: v for k, v in res.items() if k not in {"ok", "ipv4", "ipv6"}},
         }
     )
+
+
+@servers_bp.route("/api/servers/<int:server_id>/open-url", methods=["GET"])
+@login_required
+def api_server_open_url(server_id: int):
+    """Return a 1-click auto-login SSO URL (and login fallback URL) to open a Sub-Server panel in a new tab."""
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    if server_id == 0:
+        secret = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+        return jsonify({"ok": True, "url": f"/{secret}/dashboard" if secret else "/dashboard", "sso": False})
+    srv = get_server(db_path, server_id, include_token=True, app_config=current_app.config)
+    if not srv:
+        return jsonify({"ok": False, "error": "Server not found."}), 404
+    host = str(srv["host"]).strip()
+    port = int(srv.get("panel_port") or 2020)
+    secret = str(srv.get("panel_secret_path") or "admin").strip().strip("/")
+    fallback_url = f"http://{host}:{port}/{secret}/login" if secret else f"http://{host}:{port}/login"
+    if srv.get("server_type") == "legacy_agent":
+        return jsonify({"ok": False, "error": "Upgrade this server to full BlueFalcon UI first."}), 409
+    ok, res = cluster_json_request(srv, "POST", "/api/cluster/sso-ticket", {}, timeout=6.0)
+    if ok and res.get("ticket"):
+        rem_secret = str(res.get("panel_secret_path") or "").strip().strip("/")
+        if rem_secret != secret:
+            save_server_panel_login(db_path, server_id, secret_path=rem_secret)
+        return jsonify(
+            {
+                "ok": True,
+                "sso": True,
+                "url": f"http://{host}:{port}/cluster-sso?t={res['ticket']}",
+                "fallback_url": f"http://{host}:{port}/{rem_secret}/login" if rem_secret else f"http://{host}:{port}/login",
+            }
+        )
+    return jsonify({"ok": True, "sso": False, "url": fallback_url, "fallback_url": fallback_url})
+
+
+@servers_bp.route("/api/servers/<int:server_id>/panel-login", methods=["GET", "POST"])
+@login_required
+def api_server_panel_login(server_id: int):
+    """View or update Panel Login details (URL, Port, Admin Username, Password) for Primary or Sub-Server."""
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    if server_id == 0:
+        if request.method == "POST":
+            return jsonify({"ok": False, "error": "Change Primary login from Preferences → Security."}), 400
+        port = int(get_raw_setting(db_path, "panel_port", str(current_app.config.get("BF_DEFAULT_PORT", 2020))) or 2020)
+        secret = get_raw_setting(db_path, "panel_secret_path", "").strip().strip("/")
+        host = _detect_local_public_ip(current_app.config) or request.host.split(":")[0]
+        uname = "admin"
+        try:
+            conn = get_connection(db_path)
+            row = conn.execute("SELECT username FROM users ORDER BY id LIMIT 1").fetchone()
+            conn.close()
+            if row and row["username"]:
+                uname = str(row["username"])
+        except Exception:
+            pass
+        url = f"http://{host}:{port}/{secret}" if secret else f"http://{host}:{port}"
+        return jsonify({"ok": True, "is_main": True, "url": url, "port": port, "secret_path": secret, "username": uname, "password": ""})
+
+    info = get_server_panel_login(db_path, server_id)
+    if not info:
+        return jsonify({"ok": False, "error": "Server not found."}), 404
+
+    if request.method == "GET":
+        host = str(info["host"]).strip()
+        port = int(info.get("panel_port") or 2020)
+        secret = str(info.get("panel_secret_path") or "admin").strip().strip("/")
+        url = f"http://{host}:{port}/{secret}" if secret else f"http://{host}:{port}"
+        return jsonify(
+            {
+                "ok": True,
+                "is_main": False,
+                "name": info["name"],
+                "url": url,
+                "port": port,
+                "secret_path": secret,
+                "username": str(info.get("panel_username") or "admin"),
+                "password": str(info.get("panel_password") or ""),
+            }
+        )
+
+    payload = request.get_json(silent=True) or {}
+    new_user = str(payload.get("username") or "").strip()
+    new_pass = str(payload.get("password") or "")
+    if not new_user and not new_pass:
+        return jsonify({"ok": False, "error": "Enter a new username or password."}), 400
+    srv = get_server(db_path, server_id, include_token=True, app_config=current_app.config)
+    if not srv:
+        return jsonify({"ok": False, "error": "Server not found."}), 404
+    ok, res = cluster_json_request(srv, "POST", "/api/cluster/panel-login", {"username": new_user, "password": new_pass}, timeout=10.0)
+    if not ok:
+        return jsonify({"ok": False, "error": str(res.get("error") or "Could not update login on Sub-Server.")}), 400
+    eff_user = str(res.get("username") or new_user or info.get("panel_username") or "admin")
+    save_server_panel_login(
+        db_path,
+        server_id,
+        username=eff_user,
+        password=new_pass if new_pass else None,
+    )
+    return jsonify({"ok": True, "username": eff_user, "password": new_pass or str(info.get("panel_password") or ""), "message": "Sub-Server panel login updated."})
+
 

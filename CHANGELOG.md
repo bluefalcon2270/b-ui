@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.73 (2026.12.25)
+
+- ADD - Real Local Inline SVG Country Flags, Direct New-Tab Sub-Server SSO (`Open ↗`), Panel Login Manager & Existing-Panel Preservation:
+Replaced emoji text flags with crisp zero-CDN inline SVG country flag images (`country_flags.html`) across **Servers**, **Filter Check**, and all VPN/WARP **Fleet Tables** (fixes grey `FR`/`LV` letters on Windows). Upgraded Sub-VPS deployment so fresh servers install a full standalone BlueFalcon UI panel (with optional Panel Port, Admin Username & Password — auto-generated if blank) while servers that already have `b-ui` installed preserve all existing users, credentials, port, secret path, and VPN/Xray configs automatically. Simplified the **Add Server(s)** popup (removed quick-install WARP/Xray toggles), replaced `Switch` with **`Open ↗`** (1-click SSO opening the Sub-VPS panel in a new browser tab), added **`Panel Login`** in the `⋯` row menu to view, copy, or update panel credentials, and removed redundant inline server pills from **Dashboard** and **Essentials**.
+
 ## v1.72 (2026.12.25)
 
 - IMPROVE - Servers Table, Country Flags, IPv6, Live Resources Popup & Header Spacing:

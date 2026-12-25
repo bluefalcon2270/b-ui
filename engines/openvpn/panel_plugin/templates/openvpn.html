@@ -646,7 +646,7 @@
                         <input type="checkbox" class="bf-row-chk" ${checked ? 'checked' : ''} ${selectable ? '' : 'disabled'} onchange="toggleSelectOvpn(${sid}, this.checked)" aria-label="Select ${_esc(s.name)}">
                     </td>
                     <td>
-                        <div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${_esc(s.name)} ${badge}</div>
+                        <div class="flex items-center gap-1.5 font-semibold" style="color: var(--bf-text);">${window.bfFlagImg ? window.bfFlagImg(s.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(s.name) : ''), 18) : ''}<span>${_esc(window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name)}</span> ${badge}</div>
                         ${subLine ? `<div class="text-[11px]" style="color: var(--bf-text-muted);">${_esc(subLine)}</div>` : ''}
                     </td>
                     <td>${statusHtml}</td>

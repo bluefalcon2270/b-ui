@@ -296,39 +296,22 @@
             <div id="srv-add-rows" class="space-y-3"></div>
 
             <div class="srv-opt-box space-y-3">
-                <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">2. Sub-Server Port & Optional Quick Install</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">2. Panel Login (Optional)</span>
+                    <span class="text-[11px]" style="color: var(--bf-text-muted);">Preserved automatically if b-ui is already installed</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                        <label for="srv-add-port" class="bf-field-lbl">Sub-Server Panel Port</label>
+                        <label for="srv-add-port" class="bf-field-lbl">Panel Port</label>
                         <input id="srv-add-port" type="number" min="1" max="65535" value="2020" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
                     </div>
-                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface); border: 1px solid var(--bf-border);">
-                        <span class="text-xs font-semibold" style="color: var(--bf-text);">Install Cloudflare WARP</span>
-                        <button type="button" id="srv-add-warp-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('srv-add-warp-sw')" class="scroll-toggle"><span class="thumb"></span></button>
-                    </div>
-                </div>
-                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style="background: var(--bf-surface); border: 1px solid var(--bf-border);">
                     <div>
-                        <div class="text-xs font-semibold" style="color: var(--bf-text);">Install Xray (Auto-Scan VPS + Global SNIs)</div>
-                        <div class="text-[11px]" style="color: var(--bf-text-muted);">Each VPS automatically scans its own country + Global SNIs and creates inbounds.</div>
-                    </div>
-                    <button type="button" id="srv-add-xray-sw" role="switch" aria-checked="false" onclick="toggleSrvSw('srv-add-xray-sw'); document.getElementById('srv-add-xray-opts')?.classList.toggle('hidden', !isSrvSwOn('srv-add-xray-sw'))" class="scroll-toggle"><span class="thumb"></span></button>
-                </div>
-                <div id="srv-add-xray-opts" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                    <div>
-                        <label for="srv-add-xcount" class="bf-field-lbl">Inbounds / Server</label>
-                        <input id="srv-add-xcount" type="number" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                        <label for="srv-add-puser" class="bf-field-lbl">Admin Username</label>
+                        <input id="srv-add-puser" type="text" placeholder="admin" autocomplete="off" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
                     </div>
                     <div>
-                        <label for="srv-add-xtrans" class="bf-field-lbl">Transport</label>
-                        <select id="srv-add-xtrans" class="w-full px-3 py-2 rounded-xl text-xs">
-                            <option value="raw" selected>RAW (VLESS + Vision)</option>
-                            <option value="xhttp">XHTTP</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="srv-add-xports" class="bf-field-lbl">Start Port</label>
-                        <input id="srv-add-xports" type="text" value="443" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                        <label for="srv-add-ppass" class="bf-field-lbl">Admin Password</label>
+                        <input id="srv-add-ppass" type="password" placeholder="Auto-generate if fresh" autocomplete="new-password" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
                     </div>
                 </div>
             </div>
@@ -390,6 +373,59 @@
         <div class="flex justify-end gap-2 pt-1">
             <button type="button" onclick="closeEditServerModal()" class="bf-btn-secondary !h-[36px] !px-4 !text-xs">Cancel</button>
             <button type="button" onclick="submitEditServer()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: Server Panel Login Details (URL, Port, Admin User & Password)  -->
+<!-- ====================================================================== -->
+<div id="srv-login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4" onclick="closePanelLoginModal()">
+    <div class="material-card max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+                <h3 id="srv-login-title" class="text-base font-extrabold truncate flex items-center gap-2" style="color: var(--bf-text);">Panel Login</h3>
+            </div>
+            <button type="button" onclick="closePanelLoginModal()" class="w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">{{ action_icon('close', 'w-4 h-4') }}</button>
+        </div>
+        <input type="hidden" id="srv-login-sid">
+        <div id="srv-login-loading" class="py-6 text-center text-xs" style="color: var(--bf-text-muted);">Loading login details…</div>
+        <div id="srv-login-body" class="hidden space-y-3">
+            <div>
+                <label class="bf-field-lbl">Panel URL</label>
+                <div class="flex items-center gap-2">
+                    <input id="srv-login-url" type="text" readonly class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    <button type="button" onclick="copySrvLoginField('srv-login-url', 'Panel URL')" class="bf-btn-secondary !h-[34px] !px-3 !text-xs shrink-0">Copy</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5">
+                <div>
+                    <label class="bf-field-lbl">Port</label>
+                    <input id="srv-login-port" type="text" readonly class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                </div>
+                <div class="col-span-2">
+                    <label class="bf-field-lbl">Admin Username</label>
+                    <div class="flex items-center gap-2">
+                        <input id="srv-login-user" type="text" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                        <button type="button" onclick="copySrvLoginField('srv-login-user', 'Username')" class="bf-btn-secondary !h-[34px] !px-2.5 !text-xs shrink-0">Copy</button>
+                    </div>
+                </div>
+            </div>
+            <div id="srv-login-pass-wrap">
+                <label class="bf-field-lbl">Admin Password</label>
+                <div class="flex items-center gap-2">
+                    <input id="srv-login-pass" type="password" placeholder="Not stored (enter new password to reset)" autocomplete="new-password" class="w-full px-3 py-2 rounded-xl text-xs font-mono">
+                    <button type="button" id="srv-login-eye-btn" onclick="toggleSrvLoginPass()" class="bf-btn-secondary !h-[34px] !px-2.5 !text-xs shrink-0">Show</button>
+                    <button type="button" onclick="copySrvLoginField('srv-login-pass', 'Password')" class="bf-btn-secondary !h-[34px] !px-2.5 !text-xs shrink-0">Copy</button>
+                </div>
+            </div>
+            <div id="srv-login-main-note" class="hidden text-xs p-3 rounded-xl" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">
+                Primary panel password is hashed locally. To change it, open <a href="/preferences?tab=security" class="font-semibold hover:underline" style="color: var(--bf-accent);">Preferences → Security</a>.
+            </div>
+            <div id="srv-login-sub-actions" class="flex items-center justify-between gap-2 pt-2" style="border-top: 1px solid var(--bf-border);">
+                <button type="button" onclick="const sid = Number(document.getElementById('srv-login-sid').value); closePanelLoginModal(); openServerPanelNewTab(sid);" class="bf-btn-secondary !h-[36px] !px-3.5 !text-xs">Open Panel ↗</button>
+                <button type="button" id="srv-login-save-btn" onclick="savePanelLoginModal()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save Login</button>
+            </div>
         </div>
     </div>
 </div>
@@ -458,7 +494,7 @@ function renderFilterCountries() {
                 style="background: ${on ? 'var(--bf-accent-soft, rgba(59,130,246,0.12))' : 'var(--bf-surface-2)'}; border: 1px solid ${on ? 'var(--bf-accent)' : 'var(--bf-border)'};">
                 <span class="flex items-center gap-2 min-w-0">
                     <input type="checkbox" class="bf-row-chk shrink-0" ${on ? 'checked' : ''} onchange="toggleFilterCountry('${c.code}')">
-                    <span class="text-sm leading-none shrink-0">${c.flag}</span>
+                    <span class="inline-flex items-center shrink-0">${window.bfFlagImg ? window.bfFlagImg(c.code, 18) : c.flag}</span>
                     <span class="text-xs font-semibold truncate" style="color: var(--bf-text);">${escH(c.name)}</span>
                 </span>
                 <span class="text-[10px] font-mono uppercase shrink-0" style="color: var(--bf-text-muted);">${escH(c.code)}</span>
@@ -545,11 +581,47 @@ function showFilterDetail(detail, isErr) {
     if (window.bfToast) window.bfToast(detail, isErr ? 'error' : 'info', 4500);
 }
 
-function _formatFlagAndName(s) {
-    const name = String(s.name || s.host || 'Server').trim();
-    const flag = String(s.flag || '').trim();
-    if (flag && !name.startsWith(flag)) return `${flag} ${name}`;
-    return name;
+function _resolveCountryCode(s) {
+    if (!s) return '';
+    const cc = String(s.country_code || '').trim().toLowerCase();
+    if (cc) return cc;
+    if (window.bfEmojiToCode) {
+        const fromFlag = window.bfEmojiToCode(s.flag || '');
+        if (fromFlag) return fromFlag;
+        const fromName = window.bfEmojiToCode(s.name || '');
+        if (fromName) return fromName;
+    }
+    return '';
+}
+
+function _renderFlagAndNameHtml(s, flagWidth = 20) {
+    const rawName = String(s?.name || s?.host || 'Server').trim();
+    const cleanName = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(rawName) || rawName) : rawName;
+    const cc = _resolveCountryCode(s);
+    const flagSvg = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, flagWidth) : '';
+    return `${flagSvg}<span class="truncate">${escH(cleanName)}</span>`;
+}
+
+async function openServerPanelNewTab(sid) {
+    const tab = window.open('about:blank', '_blank');
+    try {
+        const res = await fetch(`/api/servers/${Number(sid)}/open-url`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok || !d.url) {
+            try { tab?.close(); } catch (_) {}
+            if (window.bfToast) window.bfToast(d.error || 'Could not open server panel.', 'error');
+            return;
+        }
+        if (tab) {
+            tab.opener = null;
+            tab.location.href = d.url;
+        } else {
+            window.open(d.url, '_blank', 'noopener');
+        }
+    } catch (err) {
+        try { tab?.close(); } catch (_) {}
+        if (window.bfToast) window.bfToast('Failed to open server panel: ' + (err.message || err), 'error');
+    }
 }
 
 function renderServersTable() {
@@ -567,7 +639,6 @@ function renderServersTable() {
         const sid = Number(s.id);
         const isMain = sid === 0;
         const isLegacy = s.server_type === 'legacy_agent';
-        const isCurrent = srvActiveIds.includes(sid);
         const chk = srvSelected.has(sid);
         const loc = [s.city, s.country].filter(Boolean).join(', ');
         const statusChip = s.status === 'offline'
@@ -582,13 +653,13 @@ function renderServersTable() {
         `;
         const leftAction = isLegacy
             ? `<button type="button" onclick="upgradeLegacyServer(${sid})" class="bf-btn-primary !h-[28px] !px-2.5 !text-[11px]">Upgrade</button>`
-            : (!isCurrent ? `<button type="button" onclick="bfSwitchActiveServer(${sid}, '/dashboard')" class="bf-row-btn">Switch</button>` : '');
+            : (!isMain ? `<button type="button" onclick="openServerPanelNewTab(${sid})" class="bf-row-btn">Open ↗</button>` : '');
         return `
             <tr>
                 <td class="!pl-4 text-center"><input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleSelectServer(${sid}, this.checked)" class="bf-row-chk"></td>
                 <td>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="font-bold text-sm" style="color:var(--bf-text);">${escH(_formatFlagAndName(s))}</span>
+                        <span class="font-bold text-sm inline-flex items-center gap-2" style="color:var(--bf-text);">${_renderFlagAndNameHtml(s, 20)}</span>
                         ${typeTag}
                     </div>
                     ${loc ? `<div class="text-[11px] mt-0.5" style="color:var(--bf-text-muted);">${escH(loc)}</div>` : ''}
@@ -620,6 +691,7 @@ function openServerMenu(e, id) {
     if (!s || !menu) return;
     const isLegacy = s.server_type === 'legacy_agent';
     menu.innerHTML = `
+        ${!isLegacy ? `<button type="button" onclick="closeServerMenu(); openPanelLoginModal(${sid})">Panel Login</button>` : ''}
         ${!isLegacy ? `<button type="button" onclick="closeServerMenu(); openResourcesModal(${sid})">Resources</button>` : ''}
         ${!isLegacy ? `<button type="button" onclick="closeServerMenu(); runSingleServerUpdate(${sid})">Update b-ui</button>` : ''}
         <button type="button" onclick="closeServerMenu(); ${isMain ? 'loadServers(true)' : `syncSingleServer(${sid})`}">Refresh</button>
@@ -628,11 +700,101 @@ function openServerMenu(e, id) {
         ${!isMain ? `<button type="button" class="is-danger" onclick="closeServerMenu(); deleteSingleServer(${sid})">Remove Server</button>` : ''}`;
     menu.classList.remove('hidden');
     const r = e.currentTarget.getBoundingClientRect();
-    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 190;
+    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 220;
     const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
     const top = (r.bottom + mh + 12 > window.innerHeight) ? Math.max(8, r.top - mh - 6) : (r.bottom + 6);
     menu.style.left = left + 'px';
     menu.style.top = top + 'px';
+}
+
+async function openPanelLoginModal(sid) {
+    const id = Number(sid);
+    const s = id === 0 ? srvMain : srvList.find(x => Number(x.id) === id);
+    document.getElementById('srv-login-sid').value = String(id);
+    const titleEl = document.getElementById('srv-login-title');
+    if (titleEl) titleEl.innerHTML = s ? `${_renderFlagAndNameHtml(s, 20)} <span class="text-xs font-normal" style="color:var(--bf-text-muted);">· Panel Login</span>` : 'Panel Login';
+    document.getElementById('srv-login-loading')?.classList.remove('hidden');
+    document.getElementById('srv-login-body')?.classList.add('hidden');
+    const passIn = document.getElementById('srv-login-pass');
+    if (passIn) passIn.type = 'password';
+    const eyeBtn = document.getElementById('srv-login-eye-btn');
+    if (eyeBtn) eyeBtn.textContent = 'Show';
+    const m = document.getElementById('srv-login-modal');
+    m?.classList.remove('hidden'); m?.classList.add('flex');
+    try {
+        const res = await fetch(`/api/servers/${id}/panel-login`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok) {
+            closePanelLoginModal();
+            if (window.bfToast) window.bfToast(d.error || 'Could not load login details.', 'error');
+            return;
+        }
+        document.getElementById('srv-login-url').value = d.url || '';
+        document.getElementById('srv-login-port').value = String(d.port || 2020);
+        const userEl = document.getElementById('srv-login-user');
+        userEl.value = d.username || 'admin';
+        userEl.readOnly = !!d.is_main;
+        document.getElementById('srv-login-pass').value = d.password || '';
+        document.getElementById('srv-login-pass-wrap')?.classList.toggle('hidden', !!d.is_main);
+        document.getElementById('srv-login-main-note')?.classList.toggle('hidden', !d.is_main);
+        document.getElementById('srv-login-sub-actions')?.classList.toggle('hidden', !!d.is_main);
+        document.getElementById('srv-login-loading')?.classList.add('hidden');
+        document.getElementById('srv-login-body')?.classList.remove('hidden');
+    } catch (err) {
+        closePanelLoginModal();
+        if (window.bfToast) window.bfToast('Error loading panel login: ' + (err.message || err), 'error');
+    }
+}
+function closePanelLoginModal() {
+    const m = document.getElementById('srv-login-modal');
+    m?.classList.add('hidden'); m?.classList.remove('flex');
+}
+function toggleSrvLoginPass() {
+    const inp = document.getElementById('srv-login-pass');
+    const btn = document.getElementById('srv-login-eye-btn');
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    if (btn) btn.textContent = show ? 'Hide' : 'Show';
+}
+async function copySrvLoginField(inputId, label) {
+    const val = document.getElementById(inputId)?.value || '';
+    if (!val) { if (window.bfToast) window.bfToast(`No ${label.toLowerCase()} to copy.`, 'info'); return; }
+    try {
+        await navigator.clipboard.writeText(val);
+        if (window.bfToast) window.bfToast(`${label} copied.`, 'success');
+    } catch (_) {
+        const el = document.getElementById(inputId);
+        if (el) { el.select(); document.execCommand('copy'); }
+        if (window.bfToast) window.bfToast(`${label} copied.`, 'success');
+    }
+}
+async function savePanelLoginModal() {
+    const sid = Number(document.getElementById('srv-login-sid').value);
+    const username = (document.getElementById('srv-login-user')?.value || '').trim();
+    const password = document.getElementById('srv-login-pass')?.value || '';
+    const btn = document.getElementById('srv-login-save-btn');
+    if (!username && !password) {
+        if (window.bfToast) window.bfToast('Enter a username or new password.', 'error');
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    try {
+        const res = await fetch(`/api/servers/${sid}/panel-login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok) {
+            if (window.bfToast) window.bfToast(d.error || 'Could not update login.', 'error');
+            return;
+        }
+        if (window.bfToast) window.bfToast(d.message || 'Sub-Server panel login updated.', 'success');
+        closePanelLoginModal();
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Login'; }
+    }
 }
 
 async function runSingleServerUpdate(id) {
@@ -726,7 +888,8 @@ async function _pollResourcesModal() {
 function openResourcesModal(sid) {
     const s = Number(sid) === 0 ? srvMain : srvList.find(x => Number(x.id) === Number(sid));
     _resModalSid = Number(sid);
-    document.getElementById('srv-res-title').textContent = s ? _formatFlagAndName(s) : 'Server Resources';
+    const titleEl = document.getElementById('srv-res-title');
+    if (titleEl) titleEl.innerHTML = s ? `<span class="inline-flex items-center gap-2">${_renderFlagAndNameHtml(s, 20)}</span>` : 'Server Resources';
     document.getElementById('srv-res-sub').textContent = 'Fetching live telemetry…';
     document.getElementById('srv-res-body').innerHTML = '<div class="py-8 text-center" style="color:var(--bf-text-muted);">Fetching live telemetry…</div>';
     const m = document.getElementById('srv-res-modal');
@@ -962,11 +1125,8 @@ async function submitDeployServers() {
     if (btn) { btn.disabled = true; btn.textContent = 'Deploying…'; }
     const options = {
         panel_port: parseInt(document.getElementById('srv-add-port')?.value || '2020', 10),
-        install_warp: isSrvSwOn('srv-add-warp-sw') ? 1 : 0,
-        install_xray: isSrvSwOn('srv-add-xray-sw') ? 1 : 0,
-        xray_count: parseInt(document.getElementById('srv-add-xcount')?.value || '2', 10),
-        xray_transport: document.getElementById('srv-add-xtrans')?.value || 'raw',
-        xray_ports: document.getElementById('srv-add-xports')?.value || '443',
+        panel_username: (document.getElementById('srv-add-puser')?.value || '').trim(),
+        panel_password: document.getElementById('srv-add-ppass')?.value || '',
     };
     const res = await fetch('/api/servers/deploy', {
         method: 'POST',
