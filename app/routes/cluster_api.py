@@ -575,8 +575,6 @@ def apply_local_openvpn_config(
     if not setup_sh.is_file() or not bash:
         return {"ok": False, "error": "OpenVPN setup script or bash unavailable."}
 
-    (modules_root / "openvpn" / "data").mkdir(parents=True, exist_ok=True)
-    (modules_root / "openvpn" / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ)
     env["BF_NONINTERACTIVE"] = "1"
     env["BF_FROM_PANEL"] = "1"
@@ -592,6 +590,9 @@ def apply_local_openvpn_config(
             return {"ok": False, "error": lines[-1][:220] if lines else f"OpenVPN setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+    (modules_root / "openvpn" / "data").mkdir(parents=True, exist_ok=True)
+    (modules_root / "openvpn" / "data" / ".installed").write_text("", encoding="utf-8")
 
     return {
         "ok": True,
@@ -792,8 +793,6 @@ def apply_local_wireguard_config(
     bash = shutil.which("bash")
     if not setup_sh.is_file() or not bash:
         return {"ok": False, "error": "WireGuard setup script or bash unavailable."}
-    (modules_root / "wireguard" / "data").mkdir(parents=True, exist_ok=True)
-    (modules_root / "wireguard" / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
         rc, out = _run_streamed([bash, str(setup_sh), str(port), dns1, dns2], env=env, timeout=240.0, on_line=on_line)
@@ -802,6 +801,8 @@ def apply_local_wireguard_config(
             return {"ok": False, "error": lines[-1][:220] if lines else f"WireGuard setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+    (modules_root / "wireguard" / "data").mkdir(parents=True, exist_ok=True)
+    (modules_root / "wireguard" / "data" / ".installed").write_text("", encoding="utf-8")
     return {"ok": True, "message": f"WireGuard active on UDP :{port}", "status": collect_local_wireguard_status(modules_root, app_config)}
 
 
@@ -902,15 +903,15 @@ def collect_local_amneziawg_status(
         "stealth_mode": "awg31",
         "i1_mode": "off",
         "i1_sni": "www.microsoft.com",
-        "jc": 5, "jmin": 48, "jmax": 900,
-        "s1": 24, "s2": 24, "s3": 24, "s4": 24,
+        "jc": "", "jmin": "", "jmax": "",
+        "s1": "", "s2": "", "s3": "", "s4": "",
         "h1": "", "h2": "", "h3": "", "h4": "",
         "header_protection_key": "",
         "random_trailers": "on",
         "disable_cookies": "on",
     }
     user_count = 0
-    if db_path.is_file():
+    if installed and db_path.is_file():
         try:
             conn = sqlite3.connect(str(db_path), timeout=3.0)
             conn.row_factory = sqlite3.Row
@@ -935,18 +936,18 @@ def collect_local_amneziawg_status(
         "stealth_mode": str(st.get("stealth_mode") or "awg31"),
         "i1_mode": str(st.get("i1_mode") or "off"),
         "i1_sni": str(st.get("i1_sni") or "www.microsoft.com"),
-        "jc": int(st.get("jc") or 5),
-        "jmin": int(st.get("jmin") or 48),
-        "jmax": int(st.get("jmax") or 900),
-        "s1": int(st.get("s1") or 24),
-        "s2": int(st.get("s2") or 24),
-        "s3": int(st.get("s3") or 24),
-        "s4": int(st.get("s4") or 24),
-        "h1": str(st.get("h1") or ""),
-        "h2": str(st.get("h2") or ""),
-        "h3": str(st.get("h3") or ""),
-        "h4": str(st.get("h4") or ""),
-        "header_protection_key": str(st.get("header_protection_key") or ""),
+        "jc": int(st["jc"]) if (installed and st.get("jc") not in (None, "")) else "",
+        "jmin": int(st["jmin"]) if (installed and st.get("jmin") not in (None, "")) else "",
+        "jmax": int(st["jmax"]) if (installed and st.get("jmax") not in (None, "")) else "",
+        "s1": int(st["s1"]) if (installed and st.get("s1") not in (None, "")) else "",
+        "s2": int(st["s2"]) if (installed and st.get("s2") not in (None, "")) else "",
+        "s3": int(st["s3"]) if (installed and st.get("s3") not in (None, "")) else "",
+        "s4": int(st["s4"]) if (installed and st.get("s4") not in (None, "")) else "",
+        "h1": str(st.get("h1") or "") if installed else "",
+        "h2": str(st.get("h2") or "") if installed else "",
+        "h3": str(st.get("h3") or "") if installed else "",
+        "h4": str(st.get("h4") or "") if installed else "",
+        "header_protection_key": str(st.get("header_protection_key") or "") if installed else "",
         "random_trailers": str(st.get("random_trailers") or "on"),
         "disable_cookies": str(st.get("disable_cookies") or "on"),
         "user_count": user_count,
@@ -981,13 +982,19 @@ def apply_local_amneziawg_config(
         i1_mode = "off"
     i1_sni = str(payload.get("i1_sni") or "www.microsoft.com").strip() or "www.microsoft.com"
 
-    stealth_keys = ("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "header_protection_key", "random_trailers", "disable_cookies")
+    # Only run custom stealth validation when explicit header ranges or HPK were supplied;
+    # otherwise let setup_server.sh / generate_stealth_params auto-generate unique per-server values.
+    explicit_stealth_keys = ("h1", "h2", "h3", "h4", "header_protection_key")
+    has_explicit_stealth = any(str(payload.get(k) or "").strip() for k in explicit_stealth_keys)
     cleaned_stealth: dict[str, Any] = {}
     regen = "0"
-    if any(payload.get(k) not in (None, "") for k in stealth_keys):
+    if has_explicit_stealth:
         try:
             from engines.amneziawg.core import stealth as stealth_mod
-            cleaned_st, st_err = stealth_mod.validate_stealth_params(payload, stealth_mode)
+            st_payload = dict(payload)
+            if stealth_mode == "awg31" and not str(st_payload.get("header_protection_key") or "").strip():
+                st_payload["header_protection_key"] = stealth_mod.generate_header_protection_key()
+            cleaned_st, st_err = stealth_mod.validate_stealth_params(st_payload, stealth_mode)
             if st_err or cleaned_st is None:
                 return {"ok": False, "error": st_err or "Invalid stealth parameters."}
             cleaned_stealth = cleaned_st
@@ -1000,10 +1007,11 @@ def apply_local_amneziawg_config(
 
     if cfg.get("TESTING") or os.name != "posix":
         (tdir / "data").mkdir(parents=True, exist_ok=True)
-        (tdir / "data" / ".installed").write_text("", encoding="utf-8")
         try:
             from engines.amneziawg.core.db import init_db as awg_init, update_settings as awg_upd
+            from engines.amneziawg.core import stealth as stealth_mod
             awg_init(db_path)
+            eff_stealth = cleaned_stealth or stealth_mod.generate_stealth_params(stealth_mode)
             awg_upd(
                 db_path,
                 is_installed=1,
@@ -1013,10 +1021,13 @@ def apply_local_amneziawg_config(
                 stealth_mode=stealth_mode,
                 i1_mode=i1_mode,
                 i1_sni=i1_sni,
-                **cleaned_stealth,
+                **{k: v for k, v in eff_stealth.items() if k != "stealth_mode"},
             )
+            (tdir / "data" / ".installed").write_text("", encoding="utf-8")
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+        if on_line:
+            on_line(f"[*] Configuring AmneziaWG ({stealth_mode.upper()} :{port})...\n[✔] AmneziaWG configured.\n")
         return {"ok": True, "message": f"Configured AmneziaWG ({stealth_mode.upper()} :{port})", "status": collect_local_amneziawg_status(modules_root, app_config)}
 
     if cleaned_stealth:
@@ -1031,8 +1042,6 @@ def apply_local_amneziawg_config(
     bash = shutil.which("bash")
     if not setup_sh.is_file() or not bash:
         return {"ok": False, "error": "AmneziaWG setup script or bash unavailable."}
-    (tdir / "data").mkdir(parents=True, exist_ok=True)
-    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
         rc, out = _run_streamed([bash, str(setup_sh), str(port), dns1, dns2, stealth_mode, i1_mode, i1_sni, regen], env=env, timeout=240.0, on_line=on_line)
@@ -1041,6 +1050,8 @@ def apply_local_amneziawg_config(
             return {"ok": False, "error": lines[-1][:220] if lines else f"AmneziaWG setup failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+    (tdir / "data").mkdir(parents=True, exist_ok=True)
+    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     return {"ok": True, "message": f"AmneziaWG active ({stealth_mode.upper()} :{port})", "status": collect_local_amneziawg_status(modules_root, app_config)}
 
 
@@ -1228,8 +1239,6 @@ def apply_local_warp_config(
     bash = shutil.which("bash")
     if not act_sh.is_file() or not bash:
         return {"ok": False, "error": "WARP action script or bash unavailable."}
-    (tdir / "data").mkdir(parents=True, exist_ok=True)
-    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
     try:
         cmd = [bash, str(act_sh), "install", target, license_key or "free"]
@@ -1239,6 +1248,8 @@ def apply_local_warp_config(
             return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {rc})", "output": out}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+    (tdir / "data").mkdir(parents=True, exist_ok=True)
+    (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     return {"ok": True, "message": "Cloudflare WARP applied", "status": collect_local_warp_status(modules_root, app_config)}
 
 

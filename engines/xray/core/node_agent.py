@@ -28,7 +28,7 @@ import threading
 import time
 from typing import Any
 
-AGENT_VERSION = "v1.85"
+AGENT_VERSION = "v1.86"
 DEFAULT_TARGET = "www.microsoft.com:443"
 VALID_TRANSPORTS = ("raw", "xhttp")
 VALID_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
@@ -99,7 +99,10 @@ class XrayNodeRuntime:
         self.token = str(token or "").strip()
         self.xray_bin = xray_bin
         self.xray_service = xray_service
-        self.warp_script = Path(os.environ.get("BF_WARP_SCRIPT", str(self.db_path.parent / "warp_actions.sh")))
+        _default_warp = self.db_path.parent / "actions.sh"
+        if not _default_warp.is_file() and Path("/opt/b-ui/engines/warp/core/actions.sh").is_file():
+            _default_warp = Path("/opt/b-ui/engines/warp/core/actions.sh")
+        self.warp_script = Path(os.environ.get("BF_WARP_SCRIPT", str(_default_warp)))
         self.wgcf_conf = Path(os.environ.get("BF_WGCF_CONF", "/etc/wireguard/wgcf.conf"))
         self._lock = threading.RLock()
         self._warp_lock = threading.Lock()

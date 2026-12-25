@@ -814,7 +814,8 @@
         const titleEl = document.getElementById('ovpn-modal-title');
         if (titleEl) {
             if (!isMulti) {
-                titleEl.textContent = `${targets[0].installed ? 'Edit' : 'Install'} OpenVPN · ${targets[0].name}`;
+                const singleCleanName = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(targets[0].name) || targets[0].name) : targets[0].name;
+                titleEl.textContent = `${targets[0].installed ? 'Edit' : 'Install'} OpenVPN · ${singleCleanName}`;
             } else {
                 titleEl.textContent = `${allMissing ? 'Install' : 'Bulk Configure'} OpenVPN · ${targets.length} Servers`;
             }
@@ -1329,7 +1330,10 @@
             bfUninstallTool('openvpn', 'OpenVPN');
             return;
         }
-        const names = serverIds.map(id => (_ovpnServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const names = serverIds.map(id => {
+            const raw = (_ovpnServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`;
+            return window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        }).join(', ');
         const okConfirm = typeof window.bfConfirm === 'function'
             ? await window.bfConfirm(`Uninstall OpenVPN from ${names}?`, 'Uninstall OpenVPN')
             : window.confirm(`Uninstall OpenVPN from ${names}?`);

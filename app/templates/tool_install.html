@@ -389,12 +389,18 @@
 
     async function rollTiAwgStealth(field) {
         const mode = document.getElementById('ti-awg-mode')?.value || 'awg31';
+        const map = { jc:'ti-awg-jc', jmin:'ti-awg-jmin', jmax:'ti-awg-jmax', s1:'ti-awg-s1', s2:'ti-awg-s2', s3:'ti-awg-s3', s4:'ti-awg-s4', h1:'ti-awg-h1', h2:'ti-awg-h2', h3:'ti-awg-h3', h4:'ti-awg-h4', header_protection_key:'ti-awg-hpk' };
+        const current = {};
+        Object.entries(map).forEach(([k, id]) => { const el = document.getElementById(id); if (el && el.value !== '') current[k] = el.value; });
         try {
-            const res = await fetch(`/api/tools/amneziawg/stealth-random?mode=${encodeURIComponent(mode)}`, { cache: 'no-store' });
+            const res = await fetch('/api/tools/amneziawg/stealth-random', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ field: field || 'all', stealth_mode: mode, current }),
+            });
             const d = await res.json();
-            if (!d.ok || !d.params) return;
-            const p = d.params;
-            const map = { jc:'ti-awg-jc', jmin:'ti-awg-jmin', jmax:'ti-awg-jmax', s1:'ti-awg-s1', s2:'ti-awg-s2', s3:'ti-awg-s3', s4:'ti-awg-s4', h1:'ti-awg-h1', h2:'ti-awg-h2', h3:'ti-awg-h3', h4:'ti-awg-h4', header_protection_key:'ti-awg-hpk' };
+            const p = d.values || d.params;
+            if (!res.ok || !d.ok || !p) return;
             Object.entries(map).forEach(([k, id]) => { if (field === 'all' || field === k) { const el = document.getElementById(id); if (el && p[k] !== undefined) el.value = String(p[k]); } });
         } catch (_) {}
     }

@@ -481,12 +481,8 @@ def _validate_store_install_config(
             "BF_AWG_I1_MODE": i1_mode,
             "BF_AWG_I1_SNI": i1_sni,
         }
-        stealth_keys = (
-            "jc", "jmin", "jmax", "s1", "s2", "s3", "s4",
-            "h1", "h2", "h3", "h4", "header_protection_key",
-            "random_trailers", "disable_cookies",
-        )
-        if any(config.get(k) not in (None, "") for k in stealth_keys):
+        explicit_stealth_keys = ("h1", "h2", "h3", "h4", "header_protection_key")
+        if any(str(config.get(k) or "").strip() for k in explicit_stealth_keys):
             try:
                 import importlib.util
                 st_path = Path(__file__).resolve().parents[2] / "engines" / "amneziawg" / "core" / "stealth.py"
@@ -494,7 +490,10 @@ def _validate_store_install_config(
                 if spec and spec.loader:
                     st_mod = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(st_mod)
-                    cleaned_st, st_err = st_mod.validate_stealth_params(config, stealth)
+                    st_cfg = dict(config)
+                    if stealth == "awg31" and not str(st_cfg.get("header_protection_key") or "").strip():
+                        st_cfg["header_protection_key"] = st_mod.generate_header_protection_key()
+                    cleaned_st, st_err = st_mod.validate_stealth_params(st_cfg, stealth)
                     if st_err or cleaned_st is None:
                         return None, st_err or "Invalid AmneziaWG stealth parameters.", 400
                     env_out["BF_AWG_STEALTH_JSON"] = json.dumps(cleaned_st)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -45,6 +46,13 @@ from .cluster_api import (
 
 fleet_bp = Blueprint("fleet", __name__)
 
+_LEAD_FLAG_RE = re.compile(r"^(?:[\U0001F1E6-\U0001F1FF]{2}\s*)+")
+
+
+def _clean_log_name(name: Any, fallback: str = "Server") -> str:
+    s = _LEAD_FLAG_RE.sub("", str(name or "").strip()).strip()
+    return s or str(name or fallback).strip() or fallback
+
 _TOOL_SPEC: dict[str, dict[str, Any]] = {
     "openvpn": {
         "label": "OpenVPN",
@@ -82,7 +90,7 @@ _TOOL_SPEC: dict[str, dict[str, Any]] = {
         "defaults": {
             "installed": False, "running": False, "port": 51821, "dns": "1.1.1.1", "dns2": "",
             "stealth_mode": "awg31", "i1_mode": "off", "i1_sni": "www.microsoft.com",
-            "jc": 5, "jmin": 48, "jmax": 900, "s1": 24, "s2": 24, "s3": 24, "s4": 24,
+            "jc": "", "jmin": "", "jmax": "", "s1": "", "s2": "", "s3": "", "s4": "",
             "h1": "", "h2": "", "h3": "", "h4": "", "header_protection_key": "",
             "random_trailers": "on", "disable_cookies": "on", "user_count": 0,
         },
@@ -277,7 +285,7 @@ def _handle_fleet_apply(tool: str):
                     if key in t and t.get(key) is not None:
                         per_payload[key] = t.get(key)
                 if sid == 0:
-                    log_fn(0, f"[*] Starting {spec['label']} configuration on {main_name}...\n")
+                    log_fn(0, f"[*] Starting {spec['label']} configuration on {_clean_log_name(main_name, 'Main VPS')}...\n")
                     res = spec["apply"](per_payload, mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
                     ok_one = bool(res.get("ok"))
                     log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {res.get('message') or res.get('error') or ('Done' if ok_one else 'Failed')}\n")
@@ -292,7 +300,7 @@ def _handle_fleet_apply(tool: str):
                     log_fn(sid, "[✖] Upgrade to full Sub-Server first.\n")
                     status_fn(sid, "error")
                     return False
-                log_fn(sid, f"[*] Starting {spec['label']} configuration on {sv['name']}...\n")
+                log_fn(sid, f"[*] Starting {spec['label']} configuration on {_clean_log_name(sv['name'], f'Server #{sid}')}...\n")
                 ok_one, res = _run_remote_cluster_streamed(
                     sv, f"/api/cluster/{tool}/apply", per_payload,
                     on_chunk=lambda ch: log_fn(sid, ch),
@@ -455,7 +463,7 @@ def _handle_fleet_uninstall(tool: str):
             def _run_u(sid_raw: Any) -> bool:
                 sid = int(sid_raw)
                 if sid == 0:
-                    log_fn(0, f"[*] Uninstalling {spec['label']} on {main_name}...\n")
+                    log_fn(0, f"[*] Uninstalling {spec['label']} on {_clean_log_name(main_name, 'Main VPS')}...\n")
                     r = spec["uninstall"](mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
                     ok_one = bool(r.get("ok"))
                     log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {r.get('message') or r.get('error') or ''}\n")
@@ -466,7 +474,7 @@ def _handle_fleet_uninstall(tool: str):
                     log_fn(sid, "[✖] Server not found.\n")
                     status_fn(sid, "error")
                     return False
-                log_fn(sid, f"[*] Uninstalling {spec['label']} on {sv['name']}...\n")
+                log_fn(sid, f"[*] Uninstalling {spec['label']} on {_clean_log_name(sv['name'], f'Server #{sid}')}...\n")
                 ok_one, _ = _run_remote_cluster_streamed(
                     sv, f"/api/cluster/{tool}/uninstall", {},
                     on_chunk=lambda ch: log_fn(sid, ch),
@@ -816,7 +824,7 @@ def _fleet_essentials_fanout(
             def _run_e(sid_raw: Any) -> bool:
                 sid = int(sid_raw)
                 if sid == 0:
-                    log_fn(0, f"[*] Running Essentials · {act_lbl} on {main_name}...\n")
+                    log_fn(0, f"[*] Running Essentials · {act_lbl} on {_clean_log_name(main_name, 'Main VPS')}...\n")
                     r = run_local_essentials_action(body, mroot, app_cfg, on_line=lambda ln: log_fn(0, ln))
                     ok_one = bool(r.get("ok"))
                     log_fn(0, f"{'[✔]' if ok_one else '[✖]'} {r.get('message') or r.get('error') or ''}\n")
@@ -827,7 +835,7 @@ def _fleet_essentials_fanout(
                     log_fn(sid, "[✖] Server not found.\n")
                     status_fn(sid, "error")
                     return False
-                log_fn(sid, f"[*] Running Essentials · {act_lbl} on {sv['name']}...\n")
+                log_fn(sid, f"[*] Running Essentials · {act_lbl} on {_clean_log_name(sv['name'], f'Server #{sid}')}...\n")
                 ok_one, _ = _run_remote_cluster_streamed(
                     sv, endpoint, body,
                     on_chunk=lambda ch: log_fn(sid, ch),

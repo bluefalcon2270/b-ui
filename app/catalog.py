@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -569,7 +570,8 @@ class DeploymentRunner:
         name_by_id: dict[str, str] = {}
         for idx, sm in enumerate(servers_meta or []):
             sid = str(sm.get("id", idx))
-            nm = str(sm.get("name") or f"Server {sid}").strip()
+            raw_nm = str(sm.get("name") or f"Server {sid}").strip()
+            nm = re.sub(r"^(?:[\U0001F1E6-\U0001F1FF]{2}\s*)+", "", raw_nm).strip() or raw_nm
             cc = str(sm.get("country_code") or "").strip().lower()
             srv_entries.append({
                 "id": sid,

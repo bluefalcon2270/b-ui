@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.86 (2026.12.25)
+
+- FIX - Whole-Panel Contract Audit & Reliability Fixes (AmneziaWG Stealth, Randomizer, `.installed` Timing, Node Agent & Fleet JS):
+Fixed AmneziaWG fresh install failing with `HeaderProtectionKey is required in AWG 3.1` (`cluster_api.py`, `fleet.py`, `api.py`, `amneziawg.html`): uninstalled status now returns blank stealth fields instead of dummy numbers, and fresh installs auto-generate unique spec-compliant AWG 3.1/2.0/1.5 parameters (including 32-byte base64 `HeaderProtectionKey`) per server unless explicit custom stealth headers are entered. Fixed the **Randomize** button & mode-switch re-roll in both `amneziawg.html` and `tool_install.html` (`POST /api/tools/amneziawg/stealth-random` reading `d.values`, replacing broken `GET`). Fixed `.installed` marker timing across all 4 Fleet engines (`openvpn`, `wireguard`, `amneziawg`, `warp`) so failed installs never leave a false installed state. Fixed leftover `warp_actions.sh` → `actions.sh` path in `engines/xray/core/node_agent.py`. Stripped leading emoji flags from Fleet terminal log prefixes (`catalog.py`, `fleet.py`) and single-server modal titles, and added `try/catch` error toasts to WireGuard/AmneziaWG/WARP service & uninstall handlers.
+
+- ADD - Permanent Whole-Panel Contract Test Suite (`tests/test_panel_contracts.py`):
+Added automated regression checks verifying every internal `fetch()` URL & HTTP method across all HTML templates against registered Flask routes, verifying every `.sh` script referenced in Python exists on disk, exercising fresh-install → status → service → uninstall lifecycles across all 5 Fleet tools, validating AmneziaWG randomizer output for all 3 modes (`awg31`/`awg20`/`awg15`), and asserting failed installs never pollute `.installed` markers.
+
 ## v1.85 (2026.12.25)
 
 - ADD - Multi-Server Live Deployment Terminal with Per-Server Streaming Tabs:

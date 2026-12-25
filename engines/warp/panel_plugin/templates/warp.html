@@ -362,7 +362,8 @@
         document.getElementById('warp-modal-progress')?.classList.add('hidden');
         switchWarpTab('overview');
 
-        document.getElementById('warp-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} WARP · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} WARP · ${targets[0].name}`;
+        const singleCleanName = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(targets[0].name) || targets[0].name) : targets[0].name;
+        document.getElementById('warp-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} WARP · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} WARP · ${singleCleanName}`;
         document.getElementById('warp-modal-targets').innerHTML = targets.map(s => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">${_wFlagName(s, 14)} <span style="color: var(--bf-text-muted);">(${s.installed ? (s.running ? 'Active' : 'Stopped') : 'New'})</span></span>`).join('');
 
         const singleIps = document.getElementById('warp-single-ips');
@@ -473,10 +474,14 @@
 
     async function runWarpService(serverIds, action) {
         if (!serverIds.length) return;
-        const res = await fetch('/api/fleet/warp/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
-        const d = await res.json();
-        if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
-        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        try {
+            const res = await fetch('/api/fleet/warp/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Service action failed', 'error');
+        }
     }
     function runSelectedWarpService(act) {
         const ids = _warpServers.filter(s => s.online && s.installed && _warpSelected.has(Number(s.id))).map(s => Number(s.id));
@@ -485,20 +490,27 @@
     async function uninstallWarpServers(serverIds) {
         if (!serverIds.length) return;
         if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') { closeWarpModal(); bfUninstallTool('warp', 'WARP'); return; }
-        const names = serverIds.map(id => (_warpServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const names = serverIds.map(id => {
+            const raw = (_warpServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`;
+            return window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        }).join(', ');
         const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall WARP from ${names}?`, 'Uninstall WARP') : window.confirm(`Uninstall WARP from ${names}?`);
         if (!ok) return;
-        const res = await fetch('/api/fleet/warp/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, stream: true }) });
-        const d = await res.json();
-        if (res.ok && d.streamed) {
-            closeWarpModal();
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            if (window.bfToast) window.bfToast(d.message || 'Uninstalling WARP…', 'info', 2600);
-            return;
+        try {
+            const res = await fetch('/api/fleet/warp/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, stream: true }) });
+            const d = await res.json();
+            if (res.ok && d.streamed) {
+                closeWarpModal();
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || 'Uninstalling WARP…', 'info', 2600);
+                return;
+            }
+            if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+            if (d.ok) closeWarpModal();
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Uninstall failed', 'error');
         }
-        if (Array.isArray(d.servers)) { _warpServers = d.servers; renderWarpFleet(); }
-        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
-        if (d.ok) closeWarpModal();
     }
     function uninstallWarpModalTargets() {
         const ids = _warpTargets.filter(s => s.installed).map(s => Number(s.id));

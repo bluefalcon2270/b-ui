@@ -229,13 +229,13 @@
 
                     <div id="awg-stealth-fields" class="space-y-2.5">
                         <div class="grid grid-cols-3 gap-2">
-                            {% for k, lbl, mn, mx, dv in [('jc','Jc',0,128,5), ('jmin','Jmin',8,1280,48), ('jmax','Jmax',8,1280,900)] %}
-                            <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="{{ dv }}" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            {% for k, lbl, mn, mx in [('jc','Jc',0,128), ('jmin','Jmin',8,1280), ('jmax','Jmax',8,1280)] %}
+                            <div><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="{{ mx }}" value="" placeholder="Auto" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
                             {% endfor %}
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {% for k, lbl, mn, cls in [('s1','S1',12,''), ('s2','S2',12,''), ('s3','S3',0,'awg-s34'), ('s4','S4',0,'awg-s34')] %}
-                            <div class="{{ cls }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="24" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
+                            <div class="{{ cls }}"><label class="bf-field-lbl !mb-1">{{ lbl }}</label><input id="awg-{{ k }}" type="number" min="{{ mn }}" max="1132" value="" placeholder="Auto" class="w-full px-2.5 py-1.5 rounded-lg font-mono text-xs"></div>
                             {% endfor %}
                         </div>
                         <div class="grid grid-cols-2 gap-2">
@@ -443,7 +443,8 @@
         document.getElementById('awg-modal-progress')?.classList.add('hidden');
         switchAwgTab('general');
 
-        document.getElementById('awg-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} AmneziaWG · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} AmneziaWG · ${targets[0].name}`;
+        const singleCleanName = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(targets[0].name) || targets[0].name) : targets[0].name;
+        document.getElementById('awg-modal-title').textContent = isMulti ? `${allMiss ? 'Install' : 'Bulk Configure'} AmneziaWG · ${targets.length} Servers` : `${targets[0].installed ? 'Edit' : 'Install'} AmneziaWG · ${singleCleanName}`;
         document.getElementById('awg-modal-targets').innerHTML = targets.map(s => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">${_awgFlagName(s, 14)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 51821) : 'New'})</span></span>`).join('');
 
         const sm = seed.stealth_mode || 'awg31';
@@ -460,8 +461,8 @@
         document.getElementById('awg-i1-sni').value = seed.i1_sni || 'www.microsoft.com';
         document.getElementById('awg-i1-sni-wrap')?.classList.toggle('hidden', i1m !== 'quic');
 
-        ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => { const el = document.getElementById('awg-' + k); if (el) el.value = seed[k] ?? ''; });
-        if (document.getElementById('awg-hpk')) document.getElementById('awg-hpk').value = seed.header_protection_key || '';
+        ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => { const el = document.getElementById('awg-' + k); if (el) el.value = seed.installed ? (seed[k] ?? '') : ''; });
+        if (document.getElementById('awg-hpk')) document.getElementById('awg-hpk').value = seed.installed ? (seed.header_protection_key || '') : '';
         if (document.getElementById('awg-rt')) document.getElementById('awg-rt').value = seed.random_trailers || 'on';
         if (document.getElementById('awg-dc')) document.getElementById('awg-dc').value = seed.disable_cookies || 'on';
         document.getElementById('awg-modal-uninstall-row')?.classList.toggle('hidden', !anyInst);
@@ -589,14 +590,24 @@
     }
     async function rollAwgStealth(field) {
         const mode = document.getElementById('awg-mode')?.value || 'awg31';
+        const cur = _awgReadTopper('stealth');
         try {
-            const res = await fetch(`/api/tools/amneziawg/stealth-random?mode=${encodeURIComponent(mode)}`, { cache: 'no-store' });
+            const res = await fetch('/api/tools/amneziawg/stealth-random', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ field: field || 'all', stealth_mode: mode, current: cur }),
+            });
             const d = await res.json();
             const p = d.values || d.params;
-            if (!d.ok || !p) return;
+            if (!res.ok || !d.ok || !p) {
+                if (window.bfToast) window.bfToast(d.error || 'Could not randomize stealth parameters.', 'error');
+                return;
+            }
             ['jc','jmin','jmax','s1','s2','s3','s4','h1','h2','h3','h4'].forEach(k => { if (p[k] !== undefined && document.getElementById('awg-' + k)) document.getElementById('awg-' + k).value = p[k]; });
             if (p.header_protection_key !== undefined && document.getElementById('awg-hpk')) document.getElementById('awg-hpk').value = p.header_protection_key;
-        } catch (_) {}
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Could not randomize stealth parameters.', 'error');
+        }
     }
 
     async function submitAwgFleet(e) {
@@ -618,7 +629,16 @@
             const i1_mode = useS('i1_mode') ? top.i1_mode.mode : c.i1_mode;
             const i1_sni = useS('i1_mode') ? top.i1_mode.sni : c.i1_sni;
             const item = { server_id: sid, stealth_mode, port, dns, dns2: dns2 || '', i1_mode, i1_sni };
-            if (useS('stealth') && top.stealth && (top.stealth.h1 || top.stealth.jc)) {
+            const hasExplicitStealth = Boolean(
+                top.stealth && (
+                    String(top.stealth.h1 || '').trim() ||
+                    String(top.stealth.h2 || '').trim() ||
+                    String(top.stealth.h3 || '').trim() ||
+                    String(top.stealth.h4 || '').trim() ||
+                    String(top.stealth.header_protection_key || '').trim()
+                )
+            );
+            if (useS('stealth') && hasExplicitStealth) {
                 Object.entries(top.stealth).forEach(([k, v]) => { if (v !== '' && v !== undefined && v !== null) item[k] = v; });
             }
             targets.push(item);
@@ -644,10 +664,14 @@
 
     async function runAwgService(serverIds, action) {
         if (!serverIds.length) return;
-        const res = await fetch('/api/fleet/amneziawg/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
-        const d = await res.json();
-        if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
-        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        try {
+            const res = await fetch('/api/fleet/amneziawg/service', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, action }) });
+            const d = await res.json();
+            if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Service action failed', 'error');
+        }
     }
     function runSelectedAwgService(act) {
         const ids = _awgServers.filter(s => s.online && s.installed && _awgSelected.has(Number(s.id))).map(s => Number(s.id));
@@ -656,20 +680,27 @@
     async function uninstallAwgServers(serverIds) {
         if (!serverIds.length) return;
         if (serverIds.length === 1 && Number(serverIds[0]) === 0 && typeof bfUninstallTool === 'function') { closeAwgModal(); bfUninstallTool('amneziawg', 'AmneziaWG'); return; }
-        const names = serverIds.map(id => (_awgServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`).join(', ');
+        const names = serverIds.map(id => {
+            const raw = (_awgServers.find(s => Number(s.id) === Number(id)) || {}).name || `#${id}`;
+            return window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        }).join(', ');
         const ok = typeof window.bfConfirm === 'function' ? await window.bfConfirm(`Uninstall AmneziaWG from ${names}?`, 'Uninstall AmneziaWG') : window.confirm(`Uninstall AmneziaWG from ${names}?`);
         if (!ok) return;
-        const res = await fetch('/api/fleet/amneziawg/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, stream: true }) });
-        const d = await res.json();
-        if (res.ok && d.streamed) {
-            closeAwgModal();
-            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            if (window.bfToast) window.bfToast(d.message || 'Uninstalling AmneziaWG…', 'info', 2600);
-            return;
+        try {
+            const res = await fetch('/api/fleet/amneziawg/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server_ids: serverIds, stream: true }) });
+            const d = await res.json();
+            if (res.ok && d.streamed) {
+                closeAwgModal();
+                if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+                if (window.bfToast) window.bfToast(d.message || 'Uninstalling AmneziaWG…', 'info', 2600);
+                return;
+            }
+            if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
+            if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
+            if (d.ok) closeAwgModal();
+        } catch (ex) {
+            if (window.bfToast) window.bfToast(ex.message || 'Uninstall failed', 'error');
         }
-        if (Array.isArray(d.servers)) { _awgServers = d.servers; renderAwgFleet(); }
-        if (window.bfToast) window.bfToast(d.message || d.error || 'Done', d.ok ? 'success' : 'error');
-        if (d.ok) closeAwgModal();
     }
     function uninstallAwgModalTargets() {
         const ids = _awgTargets.filter(s => s.installed).map(s => Number(s.id));
