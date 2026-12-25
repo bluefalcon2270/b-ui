@@ -1593,12 +1593,14 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert sw_multi.status_code == 200
         assert sw_multi.get_json()["active_server_ids"] == [0, srv["id"]]
 
-        # v1.67: /openvpn/ ALWAYS renders Main's Unified Fleet Table (zero duplicate banner/switcher)
+        # v1.67/v1.68: /openvpn/ ALWAYS renders Main's Unified Fleet Table with 3-level Sync to All checkboxes
         ovpn_fleet_pg = c.get("/openvpn/")
         assert ovpn_fleet_pg.status_code == 200
         assert b'id="ovpn-fleet-table"' in ovpn_fleet_pg.data
         assert b'id="ovpn-fleet-modal"' in ovpn_fleet_pg.data
-        assert b'id="ovpn-sync-all-sw"' in ovpn_fleet_pg.data
+        assert b'id="ovpn-sync-all-chk"' in ovpn_fleet_pg.data
+        for fld in (b"protocol", b"port", b"conn_limit", b"dns", b"cipher", b"mtu", b"ipv6", b"c2c"):
+            assert (b'id="ovpn-field-chk-' + fld + b'"') in ovpn_fleet_pg.data
         assert b'id="bf-multi-banner"' not in ovpn_fleet_pg.data
 
         # WireGuard installed on 0/2 -> opens Install page
@@ -1708,25 +1710,51 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert s_after_sync[0]["installed"] is True and s_after_sync[0]["port"] == 2323 and s_after_sync[0]["max_clients"] == 4
         assert s_after_sync[srv["id"]]["installed"] is True and s_after_sync[srv["id"]]["port"] == 2323 and s_after_sync[srv["id"]]["dns"] == "9.9.9.9"
 
-        # 10b) Sync to All OFF: assign independent custom ports (Main :1194, Sub-Server :2343)
+        # 10b) v1.68 3-Level Sync to All: independent per-server overrides across EVERY field in one bulk apply!
         ap_indep = c.post(
             "/api/fleet/openvpn/apply",
             json={
-                "targets": [{"server_id": 0, "port": 1194}, {"server_id": srv["id"], "port": 2343}],
-                "protocol": "tcp",
-                "dns": "1.1.1.1",
-                "dns2": "1.0.0.1",
-                "conn_limit": "unlimited",
-                "cipher": "CHACHA20-POLY1305",
-                "mssfix": 1300,
-                "ipv6": "1",
-                "client_to_client": "0",
+                "targets": [
+                    {
+                        "server_id": 0,
+                        "protocol": "udp",
+                        "port": 1194,
+                        "conn_limit": "2",
+                        "dns": "1.1.1.1",
+                        "dns2": "1.0.0.1",
+                        "cipher": "AES-256-GCM",
+                        "mssfix": 1240,
+                        "ipv6": "1",
+                        "client_to_client": "0",
+                    },
+                    {
+                        "server_id": srv["id"],
+                        "protocol": "tcp",
+                        "port": 2343,
+                        "conn_limit": "unlimited",
+                        "dns": "8.8.8.8",
+                        "dns2": "8.8.4.4",
+                        "cipher": "CHACHA20-POLY1305",
+                        "mssfix": 1300,
+                        "ipv6": "0",
+                        "client_to_client": "1",
+                    },
+                ],
             },
         )
         assert ap_indep.status_code == 200
         s_after_ind = {s["id"]: s for s in ap_indep.get_json()["servers"]}
-        assert s_after_ind[0]["port"] == 1194 and s_after_ind[0]["protocol"] == "tcp"
-        assert s_after_ind[srv["id"]]["port"] == 2343 and s_after_ind[srv["id"]]["protocol"] == "tcp" and s_after_ind[srv["id"]]["cipher"] == "CHACHA20-POLY1305"
+        assert s_after_ind[0]["port"] == 1194 and s_after_ind[0]["protocol"] == "udp" and s_after_ind[0]["max_clients"] == 2 and s_after_ind[0]["dns"] == "1.1.1.1"
+        assert (
+            s_after_ind[srv["id"]]["port"] == 2343
+            and s_after_ind[srv["id"]]["protocol"] == "tcp"
+            and s_after_ind[srv["id"]]["max_clients"] == 0
+            and s_after_ind[srv["id"]]["dns"] == "8.8.8.8"
+            and s_after_ind[srv["id"]]["cipher"] == "CHACHA20-POLY1305"
+            and s_after_ind[srv["id"]]["mtu"] == 1300
+            and s_after_ind[srv["id"]]["ipv6"] == 0
+            and s_after_ind[srv["id"]]["client_to_client"] == 1
+        )
 
         # 10c) Fleet service action & uninstall on Sub-Server only (Main stays installed)
         svc_r = c.post("/api/fleet/openvpn/service", json={"server_ids": [0, srv["id"]], "action": "restart"})

@@ -141,21 +141,26 @@ def api_fleet_openvpn_apply():
     def _apply_one(t: dict[str, Any]) -> dict[str, Any]:
         sid = int(t.get("server_id") or 0)
         per_payload = dict(shared)
-        per_payload["port"] = t.get("port") or payload.get("port") or 1194
+        for key in ("protocol", "port", "dns", "dns2", "conn_limit", "cipher", "mssfix", "ipv6", "client_to_client"):
+            if key in t and t.get(key) is not None:
+                per_payload[key] = t.get(key)
+        if not per_payload.get("port"):
+            per_payload["port"] = payload.get("port") or 1194
         if sid == 0:
             res = apply_local_openvpn_config(per_payload, mroot, app_cfg)
             return {
                 "server_id": 0,
                 "name": main_name,
+                "protocol": str(per_payload["protocol"]).lower(),
                 "port": per_payload["port"],
                 "ok": bool(res.get("ok")),
                 "detail": str(res.get("message") or res.get("error") or ("OK" if res.get("ok") else "Failed")),
             }
         srv = srv_map.get(sid)
         if not srv:
-            return {"server_id": sid, "name": f"Server #{sid}", "port": per_payload["port"], "ok": False, "detail": "Server not found."}
+            return {"server_id": sid, "name": f"Server #{sid}", "protocol": str(per_payload["protocol"]).lower(), "port": per_payload["port"], "ok": False, "detail": "Server not found."}
         if srv.get("server_type") == "legacy_agent":
-            return {"server_id": sid, "name": srv["name"], "port": per_payload["port"], "ok": False, "detail": "Upgrade to full Sub-Server first."}
+            return {"server_id": sid, "name": srv["name"], "protocol": str(per_payload["protocol"]).lower(), "port": per_payload["port"], "ok": False, "detail": "Upgrade to full Sub-Server first."}
         ok, res = cluster_json_request(srv, "POST", "/api/cluster/openvpn/apply", per_payload, timeout=240.0)
         if ok:
             try:
@@ -165,6 +170,7 @@ def api_fleet_openvpn_apply():
         return {
             "server_id": sid,
             "name": str(srv["name"]),
+            "protocol": str(per_payload["protocol"]).lower(),
             "port": per_payload["port"],
             "ok": ok,
             "detail": str(res.get("message") or res.get("error") or ("OK" if ok else "Failed")),

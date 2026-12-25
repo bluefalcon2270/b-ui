@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon UI (b-ui) — Telegram Bot & VPN Store Engine Installer
-# Version: v1.67
+# Version: v1.68
 # ==============================================================================
 
 set -uo pipefail

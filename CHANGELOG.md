@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.68 (2026.12.25)
+
+- ADD - 3-Level Hierarchical `Sync to All` Checkboxes Across ALL OpenVPN Settings:
+Replaced the single Port switch (and fixed its red `.scroll-toggle` class bug) with a clean 3-level checkbox hierarchy (`.bf-row-chk` supporting checked `✓`, indeterminate `–`, and unchecked `☐`) across **every** OpenVPN setting in both **General** (`Protocol`, `Port`, `Connection Limit`, `DNS`) and **Advanced** (`Cipher`, `MTU / MSSFix`, `IPv6 Support`, `Client-to-Client`): a master **`Sync to All`** checkbox at the top, a per-setting **`Sync`** checkbox on every card header, and a per-server checkbox on every VPS row below (checked = locked & mirroring the topper field live; unchecked = unlocked for independent customization), backed by full per-server overrides in `POST /api/fleet/openvpn/apply`.
+
 ## v1.67 (2026.12.25)
 
 - ADD - Unified OpenVPN Fleet Table Pilot & `Sync to All` Port Toggle:
