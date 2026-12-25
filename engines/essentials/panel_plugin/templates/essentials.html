@@ -47,6 +47,37 @@
     html[data-mode="light"] .ess-pkg-row.is-selected {
         background: rgba(0, 122, 255, 0.07);
     }
+    .ess-fleet-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        border-radius: 16px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+    }
+    .ess-srv-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text-muted);
+        transition: all 0.14s ease;
+    }
+    .ess-srv-chip.is-on {
+        background: var(--bf-accent-soft);
+        border-color: var(--bf-accent);
+        color: var(--bf-text);
+    }
 
     /* Custom Swap Size Slider (1–8 GB — Pixel-Exact 7-Interval Tick Alignment) */
     .ess-swap-slider {
@@ -212,6 +243,28 @@
 
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
+    <!-- v1.75 Multi-Server Target Bar (Shown automatically when Sub-Servers exist) -->
+    <div id="ess-fleet-bar" class="hidden ess-fleet-bar">
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Target Servers</span>
+            <div id="ess-fleet-pills" class="flex items-center gap-1.5 flex-wrap"></div>
+            <button type="button" id="ess-fleet-all-btn" onclick="toggleEssAllServers()" class="text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <span id="ess-fleet-mode-hint" class="text-[11px]" style="color: var(--bf-text-muted);"></span>
+            <button type="button" onclick="refreshEssFleetStatus()" class="bf-btn-secondary !h-[28px] !px-2.5 !text-[11px]">Sync Status</button>
+        </div>
+    </div>
+
+    <!-- Multi-Server Live Action Results Strip -->
+    <div id="ess-fleet-result" class="hidden p-3.5 rounded-xl space-y-2" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border);">
+        <div class="flex items-center justify-between gap-2">
+            <span id="ess-fleet-res-title" class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--bf-text-muted);">Multi-Server Result</span>
+            <button type="button" onclick="document.getElementById('ess-fleet-result')?.classList.add('hidden')" class="text-[11px] hover:underline" style="color: var(--bf-text-muted);">Hide</button>
+        </div>
+        <div id="ess-fleet-res-list" class="space-y-1.5"></div>
+    </div>
+
     <!-- ====================================================================== -->
     <!-- TAB 1: SYSTEM & PACKAGES (Locked-In Clean Table + Smart Auto-Update)   -->
     <!-- ====================================================================== -->
@@ -231,12 +284,12 @@
                 <span class="ess-stat-pill is-inst">
                     <span class="bf-pulse-dot is-live"></span>
                     <span class="ess-stat-lbl">Installed</span>
-                    <span class="ess-stat-num">{{ installed_cnt }}</span>
+                    <span id="ess-stat-inst-num" class="ess-stat-num">{{ installed_cnt }}</span>
                 </span>
                 <span class="ess-stat-pill {{ 'is-miss' if missing_cnt > 0 else 'is-miss-zero' }}">
                     <span class="bf-pulse-dot {{ 'is-off' if missing_cnt > 0 else '' }}" {% if missing_cnt == 0 %}style="background:#71717A;"{% endif %}></span>
                     <span class="ess-stat-lbl">Missing</span>
-                    <span class="ess-stat-num">{{ missing_cnt }}</span>
+                    <span id="ess-stat-miss-num" class="ess-stat-num">{{ missing_cnt }}</span>
                 </span>
             </div>
 
@@ -320,7 +373,7 @@
                             </div>
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">{{ pkg.desc }}</td>
-                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap" data-pkg-status="{{ pkg.id }}">
                             {% if pkg.installed %}
                             <span class="px-2 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[10.5px] sm:text-[11px] font-semibold">Installed</span>
                             {% else %}
@@ -342,9 +395,12 @@
     <div class="max-w-4xl mx-auto space-y-4">
         <!-- Card 1: SSH Access (Port + Username + Unified Apply on Far Right) -->
         <div class="material-card p-5 space-y-3.5">
-            <div class="flex items-center gap-2">
-                <h2 class="bf-card-title">SSH Access</h2>
-                {{ info_tip('SSH Access', 'SSH port and username used for server login.') }}
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <h2 class="bf-card-title">SSH Access</h2>
+                    {{ info_tip('SSH Access', 'SSH port and username used for server login.') }}
+                </div>
+                <span id="ess-ssh-access-mixed" class="hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400"></span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
@@ -373,6 +429,7 @@
                 <div class="flex items-center gap-2">
                     <h2 class="bf-card-title">Password Login</h2>
                     {{ info_tip('Password Login', 'Allow or block SSH password login, or change the SSH password.') }}
+                    <span id="ess-ssh-pw-mixed" class="hidden text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400"></span>
                 </div>
                 <button type="button"
                     onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating Password Login')"
@@ -401,7 +458,8 @@
                 <div class="flex items-center gap-2">
                     <h2 class="bf-card-title">SSH Key Login</h2>
                     {{ info_tip('SSH Key Login', 'Allow passwordless SSH login and manage public keys.') }}
-                    <span class="bf-count-pill {{ 'is-ok' if (ssh_keys | length) > 0 else '' }}">{{ ssh_keys | length }}</span>
+                    <span id="ess-ssh-key-cnt" class="bf-count-pill {{ 'is-ok' if (ssh_keys | length) > 0 else '' }}">{{ ssh_keys | length }}</span>
+                    <span id="ess-ssh-pk-mixed" class="hidden text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400"></span>
                 </div>
                 <button type="button"
                     onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
@@ -410,7 +468,7 @@
                 </button>
             </div>
 
-            <div class="space-y-2">
+            <div id="ess-ssh-keys-list" class="space-y-2">
                 {% for k in ssh_keys %}
                 <div class="bf-warp-kv flex-col sm:flex-row !items-start sm:!items-center gap-3">
                     <div class="min-w-0 space-y-0.5">
@@ -453,7 +511,7 @@
                     <h3 class="bf-card-title truncate">Kernel BBR</h3>
                     {{ info_tip('Kernel BBR', 'Improves network speed and VPN stability.') }}
                 </div>
-                <span class="{{ 'bf-badge-ok' if hardening.bbr == 'enabled' else 'bf-badge-muted' }} shrink-0">
+                <span id="ess-bbr-badge" class="{{ 'bf-badge-ok' if hardening.bbr == 'enabled' else 'bf-badge-muted' }} shrink-0">
                     {{ 'Enabled' if hardening.bbr == 'enabled' else hardening.bbr | title }}
                 </span>
             </div>
@@ -479,7 +537,7 @@
                     <h3 class="bf-card-title truncate">Fail2Ban</h3>
                     {{ info_tip('Fail2Ban', 'Blocks IPs after too many failed SSH logins.') }}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div id="ess-f2b-badge-wrap" class="flex items-center gap-1.5 shrink-0">
                     {% if hardening.fail2ban == 'active' %}
                     <span class="bf-count-pill">Banned: {{ hardening.f2b_banned }}</span>
                     <span class="bf-badge-ok">Active</span>
@@ -537,7 +595,7 @@
                     <h3 class="bf-card-title truncate">UFW Firewall</h3>
                     {{ info_tip('UFW Firewall', 'Blocks unwanted traffic while keeping SSH, Panel, and VPN ports open.') }}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div id="ess-ufw-badge-wrap" class="flex items-center gap-1.5 shrink-0">
                     {% if hardening.ufw == 'active' %}
                     <span class="bf-count-pill">{{ hardening.ufw_rules | length }} Rules</span>
                     <span class="bf-badge-ok">Active</span>
@@ -607,7 +665,7 @@
                     </span>
                     {% endif %}
                 </div>
-                <span class="{{ 'bf-badge-ok' if hardening.swap_active else 'bf-badge-muted' }} shrink-0">
+                <span id="ess-swap-badge" class="{{ 'bf-badge-ok' if hardening.swap_active else 'bf-badge-muted' }} shrink-0">
                     {{ 'Active' if hardening.swap_active else 'Not Active' }}
                 </span>
             </div>
@@ -838,6 +896,9 @@
     if (window.__bfLastTerminalStatus) syncEssBusyState(window.__bfLastTerminalStatus);
 
     async function triggerEssentialsAction(body, okMsg) {
+        if (_essIsMultiTarget()) {
+            return runEssFleetRequest('/api/fleet/essentials/action', { server_ids: essSelectedServerIds, ...body }, okMsg);
+        }
         try {
             const res = await fetch('/essentials/api/action', {
                 method: 'POST',
@@ -880,6 +941,11 @@
             showEssAlert('Passwords do not match.', true);
             return;
         }
+        if (_essIsMultiTarget()) {
+            const ok = await runEssFleetRequest('/api/fleet/essentials/ssh-password', { server_ids: essSelectedServerIds, ...body }, 'Updating SSH Password');
+            if (ok) event.target.reset();
+            return;
+        }
         try {
             const res = await fetch('/essentials/api/ssh-password', {
                 method: 'POST',
@@ -903,6 +969,11 @@
         const input = document.getElementById('ssh-key-input');
         const key = input.value.trim();
         if (!key) return;
+        if (_essIsMultiTarget()) {
+            const ok = await runEssFleetRequest('/api/fleet/essentials/ssh-key', { server_ids: essSelectedServerIds, op: 'add', key }, 'Adding SSH Key');
+            if (ok) input.value = '';
+            return;
+        }
         try {
             const res = await fetch('/essentials/api/ssh-keys/add', {
                 method: 'POST',
@@ -941,6 +1012,277 @@
         }
     }
 
+    /* ---------- v1.75 Multi-Server Essentials Controller (Mixed-State + Parallel Sync) ---------- */
+    let essRoster = [];
+    let essSelectedServerIds = [0];
+    let essFleetSnapshots = [];
+
+    function _essEsc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function _essCleanName(s) {
+        const raw = String(s?.name || s?.host || 'Server').trim();
+        return window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+    }
+    function _essFlagName(s, w = 16) {
+        const raw = String(s?.name || s?.host || 'Server').trim();
+        const clean = _essCleanName(s);
+        const cc = String(s?.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '').trim();
+        const fl = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, w) : '';
+        return `<span class="inline-flex items-center gap-1.5 min-w-0">${fl}<span class="truncate">${_essEsc(clean)}</span></span>`;
+    }
+    function _essIsMultiTarget() {
+        return essSelectedServerIds.length > 1 || (essSelectedServerIds.length === 1 && Number(essSelectedServerIds[0]) !== 0);
+    }
+
+    function renderEssFleetBar() {
+        const bar = document.getElementById('ess-fleet-bar');
+        const pills = document.getElementById('ess-fleet-pills');
+        const allBtn = document.getElementById('ess-fleet-all-btn');
+        const hint = document.getElementById('ess-fleet-mode-hint');
+        if (!bar || !pills) return;
+        const show = essRoster.length > 1;
+        bar.classList.toggle('hidden', !show);
+        if (!show) return;
+        const selSet = new Set(essSelectedServerIds.map(Number));
+        pills.innerHTML = essRoster.map(s => {
+            const sid = Number(s.id);
+            const on = selSet.has(sid);
+            return `<label class="ess-srv-chip ${on ? 'is-on' : ''}">
+                <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleEssServer(${sid}, this.checked)">
+                ${_essFlagName(s, 16)}
+            </label>`;
+        }).join('');
+        if (allBtn) allBtn.textContent = (selSet.size === essRoster.length) ? 'Main Only' : 'All';
+        if (hint) hint.textContent = `${selSet.size} of ${essRoster.length} selected`;
+    }
+
+    function toggleEssServer(sid, checked) {
+        const set = new Set(essSelectedServerIds.map(Number));
+        if (checked) set.add(Number(sid));
+        else if (set.size > 1) set.delete(Number(sid));
+        essSelectedServerIds = essRoster.map(s => Number(s.id)).filter(id => set.has(id));
+        if (!essSelectedServerIds.length) essSelectedServerIds = [0];
+        try { sessionStorage.setItem('bf_ess_selected_ids', JSON.stringify(essSelectedServerIds)); } catch (_) {}
+        renderEssFleetBar();
+        refreshEssFleetStatus();
+    }
+
+    function toggleEssAllServers() {
+        if (essSelectedServerIds.length === essRoster.length) essSelectedServerIds = [0];
+        else essSelectedServerIds = essRoster.map(s => Number(s.id));
+        try { sessionStorage.setItem('bf_ess_selected_ids', JSON.stringify(essSelectedServerIds)); } catch (_) {}
+        renderEssFleetBar();
+        refreshEssFleetStatus();
+    }
+
+    async function runEssFleetRequest(url, payload, title) {
+        const box = document.getElementById('ess-fleet-result');
+        const titleEl = document.getElementById('ess-fleet-res-title');
+        const listEl = document.getElementById('ess-fleet-res-list');
+        if (titleEl) titleEl.textContent = `${title} (${essSelectedServerIds.length} server${essSelectedServerIds.length === 1 ? '' : 's'})…`;
+        if (listEl) listEl.innerHTML = `<div class="text-xs px-3 py-2 rounded-lg" style="background:var(--bf-surface);color:var(--bf-text-muted);">Running in parallel across selected servers…</div>`;
+        box?.classList.remove('hidden');
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const d = await res.json();
+            if (titleEl) titleEl.textContent = d.message || title;
+            if (listEl && Array.isArray(d.results)) {
+                listEl.innerHTML = d.results.map(r => `
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs" style="background:var(--bf-surface);border:1px solid var(--bf-border);">
+                        <span class="font-bold">${_essEsc(_essCleanName(r))}</span>
+                        <span class="font-semibold ${r.ok ? 'text-emerald-400' : 'text-red-400'} truncate max-w-[68%]">${r.ok ? '✓ ' : '✗ '}${_essEsc(r.detail || (r.ok ? 'Done' : 'Failed'))}</span>
+                    </div>`).join('');
+            }
+            showEssAlert(d.message || d.error || (d.ok ? 'Done.' : 'Failed.'), !d.ok);
+            await refreshEssFleetStatus();
+            return !!d.ok;
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+            return false;
+        }
+    }
+
+    async function syncEssFleetKeyToMissing(rawKey, missingIds) {
+        if (!rawKey || !missingIds.length) return;
+        await runEssFleetRequest('/api/fleet/essentials/ssh-key', { server_ids: missingIds, op: 'add', key: rawKey }, 'Syncing SSH Key');
+    }
+
+    async function deleteEssFleetKey(rawKey) {
+        if (!confirm(`Remove this SSH key from ${essSelectedServerIds.length} selected server(s)?`)) return;
+        await runEssFleetRequest('/api/fleet/essentials/ssh-key', { server_ids: essSelectedServerIds, op: 'delete', raw: rawKey }, 'Removing SSH Key');
+    }
+
+    function applyEssFleetStatusToUI(servers) {
+        const online = servers.filter(s => s.online);
+        const total = online.length;
+        if (!total) return;
+
+        // 1) System & Packages mixed-state badges
+        const pkgRows = Array.from(document.querySelectorAll('[data-pkg-status]'));
+        if (pkgRows.length) {
+            let fullInst = 0, anyMiss = 0;
+            pkgRows.forEach(cell => {
+                const pid = cell.getAttribute('data-pkg-status');
+                const tr = cell.closest('tr');
+                const yes = [], no = [];
+                online.forEach(s => {
+                    const p = (s.packages || []).find(x => x.id === pid);
+                    if (p && p.installed) yes.push(_essCleanName(s));
+                    else no.push(_essCleanName(s));
+                });
+                const tip = [yes.length ? `✓ ${yes.join(', ')}` : '', no.length ? `✗ ${no.join(', ')}` : ''].filter(Boolean).join(' · ');
+                if (yes.length === total) {
+                    fullInst++;
+                    if (tr) tr.dataset.pkgInstalled = '1';
+                    cell.innerHTML = `<span title="${_essEsc(tip)}" class="px-2 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[10.5px] sm:text-[11px] font-semibold">Installed</span>`;
+                } else if (yes.length === 0) {
+                    anyMiss++;
+                    if (tr) tr.dataset.pkgInstalled = '0';
+                    cell.innerHTML = `<span title="${_essEsc(tip)}" class="px-2 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[10.5px] sm:text-[11px] font-semibold">Missing</span>`;
+                } else {
+                    anyMiss++;
+                    if (tr) tr.dataset.pkgInstalled = '0';
+                    cell.innerHTML = `<span title="${_essEsc(tip)}" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10.5px] sm:text-[11px] font-semibold cursor-help">${yes.length}/${total} Installed</span>`;
+                }
+            });
+            const iNum = document.getElementById('ess-stat-inst-num');
+            const mNum = document.getElementById('ess-stat-miss-num');
+            if (iNum) iNum.textContent = String(fullInst);
+            if (mNum) mNum.textContent = String(anyMiss);
+        }
+
+        // 2) SSH Settings mixed-state & merged Authorized SSH Keys across selected servers
+        const keysBox = document.getElementById('ess-ssh-keys-list');
+        if (keysBox) {
+            const ports = Array.from(new Set(online.map(s => String(s.ssh?.port || '22'))));
+            const accMix = document.getElementById('ess-ssh-access-mixed');
+            if (accMix) {
+                const isMix = total > 1 && ports.length > 1;
+                accMix.classList.toggle('hidden', !isMix);
+                if (isMix) accMix.textContent = 'Mixed Ports: ' + online.map(s => `${_essCleanName(s)} :${s.ssh?.port || 22}`).join(' · ');
+            }
+            const pwYes = online.filter(s => s.ssh?.passwordauthentication === 'yes').length;
+            const pkYes = online.filter(s => s.ssh?.pubkeyauthentication === 'yes').length;
+            const pwMix = document.getElementById('ess-ssh-pw-mixed');
+            const pkMix = document.getElementById('ess-ssh-pk-mixed');
+            if (pwMix) { pwMix.classList.toggle('hidden', !(total > 1 && pwYes > 0 && pwYes < total)); pwMix.textContent = `${pwYes}/${total} Enabled`; }
+            if (pkMix) { pkMix.classList.toggle('hidden', !(total > 1 && pkYes > 0 && pkYes < total)); pkMix.textContent = `${pkYes}/${total} Enabled`; }
+
+            if (_essIsMultiTarget()) {
+                const byRaw = new Map();
+                online.forEach(s => {
+                    (s.ssh_keys || []).forEach(k => {
+                        const raw = String(k.raw || '').trim();
+                        if (!raw) return;
+                        if (!byRaw.has(raw)) byRaw.set(raw, { key: k, presentIds: [], presentNames: [] });
+                        byRaw.get(raw).presentIds.push(Number(s.id));
+                        byRaw.get(raw).presentNames.push(_essCleanName(s));
+                    });
+                });
+                const merged = Array.from(byRaw.entries());
+                const cntEl = document.getElementById('ess-ssh-key-cnt');
+                if (cntEl) cntEl.textContent = String(merged.length);
+                keysBox.innerHTML = merged.length ? merged.map(([raw, info], idx) => {
+                    const missingIds = online.map(s => Number(s.id)).filter(id => !info.presentIds.includes(id));
+                    const safeRaw = JSON.stringify(raw).replace(/"/g, '&quot;');
+                    const tagHtml = missingIds.length === 0
+                        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400">All (${total}/${total})</span>`
+                        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400">${_essEsc(info.presentNames.join(', '))} only</span>`;
+                    return `<div class="bf-warp-kv flex-col sm:flex-row !items-start sm:!items-center gap-3">
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs" style="color: var(--bf-text-dim);">#${idx + 1}</span>
+                                <span class="bf-proto-tag">${_essEsc(info.key.type)}</span>
+                                <span class="text-sm font-semibold truncate" style="color: var(--bf-text);">${_essEsc(info.key.comment)}</span>
+                                ${tagHtml}
+                            </div>
+                            <div class="bf-code-mono text-xs truncate" style="color: var(--bf-text-dim);">${_essEsc(info.key.preview)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${missingIds.length > 0 ? `<button type="button" onclick="syncEssFleetKeyToMissing(${safeRaw}, [${missingIds.join(',')}])" class="bf-btn-secondary !h-[30px] !px-2.5 !text-xs">Sync to Missing</button>` : ''}
+                            <button type="button" onclick="deleteEssFleetKey(${safeRaw})" class="bf-btn-danger !h-[30px] !px-3 !text-xs">Delete</button>
+                        </div>
+                    </div>`;
+                }).join('') : `<div class="rounded-xl px-4 py-5 text-center text-xs" style="background: var(--bf-surface-2); border: 1px dashed var(--bf-border); color: var(--bf-text-muted);">No authorized SSH keys on selected server(s).</div>`;
+            }
+        }
+
+        // 3) Hardening & Tuning mixed-state badges
+        const bbrEl = document.getElementById('ess-bbr-badge');
+        if (bbrEl) {
+            const onCnt = online.filter(s => s.hardening?.bbr === 'enabled').length;
+            const tip = online.map(s => `${_essCleanName(s)}: ${s.hardening?.bbr || 'disabled'}`).join(' · ');
+            bbrEl.title = tip;
+            if (total === 1) {
+                bbrEl.className = (onCnt ? 'bf-badge-ok' : 'bf-badge-muted') + ' shrink-0';
+                bbrEl.textContent = onCnt ? 'Enabled' : (online[0].hardening?.bbr || 'Disabled');
+            } else {
+                bbrEl.className = (onCnt === total ? 'bf-badge-ok' : (onCnt === 0 ? 'bf-badge-muted' : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400')) + ' shrink-0';
+                bbrEl.textContent = `${onCnt}/${total} Enabled`;
+            }
+        }
+        const f2bWrap = document.getElementById('ess-f2b-badge-wrap');
+        if (f2bWrap && total > 1) {
+            const onCnt = online.filter(s => s.hardening?.fail2ban === 'active').length;
+            const tip = online.map(s => `${_essCleanName(s)}: ${s.hardening?.fail2ban || 'not_installed'}`).join(' · ');
+            const cls = onCnt === total ? 'bf-badge-ok' : (onCnt === 0 ? 'bf-badge-muted' : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400');
+            f2bWrap.innerHTML = `<span title="${_essEsc(tip)}" class="${cls}">${onCnt}/${total} Active</span>`;
+        }
+        const ufwWrap = document.getElementById('ess-ufw-badge-wrap');
+        if (ufwWrap && total > 1) {
+            const onCnt = online.filter(s => s.hardening?.ufw === 'active').length;
+            const tip = online.map(s => `${_essCleanName(s)}: ${s.hardening?.ufw || 'inactive'}`).join(' · ');
+            const cls = onCnt === total ? 'bf-badge-ok' : (onCnt === 0 ? 'bf-badge-muted' : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400');
+            ufwWrap.innerHTML = `<span title="${_essEsc(tip)}" class="${cls}">${onCnt}/${total} Active</span>`;
+        }
+        const swEl = document.getElementById('ess-swap-badge');
+        if (swEl && total > 1) {
+            const onCnt = online.filter(s => s.hardening?.swap_active).length;
+            const tip = online.map(s => `${_essCleanName(s)}: ${s.hardening?.swap || 'None'}`).join(' · ');
+            swEl.title = tip;
+            swEl.className = (onCnt === total ? 'bf-badge-ok' : (onCnt === 0 ? 'bf-badge-muted' : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400')) + ' shrink-0';
+            swEl.textContent = `${onCnt}/${total} Active`;
+        }
+    }
+
+    async function refreshEssFleetStatus() {
+        try {
+            const ids = essSelectedServerIds.join(',');
+            const res = await fetch(`/api/fleet/essentials/status?ids=${encodeURIComponent(ids)}`, { cache: 'no-store' });
+            const d = await res.json();
+            if (!d.ok) return;
+            if (Array.isArray(d.roster)) essRoster = d.roster;
+            essFleetSnapshots = d.servers || [];
+            renderEssFleetBar();
+            if (essFleetSnapshots.length && (_essIsMultiTarget() || essRoster.length > 1)) {
+                applyEssFleetStatusToUI(essFleetSnapshots);
+            }
+        } catch (_) {}
+    }
+
+    async function initEssFleet() {
+        try {
+            const res = await fetch('/api/fleet/servers-list', { cache: 'no-store' });
+            const d = await res.json();
+            if (d.ok && Array.isArray(d.servers) && d.servers.length) {
+                essRoster = d.servers;
+                const valid = new Set(essRoster.map(s => Number(s.id)));
+                try {
+                    const saved = JSON.parse(sessionStorage.getItem('bf_ess_selected_ids') || '[]');
+                    if (Array.isArray(saved)) {
+                        const kept = saved.map(Number).filter(id => valid.has(id));
+                        if (kept.length) essSelectedServerIds = kept;
+                    }
+                } catch (_) {}
+                renderEssFleetBar();
+                if (_essIsMultiTarget()) await refreshEssFleetStatus();
+            }
+        } catch (_) {}
+    }
+
     // Default missing packages (+ auto Update Package Lists) on load
     if (document.getElementById('ess-install-sel-btn')) {
         essSelectMode('missing');
@@ -949,5 +1291,6 @@
     if (initSwapSlider) {
         onSwapSliderChange(initSwapSlider.value);
     }
+    initEssFleet();
 </script>
 {% endblock %}

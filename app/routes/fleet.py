@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
@@ -16,6 +17,7 @@ from ..cluster import (
     ping_and_refresh_server,
 )
 from ..db import get_raw_setting
+from ..telemetry import collect_sysinfo
 from .auth import login_required
 from .cluster_api import (
     apply_local_amneziawg_config,
@@ -23,10 +25,14 @@ from .cluster_api import (
     apply_local_warp_config,
     apply_local_wireguard_config,
     collect_local_amneziawg_status,
+    collect_local_essentials_status,
     collect_local_openvpn_status,
     collect_local_warp_status,
     collect_local_wireguard_status,
     run_local_amneziawg_service,
+    run_local_essentials_action,
+    run_local_essentials_ssh_key,
+    run_local_essentials_ssh_password,
     run_local_openvpn_service,
     run_local_warp_service,
     run_local_wireguard_service,
@@ -381,3 +387,294 @@ def api_fleet_uninstall(tool: str):
     if tool not in _TOOL_SPEC:
         return jsonify({"ok": False, "error": "Unknown fleet tool."}), 404
     return _handle_fleet_uninstall(tool)
+
+
+# ---------------------------------------------------------------------------
+# Multi-Server Fleet List, Live Resource Telemetry & Fleet Essentials APIs
+# ---------------------------------------------------------------------------
+
+
+def _fleet_server_roster(db_path: Path, app_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    main_ip = _detect_local_public_ip(app_cfg) or "This VPS"
+    main_geo = detect_local_geo(db_path, app_cfg)
+    roster: list[dict[str, Any]] = [
+        {
+            "id": 0,
+            "name": main_name,
+            "host": main_ip,
+            "city": str(main_geo.get("city") or ""),
+            "country": str(main_geo.get("country") or ""),
+            "country_code": str(main_geo.get("country_code") or "").strip().upper(),
+            "is_main": True,
+            "status": "online",
+        }
+    ]
+    for srv in list_servers(db_path, app_config=app_cfg, include_tokens=False):
+        if str(srv.get("server_type") or "subserver") != "subserver":
+            continue
+        roster.append(
+            {
+                "id": int(srv["id"]),
+                "name": str(srv["name"]),
+                "host": str(srv["host"]),
+                "city": str(srv.get("city") or ""),
+                "country": str(srv.get("country") or ""),
+                "country_code": str(srv.get("country_code") or "").strip().upper(),
+                "is_main": False,
+                "status": str(srv.get("status") or "online"),
+            }
+        )
+    return roster
+
+
+def _parse_ids_param(raw: str | None, valid_ids: list[int]) -> list[int]:
+    if not raw or raw.strip().lower() == "all":
+        return list(valid_ids)
+    out: list[int] = []
+    valid_set = set(valid_ids)
+    for part in raw.split(","):
+        p = part.strip()
+        if p.lstrip("-").isdigit():
+            v = int(p)
+            if v in valid_set and v not in out:
+                out.append(v)
+    return out or [0]
+
+
+@fleet_bp.route("/api/fleet/servers-list", methods=["GET"])
+@login_required
+def api_fleet_servers_list():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    return jsonify({"ok": True, "servers": _fleet_server_roster(db_path, current_app.config)})
+
+
+@fleet_bp.route("/api/fleet/resources", methods=["GET"])
+@login_required
+def api_fleet_resources():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    app_cfg = dict(current_app.config)
+    roster = _fleet_server_roster(db_path, app_cfg)
+    req_ids = _parse_ids_param(request.args.get("ids"), [int(s["id"]) for s in roster])
+    roster_map = {int(s["id"]): s for s in roster}
+    sub_tokens = {
+        int(s["id"]): s
+        for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+        if str(s.get("server_type") or "subserver") == "subserver"
+    }
+
+    def _fetch_one(sid: int) -> dict[str, Any]:
+        meta = roster_map[sid]
+        base = {
+            "id": sid,
+            "name": meta["name"],
+            "host": meta["host"],
+            "country_code": meta["country_code"],
+            "is_main": meta["is_main"],
+            "online": False,
+            "os_distro": "",
+            "arch": "",
+            "uptime": "—",
+            "cpu_percent": 0.0,
+            "cpu_cores": 0,
+            "ram_percent": 0.0,
+            "ram_used": 0,
+            "ram_total": 0,
+            "swap_percent": 0.0,
+            "swap_used": 0,
+            "swap_total": 0,
+            "disk_percent": 0.0,
+            "disk_used": 0,
+            "disk_total": 0,
+            "speed_down": 0.0,
+            "speed_up": 0.0,
+            "recv": 0,
+            "sent": 0,
+            "error": "",
+        }
+        if sid == 0:
+            info = collect_sysinfo()
+            edge = (info.get("network") or {}).get("edge") or {}
+            base.update(
+                {
+                    "online": True,
+                    "os_distro": str(info.get("os_distro") or info.get("os_info") or ""),
+                    "arch": str(info.get("arch") or ""),
+                    "uptime": str(info.get("uptime") or "—"),
+                    "cpu_percent": float(info.get("cpu_percent") or 0.0),
+                    "cpu_cores": int(info.get("cpu_cores") or 1),
+                    "ram_percent": float(info.get("ram_percent") or 0.0),
+                    "ram_used": int(info.get("ram_used") or 0),
+                    "ram_total": int(info.get("ram_total") or 0),
+                    "swap_percent": float(info.get("swap_percent") or 0.0),
+                    "swap_used": int(info.get("swap_used") or 0),
+                    "swap_total": int(info.get("swap_total") or 0),
+                    "disk_percent": float(info.get("disk_percent") or 0.0),
+                    "disk_used": int(info.get("disk_used") or 0),
+                    "disk_total": int(info.get("disk_total") or 0),
+                    "speed_down": float(edge.get("speed_down") or 0.0),
+                    "speed_up": float(edge.get("speed_up") or 0.0),
+                    "recv": int(edge.get("recv") or 0),
+                    "sent": int(edge.get("sent") or 0),
+                }
+            )
+            return base
+        srv = sub_tokens.get(sid)
+        if not srv:
+            base["error"] = "Server not found"
+            return base
+        ok, res = cluster_json_request(srv, "GET", "/api/cluster/resources", timeout=3.5)
+        if not ok:
+            base["error"] = str(res.get("error") or "Offline")
+            return base
+        edge = (res.get("network") or {}).get("edge") or {}
+        base.update(
+            {
+                "online": True,
+                "os_distro": str(res.get("os_distro") or res.get("os_info") or ""),
+                "arch": str(res.get("arch") or ""),
+                "uptime": str(res.get("uptime") or "—"),
+                "cpu_percent": float(res.get("cpu_percent") or 0.0),
+                "cpu_cores": int(res.get("cpu_cores") or 1),
+                "ram_percent": float(res.get("ram_percent") or 0.0),
+                "ram_used": int(res.get("ram_used") or 0),
+                "ram_total": int(res.get("ram_total") or 0),
+                "swap_percent": float(res.get("swap_percent") or 0.0),
+                "swap_used": int(res.get("swap_used") or 0),
+                "swap_total": int(res.get("swap_total") or 0),
+                "disk_percent": float(res.get("disk_percent") or 0.0),
+                "disk_used": int(res.get("disk_used") or 0),
+                "disk_total": int(res.get("disk_total") or 0),
+                "speed_down": float(edge.get("speed_down") or 0.0),
+                "speed_up": float(edge.get("speed_up") or 0.0),
+                "recv": int(edge.get("recv") or 0),
+                "sent": int(edge.get("sent") or 0),
+            }
+        )
+        return base
+
+    out: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(req_ids))) as pool:
+        for item in pool.map(_fetch_one, req_ids):
+            out.append(item)
+    return jsonify({"ok": True, "ts": int(time.time()), "servers": out})
+
+
+@fleet_bp.route("/api/fleet/essentials/status", methods=["GET"])
+@login_required
+def api_fleet_essentials_status():
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    roster = _fleet_server_roster(db_path, app_cfg)
+    req_ids = _parse_ids_param(request.args.get("ids"), [int(s["id"]) for s in roster])
+    roster_map = {int(s["id"]): s for s in roster}
+    sub_tokens = {
+        int(s["id"]): s
+        for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+        if str(s.get("server_type") or "subserver") == "subserver"
+    }
+
+    def _one(sid: int) -> dict[str, Any]:
+        meta = roster_map[sid]
+        base = {
+            "id": sid,
+            "name": meta["name"],
+            "host": meta["host"],
+            "country_code": meta["country_code"],
+            "is_main": meta["is_main"],
+            "online": False,
+            "packages": [],
+            "ssh": {},
+            "ssh_username": "root",
+            "ssh_keys": [],
+            "hardening": {},
+            "error": "",
+        }
+        if sid == 0:
+            st = collect_local_essentials_status(mroot, app_cfg)
+            base.update({k: v for k, v in st.items() if k != "ok"})
+            base["online"] = bool(st.get("ok"))
+            return base
+        srv = sub_tokens.get(sid)
+        if not srv:
+            base["error"] = "Not found"
+            return base
+        ok, res = cluster_json_request(srv, "GET", "/api/cluster/essentials/status", timeout=8.0)
+        if not ok:
+            base["error"] = str(res.get("error") or "Server unreachable")
+            return base
+        base.update({k: v for k, v in res.items() if k != "ok"})
+        base["online"] = True
+        return base
+
+    out: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(req_ids))) as pool:
+        for item in pool.map(_one, req_ids):
+            out.append(item)
+    return jsonify({"ok": True, "roster": roster, "servers": out})
+
+
+def _fleet_essentials_fanout(
+    endpoint: str,
+    local_fn: Callable[[dict[str, Any], Path, dict[str, Any]], dict[str, Any]],
+    timeout: float = 240.0,
+):
+    db_path = Path(current_app.config["BF_DB_PATH"])
+    mroot = Path(current_app.config["BF_MODULES_ROOT"])
+    app_cfg = dict(current_app.config)
+    payload = request.get_json(silent=True) or {}
+    server_ids = payload.get("server_ids") or [0]
+    if not isinstance(server_ids, list) or not server_ids:
+        return jsonify({"ok": False, "error": "Select at least one server."}), 400
+    body = {k: v for k, v in payload.items() if k != "server_ids"}
+    main_name = get_raw_setting(db_path, "server_name", "Main VPS").strip() or "Main VPS"
+    sub_map = {
+        int(s["id"]): s
+        for s in list_servers(db_path, app_config=app_cfg, include_tokens=True)
+        if str(s.get("server_type") or "subserver") == "subserver"
+    }
+
+    def _one(sid_raw: Any) -> dict[str, Any]:
+        sid = int(sid_raw)
+        if sid == 0:
+            r = local_fn(body, mroot, app_cfg)
+            return {"server_id": 0, "name": main_name, "ok": bool(r.get("ok")), "detail": str(r.get("message") or r.get("error") or "")}
+        srv = sub_map.get(sid)
+        if not srv:
+            return {"server_id": sid, "name": f"#{sid}", "ok": False, "detail": "Server not found"}
+        ok, r = cluster_json_request(srv, "POST", endpoint, body, timeout=timeout)
+        return {"server_id": sid, "name": str(srv["name"]), "ok": ok, "detail": str(r.get("message") or r.get("error") or "")}
+
+    results: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=min(6, len(server_ids))) as pool:
+        for r in pool.map(_one, server_ids):
+            results.append(r)
+    succeeded = sum(1 for r in results if r["ok"])
+    return jsonify(
+        {
+            "ok": succeeded > 0,
+            "total": len(results),
+            "succeeded": succeeded,
+            "results": results,
+            "message": f"Completed on {succeeded}/{len(results)} server(s).",
+        }
+    ), (200 if succeeded > 0 else 400)
+
+
+@fleet_bp.route("/api/fleet/essentials/action", methods=["POST"])
+@login_required
+def api_fleet_essentials_action():
+    return _fleet_essentials_fanout("/api/cluster/essentials/action", run_local_essentials_action, timeout=300.0)
+
+
+@fleet_bp.route("/api/fleet/essentials/ssh-key", methods=["POST"])
+@login_required
+def api_fleet_essentials_ssh_key():
+    return _fleet_essentials_fanout("/api/cluster/essentials/ssh-key", run_local_essentials_ssh_key, timeout=20.0)
+
+
+@fleet_bp.route("/api/fleet/essentials/ssh-password", methods=["POST"])
+@login_required
+def api_fleet_essentials_ssh_password():
+    return _fleet_essentials_fanout("/api/cluster/essentials/ssh-password", run_local_essentials_ssh_password, timeout=20.0)

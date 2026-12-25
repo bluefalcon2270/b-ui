@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.75 (2026.12.25)
+
+- ADD - Multi-Server Dashboard Resource Monitor (`Compact Bars` + `Charts` + `1s`/`2s`/`5s` Refresh):
+Added `/api/fleet/servers-list` and `/api/fleet/resources` and upgraded **Dashboard** with a **Target Servers** multi-select bar (SVG country flags + `All` toggle), a **`Charts` | `Compact Bars`** view switch (with Windows Explorer / Task Manager style live per-server CPU, RAM, Disk, and Network progress rows in `Compact Bars` mode and colored multi-server lines in `Charts` mode), and a live **`1s` / `2s` / `5s`** refresh interval selector.
+
+- ADD - Multi-Server Essentials (Mixed-State Badges, Parallel Actions & Cross-Server SSH Key Sync):
+Added Sub-Server `/api/cluster/essentials/*` and Main `/api/fleet/essentials/*` endpoints and upgraded **Essentials** with a **Target Servers** multi-select bar across **System & Packages**, **SSH Settings**, and **Hardening & Tuning**: shows clear mixed-state badges (`1/2 Installed`, `1/2 Enabled`, `1/2 Active`, mixed SSH ports) with per-server hover tooltips, runs package installs/updates/BBR/Fail2Ban/UFW/Swap/SSH changes across all selected servers in parallel, and merges authorized SSH keys with server tags plus 1-click **`Sync to Missing`**.
+
 ## v1.74 (2026.12.25)
 
 - ADD - Unified Multi-Server Users Management (1 DB on Main VPS):

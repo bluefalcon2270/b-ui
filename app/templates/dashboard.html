@@ -274,6 +274,102 @@
         border-color: var(--bf-accent);
         box-shadow: 0 4px 14px var(--bf-accent-ring);
     }
+
+    /* v1.75 Multi-Server Monitor Bar & Windows-Style Compact Bars Table */
+    .dash-mon-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        border-radius: 16px;
+        background: var(--bf-surface);
+        border: 1px solid var(--bf-border);
+    }
+    .dash-srv-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        color: var(--bf-text-muted);
+        transition: all 0.14s ease;
+    }
+    .dash-srv-chip.is-on {
+        background: var(--bf-accent-soft);
+        border-color: var(--bf-accent);
+        color: var(--bf-text);
+    }
+    .dash-view-seg {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 11px;
+        background: var(--bf-surface-2);
+        border: 1px solid var(--bf-border);
+        gap: 2px;
+    }
+    .dash-view-btn {
+        padding: 4px 11px;
+        border-radius: 8px;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--bf-text-muted);
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+    .dash-view-btn.is-active {
+        background: var(--bf-accent);
+        color: #FFFFFF;
+    }
+    .dash-bars-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+        text-align: left;
+    }
+    .dash-bars-table thead th {
+        padding: 10px 14px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--bf-text-muted);
+        background: var(--bf-surface-2);
+        border-bottom: 1px solid var(--bf-border);
+        white-space: nowrap;
+    }
+    .dash-bars-table tbody tr {
+        border-bottom: 1px solid var(--bf-border);
+    }
+    .dash-bars-table tbody tr:last-child { border-bottom: none; }
+    .dash-bars-table tbody td {
+        padding: 12px 14px;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    .dash-win-track {
+        width: 100%;
+        min-width: 112px;
+        height: 11px;
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--bf-surface-3, rgba(255,255,255,0.1));
+        border: 1px solid var(--bf-border);
+    }
+    .dash-win-fill {
+        height: 100%;
+        border-radius: 5px;
+        transition: width 280ms ease, background-color 240ms ease;
+    }
 </style>
 
 {% macro expand_btn(metric_key, label) %}
@@ -294,6 +390,108 @@
 {% endmacro %}
 
 <div class="w-full space-y-4">
+    <!-- v1.75 Multi-Server Resource Monitor Control Bar (Target Servers + Compact Bars / Charts + Refresh Rate) -->
+    <div id="dash-monitor-bar" class="dash-mon-bar">
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span id="dash-srv-label" class="hidden text-[10.5px] font-bold uppercase tracking-wider shrink-0" style="color: var(--bf-text-muted);">Servers</span>
+            <div id="dash-srv-pills" class="hidden flex items-center gap-1.5 flex-wrap"></div>
+            <button type="button" id="dash-srv-all-btn" onclick="toggleDashAllServers()" class="hidden text-[11px] font-bold hover:underline px-1.5" style="color: var(--bf-accent);">All</button>
+            <span id="dash-single-lbl" class="text-xs font-bold inline-flex items-center gap-2" style="color: var(--bf-text-muted);">
+                <span class="w-2 h-2 rounded-full" style="background: var(--bf-success);"></span>
+                <span>Live Resource Monitor</span>
+            </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <div class="dash-view-seg" role="group" aria-label="Monitor View Mode">
+                <button type="button" id="dash-vbtn-charts" onclick="setDashViewMode('charts')" class="dash-view-btn is-active">Charts</button>
+                <button type="button" id="dash-vbtn-bars" onclick="setDashViewMode('bars')" class="dash-view-btn">Compact Bars</button>
+            </div>
+            <select id="dash-refresh-sel" onchange="setDashRefreshMs(Number(this.value))" class="bf-group-range-select" title="Live refresh interval" aria-label="Live refresh interval">
+                <option value="1000">1s</option>
+                <option value="2000" selected>2s</option>
+                <option value="5000">5s</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- COMPACT BARS VIEW (Windows Explorer / Task Manager style live table — 1 row per VPS) -->
+    <div id="dash-bars-view" class="hidden material-card p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+            <span class="bf-dash-section-title">
+                {{ action_icon('cpu', 'w-3.5 h-3.5 text-sky-400 shrink-0') }}
+                <span>Live Server Resources</span>
+            </span>
+            <span id="dash-bars-meta" class="text-[11px] font-mono" style="color: var(--bf-text-muted);">Updating…</span>
+        </div>
+        <div class="bf-table-shell overflow-x-auto">
+            <table class="dash-bars-table">
+                <thead>
+                    <tr>
+                        <th>Server</th>
+                        <th>CPU</th>
+                        <th>Memory (RAM)</th>
+                        <th>Storage (Disk)</th>
+                        <th>Network</th>
+                    </tr>
+                </thead>
+                <tbody id="dash-bars-tbody">
+                    <tr><td colspan="5" class="py-8 text-center text-xs" style="color: var(--bf-text-muted);">Fetching live telemetry…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MULTI-SERVER CHARTS VIEW (2+ VPSs or Sub-Server selected in Charts mode) -->
+    <div id="dash-multi-charts-view" class="hidden space-y-4">
+        <div id="dash-multi-legend" class="flex items-center gap-2 flex-wrap px-1"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <div class="material-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-sm" style="color: var(--bf-text);">CPU Usage (%)</span>
+                    <span id="dash-mc-cpu-vals" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</span>
+                </div>
+                <div class="bf-chart-box">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <svg class="bf-chart-svg" id="svg-mc-cpu" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+            </div>
+            <div class="material-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-sm" style="color: var(--bf-text);">Memory Usage (%)</span>
+                    <span id="dash-mc-ram-vals" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</span>
+                </div>
+                <div class="bf-chart-box">
+                    <span class="bf-chart-axis" style="top:4px;">100%</span>
+                    <span class="bf-chart-axis" style="top:45%;">50%</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0%</span>
+                    <svg class="bf-chart-svg" id="svg-mc-ram" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+            </div>
+            <div class="material-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-sm" style="color: var(--bf-text);">Storage Usage (%)</span>
+                    <span id="dash-mc-disk-vals" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</span>
+                </div>
+                <div id="dash-mc-disk-bars" class="space-y-2.5 pt-1"></div>
+            </div>
+            <div class="material-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-sm" style="color: var(--bf-text);">Network Speed (↓ + ↑)</span>
+                    <span id="dash-mc-net-vals" class="text-[11px] font-mono truncate" style="color: var(--bf-text-muted);">--</span>
+                </div>
+                <div class="bf-chart-box">
+                    <span id="dash-mc-net-top" class="bf-chart-axis" style="top:4px;">--</span>
+                    <span class="bf-chart-axis" style="bottom:4px;">0 B/s</span>
+                    <svg class="bf-chart-svg" id="svg-mc-net" viewBox="0 0 320 120" preserveAspectRatio="none"></svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SINGLE MAIN SERVER NATIVE VIEW (Default when Main VPS only + Charts mode) -->
+    <div id="dash-single-view" class="space-y-4">
     <!-- GROUP 1 (Top): Minimal Single-Line System Information Strip (Server, Distro, Arch, Uptime) -->
     <div class="bf-sys-strip-shell" aria-label="System Information">
         <div id="host-overview-bar" class="bf-sys-strip">
@@ -470,6 +668,7 @@
             </div>
         </div>
     </section>
+    </div>
 </div>
 
 <!-- In-Tab Expanded Focus Modal (Full-Tab Popup with Animated Minimize Button + Range Dropdown) -->
@@ -1018,11 +1217,262 @@
         const sel = document.getElementById('range-sel-' + k);
         if (sel) sel.value = v;
     });
-    fetchNeededRangesAndRender();
-    setInterval(fetchNeededRangesAndRender, 2000);
+
+    /* ---------- v1.75 Multi-Server Monitor (Compact Bars + Multi-Series Charts + 1s/2s/5s) ---------- */
+    const DASH_SRV_COLORS = ['#38BDF8', '#34D399', '#A78BFA', '#F59E0B', '#F472B6', '#FB7185', '#2DD4BF', '#818CF8'];
+    let dashRoster = [];
+    let dashSelectedIds = [0];
+    let dashViewMode = (localStorage.getItem('bf_dash_view_mode') === 'bars') ? 'bars' : 'charts';
+    let dashRefreshMs = [1000, 2000, 5000].includes(Number(localStorage.getItem('bf_dash_refresh_ms'))) ? Number(localStorage.getItem('bf_dash_refresh_ms')) : 2000;
+    let dashFleetTimer = null;
+    let dashFleetHistory = {}; // sid -> [{cpu, ram, net}]
+    let dashLatestFleet = [];
+
+    function _dashEsc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function _dashFlagName(s, w = 16) {
+        const raw = String(s?.name || s?.host || 'Server').trim();
+        const clean = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        const cc = String(s?.country_code || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '').trim();
+        const fl = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, w) : '';
+        return `<span class="inline-flex items-center gap-1.5 min-w-0">${fl}<span class="truncate">${_dashEsc(clean)}</span></span>`;
+    }
+    function _dashBarColor(pct, kind) {
+        const p = Number(pct || 0);
+        if (p >= 90) return '#EF4444';
+        if (p >= 75) return '#F59E0B';
+        if (kind === 'ram') return '#A78BFA';
+        if (kind === 'disk') return '#22C55E';
+        return '#38BDF8';
+    }
+    function _isSingleMainCharts() {
+        return dashViewMode === 'charts' && dashSelectedIds.length === 1 && Number(dashSelectedIds[0]) === 0;
+    }
+
+    function syncDashViewContainers() {
+        document.getElementById('dash-vbtn-charts')?.classList.toggle('is-active', dashViewMode === 'charts');
+        document.getElementById('dash-vbtn-bars')?.classList.toggle('is-active', dashViewMode === 'bars');
+        const refSel = document.getElementById('dash-refresh-sel');
+        if (refSel) refSel.value = String(dashRefreshMs);
+
+        const singleMain = _isSingleMainCharts();
+        const isBars = dashViewMode === 'bars';
+        document.getElementById('dash-single-view')?.classList.toggle('hidden', !singleMain);
+        document.getElementById('dash-bars-view')?.classList.toggle('hidden', !isBars);
+        document.getElementById('dash-multi-charts-view')?.classList.toggle('hidden', isBars || singleMain);
+    }
+
+    function renderDashServerPills() {
+        const hasMulti = dashRoster.length > 1;
+        document.getElementById('dash-srv-label')?.classList.toggle('hidden', !hasMulti);
+        document.getElementById('dash-srv-pills')?.classList.toggle('hidden', !hasMulti);
+        document.getElementById('dash-srv-all-btn')?.classList.toggle('hidden', !hasMulti);
+        document.getElementById('dash-single-lbl')?.classList.toggle('hidden', hasMulti);
+        if (!hasMulti) return;
+
+        const box = document.getElementById('dash-srv-pills');
+        if (!box) return;
+        const selSet = new Set(dashSelectedIds.map(Number));
+        box.innerHTML = dashRoster.map((s, idx) => {
+            const sid = Number(s.id);
+            const on = selSet.has(sid);
+            const dotCol = DASH_SRV_COLORS[idx % DASH_SRV_COLORS.length];
+            return `<label class="dash-srv-chip ${on ? 'is-on' : ''}">
+                <input type="checkbox" class="bf-row-chk !w-3.5 !h-3.5" ${on ? 'checked' : ''} onchange="toggleDashServer(${sid}, this.checked)">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol};"></span>
+                ${_dashFlagName(s, 16)}
+            </label>`;
+        }).join('');
+        const allBtn = document.getElementById('dash-srv-all-btn');
+        if (allBtn) allBtn.textContent = (selSet.size === dashRoster.length) ? 'Main Only' : 'All';
+    }
+
+    function toggleDashServer(sid, checked) {
+        const set = new Set(dashSelectedIds.map(Number));
+        if (checked) set.add(Number(sid));
+        else if (set.size > 1) set.delete(Number(sid));
+        dashSelectedIds = dashRoster.map(s => Number(s.id)).filter(id => set.has(id));
+        if (!dashSelectedIds.length) dashSelectedIds = [0];
+        try { localStorage.setItem('bf_dash_selected_ids', JSON.stringify(dashSelectedIds)); } catch (_) {}
+        renderDashServerPills();
+        syncDashViewContainers();
+        pollDashTick();
+    }
+
+    function toggleDashAllServers() {
+        if (dashSelectedIds.length === dashRoster.length) dashSelectedIds = [0];
+        else dashSelectedIds = dashRoster.map(s => Number(s.id));
+        try { localStorage.setItem('bf_dash_selected_ids', JSON.stringify(dashSelectedIds)); } catch (_) {}
+        renderDashServerPills();
+        syncDashViewContainers();
+        pollDashTick();
+    }
+
+    function setDashViewMode(mode) {
+        dashViewMode = (mode === 'bars') ? 'bars' : 'charts';
+        try { localStorage.setItem('bf_dash_view_mode', dashViewMode); } catch (_) {}
+        syncDashViewContainers();
+        pollDashTick();
+    }
+
+    function setDashRefreshMs(ms) {
+        dashRefreshMs = [1000, 2000, 5000].includes(Number(ms)) ? Number(ms) : 2000;
+        try { localStorage.setItem('bf_dash_refresh_ms', String(dashRefreshMs)); } catch (_) {}
+        if (dashFleetTimer) clearInterval(dashFleetTimer);
+        dashFleetTimer = setInterval(pollDashTick, dashRefreshMs);
+        pollDashTick();
+    }
+
+    function renderDashCompactBars(servers) {
+        const tb = document.getElementById('dash-bars-tbody');
+        const meta = document.getElementById('dash-bars-meta');
+        if (meta) meta.textContent = `${servers.length} server${servers.length === 1 ? '' : 's'} · ${dashRefreshMs / 1000}s refresh`;
+        if (!tb) return;
+        tb.innerHTML = servers.map(s => {
+            if (!s.online) {
+                return `<tr>
+                    <td><div class="font-bold flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-red-400 shrink-0"></span>${_dashFlagName(s, 18)}</div><div class="text-[11px] font-mono mt-0.5" style="color:var(--bf-text-muted);">${_dashEsc(s.host)}</div></td>
+                    <td colspan="4" class="text-xs text-red-400 font-semibold">Offline · ${_dashEsc(s.error || 'Unreachable')}</td>
+                </tr>`;
+            }
+            const cpu = Number(s.cpu_percent || 0);
+            const ram = Number(s.ram_percent || 0);
+            const disk = Number(s.disk_percent || 0);
+            return `<tr>
+                <td>
+                    <div class="font-bold flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>${_dashFlagName(s, 18)}${s.is_main ? '<span class="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-sky-500/15 text-sky-400">Primary</span>' : ''}</div>
+                    <div class="text-[10.5px] font-mono mt-0.5" style="color:var(--bf-text-muted);">${_dashEsc([s.os_distro, s.uptime].filter(Boolean).join(' · ') || s.host)}</div>
+                </td>
+                <td>
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-mono mb-1"><strong style="color:${_dashBarColor(cpu,'cpu')};">${cpu.toFixed(1)}%</strong><span style="color:var(--bf-text-muted);">${s.cpu_cores || 1}c</span></div>
+                    <div class="dash-win-track"><div class="dash-win-fill" style="width:${Math.min(100, cpu).toFixed(1)}%;background:${_dashBarColor(cpu,'cpu')};"></div></div>
+                </td>
+                <td>
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-mono mb-1"><strong style="color:${_dashBarColor(ram,'ram')};">${ram.toFixed(1)}%</strong><span style="color:var(--bf-text-muted);">${fmtBytes(s.ram_used)} / ${fmtBytes(s.ram_total)}</span></div>
+                    <div class="dash-win-track"><div class="dash-win-fill" style="width:${Math.min(100, ram).toFixed(1)}%;background:${_dashBarColor(ram,'ram')};"></div></div>
+                </td>
+                <td>
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-mono mb-1"><strong style="color:${_dashBarColor(disk,'disk')};">${disk.toFixed(1)}%</strong><span style="color:var(--bf-text-muted);">${fmtBytes(s.disk_used)} / ${fmtBytes(s.disk_total)}</span></div>
+                    <div class="dash-win-track"><div class="dash-win-fill" style="width:${Math.min(100, disk).toFixed(1)}%;background:${_dashBarColor(disk,'disk')};"></div></div>
+                </td>
+                <td>
+                    <div class="font-mono text-xs font-bold"><span style="color:#38BDF8;">↓ ${fmtBytes(s.speed_down)}/s</span> <span style="color:#F472B6;">↑ ${fmtBytes(s.speed_up)}/s</span></div>
+                    <div class="text-[10.5px] font-mono mt-0.5" style="color:var(--bf-text-muted);">Total: ${fmtBytes((s.recv || 0) + (s.sent || 0))}</div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    function renderDashMultiCharts(servers) {
+        const leg = document.getElementById('dash-multi-legend');
+        if (leg) {
+            leg.innerHTML = servers.map((s, i) => {
+                const col = DASH_SRV_COLORS[i % DASH_SRV_COLORS.length];
+                return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1.5" style="background:var(--bf-surface);border:1px solid var(--bf-border);">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${col};"></span>
+                    ${_dashFlagName(s, 16)}
+                    <span class="font-mono text-[11px]" style="color:${s.online ? col : '#F87171'};">${s.online ? `${Number(s.cpu_percent).toFixed(0)}% CPU` : 'Offline'}</span>
+                </span>`;
+            }).join('');
+        }
+
+        const cpuSeries = [], ramSeries = [], netSeries = [];
+        let maxNet = 1024;
+        servers.forEach((s, i) => {
+            const col = DASH_SRV_COLORS[i % DASH_SRV_COLORS.length];
+            const h = dashFleetHistory[s.id] || [];
+            cpuSeries.push({ values: h.map(p => p.cpu), color: col, width: 2.1 });
+            ramSeries.push({ values: h.map(p => p.ram), color: col, width: 2.1 });
+            const nv = h.map(p => p.net);
+            nv.forEach(v => { if (v > maxNet) maxNet = v; });
+            netSeries.push({ values: nv, color: col, width: 2.1 });
+        });
+
+        renderSeriesSvg(document.getElementById('svg-mc-cpu'), cpuSeries, 100);
+        renderSeriesSvg(document.getElementById('svg-mc-ram'), ramSeries, 100);
+        renderSeriesSvg(document.getElementById('svg-mc-net'), netSeries, maxNet);
+
+        const cleanName = s => window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name;
+        const elCpu = document.getElementById('dash-mc-cpu-vals');
+        const elRam = document.getElementById('dash-mc-ram-vals');
+        const elDisk = document.getElementById('dash-mc-disk-vals');
+        const elNet = document.getElementById('dash-mc-net-vals');
+        const elNetTop = document.getElementById('dash-mc-net-top');
+        if (elCpu) elCpu.textContent = servers.map(s => `${cleanName(s)} ${Number(s.cpu_percent).toFixed(0)}%`).join(' · ');
+        if (elRam) elRam.textContent = servers.map(s => `${cleanName(s)} ${Number(s.ram_percent).toFixed(0)}%`).join(' · ');
+        if (elDisk) elDisk.textContent = servers.map(s => `${cleanName(s)} ${Number(s.disk_percent).toFixed(0)}%`).join(' · ');
+        if (elNet) elNet.textContent = servers.map(s => `${cleanName(s)} ${fmtBytes((s.speed_down || 0) + (s.speed_up || 0))}/s`).join(' · ');
+        if (elNetTop) elNetTop.textContent = fmtBytes(maxNet) + '/s';
+
+        const dBox = document.getElementById('dash-mc-disk-bars');
+        if (dBox) {
+            dBox.innerHTML = servers.map(s => {
+                const p = Number(s.disk_percent || 0);
+                return `<div class="space-y-1">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold">${_dashFlagName(s, 16)}</span>
+                        <span class="font-mono text-[11px]" style="color:var(--bf-text-muted);"><strong style="color:${_dashBarColor(p,'disk')};">${p.toFixed(1)}%</strong> · ${fmtBytes(s.disk_used)} / ${fmtBytes(s.disk_total)}</span>
+                    </div>
+                    <div class="dash-win-track"><div class="dash-win-fill" style="width:${Math.min(100, p).toFixed(1)}%;background:${_dashBarColor(p,'disk')};"></div></div>
+                </div>`;
+            }).join('');
+        }
+    }
+
+    async function fetchFleetResourcesAndRender() {
+        try {
+            const ids = dashSelectedIds.join(',');
+            const res = await fetch(`/api/fleet/resources?ids=${encodeURIComponent(ids)}`, { cache: 'no-store' });
+            if (!res.ok) return;
+            const d = await res.json();
+            if (!d.ok || !Array.isArray(d.servers)) return;
+            dashLatestFleet = d.servers;
+            d.servers.forEach(s => {
+                const arr = dashFleetHistory[s.id] || [];
+                arr.push({ cpu: Number(s.cpu_percent || 0), ram: Number(s.ram_percent || 0), net: Number(s.speed_down || 0) + Number(s.speed_up || 0) });
+                if (arr.length > 45) arr.shift();
+                dashFleetHistory[s.id] = arr;
+            });
+            if (dashViewMode === 'bars') renderDashCompactBars(d.servers);
+            else renderDashMultiCharts(d.servers);
+        } catch (_) {}
+    }
+
+    function pollDashTick() {
+        if (_isSingleMainCharts()) fetchNeededRangesAndRender();
+        else fetchFleetResourcesAndRender();
+    }
+
+    async function initDashFleetMonitor() {
+        try {
+            const res = await fetch('/api/fleet/servers-list', { cache: 'no-store' });
+            const d = await res.json();
+            if (d.ok && Array.isArray(d.servers) && d.servers.length) {
+                dashRoster = d.servers;
+                const validIds = new Set(dashRoster.map(s => Number(s.id)));
+                try {
+                    const saved = JSON.parse(localStorage.getItem('bf_dash_selected_ids') || '[]');
+                    if (Array.isArray(saved)) {
+                        const kept = saved.map(Number).filter(id => validIds.has(id));
+                        if (kept.length) dashSelectedIds = kept;
+                    }
+                } catch (_) {}
+            }
+        } catch (_) {}
+        renderDashServerPills();
+        syncDashViewContainers();
+        pollDashTick();
+        if (dashFleetTimer) clearInterval(dashFleetTimer);
+        dashFleetTimer = setInterval(pollDashTick, dashRefreshMs);
+    }
+
+    initDashFleetMonitor();
     /* Re-render charts immediately when switching dark <-> light mode */
     new MutationObserver(() => {
-        if (latestCurrent) renderAllCharts();
+        if (_isSingleMainCharts() && latestCurrent) renderAllCharts();
+        else if (dashLatestFleet.length) {
+            if (dashViewMode === 'bars') renderDashCompactBars(dashLatestFleet);
+            else renderDashMultiCharts(dashLatestFleet);
+        }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
 </script>
 {% endblock %}

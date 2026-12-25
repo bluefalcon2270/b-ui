@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 import ipaddress
+import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -1344,3 +1346,326 @@ def cluster_users_traffic():
             active_ips[wg_proto] = {k: sorted(v) for k, v in wm.items()}
 
     return jsonify({"ok": True, "installed_protocols": installed, "traffic": traffic, "active_ips": active_ips})
+
+
+# ---------------------------------------------------------------------------
+# Essentials Local Helpers & Cluster Endpoints (Multi-Server Essentials)
+# ---------------------------------------------------------------------------
+
+
+def _load_essentials_helpers():
+    import importlib.util
+
+    ess_routes = Path(__file__).resolve().parents[2] / "engines" / "essentials" / "panel_plugin" / "routes.py"
+    spec = importlib.util.spec_from_file_location("_bf_ess_routes_helper", str(ess_routes))
+    if not spec or not spec.loader:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _ess_auth_keys_file(modules_root: Path, app_config: dict[str, Any] | None = None) -> tuple[str, Path]:
+    cfg = app_config or {}
+    override = cfg.get("BF_ESS_AUTH_KEYS_FILE")
+    data_dir = Path(cfg.get("BF_ESS_DATA_DIR") or (modules_root / "essentials" / "data"))
+    ssh_user_file = data_dir / "ssh_user"
+    uname = "root"
+    if ssh_user_file.is_file():
+        try:
+            v = ssh_user_file.read_text(encoding="utf-8").strip()
+            if v and re.match(r"^[a-z_][a-z0-9_-]{0,31}$", v):
+                uname = v
+        except OSError:
+            pass
+    if override:
+        return uname, Path(override)
+    if cfg.get("TESTING") or os.name != "posix":
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return uname, data_dir / "authorized_keys.mock"
+    return uname, (Path("/root/.ssh/authorized_keys") if uname == "root" else Path(f"/home/{uname}/.ssh/authorized_keys"))
+
+
+def _ess_mock_state_path(modules_root: Path) -> Path:
+    d = modules_root / "essentials" / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "ess_mock_state.json"
+
+
+def _read_ess_mock_state(modules_root: Path) -> dict[str, Any]:
+    p = _ess_mock_state_path(modules_root)
+    if p.is_file():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {"installed_pkgs": ["curl", "git"], "bbr": "disabled", "fail2ban": "not_installed", "ufw": "inactive", "swap_gb": 0, "ssh_port": "22", "ssh_pw_auth": "yes", "ssh_pk_auth": "yes"}
+
+
+def _write_ess_mock_state(modules_root: Path, state: dict[str, Any]) -> None:
+    _ess_mock_state_path(modules_root).write_text(json.dumps(state), encoding="utf-8")
+
+
+def collect_local_essentials_status(
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cfg = app_config or {}
+    em = _load_essentials_helpers()
+    uname, kf = _ess_auth_keys_file(modules_root, cfg)
+    keys = em._list_ssh_keys(kf) if em else []
+
+    if cfg.get("TESTING") or os.name != "posix":
+        ms = _read_ess_mock_state(modules_root)
+        inst_set = set(ms.get("installed_pkgs") or [])
+        pkgs = [
+            {"id": p["id"], "name": p["name"], "category": p["category"], "desc": p["desc"], "installed": p["id"] in inst_set}
+            for p in (em.PACKAGE_CATALOG if em else [])
+        ]
+        pkgs.append({"id": "docker", "name": "Docker + Compose", "category": "Containers", "desc": "Runs isolated apps and services inside lightweight Linux containers.", "installed": "docker" in inst_set})
+        sw_gb = int(ms.get("swap_gb") or 0)
+        return {
+            "ok": True,
+            "packages": pkgs,
+            "ssh": {"port": str(ms.get("ssh_port") or "22"), "passwordauthentication": str(ms.get("ssh_pw_auth") or "yes"), "pubkeyauthentication": str(ms.get("ssh_pk_auth") or "yes")},
+            "ssh_username": uname,
+            "ssh_keys": keys,
+            "hardening": {
+                "bbr": str(ms.get("bbr") or "disabled"),
+                "fail2ban": str(ms.get("fail2ban") or "not_installed"),
+                "f2b_banned": 0,
+                "f2b_maxretry": "5",
+                "f2b_bantime": "1h",
+                "ufw": str(ms.get("ufw") or "inactive"),
+                "ufw_rules": [],
+                "swap": f"{sw_gb:.1f} GB" if sw_gb > 0 else "None",
+                "swap_active": sw_gb > 0,
+                "swap_gb": sw_gb,
+            },
+        }
+
+    if not em:
+        return {"ok": False, "error": "Essentials helpers unavailable."}
+    return {
+        "ok": True,
+        "packages": em._collect_packages(),
+        "ssh": em._collect_ssh_state(),
+        "ssh_username": uname,
+        "ssh_keys": keys,
+        "hardening": em._collect_hardening_state(),
+    }
+
+
+def run_local_essentials_action(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cfg = app_config or {}
+    action = str(payload.get("action") or "").strip().lower()
+    if not action:
+        return {"ok": False, "error": "Action is required."}
+    em = _load_essentials_helpers()
+
+    if cfg.get("TESTING") or os.name != "posix":
+        ms = _read_ess_mock_state(modules_root)
+        inst = set(ms.get("installed_pkgs") or [])
+        if action == "install_selected":
+            raw_pkgs = payload.get("packages") or []
+            for p in raw_pkgs:
+                ps = str(p).strip().lower()
+                if ps not in {"sys_update", "sys_upgrade"}:
+                    inst.add(ps)
+            ms["installed_pkgs"] = sorted(inst)
+        elif action == "install_packages":
+            for p in (em.ESSENTIAL_PACKAGES if em else []):
+                inst.add(p)
+            ms["installed_pkgs"] = sorted(inst)
+        elif action == "enable_bbr":
+            ms["bbr"] = "enabled"
+        elif action == "disable_bbr":
+            ms["bbr"] = "disabled"
+        elif action in {"install_fail2ban", "config_fail2ban"}:
+            ms["fail2ban"] = "active"
+        elif action == "toggle_fail2ban":
+            ms["fail2ban"] = "inactive" if str(payload.get("mode") or "") == "stop" else "active"
+        elif action == "uninstall_fail2ban":
+            ms["fail2ban"] = "not_installed"
+        elif action in {"enable_ufw", "reload_ufw", "ufw_allow", "ufw_delete"}:
+            ms["ufw"] = "active"
+        elif action == "disable_ufw":
+            ms["ufw"] = "inactive"
+        elif action == "create_swap":
+            ms["swap_gb"] = max(1, min(8, int(payload.get("size") or 2)))
+        elif action == "remove_swap":
+            ms["swap_gb"] = 0
+        elif action in {"ssh_set_access", "ssh_set_port"}:
+            ms["ssh_port"] = str(payload.get("ssh_port") or "22")
+        elif action == "ssh_toggle":
+            k = str(payload.get("key") or "")
+            v = str(payload.get("value") or "yes").lower()
+            if k == "PasswordAuthentication":
+                ms["ssh_pw_auth"] = v
+            elif k == "PubkeyAuthentication":
+                ms["ssh_pk_auth"] = v
+        elif action != "update_system":
+            return {"ok": False, "error": f"Unknown action: {action}"}
+        _write_ess_mock_state(modules_root, ms)
+        return {"ok": True, "message": f"Completed {action}"}
+
+    actions_sh = _resolve_engine_dir(modules_root, "essentials") / "core" / "actions.sh"
+    bash = shutil.which("bash")
+    if not actions_sh.is_file() or not bash:
+        return {"ok": False, "error": "Essentials actions script unavailable."}
+
+    cmd: list[str] | None = None
+    simple_actions = {"update_system", "install_packages", "enable_bbr", "disable_bbr", "uninstall_fail2ban", "enable_ufw", "disable_ufw", "reload_ufw", "remove_swap"}
+    if action in simple_actions:
+        cmd = [bash, str(actions_sh), action]
+    elif action == "install_selected":
+        allowed = em.ALLOWED_SELECT_IDS if em else set()
+        raw_pkgs = payload.get("packages") or []
+        clean_pkgs = [str(p).strip().lower() for p in raw_pkgs if str(p).strip().lower() in allowed]
+        if not clean_pkgs:
+            return {"ok": False, "error": "No valid packages selected."}
+        cmd = [bash, str(actions_sh), "install_selected", *clean_pkgs]
+    elif action in {"install_fail2ban", "config_fail2ban"}:
+        mr = str(payload.get("maxretry") or "5").strip()
+        bt = str(payload.get("bantime") or "1h").strip()
+        cmd = [bash, str(actions_sh), action, mr, bt]
+    elif action == "toggle_fail2ban":
+        mode = str(payload.get("mode") or "restart").strip().lower()
+        if mode not in {"start", "stop", "restart"}:
+            return {"ok": False, "error": "Invalid Fail2Ban mode."}
+        cmd = [bash, str(actions_sh), "toggle_fail2ban", mode]
+    elif action == "ufw_allow":
+        port_raw = str(payload.get("port") or "").strip()
+        proto = str(payload.get("proto") or "tcp").strip().lower()
+        if not port_raw.isdigit() or proto not in {"tcp", "udp", "any"}:
+            return {"ok": False, "error": "Invalid UFW rule."}
+        cmd = [bash, str(actions_sh), "ufw_allow", port_raw, proto]
+    elif action == "ufw_delete":
+        rnum = str(payload.get("rule_num") or "").strip()
+        if not rnum.isdigit():
+            return {"ok": False, "error": "Invalid UFW rule number."}
+        cmd = [bash, str(actions_sh), "ufw_delete", rnum]
+    elif action == "create_swap":
+        sz = str(payload.get("size") or "2").strip()
+        if sz not in {"1", "2", "3", "4", "5", "6", "7", "8"}:
+            return {"ok": False, "error": "Swap size must be 1–8 GB."}
+        cmd = [bash, str(actions_sh), "create_swap", sz]
+    elif action == "ssh_set_access":
+        p_raw = str(payload.get("ssh_port") or "22").strip()
+        u_raw = str(payload.get("ssh_username") or "root").strip()
+        if not p_raw.isdigit() or not (1 <= int(p_raw) <= 65535) or not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", u_raw):
+            return {"ok": False, "error": "Invalid SSH port or username."}
+        cmd = [bash, str(actions_sh), "ssh_set_access", p_raw, u_raw]
+    elif action == "ssh_set_port":
+        p_raw = str(payload.get("ssh_port") or "22").strip()
+        if not p_raw.isdigit() or not (1 <= int(p_raw) <= 65535):
+            return {"ok": False, "error": "Invalid SSH port."}
+        cmd = [bash, str(actions_sh), "ssh_set_port", p_raw]
+    elif action == "ssh_toggle":
+        k = str(payload.get("key") or "").strip()
+        v = str(payload.get("value") or "").strip().lower()
+        if k not in {"PasswordAuthentication", "PubkeyAuthentication"} or v not in {"yes", "no"}:
+            return {"ok": False, "error": "Invalid SSH toggle."}
+        cmd = [bash, str(actions_sh), "ssh_toggle", k, v]
+    else:
+        return {"ok": False, "error": f"Unknown action: {action}"}
+
+    r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=300, check=False)
+    if r.returncode != 0:
+        tail = (r.stderr or r.stdout or "Action failed").strip().splitlines()
+        return {"ok": False, "error": (tail[-1][:200] if tail else "Action failed")}
+    return {"ok": True, "message": f"Completed {action}"}
+
+
+def run_local_essentials_ssh_key(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    em = _load_essentials_helpers()
+    if not em:
+        return {"ok": False, "error": "Essentials helpers unavailable."}
+    cfg = app_config or {}
+    _, kf = _ess_auth_keys_file(modules_root, cfg)
+    op = str(payload.get("op") or "add").strip().lower()
+    if op == "add":
+        raw_key = str(payload.get("key") or "").strip()
+        ok, msg = em._add_ssh_key(kf, raw_key)
+        if not ok and "already authorized" in msg.lower():
+            return {"ok": True, "message": "Already present", "keys": em._list_ssh_keys(kf)}
+        return {"ok": ok, "message": msg if ok else None, "error": None if ok else msg, "keys": em._list_ssh_keys(kf)}
+    if op == "delete":
+        raw_key = str(payload.get("raw") or payload.get("key") or "").strip()
+        idx = int(payload.get("index") or 0)
+        keys = em._list_ssh_keys(kf)
+        if raw_key and idx <= 0:
+            match = next((k for k in keys if k["raw"].strip() == raw_key), None)
+            if not match:
+                return {"ok": True, "message": "Key not present", "keys": keys}
+            idx = int(match["index"])
+        ssh_st = collect_local_essentials_status(modules_root, cfg).get("ssh") or {}
+        ok, msg, _ = em._delete_ssh_key(kf, idx, ssh_st)
+        return {"ok": ok, "message": msg if ok else None, "error": None if ok else msg, "keys": em._list_ssh_keys(kf)}
+    return {"ok": False, "error": "Invalid SSH key op."}
+
+
+def run_local_essentials_ssh_password(
+    payload: dict[str, Any],
+    modules_root: Path,
+    app_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cfg = app_config or {}
+    username = str(payload.get("username") or "root").strip()
+    password = str(payload.get("password") or "")
+    confirm = str(payload.get("confirm_password") or "")
+    if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", username):
+        return {"ok": False, "error": "Invalid Linux username."}
+    if not password or "\n" in password or "\r" in password:
+        return {"ok": False, "error": "Invalid password."}
+    if confirm and password != confirm:
+        return {"ok": False, "error": "Passwords do not match."}
+    if cfg.get("TESTING") or os.name != "posix":
+        return {"ok": True, "message": f"SSH password updated for '{username}'."}
+    if not shutil.which("chpasswd"):
+        return {"ok": False, "error": "chpasswd unavailable."}
+    r = subprocess.run(["chpasswd"], input=f"{username}:{password}\n", text=True, capture_output=True, timeout=10, check=False)
+    if r.returncode != 0:
+        return {"ok": False, "error": (r.stderr or r.stdout or "Failed to update SSH password.").strip()[:180]}
+    return {"ok": True, "message": f"SSH password updated for '{username}'."}
+
+
+@cluster_api_bp.route("/api/cluster/essentials/status", methods=["GET"])
+def cluster_essentials_status():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    return jsonify(collect_local_essentials_status(Path(current_app.config["BF_MODULES_ROOT"]), current_app.config))
+
+
+@cluster_api_bp.route("/api/cluster/essentials/action", methods=["POST"])
+def cluster_essentials_action():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_essentials_action(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/essentials/ssh-key", methods=["POST"])
+def cluster_essentials_ssh_key():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_essentials_ssh_key(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@cluster_api_bp.route("/api/cluster/essentials/ssh-password", methods=["POST"])
+def cluster_essentials_ssh_password():
+    if not _cluster_or_admin_allowed():
+        return jsonify({"ok": False, "error": "Cluster authentication required."}), 401
+    res = run_local_essentials_ssh_password(request.get_json(silent=True) or {}, Path(current_app.config["BF_MODULES_ROOT"]), current_app.config)
+    return jsonify(res), (200 if res.get("ok") else 400)

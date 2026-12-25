@@ -2007,6 +2007,57 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         srv_tpl = (PANEL_REPO / "app" / "templates" / "servers.html").read_text(encoding="utf-8")
         assert 'id="srv-add-puser" type="text" value="admin"' in srv_tpl
         assert 'id="srv-add-ppass" type="text" value="admin"' in srv_tpl
+
+        # 16) v1.75 checks: Multi-Server Dashboard Monitor (Compact Bars + Charts + 1s/2s/5s) & Multi-Server Essentials
+        fl_list = c.get("/api/fleet/servers-list")
+        assert fl_list.status_code == 200
+        assert {s["id"] for s in fl_list.get_json()["servers"]} == {0, srv["id"]}
+
+        fl_res = c.get(f'/api/fleet/resources?ids=0,{srv["id"]}')
+        assert fl_res.status_code == 200
+        fl_res_map = {s["id"]: s for s in fl_res.get_json()["servers"]}
+        assert fl_res_map[0]["online"] is True and fl_res_map[srv["id"]]["online"] is True
+        assert "disk_percent" in fl_res_map[srv["id"]] and "ram_percent" in fl_res_map[srv["id"]]
+
+        dash_tpl = (PANEL_REPO / "app" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+        assert 'id="dash-monitor-bar"' in dash_tpl
+        assert 'id="dash-bars-view"' in dash_tpl
+        assert 'id="dash-multi-charts-view"' in dash_tpl
+        assert 'id="dash-refresh-sel"' in dash_tpl
+        assert "Compact Bars" in dash_tpl
+
+        # Multi-server Essentials: create mixed state (nano on Main only), verify status, then sync nano+htop+BBR to both
+        assert c.post("/api/fleet/essentials/action", json={"server_ids": [0], "action": "install_selected", "packages": ["nano"]}).status_code == 200
+        ess_st1 = c.get(f'/api/fleet/essentials/status?ids=0,{srv["id"]}')
+        assert ess_st1.status_code == 200
+        es1_map = {s["id"]: s for s in ess_st1.get_json()["servers"]}
+        assert next(p for p in es1_map[0]["packages"] if p["id"] == "nano")["installed"] is True
+        assert next(p for p in es1_map[srv["id"]]["packages"] if p["id"] == "nano")["installed"] is False
+
+        ess_act = c.post(
+            "/api/fleet/essentials/action",
+            json={"server_ids": [0, srv["id"]], "action": "install_selected", "packages": ["nano", "htop"]},
+        )
+        assert ess_act.status_code == 200 and ess_act.get_json()["succeeded"] == 2
+        assert c.post("/api/fleet/essentials/action", json={"server_ids": [0, srv["id"]], "action": "enable_bbr"}).status_code == 200
+
+        test_pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockTestKeyBlueFalcon1234567890ABCD blue@pc"
+        assert c.post("/api/fleet/essentials/ssh-key", json={"server_ids": [0], "op": "add", "key": test_pubkey}).status_code == 200
+        assert c.post("/api/fleet/essentials/ssh-key", json={"server_ids": [srv["id"]], "op": "add", "key": test_pubkey}).status_code == 200
+        ess_st2 = c.get(f'/api/fleet/essentials/status?ids=0,{srv["id"]}')
+        es2_map = {s["id"]: s for s in ess_st2.get_json()["servers"]}
+        assert next(p for p in es2_map[srv["id"]]["packages"] if p["id"] == "nano")["installed"] is True
+        assert es2_map[0]["hardening"]["bbr"] == "enabled" and es2_map[srv["id"]]["hardening"]["bbr"] == "enabled"
+        assert any(k["raw"] == test_pubkey for k in es2_map[0]["ssh_keys"])
+        assert any(k["raw"] == test_pubkey for k in es2_map[srv["id"]]["ssh_keys"])
+
+        assert c.post("/api/fleet/essentials/ssh-key", json={"server_ids": [0, srv["id"]], "op": "delete", "raw": test_pubkey}).status_code == 200
+        assert c.post("/api/fleet/essentials/ssh-password", json={"server_ids": [0, srv["id"]], "username": "root", "password": "NewRootPass123", "confirm_password": "NewRootPass123"}).status_code == 200
+
+        ess_tpl = (PANEL_REPO / "engines" / "essentials" / "panel_plugin" / "templates" / "essentials.html").read_text(encoding="utf-8")
+        assert 'id="ess-fleet-bar"' in ess_tpl
+        assert 'id="ess-fleet-result"' in ess_tpl
+        assert "syncEssFleetKeyToMissing(" in ess_tpl
     finally:
         http_srv.shutdown()
 
