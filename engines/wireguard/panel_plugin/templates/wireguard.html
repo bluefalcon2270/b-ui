@@ -61,7 +61,7 @@
             </div>
 
             <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                <button type="button" id="wg-bulk-edit-btn" onclick="openSelectedWgModal('all')" class="hidden bf-bulk-inline bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Bulk Edit</button>
+                <button type="button" id="wg-refresh-btn" onclick="loadWgFleet(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
                 <button type="button" id="wg-bulk-install-btn" onclick="openSelectedWgModal('missing')" class="hidden bf-btn-primary !h-[34px] !px-3.5 !text-xs whitespace-nowrap">Install Selected</button>
                 <button type="button" id="wg-top-more-btn" data-bf-menu-trigger onclick="openWgTopMenu(event)" class="bf-btn-secondary !h-[34px] !px-2.5 !text-sm relative" title="More actions" aria-label="More WireGuard actions">
                     <span>⋯</span>
@@ -322,9 +322,9 @@
             if (inst.length > 0) bulk += `<button type="button" onclick="bfCloseFloatMenu(); openSelectedWgModal('all')">${ico('edit')}<span>${sel.length > 1 ? `Bulk Edit (${sel.length})` : 'Edit Selected'}</span></button>`;
             if (inst.some(s => !s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedWgService('start')">${ico('play')}<span>Start Selected</span></button>`;
             if (inst.some(s => s.running)) bulk += `<button type="button" onclick="bfCloseFloatMenu(); runSelectedWgService('stop')">${ico('stop')}<span>Stop Selected</span></button>`;
-            if (bulk) bulk += '<div class="bf-menu-sep"></div>';
         }
-        window.bfOpenFloatMenu(ev, `${bulk}<button type="button" onclick="bfCloseFloatMenu(); loadWgFleet(true)">${ico('refresh')}<span>Refresh</span></button>`);
+        if (!bulk) bulk = `<button type="button" onclick="bfCloseFloatMenu(); toggleSelectAllWg(true)">${ico('bulk')}<span>Select All Servers</span></button>`;
+        window.bfOpenFloatMenu(ev, bulk);
     }
     function openSelectedWgModal(mode) {
         const sel = _wgServers.filter(s => s.online && s.server_type !== 'legacy_agent' && _wgSelected.has(Number(s.id)));

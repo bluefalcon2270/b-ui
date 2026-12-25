@@ -4,49 +4,30 @@
 <div class="bf-shell">
     <div id="bf-mobile-backdrop" class="bf-mobile-backdrop" onclick="bfToggleMobileNav(false)"></div>
 
-    <!-- Unified YouTube Music Style Top Bar (Fixed ☰ + Brand Logo on Left, Page Title, Lab & Day/Night on Right) -->
-    <header class="bf-header bf-slim-header bf-yt-header">
-        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <button type="button" id="bf-rail-toggle" onclick="bfToggleSidebarUnified()" class="bf-nav-toggle-btn shrink-0" title="Toggle Sidebar" aria-label="Toggle Sidebar">
-                {{ action_icon('menu', 'w-5 h-5') }}
-            </button>
-            <a href="/dashboard" class="bf-yt-brand flex items-center gap-2 shrink-0 no-underline" title="BlueFalcon UI {{ panel_version }}">
-                <span class="bf-brand-emblem !w-8 !h-8" aria-hidden="true">
-                    {{ brand_logo('w-6 h-6') }}
-                </span>
-                <span class="hidden sm:flex flex-col leading-none">
-                    <span class="bf-brand-title">BlueFalcon UI</span>
-                    <span class="bf-brand-ver">{{ panel_version }}</span>
-                </span>
-            </a>
-            <span class="bf-yt-divider hidden sm:inline-block" aria-hidden="true"></span>
-            <h1 class="text-[15px] lg:text-[16.5px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
-        </div>
-        <div class="flex items-center shrink-0">
-            {{ ui_controls(available_themes, active_theme, uid='side') }}
-        </div>
-    </header>
-
+    <!-- Full-Height Left Sidebar (YT Music style ☰ + Logo at top on Desktop; Slide-out Drawer on Mobile) -->
     <aside id="bf-sidebar" class="bf-sidebar bf-glass-sidebar">
-        <!-- Mobile Drawer Header (shown only when drawer slides open on <1024px) -->
-        <div class="bf-sidebar-mobile-head flex items-center justify-between gap-2 pb-3.5 mb-3" style="border-bottom: 1px solid var(--bf-border);">
-            <div class="bf-brand-static flex items-center gap-2.5 min-w-0">
-                <span class="bf-brand-emblem" aria-hidden="true">
-                    {{ brand_logo('w-7 h-7') }}
-                </span>
-                <div class="bf-brand-text-stack min-w-0">
-                    <div class="bf-brand-title truncate">BlueFalcon UI</div>
-                    <div class="bf-brand-ver">{{ panel_version }}</div>
-                </div>
+        <div class="bf-sidebar-brand-row flex items-center justify-between gap-2 pb-3 mb-3" style="border-bottom: 1px solid var(--bf-border);">
+            <div class="bf-sb-top-left flex items-center gap-2 min-w-0">
+                <button type="button" id="bf-rail-toggle" onclick="bfToggleSidebarRail()" class="bf-sb-ham-btn shrink-0" title="Collapse / Expand Sidebar" aria-label="Collapse or Expand Sidebar">
+                    {{ action_icon('menu', 'w-[18px] h-[18px]') }}
+                </button>
+                <a href="/dashboard" class="bf-sb-brand-link flex items-center gap-2 min-w-0 no-underline" title="BlueFalcon UI {{ panel_version }}">
+                    <span class="bf-brand-emblem !w-8 !h-8 shrink-0" aria-hidden="true">
+                        {{ brand_logo('w-6 h-6') }}
+                    </span>
+                    <div class="bf-sidebar-label bf-brand-text-stack min-w-0">
+                        <div class="bf-brand-title truncate">BlueFalcon UI</div>
+                        <div class="bf-brand-ver">{{ panel_version }}</div>
+                    </div>
+                </a>
             </div>
-            <button type="button" onclick="bfToggleMobileNav(false)" class="bf-nav-toggle-btn shrink-0" aria-label="Close menu">
+            <button type="button" onclick="bfToggleMobileNav(false)" class="bf-mobile-menu-btn shrink-0" aria-label="Close menu">
                 {{ action_icon('close', 'w-4 h-4') }}
             </button>
         </div>
 
-        <!-- Nav Area: Core Tabs + Direct Per-Tool Tabs -->
+        <!-- Nav Area: Core Tabs + Built-In Tools -->
         <nav class="flex-1 flex flex-col overflow-y-auto pr-0.5">
-            <!-- Core Navigation -->
             <div class="space-y-1 pb-3" style="border-bottom: 1px solid var(--bf-border);">
                 <a href="/dashboard" title="Dashboard" class="bf-glass-nav {% if request.path == '/dashboard' %}active{% endif %}">
                     <span class="bf-icon-pill">{{ action_icon('dashboard') }}</span>
@@ -65,7 +46,6 @@
                 </a>
             </div>
 
-            <!-- Built-In Tools -->
             <div class="space-y-1.5 pt-3 flex-1">
                 {% set short_names = {'essentials': 'Tools', 'warp': 'WARP', 'telegram': 'Bot', 'openvpn': 'OVPN', 'wireguard': 'WG', 'amneziawg': 'AWG', 'xray': 'Xray'} %}
                 {% for tool in sidebar_tools %}
@@ -115,7 +95,20 @@
         </div>
     </aside>
 
+    <!-- Main Area: Separate Detached Rounded Glass Header (Current Tab Title Only) + Page Content -->
     <main class="bf-main">
+        <header class="bf-header bf-slim-header">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" onclick="bfToggleMobileNav(true)" class="bf-mobile-menu-btn" aria-label="Open menu">
+                    {{ action_icon('menu', 'w-5 h-5') }}
+                </button>
+                <h1 class="text-base lg:text-[17px] font-bold tracking-tight truncate" style="color: var(--bf-text);">{{ page_header }}</h1>
+            </div>
+            <div class="flex items-center shrink-0">
+                {{ ui_controls(available_themes, active_theme, uid='side') }}
+            </div>
+        </header>
+
         <div class="bf-content">
             {{ page_content }}
         </div>

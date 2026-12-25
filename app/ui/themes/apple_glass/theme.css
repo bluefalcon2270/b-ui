@@ -137,33 +137,27 @@ html[data-mode="light"] .bf-brand-emblem {
 }
 
 /* ==========================================================================
-   YouTube Music Style Top Header + Switchable Sidebar Layouts (1A / 1B / 1C)
+   Full-Height Sidebar (YT Music ☰ + Logo at Top) + Separate Rounded Header
+   4 Testable Layouts: 1A (Floating YT Rail), 1B (Floating Icon Rail),
+   1C (Floating Rail + Logo), 1D (Flush Full-Height + Rounded Top Bar)
    ========================================================================== */
-.bf-nav-toggle-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 999px;
+.bf-sb-ham-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: transparent;
     border: 1px solid transparent;
-    color: var(--bf-text);
+    color: var(--bf-text-muted);
     cursor: pointer;
     transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
-.bf-nav-toggle-btn:hover {
+.bf-sb-ham-btn:hover {
     background: var(--bf-surface-3);
     border-color: var(--bf-border);
-}
-.bf-yt-divider {
-    width: 1px;
-    height: 22px;
-    background: var(--bf-border-strong);
-    flex-shrink: 0;
-}
-.bf-sidebar-mobile-head {
-    display: none;
+    color: var(--bf-text);
 }
 .bf-rail-mini-lbl {
     display: none;
@@ -186,8 +180,6 @@ html[data-mode="light"] .bf-brand-emblem {
     background: #4ADE80;
     box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
 }
-
-/* Lab Switcher Pill in Header */
 .bf-lab-pill-btn {
     height: 34px;
     padding: 0 11px;
@@ -210,119 +202,65 @@ html[data-mode="light"] .bf-brand-emblem {
     color: #FFFFFF;
 }
 
-/* --- 1A & 1B: Flush YouTube Music Full-Width Top Header + Left Dock --- */
-html[data-lab-nav="1a"],
-html[data-lab-nav="1b"],
-html:not([data-lab-nav]) {
-    --bf-sidebar-w: 244px;
-}
-html[data-lab-nav="1a"] .bf-yt-header,
-html[data-lab-nav="1b"] .bf-yt-header,
-html:not([data-lab-nav]) .bf-yt-header {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 45;
-    height: 58px;
-    min-height: 58px;
-    margin: 0;
-    border-radius: 0;
-    border: none;
-    border-bottom: 1px solid var(--bf-border);
-    box-shadow: none;
-    padding: 0 16px;
+/* Detached Rounded Top Header (Tab Title Only — Separate from Full-Height Sidebar) */
+.bf-slim-header {
+    position: sticky;
+    top: 14px;
+    z-index: 40;
+    margin: 14px 14px 0 0;
+    border-radius: var(--bf-radius-card, 18px);
     background: var(--bf-surface);
+    border: 1px solid var(--bf-border);
+    box-shadow: var(--bf-shadow-card);
     backdrop-filter: var(--bf-blur);
     -webkit-backdrop-filter: var(--bf-blur);
+    min-height: 54px;
+    padding: 8px 18px;
 }
-html[data-lab-nav="1a"] .bf-glass-sidebar,
-html[data-lab-nav="1b"] .bf-glass-sidebar,
-html:not([data-lab-nav]) .bf-glass-sidebar {
-    top: 58px;
+
+/* 1D Variant: Flush Full-Height Left Sidebar + Separate Floating Rounded Top Bar */
+html[data-lab-nav="1d"] {
+    --bf-sidebar-w: 256px;
+}
+html[data-lab-nav="1d"] .bf-glass-sidebar {
+    top: 0;
     left: 0;
     bottom: 0;
-    width: 244px;
+    width: 242px;
     border-radius: 0;
     border: none;
     border-right: 1px solid var(--bf-border);
     box-shadow: none;
-    padding: 12px 10px;
+    padding: 14px 11px;
 }
-html[data-lab-nav="1a"] .bf-main,
-html[data-lab-nav="1b"] .bf-main,
-html:not([data-lab-nav]) .bf-main {
-    padding-top: 58px;
-}
-html[data-lab-nav="1a"] .bf-content,
-html[data-lab-nav="1b"] .bf-content,
-html:not([data-lab-nav]) .bf-content {
-    padding: 16px 18px 22px 18px;
-}
-html[data-lab-nav="1a"] .bf-terminal,
-html[data-lab-nav="1b"] .bf-terminal,
-html:not([data-lab-nav]) .bf-terminal {
-    left: calc(var(--bf-sidebar-w, 244px) + 14px);
-    right: 14px;
+html[data-lab-nav="1d"] .bf-slim-header {
+    margin: 14px 14px 0 0;
 }
 
-/* --- 1C: Floating Rounded Glass Header + Floating Glass Sidebar --- */
-html[data-lab-nav="1c"] {
-    --bf-sidebar-w: 274px;
-}
-html[data-lab-nav="1c"] .bf-yt-header {
-    position: fixed;
-    top: 12px;
-    left: 12px;
-    right: 12px;
-    z-index: 45;
-    height: 54px;
-    min-height: 54px;
-    margin: 0;
-    border-radius: var(--bf-radius-card, 18px);
-    background: var(--bf-surface);
-    border: 1px solid var(--bf-border);
-    box-shadow: var(--bf-shadow-card);
-    backdrop-filter: var(--bf-blur);
-    -webkit-backdrop-filter: var(--bf-blur);
-    padding: 0 14px;
-}
-html[data-lab-nav="1c"] .bf-glass-sidebar {
-    top: 78px;
-    left: 12px;
-    bottom: 12px;
-    width: 248px;
-    border-radius: var(--bf-radius-card, 18px);
-    border: 1px solid var(--bf-border);
-    box-shadow: var(--bf-shadow-card);
-    padding: 12px;
-}
-html[data-lab-nav="1c"] .bf-main {
-    padding-top: 66px;
-}
-html[data-lab-nav="1c"] .bf-content {
-    padding: 14px 14px 20px 0;
-}
-html[data-lab-nav="1c"] .bf-terminal {
-    left: var(--bf-sidebar-w, 274px);
-    right: 12px;
-}
-
-/* --- Desktop Collapsed Rail Behavior --- */
+/* Desktop Collapsible Rail Modes (1A / 1B / 1C / 1D) */
 @media (min-width: 1024px) {
-    /* 1A: YouTube Music Compact Rail (78px) with Stacked Icon + Tiny Label */
+    /* 1A (Default): Floating Glass Dock -> YT Music Compact Rail (82px, Icon + Mini Label) */
     html[data-sidebar-rail="1"][data-lab-nav="1a"],
     html[data-sidebar-rail="1"]:not([data-lab-nav]) {
-        --bf-sidebar-w: 78px;
+        --bf-sidebar-w: 110px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-glass-sidebar,
     html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-glass-sidebar {
-        width: 78px;
-        padding: 10px 6px;
+        width: 82px;
+        padding: 12px 6px;
     }
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-sb-brand-link,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-sb-brand-link,
     html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-sidebar-label,
     html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-sidebar-label {
         display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-sidebar-brand-row,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-sidebar-brand-row,
+    html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-sb-top-left,
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-sb-top-left {
+        justify-content: center;
+        width: 100%;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-glass-nav,
     html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-glass-nav {
@@ -340,24 +278,28 @@ html[data-lab-nav="1c"] .bf-terminal {
         gap: 4px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-rail-mini-lbl,
-    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-rail-mini-lbl {
-        display: block;
-    }
+    html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-rail-mini-lbl,
     html[data-sidebar-rail="1"][data-lab-nav="1a"] .bf-rail-dot,
     html[data-sidebar-rail="1"]:not([data-lab-nav]) .bf-rail-dot {
         display: block;
     }
 
-    /* 1B: Slim Icon-Only Rail (66px) */
+    /* 1B: Floating Glass Dock -> Slim Icon-Only Rail (72px, ☰ Centered at Top) */
     html[data-sidebar-rail="1"][data-lab-nav="1b"] {
-        --bf-sidebar-w: 66px;
+        --bf-sidebar-w: 100px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-glass-sidebar {
-        width: 66px;
-        padding: 12px 8px;
+        width: 72px;
+        padding: 12px 10px;
     }
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-sb-brand-link,
     html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-sidebar-label {
         display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-sidebar-brand-row,
+    html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-sb-top-left {
+        justify-content: center;
+        width: 100%;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1b"] .bf-glass-nav {
         justify-content: center;
@@ -367,22 +309,66 @@ html[data-lab-nav="1c"] .bf-terminal {
         display: block;
     }
 
-    /* 1C: Floating Glass Compact Rail (96px sidebar-w / 72px dock) */
+    /* 1C: Floating Glass Dock -> Compact Rail with ☰ + Falcon Emblem Stacked at Top (76px) */
     html[data-sidebar-rail="1"][data-lab-nav="1c"] {
-        --bf-sidebar-w: 96px;
+        --bf-sidebar-w: 104px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-glass-sidebar {
-        width: 72px;
+        width: 76px;
         padding: 12px 10px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-sidebar-label {
         display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-sb-top-left {
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-sidebar-brand-row {
+        justify-content: center;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-glass-nav {
         justify-content: center;
         padding: 8px;
     }
     html[data-sidebar-rail="1"][data-lab-nav="1c"] .bf-rail-dot {
+        display: block;
+    }
+
+    /* 1D: Flush Full-Height Left Sidebar -> YT Music Compact Rail (80px) + Rounded Top Bar */
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] {
+        --bf-sidebar-w: 94px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-glass-sidebar {
+        width: 80px;
+        padding: 12px 6px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-sb-brand-link,
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-sidebar-label {
+        display: none !important;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-sidebar-brand-row,
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-sb-top-left {
+        justify-content: center;
+        width: 100%;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-glass-nav {
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 4px;
+        padding: 7px 4px;
+        border-radius: 12px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-nav-inner {
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+    }
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-rail-mini-lbl,
+    html[data-sidebar-rail="1"][data-lab-nav="1d"] .bf-rail-dot {
         display: block;
     }
 }
@@ -441,10 +427,10 @@ html[data-lab-nav="1c"] .bf-terminal {
     color: #FCA5A5;
 }
 
-/* Mobile / Phone Parity (< 1024px) */
+/* Mobile / Phone Parity (< 1024px — Single ☰ in Top Bar, Clean Logo + ✕ inside Drawer) */
 @media (max-width: 1023px) {
-    .bf-sidebar-mobile-head {
-        display: flex;
+    .bf-sb-ham-btn {
+        display: none !important;
     }
     .bf-glass-sidebar {
         top: 0 !important;
@@ -456,36 +442,16 @@ html[data-lab-nav="1c"] .bf-terminal {
         padding: 14px !important;
         z-index: 60 !important;
     }
-    html[data-lab-nav="1a"] .bf-yt-header,
-    html[data-lab-nav="1b"] .bf-yt-header,
-    html:not([data-lab-nav]) .bf-yt-header {
-        height: 54px;
-        min-height: 54px;
-        padding: 0 10px;
+    .bf-mobile-menu-btn {
+        border-color: rgba(59, 130, 246, 0.36) !important;
+        color: var(--bf-accent) !important;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.08);
     }
-    html[data-lab-nav="1a"] .bf-main,
-    html[data-lab-nav="1b"] .bf-main,
-    html:not([data-lab-nav]) .bf-main {
-        padding-top: 54px;
-    }
-    html[data-lab-nav="1c"] .bf-yt-header {
-        top: 8px;
-        left: 8px;
-        right: 8px;
-        height: 52px;
+    .bf-slim-header {
+        top: 10px;
+        margin: 10px 10px 0 10px !important;
+        border-radius: 16px;
+        padding: 8px 12px;
         min-height: 52px;
-        border-radius: 15px;
-        padding: 0 10px;
-    }
-    html[data-lab-nav="1c"] .bf-main {
-        padding-top: 62px;
-    }
-    .bf-content {
-        padding: 12px 10px 18px !important;
-    }
-    .bf-terminal {
-        left: 10px !important;
-        right: 10px !important;
-        bottom: 10px !important;
     }
 }

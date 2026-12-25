@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.93 (2026.12.25)
+
+- IMPROVE - Full-Height Sidebar (`1A–1D` Switchable) + Separate Rounded Tab-Title-Only Top Bar:
+Fixed the duplicated desktop logo/`☰` toggle by placing the YouTube Music style `☰` + BlueFalcon logo exclusively at the top of the full-height left sidebar (`app/ui/themes/apple_glass/shell.html`, `theme.css`) while keeping the top bar as a clean separate rounded glass header showing only the current tab title (and single drawer `☰` on mobile). Narrowed the temporary header switcher to **Sidebar (`1A` Floating YT Rail, `1B` Floating Icon Rail, `1C` Floating Rail + Logo, `1D` Flush Full-Height + Rounded Top Bar)**.
+
+- IMPROVE - Locked-In UX Decisions Across Dashboard, Essentials, Servers, Users & VPNs:
+(1) **Dashboard:** Locked click-to-expand to the full interactive **Modal Popup** (removed hover tooltip cards and inline row drawer) and locked Server Selector to the compact **Multi-Select Dropdown Chip** (`Dashboard` & `Essentials`). (2) **Panel-Wide Action Bars:** Locked every table header across **Servers**, **Users**, **WARP**, **OpenVPN**, **WireGuard**, and **AmneziaWG** to `[ Refresh ] [ Primary Button ] [ ⋯ ]` with bulk actions neatly inside `⋯`. (3) **Servers Table:** Added a dedicated **`Version`** column (click to check latest release → shows `Latest vX.XX` or clickable `vX.XX Available` 1-click update), combined clickable **Filter Status** directly with `Test IP` + inline results (no status popups), removed redundant per-row Refresh/Test IP/Update/`⋯` clutter in favor of direct **`Edit`** (with **Remove** tucked inside the unified **Edit Server** modal).
+
 ## v1.92 (2026.12.25)
 
 - ADD - Live Interactive UI Lab Switcher & Whole-Panel UX Polish:

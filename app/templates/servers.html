@@ -162,8 +162,7 @@
                 </div>
 
                 <div class="col-span-2 md:col-span-1 flex items-center justify-end gap-2 flex-wrap">
-                    <button type="button" id="srv-test-sel-btn" onclick="runFleetOp('filter_check')" class="hidden bf-bulk-inline bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Test IPs</button>
-                    <button type="button" id="srv-upd-sel-btn" onclick="runFleetOp('bui_update')" class="hidden bf-bulk-inline bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Update b-ui</button>
+                    <button type="button" id="srv-refresh-btn" onclick="loadServers(true)" class="bf-btn-secondary !h-[34px] !px-3 !text-xs whitespace-nowrap">Refresh</button>
                     <button type="button" onclick="openAddServersModal()" class="bf-btn-primary !h-[34px] !px-4 !text-xs whitespace-nowrap">{{ action_icon('plus', 'w-3.5 h-3.5 shrink-0') }}<span>Add Server</span></button>
                     <button type="button" id="srv-top-more-btn" data-bf-menu-trigger onclick="openServersTopMenu(event)" class="bf-btn-secondary !h-[34px] !px-2.5 !text-sm relative" title="More actions" aria-label="More server actions">
                         <span>⋯</span>
@@ -189,13 +188,14 @@
                             <th>Server</th>
                             <th>IP Address</th>
                             <th>Installed Tools</th>
+                            <th>Version</th>
                             <th>Status</th>
                             <th>Filter Status</th>
                             <th class="!text-right !pr-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="srv-table-body">
-                        <tr><td colspan="7" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading servers…</td></tr>
+                        <tr><td colspan="8" class="py-10 text-center text-xs" style="color: var(--bf-text-muted);">Loading servers…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -412,9 +412,12 @@
             </div>
         </div>
 
-        <div class="flex justify-end gap-2 pt-2" style="border-top: 1px solid var(--bf-border);">
-            <button type="button" onclick="closeEditServerModal()" class="bf-btn-secondary !h-[36px] !px-4 !text-xs">Cancel</button>
-            <button type="button" id="edit-srv-save-btn" onclick="submitEditServer()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save Changes</button>
+        <div class="flex items-center justify-between gap-2 pt-2" style="border-top: 1px solid var(--bf-border);">
+            <button type="button" id="edit-srv-del-btn" onclick="deleteEditingServer()" class="hidden bf-btn-danger !h-[36px] !px-3.5 !text-xs">Remove</button>
+            <div class="flex items-center gap-2 ml-auto">
+                <button type="button" onclick="closeEditServerModal()" class="bf-btn-secondary !h-[36px] !px-4 !text-xs">Cancel</button>
+                <button type="button" id="edit-srv-save-btn" onclick="submitEditServer()" class="bf-btn-primary !h-[36px] !px-5 !text-xs">Save Changes</button>
+            </div>
         </div>
     </div>
 </div>
@@ -542,8 +545,7 @@ function openServersTopMenu(ev) {
         <div class="bf-menu-sep"></div>` : '';
     const html = `
         ${bulkHtml}
-        <button type="button" onclick="bfCloseFloatMenu(); openSshKeysModal()">${ico('key')}<span>Identities${idCnt ? ` (${idCnt})` : ''}</span></button>
-        <button type="button" onclick="bfCloseFloatMenu(); loadServers(true)">${ico('refresh')}<span>Refresh Fleet</span></button>`;
+        <button type="button" onclick="bfCloseFloatMenu(); openSshKeysModal()">${ico('key')}<span>Identities${idCnt ? ` (${idCnt})` : ''}</span></button>`;
     window.bfOpenFloatMenu(ev, html);
 }
 
@@ -575,80 +577,85 @@ function _renderToolsIcons(tools) {
     }).join('') + '</div>';
 }
 
+let srvLatestRemoteVer = '';
+const srvVerChecked = new Set();
+
+function _verTuple(v) {
+    return String(v || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+}
+function _verGreater(a, b) {
+    const pa = _verTuple(a), pb = _verTuple(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+}
+
+function _renderVersionCell(s) {
+    const sid = Number(s.id);
+    if (s.server_type === 'legacy_agent') {
+        return '<span class="text-xs" style="color:var(--bf-text-muted);">Legacy</span>';
+    }
+    const ver = String(s.version || '').trim() || '—';
+    const checked = srvVerChecked.has(sid) && srvLatestRemoteVer;
+    const hasUpd = Boolean(srvLatestRemoteVer && ver !== '—' && _verGreater(srvLatestRemoteVer, ver));
+    if (hasUpd) {
+        return `<div class="inline-flex flex-col items-start gap-0.5">
+            <button type="button" onclick="runSingleServerUpdate(${sid})" title="Click to update from ${escH(ver)} to ${escH(srvLatestRemoteVer)}" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500 hover:text-white transition cursor-pointer font-mono">${escH(srvLatestRemoteVer)} Available</button>
+            <span class="text-[10px] font-mono" style="color:var(--bf-text-muted);">Current ${escH(ver)}</span>
+        </div>`;
+    }
+    if (checked) {
+        return `<button type="button" onclick="checkServerVersion(${sid}, this)" title="Up to date · Click to re-check" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition cursor-pointer font-mono">Latest ${escH(ver)}</button>`;
+    }
+    return `<button type="button" onclick="checkServerVersion(${sid}, this)" title="Click to check for updates" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold font-mono hover:border-blue-500/50 transition cursor-pointer" style="background:var(--bf-surface-2); border:1px solid var(--bf-border); color:var(--bf-text);">${escH(ver)}</button>`;
+}
+
+async function checkServerVersion(sid, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+    try {
+        const res = await fetch('/api/panel/update-check', { cache: 'no-store' });
+        const d = await res.json();
+        if (res.ok && d.ok && d.latest_version) {
+            srvLatestRemoteVer = String(d.latest_version).trim();
+            _allRowIds().forEach(id => srvVerChecked.add(id));
+            renderServersTable();
+            const s = Number(sid) === 0 ? srvMain : srvList.find(x => Number(x.id) === Number(sid));
+            const cur = s?.version || '';
+            if (cur && _verGreater(srvLatestRemoteVer, cur)) {
+                if (window.bfToast) window.bfToast(`Update available: ${srvLatestRemoteVer} (current ${cur}). Click the badge to update.`, 'info', 3500);
+            } else {
+                if (window.bfToast) window.bfToast(`Up to date (Latest ${srvLatestRemoteVer}).`, 'success', 2600);
+            }
+        } else if (window.bfToast) {
+            window.bfToast(d.error || 'Could not check latest version.', 'error');
+        }
+    } catch (err) {
+        if (window.bfToast) window.bfToast('Update check failed: ' + (err.message || err), 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
 function _renderFilterChip(s) {
     const sid = Number(s.id);
     const st = s.filter_status || '';
     const detail = String(s.filter_detail || '').trim();
-    const shortSub = detail ? detail.slice(0, 26) + (detail.length > 26 ? '…' : '') : '';
+    const detailLine = detail ? `<span class="text-[10px] font-mono leading-tight max-w-[190px] truncate" style="color:${st === 'blocked' ? '#FCA5A5' : 'var(--bf-text-muted)'};" title="${escH(detail)}">${escH(detail)}</span>` : '';
     if (st === 'clean') {
         return `<div class="inline-flex flex-col items-start gap-0.5">
-            <button type="button" data-bf-status-trigger onclick="openServerFilterDetail(event, ${sid})" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition cursor-pointer">Clean</button>
-            ${shortSub ? `<span class="bf-status-sub-5b text-[10px] font-mono" style="color:var(--bf-text-muted);">${escH(shortSub)}</span>` : ''}
+            <button type="button" onclick="testSingleServerFilter(${sid}, this)" title="Click to re-test IP" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition cursor-pointer">Clean</button>
+            ${detailLine}
         </div>`;
     }
     if (st === 'blocked') {
         return `<div class="inline-flex flex-col items-start gap-0.5">
-            <button type="button" data-bf-status-trigger onclick="openServerFilterDetail(event, ${sid})" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition cursor-pointer">Blocked</button>
-            ${shortSub ? `<span class="bf-status-sub-5b text-[10px] font-mono text-red-300/80">${escH(shortSub)}</span>` : ''}
+            <button type="button" onclick="testSingleServerFilter(${sid}, this)" title="Click to re-test IP" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition cursor-pointer">Blocked</button>
+            ${detailLine}
         </div>`;
     }
-    return `<button type="button" data-bf-status-trigger onclick="openServerFilterDetail(event, ${sid})" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold hover:opacity-90 transition cursor-pointer" style="background: var(--bf-surface-2); color: var(--bf-text-muted);">Untested</button>`;
-}
-
-function openServerFilterDetail(ev, sid) {
-    ev.stopPropagation();
-    const s = Number(sid) === 0 ? srvMain : srvList.find(x => Number(x.id) === Number(sid));
-    if (!s || !window.bfShowStatusDetail) return;
-    const cleanNm = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name;
-    const st = s.filter_status || 'untested';
-    const badgeMap = {
-        clean: ['Clean', 'bg-emerald-500/15 text-emerald-400'],
-        blocked: ['Blocked', 'bg-red-500/15 text-red-400'],
-        untested: ['Untested', 'bg-white/10 text-gray-300'],
-    };
-    const [bLbl, bCls] = badgeMap[st] || badgeMap.untested;
-    const rows = [
-        { label: 'IPv4 Address', value: s.host || '—' },
-        { label: 'Countries Tested', value: (srvFilterCountries || ['ir']).map(c => c.toUpperCase()).join(', ') },
-        { label: 'Result Detail', value: s.filter_detail || (st === 'clean' ? 'Reachable from tested locations' : (st === 'blocked' ? 'Blocked in one or more tested countries' : 'No check run yet')) },
-    ];
-    if (s.filter_checked_at) {
-        const dt = new Date(Number(s.filter_checked_at) * 1000);
-        if (!isNaN(dt.getTime())) rows.push({ label: 'Last Checked', value: dt.toLocaleString() });
-    }
-    window.bfShowStatusDetail(ev.currentTarget, {
-        title: `${cleanNm} · Filter Status`,
-        badge: bLbl,
-        badgeClass: bCls,
-        rows,
-        actionLabel: 'Retest IP Now',
-        onAction: () => testSingleServerFilter(Number(sid), null),
-    });
-}
-
-function openServerOnlineDetail(ev, sid) {
-    ev.stopPropagation();
-    const s = Number(sid) === 0 ? srvMain : srvList.find(x => Number(x.id) === Number(sid));
-    if (!s || !window.bfShowStatusDetail) return;
-    const cleanNm = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(s.name) || s.name) : s.name;
-    const isOff = s.status === 'offline';
-    const rows = [
-        { label: 'Role', value: Number(sid) === 0 ? 'Primary Server' : 'Sub-Server' },
-        { label: 'BlueFalcon UI', value: s.version || 'Unknown' },
-        { label: 'IPv4', value: s.host || '—' },
-        ...(s.ipv6 ? [{ label: 'IPv6', value: s.ipv6 }] : []),
-        { label: 'Location', value: [s.city, s.country].filter(Boolean).join(', ') || 'Unknown' },
-        { label: 'Installed Tools', value: (s.installed_tools && s.installed_tools.length) ? s.installed_tools.join(', ') : 'None' },
-    ];
-    if (isOff && s.last_error) rows.push({ label: 'Last Error', value: s.last_error, color: '#F87171' });
-    window.bfShowStatusDetail(ev.currentTarget, {
-        title: `${cleanNm} · Server Status`,
-        badge: isOff ? 'Offline' : 'Online',
-        badgeClass: isOff ? 'bg-red-500/15 text-red-400' : 'bg-emerald-500/15 text-emerald-400',
-        rows,
-        actionLabel: 'Refresh Status',
-        onAction: () => (Number(sid) === 0 ? loadServers(true) : syncSingleServer(Number(sid))),
-    });
+    return `<button type="button" onclick="testSingleServerFilter(${sid}, this)" title="Click to test IP filter status" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold hover:opacity-90 transition cursor-pointer" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text-muted);">Test IP</button>`;
 }
 
 function _resolveCountryCode(s) {
@@ -712,11 +719,11 @@ function renderServersTable() {
         const chk = srvSelected.has(sid);
         const loc = [s.city, s.country].filter(Boolean).join(', ');
         const statusChip = s.status === 'offline'
-            ? `<button type="button" data-bf-status-trigger onclick="openServerOnlineDetail(event, ${sid})" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition cursor-pointer">Offline</button>`
-            : `<button type="button" data-bf-status-trigger onclick="openServerOnlineDetail(event, ${sid})" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition cursor-pointer">Online</button>`;
+            ? `<div class="inline-flex flex-col items-start gap-0.5"><span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-red-500/15 text-red-400">Offline</span>${s.last_error ? `<span class="text-[10px] font-mono text-red-300/80 max-w-[140px] truncate" title="${escH(s.last_error)}">${escH(s.last_error)}</span>` : ''}</div>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-400">Online</span>`;
         const typeTag = isMain
-            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>${s.version ? `<span class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''}`
-            : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : (s.version ? `<span class="text-[10.5px] font-mono" style="color:var(--bf-text-muted);">${escH(s.version)}</span>` : ''));
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-400">Primary</span>`
+            : (isLegacy ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">Legacy</span>' : '');
         const ipCell = `
             <div class="font-mono text-xs" style="color: var(--bf-text);">${escH(s.host)}</div>
             ${s.ipv6 ? `<div class="font-mono text-[10.5px] mt-0.5 truncate max-w-[210px]" style="color: var(--bf-text-muted);" title="${escH(s.ipv6)}">${escH(s.ipv6)}</div>` : ''}
@@ -736,13 +743,13 @@ function renderServersTable() {
                 </td>
                 <td class="bf-mc-full" data-label="IP Address">${ipCell}</td>
                 <td data-label="Installed Tools">${_renderToolsIcons(s.installed_tools)}</td>
+                <td data-label="Version">${_renderVersionCell(s)}</td>
                 <td class="bf-mc-status">${statusChip}</td>
                 <td data-label="Filter Status">${_renderFilterChip(s)}</td>
                 <td class="bf-mc-actions !text-right !pr-4">
                     <div class="inline-flex items-center justify-end gap-1.5">
                         ${leftAction}
-                        <button type="button" onclick="testSingleServerFilter(${sid}, this)" class="bf-row-btn">Test IP</button>
-                        <button type="button" data-bf-menu-trigger onclick="openServerMenu(event, ${sid})" class="bf-row-btn !px-2" aria-label="More actions">⋯</button>
+                        <button type="button" onclick="openEditServerModal(${sid})" class="bf-row-btn">Edit</button>
                     </div>
                 </td>
             </tr>`;
@@ -1028,6 +1035,7 @@ async function openEditServerModal(id) {
     document.getElementById('edit-srv-net-row')?.classList.toggle('hidden', isMain);
     document.getElementById('edit-srv-login-section')?.classList.toggle('hidden', isLegacy);
     document.getElementById('edit-srv-open-btn')?.classList.toggle('hidden', isMain || isLegacy);
+    document.getElementById('edit-srv-del-btn')?.classList.toggle('hidden', isMain);
 
     const passIn = document.getElementById('srv-login-pass');
     if (passIn) { passIn.type = 'password'; passIn.value = ''; }
@@ -1068,6 +1076,12 @@ async function openEditServerModal(id) {
     }
 }
 function closeEditServerModal() { const m = document.getElementById('srv-edit-modal'); m?.classList.add('hidden'); m?.classList.remove('flex'); }
+async function deleteEditingServer() {
+    const id = Number(document.getElementById('edit-srv-id').value);
+    if (!id) return;
+    closeEditServerModal();
+    await deleteSingleServer(id);
+}
 async function submitEditServer() {
     const id = Number(document.getElementById('edit-srv-id').value);
     const btn = document.getElementById('edit-srv-save-btn');
