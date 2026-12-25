@@ -1872,7 +1872,10 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="tg-alert-filter"' in tg_tpl
         theme_css = (PANEL_REPO / "app" / "ui" / "themes" / "apple_glass" / "theme.css").read_text(encoding="utf-8")
         hdr_chunk = theme_css[theme_css.index(".bf-slim-header {"):theme_css.index("html[data-mode=\"light\"] .bf-slim-header")]
-        assert "top: 14px;" not in hdr_chunk
+        assert "top: 14px;" not in hdr_chunk and "top: 0;" in hdr_chunk
+        common_css_txt = (PANEL_REPO / "app" / "ui" / "common.css").read_text(encoding="utf-8")
+        bf_hdr_chunk = common_css_txt[common_css_txt.index(".bf-header {"):common_css_txt.index(".bf-content {")]
+        assert "top: 14px;" not in bf_hdr_chunk and "top: 0;" in bf_hdr_chunk
 
         # 14) v1.73 checks: local inline SVG country flags, clean Add Server modal, 1-click SSO new-tab open,
         #     and Panel Login viewer/updater on Primary + Sub-Server

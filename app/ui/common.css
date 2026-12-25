@@ -315,7 +315,7 @@ html[data-mode="light"] .bf-modal-box select option {
 }
 .bf-header {
     position: sticky;
-    top: 14px;
+    top: 0;
     z-index: 30;
     min-height: 54px;
     display: flex;
@@ -325,7 +325,7 @@ html[data-mode="light"] .bf-modal-box select option {
     padding: 8px 18px;
 }
 .bf-content {
-    padding: 18px 14px 20px 0;
+    padding: 16px 14px 20px 0;
     flex: 1;
     min-width: 0;
 }
@@ -395,7 +395,7 @@ html[data-mode="light"] .bf-modal-box select option {
         min-height: 52px;
     }
     .bf-content {
-        padding: 12px 10px 18px;
+        padding: 14px 10px 18px;
     }
     .bf-terminal {
         left: 10px !important;

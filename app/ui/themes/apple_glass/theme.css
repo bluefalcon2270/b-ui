@@ -262,6 +262,7 @@ html[data-mode="light"] .bf-brand-emblem {
    ========================================================================== */
 .bf-slim-header {
     position: relative;
+    top: 0;
     z-index: 40;
     margin: 14px 14px 0 0;
     border-radius: var(--bf-radius-card, 18px);

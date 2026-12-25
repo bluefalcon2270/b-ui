@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.80 (2026.12.25)
+
+- FIX - Top Header Spacing & Mobile Overlap Across All Pages:
+Fixed `.bf-header` in `common.css` inheriting `top: 14px;` onto `position: relative` `.bf-slim-header` (which visually shifted the top header 14px downward into `.bf-content`, leaving only 4px on desktop and a -2px overlap on mobile above sub-tab bars, Dashboard's Server Selector bar, and tool cards). Reset `top: 0;` on both `.bf-header` and `.bf-slim-header` and aligned `.bf-content` top padding (`16px` desktop, `14px` mobile) for crisp, even spacing everywhere.
+
 ## v1.79 (2026.12.25)
 
 - IMPROVE - Unified Dashboard Top Time Range & Streamlined 6-Column Live Graphs:
