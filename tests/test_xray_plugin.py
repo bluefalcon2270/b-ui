@@ -2120,6 +2120,27 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
             assert "bf-mobile-cards" in mc_txt, f"Missing bf-mobile-cards in {mc_rel}"
         xr_tpl = (PANEL_REPO / "engines" / "xray" / "panel_plugin" / "templates" / "xray.html").read_text(encoding="utf-8")
         assert "bfFlagImg" in xr_tpl
+
+        # 21) v1.84 checks: WARP core/actions.sh resolution (even if data/ exists without core/) + SVG flags in all 4 Fleet modals
+        from app.routes.cluster_api import _resolve_engine_dir, _resolve_ovpn_dir
+        capi_src = (PANEL_REPO / "app" / "routes" / "cluster_api.py").read_text(encoding="utf-8")
+        assert "warp_actions.sh" not in capi_src
+        assert 'core" / "actions.sh"' in capi_src
+        data_only_mods = tmp_path / "data_only_mods"
+        for eng in ("warp", "openvpn", "wireguard", "amneziawg", "essentials"):
+            (data_only_mods / eng / "data").mkdir(parents=True, exist_ok=True)
+        assert (_resolve_engine_dir(data_only_mods, "warp") / "core" / "actions.sh").is_file()
+        assert (_resolve_ovpn_dir(data_only_mods) / "core" / "setup_server.sh").is_file()
+        assert (_resolve_engine_dir(data_only_mods, "wireguard") / "core" / "setup_server.sh").is_file()
+        assert (_resolve_engine_dir(data_only_mods, "amneziawg") / "core" / "setup_server.sh").is_file()
+        assert (_resolve_engine_dir(data_only_mods, "essentials") / "core" / "actions.sh").is_file()
+        for mod_rel, fn in (
+            ("engines/warp/panel_plugin/templates/warp.html", "_wFlagName("),
+            ("engines/openvpn/panel_plugin/templates/openvpn.html", "_ovpnFlagName("),
+            ("engines/wireguard/panel_plugin/templates/wireguard.html", "_wgFlagName("),
+            ("engines/amneziawg/panel_plugin/templates/amneziawg.html", "_awgFlagName("),
+        ):
+            assert fn in (PANEL_REPO / mod_rel).read_text(encoding="utf-8")
     finally:
         http_srv.shutdown()
 

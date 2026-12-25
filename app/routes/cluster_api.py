@@ -261,10 +261,10 @@ def cluster_xray_verify_sni():
 
 def _resolve_ovpn_dir(modules_root: Path) -> Path:
     cand = modules_root / "openvpn"
-    if (cand / "core" / "setup_server.sh").is_file() or (cand / "data").is_dir():
+    if (cand / "core" / "setup_server.sh").is_file():
         return cand
     repo_cand = Path(__file__).resolve().parents[2] / "engines" / "openvpn"
-    return repo_cand if repo_cand.is_dir() else cand
+    return repo_cand if (repo_cand / "core" / "setup_server.sh").is_file() else cand
 
 
 def _is_valid_ipv4(val: str) -> bool:
@@ -552,10 +552,10 @@ def cluster_openvpn_uninstall():
 
 def _resolve_engine_dir(modules_root: Path, engine_id: str) -> Path:
     cand = modules_root / engine_id
-    if (cand / "core").is_dir() or (cand / "data").is_dir():
+    if (cand / "core").is_dir():
         return cand
     repo_cand = Path(__file__).resolve().parents[2] / "engines" / engine_id
-    return repo_cand if repo_cand.is_dir() else cand
+    return repo_cand if (repo_cand / "core").is_dir() else cand
 
 
 def _is_systemd_unit_active(unit: str) -> bool:
@@ -1037,33 +1037,19 @@ def apply_local_warp_config(
         return {"ok": True, "message": "Cloudflare WARP configured", "status": collect_local_warp_status(modules_root, app_config)}
 
     warp_dir = _resolve_engine_dir(modules_root, "warp")
-    act_sh = warp_dir / "core" / "warp_actions.sh"
+    act_sh = warp_dir / "core" / "actions.sh"
     bash = shutil.which("bash")
     if not act_sh.is_file() or not bash:
         return {"ok": False, "error": "WARP action script or bash unavailable."}
     (tdir / "data").mkdir(parents=True, exist_ok=True)
     (tdir / "data" / ".installed").write_text("", encoding="utf-8")
     env = dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1")
-    already_inst = Path("/etc/wireguard/wgcf.conf").is_file()
     try:
-        if not already_inst:
-            cmd = [bash, str(act_sh), "install", target]
-            if license_key:
-                cmd.append(license_key)
-            r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180.0, check=False)
-            if r.returncode != 0:
-                lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
-                return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {r.returncode})"}
-        else:
-            r1 = subprocess.run([bash, str(act_sh), "reconfigure", target], capture_output=True, text=True, env=env, timeout=120.0, check=False)
-            if r1.returncode != 0:
-                lines = [ln.strip() for ln in ((r1.stderr or "") + "\n" + (r1.stdout or "")).splitlines() if ln.strip()]
-                return {"ok": False, "error": lines[-1][:220] if lines else "WARP reconfigure failed"}
-            if license_key:
-                r2 = subprocess.run([bash, str(act_sh), "upgrade_plus", license_key], capture_output=True, text=True, env=env, timeout=120.0, check=False)
-                if r2.returncode != 0:
-                    lines = [ln.strip() for ln in ((r2.stderr or "") + "\n" + (r2.stdout or "")).splitlines() if ln.strip()]
-                    return {"ok": False, "error": lines[-1][:220] if lines else "WARP+ upgrade failed"}
+        cmd = [bash, str(act_sh), "install", target, license_key or "free"]
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180.0, check=False)
+        if r.returncode != 0:
+            lines = [ln.strip() for ln in ((r.stderr or "") + "\n" + (r.stdout or "")).splitlines() if ln.strip()]
+            return {"ok": False, "error": lines[-1][:220] if lines else f"WARP install failed (exit {r.returncode})"}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "message": "Cloudflare WARP applied", "status": collect_local_warp_status(modules_root, app_config)}
@@ -1101,7 +1087,7 @@ def run_local_warp_service(
         return {"ok": True, "running": True, "message": "WARP already active"}
     if act == "stop" and not cur["running"]:
         return {"ok": True, "running": False, "message": "WARP already stopped"}
-    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "warp_actions.sh"
+    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "actions.sh"
     bash = shutil.which("bash")
     if not act_sh.is_file() or not bash:
         return {"ok": False, "error": "WARP action script unavailable."}
@@ -1119,7 +1105,7 @@ def uninstall_local_warp(modules_root: Path, app_config: dict[str, Any] | None =
         (tdir / "data" / ".installed").unlink(missing_ok=True)
         _warp_mock_state_path(modules_root).unlink(missing_ok=True)
         return {"ok": True, "message": "Cloudflare WARP uninstalled"}
-    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "warp_actions.sh"
+    act_sh = _resolve_engine_dir(modules_root, "warp") / "core" / "actions.sh"
     bash = shutil.which("bash")
     if act_sh.is_file() and bash:
         r = subprocess.run([bash, str(act_sh), "uninstall"], capture_output=True, text=True, env=dict(os.environ, BF_NONINTERACTIVE="1", BF_FROM_PANEL="1"), timeout=120, check=False)

@@ -500,6 +500,14 @@
     function _esc(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+    function _ovpnFlagName(s, w = 15) {
+        const obj = (typeof s === 'object' && s) ? (s.country_code ? s : (_ovpnServers.find(x => Number(x.id) === Number(s.id)) || s)) : null;
+        const raw = String(obj ? (obj.name || s.name || '') : (s || '')).trim();
+        const cc = (obj && obj.country_code) || (window.bfEmojiToCode ? window.bfEmojiToCode(raw) : '') || '';
+        const clean = window.bfStripEmojiFlag ? (window.bfStripEmojiFlag(raw) || raw) : raw;
+        const fl = (cc && window.bfFlagImg) ? window.bfFlagImg(cc, w) : '';
+        return `<span class="inline-flex items-center gap-1.5 min-w-0">${fl}<span class="truncate">${_esc(clean)}</span></span>`;
+    }
 
     function _randPort() {
         return 10000 + Math.floor(Math.random() * 45000);
@@ -814,8 +822,8 @@
         const targetsEl = document.getElementById('ovpn-modal-targets');
         if (targetsEl) {
             targetsEl.innerHTML = targets.map(s => `
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">
-                    ${_esc(s.name)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 1194) : 'New'})</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1" style="background: var(--bf-surface-2); border: 1px solid var(--bf-border); color: var(--bf-text);">
+                    ${_ovpnFlagName(s, 14)} <span style="color: var(--bf-text-muted);">(${s.installed ? ':' + Number(s.port || 1194) : 'New'})</span>
                 </span>
             `).join('');
         }
@@ -976,7 +984,7 @@
                 <div class="ovpn-srv-row is-locked" data-srv-row="${field}-${sid}">
                     <div class="ovpn-srv-row-top">
                         <div class="min-w-0">
-                            <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_esc(s.name)}</div>
+                            <div class="text-xs font-semibold truncate" style="color: var(--bf-text);">${_ovpnFlagName(s, 15)}</div>
                         </div>
                         <div class="flex items-center gap-2.5 shrink-0">
                             <div class="ovpn-srv-ctrl">${ctrlHtml}</div>
@@ -1242,7 +1250,7 @@
             prog.classList.remove('hidden');
             prog.innerHTML = _ovpnModalTargets.map((s, idx) => `
                 <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="font-semibold" style="color: var(--bf-text);">${_esc(s.name)} <span class="font-mono" style="color: var(--bf-text-muted);">${String(targets[idx].protocol).toUpperCase()} :${targets[idx].port}</span></span>
+                    <span class="font-semibold inline-flex items-center gap-1.5 min-w-0" style="color: var(--bf-text);">${_ovpnFlagName(s, 15)} <span class="font-mono shrink-0" style="color: var(--bf-text-muted);">${String(targets[idx].protocol).toUpperCase()} :${targets[idx].port}</span></span>
                     <span style="color: var(--bf-text-muted);">Applying…</span>
                 </div>
             `).join('');
@@ -1262,7 +1270,7 @@
             if (prog && Array.isArray(d.results)) {
                 prog.innerHTML = d.results.map(r => `
                     <div class="flex items-center justify-between gap-2 text-xs">
-                        <span class="font-semibold" style="color: var(--bf-text);">${_esc(r.name)} <span class="font-mono" style="color: var(--bf-text-muted);">${String(r.protocol || 'udp').toUpperCase()} :${Number(r.port || 0)}</span></span>
+                        <span class="font-semibold inline-flex items-center gap-1.5 min-w-0" style="color: var(--bf-text);">${_ovpnFlagName(r, 15)} <span class="font-mono shrink-0" style="color: var(--bf-text-muted);">${String(r.protocol || 'udp').toUpperCase()} :${Number(r.port || 0)}</span></span>
                         <span class="${r.ok ? 'text-emerald-400' : 'text-red-400'} font-semibold truncate">${r.ok ? '✔ Applied' : '✖ ' + _esc(r.detail || 'Failed')}</span>
                     </div>
                 `).join('');

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.84 (2026.12.25)
+
+- FIX - WARP Fleet Install/Toggle/Uninstall Script Path & Engine Directory Resolver:
+Fixed `"WARP action script or bash unavailable."` in `app/routes/cluster_api.py` (corrected `core/warp_actions.sh` → `core/actions.sh` and invoked `actions.sh install <target> <license|free>` for both fresh installs and updates/WARP+ upgrades). Fixed `_resolve_engine_dir()` and `_resolve_ovpn_dir()` so having only `modules/<engine>/data/` after a Fleet install never masks the real repo `engines/<engine>/core/` scripts on subsequent edits/toggles/uninstalls across **WARP**, **OpenVPN**, **WireGuard**, **AmneziaWG**, and **Essentials**. Upgraded server names inside all 4 Fleet modals (target pills, per-server Sync rows, and progress/result rows) to render crisp local inline SVG country flags (`bfFlagImg`).
+
 ## v1.83 (2026.12.25)
 
 - IMPROVE - Panel-Wide Unified Mobile Card Views (Zero Horizontal Scroll), Shared Centered Server Selector & Xray SVG Flags:
