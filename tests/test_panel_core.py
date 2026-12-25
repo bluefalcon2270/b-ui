@@ -99,15 +99,17 @@ def test_dashboard_and_sysinfo_api(authed_client):
         assert hdata["range"] == rng
         assert len(hdata["points"]) >= 1
 
-    # Dashboard locks in top centered System Info strip, Graph 3, Live Speed Chips & per-group range dropdowns
+    # Dashboard locks in top centered System Info strip, Graph 3, Live Speed Chips & unified top Time Range + Refresh Rate
     assert b"dash-style-select" not in page.data
     assert b"net-selector-style" not in page.data
     assert b"dash-expand-modal" in page.data
     assert b"System Resources" in page.data
     assert b"Network Monitors" in page.data
     assert b"System Information" in page.data
-    assert b'id="range-sel-resources"' in page.data
-    assert b'id="range-sel-network"' in page.data
+    assert b'id="dash-range-sel"' in page.data
+    assert b'id="dash-refresh-sel"' in page.data
+    assert b'id="range-sel-resources"' not in page.data
+    assert b'id="range-sel-network"' not in page.data
     assert b'id="val_server_name"' in page.data
     assert b'id="val_arch"' in page.data
     assert b'id="val_uptime"' in page.data
@@ -606,13 +608,15 @@ def test_isolated_multi_theme_ui_and_day_night_mode(authed_client, app):
     assert upd_res.get_json()["ok"] is True
     assert isinstance(upd_res.get_json()["updates"], dict)
 
-    # Dashboard locks in Graph 3 + Live Speed Chips (no Show All) + per-group range dropdowns
+    # Dashboard locks in Graph 3 + Live Speed Chips (no Show All) + unified top Time Range + Refresh Rate
     dash_page = authed_client.get("/dashboard")
     assert b"dash-style-select" not in dash_page.data
     assert b"host-style-select" not in dash_page.data
     assert b"net-selector-style" not in dash_page.data
-    assert b"range-sel-resources" in dash_page.data
-    assert b"range-sel-network" in dash_page.data
+    assert b'id="dash-range-sel"' in dash_page.data
+    assert b'id="dash-refresh-sel"' in dash_page.data
+    assert b"range-sel-resources" not in dash_page.data
+    assert b"range-sel-network" not in dash_page.data
     assert b"Server Network" in dash_page.data
     assert b"CORE_COLORS" in dash_page.data
 

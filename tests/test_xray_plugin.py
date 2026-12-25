@@ -2021,10 +2021,9 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
 
         dash_tpl = (PANEL_REPO / "app" / "templates" / "dashboard.html").read_text(encoding="utf-8")
         assert 'id="dash-monitor-bar"' in dash_tpl
-        assert 'id="dash-bars-view"' in dash_tpl
-        assert 'id="dash-multi-charts-view"' in dash_tpl
+        assert 'id="dash-graphs-view"' in dash_tpl
+        assert 'id="dash-range-sel"' in dash_tpl
         assert 'id="dash-refresh-sel"' in dash_tpl
-        assert "Compact Bars" in dash_tpl
 
         # Multi-server Essentials: create mixed state (nano on Main only), verify status, then sync nano+htop+BBR to both
         assert c.post("/api/fleet/essentials/action", json={"server_ids": [0], "action": "install_selected", "packages": ["nano"]}).status_code == 200
@@ -2059,20 +2058,18 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         assert 'id="ess-fleet-result"' in ess_tpl
         assert "syncEssFleetKeyToMissing(" in ess_tpl
 
-        # 17) v1.76 checks: Single-Server normal Dashboard proxy for Sub-Servers + fixed-column striped in-bar meters, Swap & Network sparkline
+        # 17) v1.76–v1.79 checks: Single-Server normal Dashboard proxy for Sub-Servers + unified top Time Range + 6-column Live Server Graphs
         fh0 = c.get("/api/fleet/sysinfo/history?server_id=0&range=1m")
         assert fh0.status_code == 200 and fh0.get_json().get("current") is not None
         fh1 = c.get(f'/api/fleet/sysinfo/history?server_id={srv["id"]}&range=1m')
         assert fh1.status_code == 200 and fh1.get_json().get("current") is not None
         assert "table-layout: fixed;" in dash_tpl
-        assert "dash-meter-fill" in dash_tpl
-        assert "Memory / Swap" in dash_tpl
         assert "dash-net-spark-box" in dash_tpl
         assert "dash-net-overlay" in dash_tpl
         assert "repeating-linear-gradient" not in dash_tpl
         assert "_renderNetSparkSvg(" in dash_tpl
 
-        # 18) v1.78 checks: Multi-Server Time Range (1m..all) + 4 Live Views (Bars, Graphs, Cards, Overlay)
+        # 18) v1.78–v1.79 checks: Fleet History API + Unified Top Time Range + 6-Column Live Graphs only (Memory & Swap split)
         frh = c.get(f'/api/fleet/resources/history?ids=0,{srv["id"]}&range=1h')
         assert frh.status_code == 200
         frh_j = frh.get_json()
@@ -2080,11 +2077,16 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         frh_map = {s["id"]: s for s in frh_j["servers"]}
         assert frh_map[0]["online"] is True and len(frh_map[0]["points"]) >= 1
         assert frh_map[srv["id"]]["online"] is True and len(frh_map[srv["id"]]["points"]) >= 1
-        assert 'id="dash-multi-range-sel"' in dash_tpl
+        assert 'id="dash-range-sel"' in dash_tpl
         assert 'id="dash-graphs-view"' in dash_tpl
-        assert 'id="dash-cards-view"' in dash_tpl
+        assert "<th>Memory</th>" in dash_tpl and "<th>Swap</th>" in dash_tpl and "<th>Storage</th>" in dash_tpl
         assert "renderDashCompactGraphs(" in dash_tpl
-        assert "renderDashServerCards(" in dash_tpl
+        assert 'id="dash-bars-view"' not in dash_tpl
+        assert 'id="dash-cards-view"' not in dash_tpl
+        assert 'id="dash-multi-charts-view"' not in dash_tpl
+        assert 'id="dash-view-seg"' not in dash_tpl
+        assert 'id="range-sel-resources"' not in dash_tpl
+        assert 'id="range-sel-network"' not in dash_tpl
     finally:
         http_srv.shutdown()
 

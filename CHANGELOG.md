@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.79 (2026.12.25)
+
+- IMPROVE - Unified Dashboard Top Time Range & Streamlined 6-Column Live Graphs:
+Unified the **Time Range** (`1m`–`All`) and **Refresh Rate** (`1s`/`2s`/`5s`) selectors into a single top Dashboard bar controlling both **Single-Server** (System Resources + Network Monitors + Expand Modal) and **Multi-Server** views, removing the two duplicate per-section time-range dropdowns. Streamlined multi-server mode exclusively to the **Live Server Graphs** table (removing `Bars`, `Cards`, and `Overlay` tabs), split **Memory** and **Swap** into dedicated locked columns (`Server`, `CPU`, `Memory`, `Swap`, `Storage`, `Network`), and standardized every `48px` graph box with a clean 2-line left overlay (used on top, total below; `↑` upload above `↓` download for Network).
+
 ## v1.78 (2026.12.25)
 
 - ADD - Multi-Server Dashboard Time Range (`1m`–`All`) & 4 Live Views (`Bars`, `Graphs`, `Cards`, `Overlay`):
