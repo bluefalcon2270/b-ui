@@ -1,5 +1,29 @@
-{# Unified Minimal Auth Styles — Apple / iCloud Calm Frosted Minimal #}
+{# Unified Minimal Auth Styles — Apple / iCloud Calm Frosted Minimal (100% Zero-CDN Self-Contained) #}
 <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    .inline-flex { display: inline-flex; align-items: center; }
+    .opacity-25 { opacity: 0.25; }
+    .opacity-85 { opacity: 0.85; }
+    .font-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .tracking-widest { letter-spacing: 0.14em; }
+
+    @keyframes bfSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+    .animate-spin { animation: bfSpin 0.8s linear infinite; }
+
+    .bf-auth-top-controls {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 30;
+    }
+    .bf-auth-mark svg { width: 24px; height: 24px; flex-shrink: 0; }
+    .bf-auth-eye svg { width: 17px; height: 17px; flex-shrink: 0; }
+    .bf-auth-submit svg { width: 16px; height: 16px; flex-shrink: 0; }
+
     @keyframes bfAuthEnter {
         from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }

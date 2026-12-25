@@ -47,7 +47,8 @@
             <!-- GROUP 3: All Built-In Tools (Subtle Green Dot on Installed Tools) -->
             <div class="space-y-1.5 pt-3 flex-1">
                 {% for tool in sidebar_tools %}
-                <a href="{{ tool.url_prefix }}" title="{{ tool.name }}{{ ' (Installed)' if tool.installed else '' }}" class="bf-glass-nav justify-between {% if request.path == tool.url_prefix or request.path.startswith(tool.url_prefix ~ '/') %}active{% endif %}">
+                {% set tp = tool.url_prefix.rstrip('/') %}
+                <a href="{{ tool.url_prefix }}" title="{{ tool.name }}{{ ' (Installed)' if tool.installed else '' }}" class="bf-glass-nav justify-between {% if request.path == tp or request.path.startswith(tp ~ '/') %}active{% endif %}">
                     <span class="flex items-center gap-3 min-w-0">
                         <span class="bf-icon-pill">{{ module_icon(tool.id, tool.icon) }}</span>
                         <span class="bf-sidebar-label truncate">{{ tool.name }}</span>

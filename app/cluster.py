@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import urllib.error
+from urllib.parse import urlsplit
 import urllib.request
 import uuid
 from typing import Any
@@ -872,15 +873,35 @@ def parse_cluster_context_header(raw_header: str) -> dict[str, Any] | None:
         return None
 
 
+def _rewrite_proxy_location(loc: str, server: dict[str, Any], script_root: str) -> str:
+    """Strip any Sub-Server host/port origin from a proxied Location header and keep Main's script_root."""
+    raw = (loc or "").strip()
+    if not raw:
+        return raw
+    parts = urlsplit(raw)
+    if parts.scheme in ("http", "https") and parts.netloc:
+        # Always rewrite Sub-Server absolute URLs back into Main-relative paths so VPS2's IP never leaks
+        sub_host = str(server.get("host") or "").strip().lower()
+        target_host = (parts.hostname or "").strip().lower()
+        if not sub_host or target_host == sub_host or target_host in {"127.0.0.1", "localhost"}:
+            path = parts.path or "/"
+            if parts.query:
+                path = f"{path}?{parts.query}"
+            raw = path
+    if raw.startswith("/") and not raw.startswith("//"):
+        if script_root and raw != script_root and not raw.startswith(script_root + "/"):
+            raw = script_root + raw
+    return raw
+
+
 def proxy_request_to_subserver(
     server: dict[str, Any],
     ctx_b64: str,
 ) -> Response | None:
     """Transparently proxy the current Flask request to `server` (full b-ui Sub-Server)."""
     req_path = request.path
-    full_path = req_path
-    if request.query_string:
-        full_path = f"{full_path}?{request.query_string.decode('utf-8', errors='ignore')}"
+    qs = request.query_string.decode("utf-8", errors="ignore") if request.query_string else ""
+    full_path = f"{req_path}?{qs}" if qs else req_path
     body = request.get_data() if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
     fwd_headers: dict[str, str] = {
         "X-BF-Cluster-Context": ctx_b64,
@@ -903,14 +924,31 @@ def proxy_request_to_subserver(
     if status == 0:
         return None
 
-    # Rewrite relative redirects cleanly to keep Secret Panel URL prefix if any
+    # Follow canonical trailing-slash redirects (e.g. /essentials -> /essentials/) server-side
+    # so the browser receives 200 OK directly and NEVER caches a 308 or sees the Sub-Server's IP.
+    if status in (301, 308) and "location" in resp_headers:
+        loc_parts = urlsplit(resp_headers["location"])
+        loc_path = loc_parts.path or "/"
+        if loc_path.rstrip("/") == req_path.rstrip("/") and loc_path != req_path:
+            next_path = f"{loc_path}?{loc_parts.query}" if loc_parts.query else (f"{loc_path}?{qs}" if qs else loc_path)
+            st2, rh2, raw2, _err2 = cluster_raw_request(
+                server,
+                request.method,
+                next_path,
+                body=body,
+                extra_headers=fwd_headers,
+                timeout=35.0,
+            )
+            if st2 != 0:
+                status, resp_headers, raw = st2, rh2, raw2
+
+    # Rewrite any remaining 3xx Location header (strip Sub-Server origin, keep /admin prefix, never emit 301/308)
     out_headers: dict[str, str] = {}
     ctype = resp_headers.get("content-type", "text/html; charset=utf-8")
     if "location" in resp_headers:
-        loc = resp_headers["location"]
-        if request.script_root and loc.startswith("/") and not loc.startswith(request.script_root + "/"):
-            loc = request.script_root + loc
-        out_headers["Location"] = loc
+        out_headers["Location"] = _rewrite_proxy_location(resp_headers["location"], server, request.script_root or "")
+        if status in (301, 308):
+            status = 302
     if "content-disposition" in resp_headers:
         out_headers["Content-Disposition"] = resp_headers["content-disposition"]
     if "cache-control" in resp_headers:

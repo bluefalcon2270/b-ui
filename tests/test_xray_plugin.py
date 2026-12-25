@@ -218,7 +218,7 @@ def test_xray_plugin_unified_users_live_subscription_and_portal(tmp_path: Path):
     assert b'id="sni-reg-search"' in xray_pg.data
     assert b'id="sni-add-modal"' in xray_pg.data
     assert b'id="sni-vps-loc-pill"' in xray_pg.data
-    assert b'href="/xray"' in xray_pg.data
+    assert b'href="/xray/"' in xray_pg.data
 
     # Legacy /store redirects to /dashboard; Xray tab holds clean Uninstall inside Advanced Options
     store_pg = c.get("/store", follow_redirects=False)
@@ -1650,9 +1650,34 @@ def test_v163_servers_cluster_subserver_proxy_and_bulk_ops(tmp_path: Path, monke
         css_txt = (PANEL_REPO / "app" / "ui" / "common.css").read_text(encoding="utf-8")
         dd_chunk = css_txt[css_txt.index(".bf-srv-dd-menu"):]
         assert "#121319" in dd_chunk and "var(--bf-surface-1)" not in dd_chunk
-        from app.cluster import _load_xray_modules
+        from app.cluster import _load_xray_modules, _rewrite_proxy_location
         xm = _load_xray_modules(main_app.config)
         assert xm is not None and hasattr(xm["ssh"], "run_ssh_command")
+
+        # 9) v1.66 regression checks:
+        # 9a) Auth pages are 100% zero-CDN self-contained and define .hidden locally
+        for tpl_name in ("login.html", "portal_login.html", "setup.html"):
+            t_txt = (PANEL_REPO / "app" / "templates" / tpl_name).read_text(encoding="utf-8")
+            assert "cdn.tailwindcss.com" not in t_txt
+            assert "bf-auth-top-controls" in t_txt
+        auth_css = (PANEL_REPO / "app" / "ui" / "partials" / "auth_styles.html").read_text(encoding="utf-8")
+        assert ".hidden { display: none !important; }" in auth_css
+
+        # 9b) Proxying GET /xray (NO trailing slash!) to Sub-Server follows 308 server-side -> 200 OK, zero IP leak!
+        assert c.post("/api/servers/active", json={"server_id": srv["id"]}).status_code == 200
+        no_slash = c.get("/xray", follow_redirects=False)
+        assert no_slash.status_code == 200
+        assert "Location" not in no_slash.headers
+        assert b'id="xset-tab-inbounds"' in no_slash.data
+
+        # 9c) Any remaining absolute Sub-Server Location header strips VPS2 origin & keeps /admin prefix
+        rewritten = _rewrite_proxy_location(
+            "http://46.8.230.173:2020/essentials/?tab=ssh",
+            {"host": "46.8.230.173", "panel_port": 2020},
+            "/admin",
+        )
+        assert rewritten == "/admin/essentials/?tab=ssh"
+        assert c.post("/api/servers/active", json={"server_id": 0}).status_code == 200
     finally:
         http_srv.shutdown()
 

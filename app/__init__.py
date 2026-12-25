@@ -394,9 +394,9 @@ def create_app(config_overrides: dict[str, Any] | None = None) -> Flask:
             seen_ids.add(mid)
             inst = is_builtin_tool_installed(mid)
             if inst and mid in loaded_by_id:
-                url_pref = loaded_by_id[mid].url_prefix
+                url_pref = loaded_by_id[mid].url_prefix.rstrip("/") + "/"
             else:
-                url_pref = f"/{mid}"
+                url_pref = f"/{mid}/"
             sidebar_tools.append(
                 {
                     "id": mid,

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.66 (2026.12.25)
+
+- FIX - Offline / New-Device Login Page Layout & Phantom 2FA Field:
+Removed the external `cdn.tailwindcss.com` dependency from **Admin Login**, **User Portal Login**, and **Initial Setup** and added complete local CSS (including `.hidden { display: none !important; }` in both `auth_styles.html` and `common.css`) so new phones and filtered networks never flash the hidden Authenticator Code box or broken layouts before CDN caching.
+
+- FIX - Sub-Server Proxy Leaking `vps2_ip:2020` on Redirects (`308` / `302` → `404`):
+Hardened `proxy_request_to_subserver()` in `app/cluster.py` to follow canonical trailing-slash redirects (`/essentials` → `/essentials/`) server-side, strip any Sub-Server `http://<ip>:<port>` origin from all `3xx` `Location` headers while preserving Main's Secret Panel URL (`/admin`), downgrade `301`/`308` to `302` to prevent mobile redirect cache poisoning, and switched sidebar tool links to canonical trailing-slash URLs (`/<tool>/`).
+
 ## v1.65 (2026.12.25)
 
 - FIX - Sub-Server SSH Deployment Helper & Accurate Deployment Toast:

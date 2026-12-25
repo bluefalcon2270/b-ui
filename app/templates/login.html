@@ -19,13 +19,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="/ui/common.css?v={{ panel_version }}">
     <link rel="stylesheet" href="{{ active_theme.css_url }}?v={{ panel_version }}">
     {% include 'partials/auth_styles.html' %}
 </head>
 <body class="bf-theme-{{ active_theme.id }} bf-auth-page">
-    <div class="fixed top-4 right-4 z-30">
+    <div class="bf-auth-top-controls">
         {{ ui_controls(available_themes, active_theme) }}
     </div>
 
