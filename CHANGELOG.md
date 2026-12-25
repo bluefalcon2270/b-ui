@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.90 (2026.12.25)
+
+- IMPROVE - Essentials System Upgrade Includes Kernel / New-Package Upgrades (`--with-new-pkgs`):
+Updated both system upgrade commands in `engines/essentials/core/actions.sh` (`action_update_system` and `action_install_selected`) to use `apt-get upgrade -y --with-new-pkgs`, matching interactive `apt upgrade -y` so kernel security updates (such as `linux-image-amd64`) are upgraded cleanly without leaving held-back packages or removing existing packages.
+
 ## v1.89 (2026.12.25)
 
 - FIX - Users Tab Add User, Edit User & Bulk Edit Modals (`ReferenceError: users is not defined`):

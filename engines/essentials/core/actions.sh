@@ -104,7 +104,7 @@ action_update_system() {
 
     echo ""
     echo -e "${BOLD_BLUE}=== Upgrading Installed Packages ===${NC}"
-    apt-get upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
+    apt-get upgrade -y --with-new-pkgs -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
 
     echo ""
     echo -e "${GREEN}[✔] System update and upgrade completed!${NC}"
@@ -179,7 +179,7 @@ action_install_selected() {
     if (( want_upgrade == 1 )); then
         echo ""
         echo -e "${BOLD_BLUE}=== Upgrading System Packages ===${NC}"
-        apt-get upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
+        apt-get upgrade -y --with-new-pkgs -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
     fi
 
     if (( ${#to_install[@]} > 0 )); then
